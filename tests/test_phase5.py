@@ -1,4 +1,4 @@
-"""Test Phase 5 Voice Studio UI, modes, design/clone, compare drawer, and screenshots."""
+"""Test Phase 5: Ensure window is sized properly and captures the Voice Studio correctly."""
 import os
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -6,7 +6,7 @@ from PySide6.QtGui import QFont
 from ui.theme.components import build_component_qss
 from main import MainWindow
 
-def test_phase5_voice_studio_screenshots(tmp_path):
+def test_phase5_voice_studio_screenshots_explicit(tmp_path):
     os.makedirs("docs/screenshots/phase-5", exist_ok=True)
     app = QApplication.instance()
     if not app:
@@ -18,6 +18,7 @@ def test_phase5_voice_studio_screenshots(tmp_path):
     light_qss = build_component_qss("light")
 
     window = MainWindow()
+    window.resize(1400, 900)
     window.show()
     app.processEvents()
 

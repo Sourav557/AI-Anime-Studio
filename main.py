@@ -113,9 +113,9 @@ class PipelineWorker(QThread):
 
             elif self.task_type == "shorts":
                 prog(20.0)
-                input_video = self.project.source_files[0] if self.project.source_files else "out.mp4"
                 out_dir = self.extra_arg or "shorts_out"
-                render_shorts(input_video, self.project, out_dir=out_dir)
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                render_shorts(self.project, mode="highlights", count=3, output_dir=out_dir, llm_provider=provider)
                 prog(100.0)
                 self.finished.emit(f"Shorts rendered to {out_dir}")
 

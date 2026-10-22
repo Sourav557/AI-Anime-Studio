@@ -1,5 +1,6 @@
 """Showcase window for the design system tokens, components, and color swatches."""
 import sys
+import os
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import (

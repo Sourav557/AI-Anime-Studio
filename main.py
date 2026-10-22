@@ -1,4 +1,4 @@
-"""UI Sub-step 1: Main window shell, dark theme QSS, error handling, and project/import screen."""
+"""UI Sub-step 1 & 2: Main window shell, segments management screen, editing, and deletion."""
 import sys
 import os
 import traceback
@@ -6,7 +6,7 @@ from PySide6.QtCore import Qt, Signal, QThread
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar
+    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit
 )
 
 from core.project import Project, save_project, load_project
@@ -24,12 +24,13 @@ QWidget {
     font-family: Arial;
     font-size: 14px;
 }
-QListWidget {
+QListWidget, QTableWidget {
     background-color: #252526;
     border: 1px solid #333333;
     color: #ffffff;
+    gridline-color: #333333;
 }
-QListWidget::item:selected {
+QListWidget::item:selected, QTableWidget::item:selected {
     background-color: #007acc;
 }
 QPushButton {
@@ -53,6 +54,12 @@ QProgressBar {
 }
 QProgressBar::chunk {
     background-color: #0e639c;
+}
+QLineEdit {
+    background-color: #3c3c3c;
+    color: white;
+    border: 1px solid #555555;
+    padding: 4px;
 }
 """
 
@@ -84,6 +91,11 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Anime AI Studio")
         self.resize(1024, 768)
         self.project = Project()
+        if os.path.exists("project.json"):
+            try:
+                self.project = load_project("project.json")
+            except Exception:
+                pass
         self.current_worker = None
 
         self.init_ui()
@@ -105,7 +117,7 @@ class MainWindow(QMainWindow):
         # Page 0: Project & Import
         self.page_project = QWidget()
         proj_layout = QVBoxLayout(self.page_project)
-        self.proj_label = QLabel("No project loaded.")
+        self.proj_label = QLabel(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
         proj_layout.addWidget(self.proj_label)
 
         self.btn_new = QPushButton("New Project")
@@ -128,11 +140,34 @@ class MainWindow(QMainWindow):
         self.progress_bar.setValue(0)
         proj_layout.addWidget(self.progress_bar)
         proj_layout.addStretch()
-
         self.stack.addWidget(self.page_project)
 
-        # Placeholder pages for 1-5
-        for name in ["Segments", "Shorts", "Thumbnails", "Export", "Settings"]:
+        # Page 1: Segments Screen
+        self.page_segments = QWidget()
+        seg_layout = QVBoxLayout(self.page_segments)
+        self.table_segments = QTableWidget()
+        self.table_segments.setColumnCount(5)
+        self.table_segments.setHorizontalHeaderLabels(["ID", "Start (s)", "End (s)", "Narration", "User Edited"])
+        seg_layout.addWidget(self.table_segments)
+
+        btn_layout = QHBoxLayout()
+        self.btn_refresh_segs = QPushButton("Refresh Segments")
+        self.btn_refresh_segs.clicked.connect(self.populate_segments_table)
+        btn_layout.addWidget(self.btn_refresh_segs)
+
+        self.btn_save_segs = QPushButton("Save Segment Edits")
+        self.btn_save_segs.clicked.connect(self.save_segment_edits)
+        btn_layout.addWidget(self.btn_save_segs)
+
+        self.btn_del_seg = QPushButton("Delete Selected Segment")
+        self.btn_del_seg.clicked.connect(self.delete_segment)
+        btn_layout.addWidget(self.btn_del_seg)
+
+        seg_layout.addLayout(btn_layout)
+        self.stack.addWidget(self.page_segments)
+
+        # Placeholder pages for 2-5
+        for name in ["Shorts", "Thumbnails", "Export", "Settings"]:
             p = QWidget()
             l = QVBoxLayout(p)
             l.addWidget(QLabel(f"{name} Screen (Placeholder)"))
@@ -142,12 +177,15 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central_widget)
 
     def switch_page(self, index):
+        if index == 1:
+            self.populate_segments_table()
         self.stack.setCurrentIndex(index)
 
     def new_project(self):
         self.project = Project(name="new_project")
         save_project(self.project, "project.json")
         self.proj_label.setText("New project created and saved to project.json")
+        QMessageBox.information(self, "Success", "New project created!")
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Project", "", "JSON Files (*.json)")
@@ -155,6 +193,7 @@ class MainWindow(QMainWindow):
             try:
                 self.project = load_project(path)
                 self.proj_label.setText(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
+                QMessageBox.information(self, "Success", f"Loaded project: {self.project.name}")
             except Exception as e:
                 self.show_error(e)
 
@@ -169,7 +208,6 @@ class MainWindow(QMainWindow):
 
             self.current_worker = WorkerThread(do_ingest)
             self.current_worker.progress.connect(self.progress_bar.setValue)
-            self.current_worker.finished.connect.self_on_ingest_finished = lambda res: self.on_ingest_finished(res, path)
             self.current_worker.finished.connect(self.on_ingest_finished)
             self.current_worker.error.connect(self.show_error)
             self.current_worker.start()
@@ -207,6 +245,49 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "Success", f"Comic imported with {len(self.project.segments)} panels!")
             except Exception as e:
                 self.show_error(e)
+
+    def populate_segments_table(self):
+        self.table_segments.setRowCount(len(self.project.segments))
+        for row, seg in enumerate(self.project.segments):
+            self.table_segments.setItem(row, 0, QTableWidgetItem(str(seg.id)))
+            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.start)))
+            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.end)))
+
+            narration_item = QTableWidgetItem(seg.narration)
+            self.table_segments.setItem(row, 3, narration_item)
+
+            edited_item = QTableWidgetItem("Yes" if seg.user_edited else "No")
+            self.table_segments.setItem(row, 4, edited_item)
+
+    def save_segment_edits(self):
+        for row in range(self.table_segments.rowCount()):
+            seg_id_item = self.table_segments.item(row, 0)
+            if not seg_id_item:
+                continue
+            seg_id = int(seg_id_item.text())
+            new_narration = self.table_segments.item(row, 3).text()
+
+            seg = self.project.get_segment(seg_id)
+            if seg and seg.narration != new_narration:
+                seg.narration = new_narration
+                seg.user_edited = True
+
+        save_project(self.project, "project.json")
+        self.populate_segments_table()
+        QMessageBox.information(self, "Success", "Segment edits saved successfully!")
+
+    def delete_segment(self):
+        selected_rows = self.table_segments.selectionModel().selectedRows()
+        if not selected_rows:
+            QMessageBox.warning(self, "Warning", "Please select a segment to delete.")
+            return
+
+        row = selected_rows[0].row()
+        seg_id = int(self.table_segments.item(row, 0).text())
+        self.project.segments = [s for s in self.project.segments if s.id != seg_id]
+        save_project(self.project, "project.json")
+        self.populate_segments_table()
+        QMessageBox.information(self, "Success", f"Segment ID {seg_id} deleted.")
 
     def show_error(self, err):
         QMessageBox.critical(self, "Error", f"An error occurred:\n{str(err)}")

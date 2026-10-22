@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """CLI entry point for Anime AI Studio."""
 import argparse
+import asyncio
 import os
 import sys
 import logging
@@ -8,6 +9,7 @@ from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
+from core.audio.mixer import process_segment_audio_and_timing
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -42,6 +44,12 @@ def main():
     parser_script.add_argument("project_path", help="Path to project json file")
     parser_script.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama"], help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
+
+    # voice command
+    parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
+    parser_voice.add_argument("project_path", help="Path to project json file")
+    parser_voice.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama"], help="LLM provider for shortener retry")
+    parser_voice.add_argument("--model", default=None, help="LLM model name")
 
     args = parser.parse_args()
 
@@ -178,6 +186,32 @@ def main():
 
         except Exception as e:
             print(f"Error during script generation: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "voice":
+        try:
+            if not os.path.exists(args.project_path):
+                print(f"Error: Project file not found: {args.project_path}", file=sys.stderr)
+                sys.exit(1)
+
+            proj = load_project(args.project_path)
+            llm_provider = None
+            try:
+                llm_provider = get_provider(args.provider, args.model)
+            except Exception:
+                pass
+
+            report = asyncio.run(process_segment_audio_and_timing(proj, llm_provider))
+            save_project(proj, args.project_path)
+
+            print("\nVoice Synthesis & Timing Fit Report:")
+            print(f"{'Segment ID':<12} | {'Clip Duration':<15} | {'Audio Duration':<15} | {'Strategy Used':<25}")
+            print("-" * 75)
+            for r in report:
+                print(f"{r['id']:<12} | {r['clip_duration']:<15} | {r['audio_duration']:<15} | {r['strategy']:<25}")
+
+        except Exception as e:
+            print(f"Error during voice synthesis: {e}", file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

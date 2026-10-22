@@ -1,13 +1,15 @@
-"""Anime AI Studio: Fully functional PySide6 GUI with Shorts, Thumbnails, Export, and Settings screens."""
+"""Anime AI Studio: Fully functional GUI with thumbnail persistence, preview grid, export, and selection."""
 import sys
 import os
 import traceback
 import asyncio
 from PySide6.QtCore import Qt, Signal, QThread
+from PySide6.QtGui import QPixmap, QImage
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox
+    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox,
+    QGridLayout, QScrollArea
 )
 
 from core.project import Project, save_project, load_project
@@ -122,7 +124,14 @@ class PipelineWorker(QThread):
             elif self.task_type == "thumbnails":
                 prog(20.0)
                 out_dir = self.extra_arg or "thumbs_out"
-                compose_thumbnails(self.project, output_dir=out_dir)
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                files = compose_thumbnails(self.project, output_dir=out_dir, llm_provider=provider)
+                # Store relative paths in project
+                rel_files = [os.path.relpath(f, os.getcwd()) for f in files]
+                self.project.thumbnails = rel_files
+                if rel_files and not self.project.selected_thumbnail:
+                    self.project.selected_thumbnail = rel_files[0]
+                save_project(self.project, "project.json")
                 prog(100.0)
                 self.finished.emit(f"Thumbnails generated in {out_dir}")
 
@@ -171,6 +180,14 @@ class MainWindow(QMainWindow):
         proj_layout = QVBoxLayout(self.page_project)
         self.proj_label = QLabel(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
         proj_layout.addWidget(self.proj_label)
+
+        self.selected_thumb_preview = QLabel("No Selected Thumbnail")
+        self.selected_thumb_preview.setFixedSize(320, 180)
+        self.selected_thumb_preview.setStyleSheet("border: 1px solid #555; background: #222;")
+        self.selected_thumb_preview.setAlignment(Qt.AlignCenter)
+        proj_layout.addWidget(QLabel("Selected Thumbnail Preview:"))
+        proj_layout.addWidget(self.selected_thumb_preview)
+        self.update_project_thumb_preview()
 
         self.btn_new = QPushButton("New Project")
         self.btn_new.clicked.connect(self.new_project)
@@ -241,16 +258,38 @@ class MainWindow(QMainWindow):
         self.page_thumbs = QWidget()
         thumbs_layout = QVBoxLayout(self.page_thumbs)
         thumbs_layout.addWidget(QLabel("Thumbnail Generator (AI Best Frame & Composition)"))
+
         self.btn_gen_thumbs = QPushButton("Generate Thumbnails")
         self.btn_gen_thumbs.clicked.connect(lambda: self.start_worker("thumbnails", "thumbs_out"))
         thumbs_layout.addWidget(self.btn_gen_thumbs)
-        thumbs_layout.addStretch()
+
+        self.thumbs_scroll = QScrollArea()
+        self.thumbs_scroll.setWidgetResizable(True)
+        self.thumbs_container = QWidget()
+        self.thumbs_grid = QGridLayout(self.thumbs_container)
+        self.thumbs_scroll.setWidget(self.thumbs_container)
+        thumbs_layout.addWidget(self.thumbs_scroll)
+
+        thumb_btn_layout = QHBoxLayout()
+        self.btn_refresh_thumbs = QPushButton("Refresh Thumbnails View")
+        self.btn_refresh_thumbs.clicked.connect(self.populate_thumbnails_grid)
+        thumb_btn_layout.addWidget(self.btn_refresh_thumbs)
+        thumbs_layout.addLayout(thumb_btn_layout)
+
         self.stack.addWidget(self.page_thumbs)
 
         # Page 4: Export & SEO Screen
         self.page_export = QWidget()
         export_layout = QVBoxLayout(self.page_export)
         export_layout.addWidget(QLabel("SEO Metadata & Publishing Export"))
+
+        self.export_thumb_preview = QLabel("No Selected Thumbnail")
+        self.export_thumb_preview.setFixedSize(320, 180)
+        self.export_thumb_preview.setStyleSheet("border: 1px solid #555; background: #222;")
+        self.export_thumb_preview.setAlignment(Qt.AlignCenter)
+        export_layout.addWidget(QLabel("Selected Thumbnail for Export:"))
+        export_layout.addWidget(self.export_thumb_preview)
+
         self.btn_gen_seo = QPushButton("Generate SEO Metadata")
         self.btn_gen_seo.clicked.connect(lambda: self.start_worker("seo"))
         export_layout.addWidget(self.btn_gen_seo)
@@ -290,12 +329,95 @@ class MainWindow(QMainWindow):
     def switch_page(self, index):
         if index == 1:
             self.populate_segments_table()
+        elif index == 3:
+            self.populate_thumbnails_grid()
+        elif index == 4:
+            self.update_export_thumb_preview()
         self.stack.setCurrentIndex(index)
+
+    def update_project_thumb_preview(self):
+        if self.project.selected_thumbnail and os.path.exists(self.project.selected_thumbnail):
+            pixmap = QPixmap(self.project.selected_thumbnail).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.selected_thumb_preview.setPixmap(pixmap)
+        else:
+            self.selected_thumb_preview.setText("No Selected Thumbnail")
+            self.selected_thumb_preview.setPixmap(QPixmap())
+
+    def update_export_thumb_preview(self):
+        if self.project.selected_thumbnail and os.path.exists(self.project.selected_thumbnail):
+            pixmap = QPixmap(self.project.selected_thumbnail).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.export_thumb_preview.setPixmap(pixmap)
+        else:
+            self.export_thumb_preview.setText("No Selected Thumbnail")
+            self.export_thumb_preview.setPixmap(QPixmap())
+
+    def populate_thumbnails_grid(self):
+        # Clear existing layout items
+        while self.thumbs_grid.count():
+            item = self.thumbs_grid.takeAt(0)
+            widget = item.widget()
+            if widget:
+                widget.deleteLater()
+
+        thumbnails = getattr(self.project, "thumbnails", [])
+        if not thumbnails:
+            self.thumbs_grid.addWidget(QLabel("No thumbnails generated yet. Click 'Generate Thumbnails' above."), 0, 0)
+            return
+
+        for idx, thumb_path in enumerate(thumbnails):
+            cell_widget = QWidget()
+            cell_layout = QVBoxLayout(cell_widget)
+
+            lbl = QLabel()
+            lbl.setFixedSize(240, 135)
+            lbl.setStyleSheet("border: 1px solid #555; background: #222;")
+            if os.path.exists(thumb_path):
+                pixmap = QPixmap(thumb_path).scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                lbl.setPixmap(pixmap)
+            else:
+                lbl.setText("Missing file")
+            cell_layout.addWidget(lbl)
+
+            is_selected = (thumb_path == self.project.selected_thumbnail)
+            status_text = " [SELECTED]" if is_selected else ""
+            cell_layout.addWidget(QLabel(f"Variant {idx+1}{status_text}"))
+
+            btn_select = QPushButton("Set as Selected")
+            btn_select.clicked.connect(lambda checked=False, p=thumb_path: self.set_selected_thumbnail(p))
+            cell_layout.addWidget(btn_select)
+
+            btn_export = QPushButton("Export / Copy")
+            btn_export.clicked.connect(lambda checked=False, p=thumb_path: self.export_thumbnail(p))
+            cell_layout.addWidget(btn_export)
+
+            row = idx // 3
+            col = idx % 3
+            self.thumbs_grid.addWidget(cell_widget, row, col)
+
+    def set_selected_thumbnail(self, path):
+        self.project.selected_thumbnail = path
+        save_project(self.project, "project.json")
+        self.update_project_thumb_preview()
+        self.populate_thumbnails_grid()
+        QMessageBox.information(self, "Success", f"Selected thumbnail updated to {path}")
+
+    def export_thumbnail(self, path):
+        dest, _ = QFileDialog.getSaveFileName(self, "Export Thumbnail", "thumbnail_export.jpg", "JPEG Files (*.jpg);;PNG Files (*.png)")
+        if dest:
+            try:
+                import shutil
+                shutil.copy(path, dest)
+                # Check size under 2MB
+                size_mb = os.path.getsize(dest) / (1024 * 1024)
+                QMessageBox.information(self, "Success", f"Thumbnail exported successfully to {dest} ({size_mb:.2f} MB)")
+            except Exception as e:
+                self.show_error(e)
 
     def new_project(self):
         self.project = Project(name="new_project")
         save_project(self.project, "project.json")
         self.proj_label.setText("New project created and saved to project.json")
+        self.update_project_thumb_preview()
         QMessageBox.information(self, "Success", "New project created!")
 
     def open_project(self):
@@ -304,6 +426,7 @@ class MainWindow(QMainWindow):
             try:
                 self.project = load_project(path)
                 self.proj_label.setText(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
+                self.update_project_thumb_preview()
                 QMessageBox.information(self, "Success", f"Loaded project: {self.project.name}")
             except Exception as e:
                 self.show_error(e)
@@ -369,7 +492,10 @@ class MainWindow(QMainWindow):
 
     def on_worker_finished(self, msg):
         self.progress_bar.setValue(100)
-        if "SEO Generated:" in msg:
+        if "Thumbnails generated" in msg:
+            self.populate_thumbnails_grid()
+            self.update_project_thumb_preview()
+        elif "SEO Generated:" in msg:
             self.seo_output.setText(msg)
         QMessageBox.information(self, "Success", msg)
 

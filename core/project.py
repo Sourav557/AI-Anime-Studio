@@ -53,6 +53,8 @@ class Project:
     cast: List[Dict[str, Any]] = dataclasses.field(default_factory=list)
     story_so_far: str = ""
     segments: List[Segment] = dataclasses.field(default_factory=list)
+    thumbnails: List[str] = dataclasses.field(default_factory=list)
+    selected_thumbnail: Optional[str] = None
 
     def add_segment(self, segment: Segment) -> None:
         self.segments.append(segment)

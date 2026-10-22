@@ -1,17 +1,22 @@
-"""UI Sub-step 1 & 2: Main window shell, segments management screen, editing, and deletion."""
+"""UI Sub-step 1, 2 & 3: Run pipeline from UI with progress bar and cancel."""
 import sys
 import os
 import traceback
+import asyncio
 from PySide6.QtCore import Qt, Signal, QThread
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit
+    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem
 )
 
 from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
-from core.ffmpeg_utils import probe
+from core.transcribe import transcribe_video, attach_dialogue_to_segments
+from core.ai.script import generate_segment_narration, get_provider
+from core.audio.mixer import process_segment_audio_and_timing
+from core.render.long_video import render_long_video
+from core.jobs import JobRunner
 
 DARK_QSS = """
 QMainWindow {
@@ -63,27 +68,47 @@ QLineEdit {
 }
 """
 
-class WorkerThread(QThread):
-    finished = Signal(object)
-    error = Signal(Exception)
+class PipelineWorker(QThread):
     progress = Signal(float)
+    finished = Signal(str)
+    error = Signal(Exception)
 
-    def __init__(self, func, *args, **kwargs):
+    def __init__(self, project):
         super().__init__()
-        self.func = func
-        self.args = args
-        self.kwargs = kwargs
+        self.project = project
+        self.runner = JobRunner()
 
     def run(self):
         try:
-            def on_prog(p):
+            def prog(p):
                 self.progress.emit(p)
-            if "on_progress" in self.func.__code__.co_varnames:
-                self.kwargs["on_progress"] = on_prog
-            res = self.func(*self.args, **self.kwargs)
-            self.finished.emit(res)
+
+            prog(10.0)
+            if self.project.source_files:
+                video_path = self.project.source_files[0]
+                if os.path.exists(video_path) and self.project.source_type == "anime":
+                    dialogues = transcribe_video(video_path)
+                    attach_dialogue_to_segments(self.project.segments, dialogues)
+
+            prog(40.0)
+            provider = get_provider("mock")
+            generate_segment_narration(self.project, provider)
+
+            prog(70.0)
+            asyncio.run(process_segment_audio_and_timing(self.project, provider))
+
+            prog(90.0)
+            out_path = "out.mp4"
+            render_long_video(self.project, out_path)
+
+            save_project(self.project, "project.json")
+            prog(100.0)
+            self.finished.emit(out_path)
         except Exception as e:
             self.error.emit(e)
+
+    def cancel(self):
+        self.runner.cancel()
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -96,7 +121,7 @@ class MainWindow(QMainWindow):
                 self.project = load_project("project.json")
             except Exception:
                 pass
-        self.current_worker = None
+        self.pipeline_worker = None
 
         self.init_ui()
 
@@ -139,6 +164,15 @@ class MainWindow(QMainWindow):
         self.progress_bar = QProgressBar()
         self.progress_bar.setValue(0)
         proj_layout.addWidget(self.progress_bar)
+
+        self.btn_run_pipeline = QPushButton("Run Full Pipeline (Script -> Voice -> Render)")
+        self.btn_run_pipeline.clicked.connect(self.run_pipeline)
+        proj_layout.addWidget(self.btn_run_pipeline)
+
+        self.btn_cancel = QPushButton("Cancel Job")
+        self.btn_cancel.clicked.connect(self.cancel_job)
+        proj_layout.addWidget(self.btn_cancel)
+
         proj_layout.addStretch()
         self.stack.addWidget(self.page_project)
 
@@ -166,7 +200,7 @@ class MainWindow(QMainWindow):
         seg_layout.addLayout(btn_layout)
         self.stack.addWidget(self.page_segments)
 
-        # Placeholder pages for 2-5
+        # Placeholder pages for 3-5
         for name in ["Shorts", "Thumbnails", "Export", "Settings"]:
             p = QWidget()
             l = QVBoxLayout(p)
@@ -202,28 +236,18 @@ class MainWindow(QMainWindow):
         if path:
             self.project.source_files = [path]
             self.progress_bar.setValue(0)
-
-            def do_ingest():
-                return ingest_video(path)
-
-            self.current_worker = WorkerThread(do_ingest)
-            self.current_worker.progress.connect(self.progress_bar.setValue)
-            self.current_worker.finished.connect(self.on_ingest_finished)
-            self.current_worker.error.connect(self.show_error)
-            self.current_worker.start()
-
-    def on_ingest_finished(self, segments_data):
-        from core.project import Segment, Visual, Dialogue, Audio
-        self.project.segments = []
-        for s in segments_data:
-            v = Visual(**s["visual"])
-            d = [Dialogue(**dg) for dg in s["dialogue"]]
-            a = Audio(**s["audio"])
-            seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
-            self.project.add_segment(seg)
-        save_project(self.project, "project.json")
-        self.proj_label.setText(f"Imported video and detected {len(self.project.segments)} segments.")
-        QMessageBox.information(self, "Success", f"Video imported successfully with {len(self.project.segments)} segments!")
+            segments_data = ingest_video(path)
+            from core.project import Segment, Visual, Dialogue, Audio
+            self.project.segments = []
+            for s in segments_data:
+                v = Visual(**s["visual"])
+                d = [Dialogue(**dg) for dg in s["dialogue"]]
+                a = Audio(**s["audio"])
+                seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
+                self.project.add_segment(seg)
+            save_project(self.project, "project.json")
+            self.proj_label.setText(f"Imported video and detected {len(self.project.segments)} segments.")
+            QMessageBox.information(self, "Success", f"Video imported successfully with {len(self.project.segments)} segments!")
 
     def import_comic(self):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Folder")
@@ -246,18 +270,36 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 self.show_error(e)
 
+    def run_pipeline(self):
+        if not self.project.segments:
+            QMessageBox.warning(self, "Warning", "Please import a video or comic first.")
+            return
+
+        self.progress_bar.setValue(0)
+        self.pipeline_worker = PipelineWorker(self.project)
+        self.pipeline_worker.progress.connect(self.progress_bar.setValue)
+        self.pipeline_worker.finished.connect(self.on_pipeline_finished)
+        self.pipeline_worker.error.connect(self.show_error)
+        self.pipeline_worker.start()
+
+    def cancel_job(self):
+        if self.pipeline_worker and self.pipeline_worker.isRunning():
+            self.pipeline_worker.cancel()
+            self.pipeline_worker.terminate()
+            QMessageBox.information(self, "Cancelled", "Job cancelled by user.")
+
+    def on_pipeline_finished(self, out_path):
+        self.progress_bar.setValue(100)
+        QMessageBox.information(self, "Success", f"Full pipeline complete! Video rendered to {out_path}")
+
     def populate_segments_table(self):
         self.table_segments.setRowCount(len(self.project.segments))
         for row, seg in enumerate(self.project.segments):
             self.table_segments.setItem(row, 0, QTableWidgetItem(str(seg.id)))
             self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.start)))
             self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.end)))
-
-            narration_item = QTableWidgetItem(seg.narration)
-            self.table_segments.setItem(row, 3, narration_item)
-
-            edited_item = QTableWidgetItem("Yes" if seg.user_edited else "No")
-            self.table_segments.setItem(row, 4, edited_item)
+            self.table_segments.setItem(row, 3, QTableWidgetItem(seg.narration))
+            self.table_segments.setItem(row, 4, QTableWidgetItem("Yes" if seg.user_edited else "No"))
 
     def save_segment_edits(self):
         for row in range(self.table_segments.rowCount()):
@@ -266,7 +308,6 @@ class MainWindow(QMainWindow):
                 continue
             seg_id = int(seg_id_item.text())
             new_narration = self.table_segments.item(row, 3).text()
-
             seg = self.project.get_segment(seg_id)
             if seg and seg.narration != new_narration:
                 seg.narration = new_narration

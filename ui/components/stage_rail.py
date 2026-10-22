@@ -1,4 +1,4 @@
-"""Stage Rail sidebar using design system tokens for theme-aware colors, left accent border indicator, and thin progress bars."""
+"""Stage Rail sidebar with Voice Studio inserted between Script and Export in Pipeline."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QProgressBar, QHBoxLayout, QSizePolicy
 from ui.theme.tokens import TOKENS
@@ -6,6 +6,7 @@ from ui.theme.tokens import TOKENS
 PIPELINE_ITEMS = [
     ("Ingest", "Media & Import", 0),
     ("Script", "Script & Segments", 1),
+    ("Voice", "Voice Studio", 7),
     ("Export", "SEO & Export", 4),
 ]
 

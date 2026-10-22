@@ -6,6 +6,7 @@ import sys
 import logging
 from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
+from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -28,6 +29,13 @@ def main():
     parser_ingest.add_argument("--threshold", type=float, default=27.0, help="Scene detect threshold")
     parser_ingest.add_argument("--min-scene-len", type=float, default=1.5, help="Min scene length in seconds")
 
+    # transcribe command
+    parser_transcribe = subparsers.add_parser("transcribe", help="Transcribe project video and attach dialogue")
+    parser_transcribe.add_argument("project_path", help="Path to project json file")
+    parser_transcribe.add_argument("--model", default="small", help="Whisper model size")
+    parser_transcribe.add_argument("--device", default="cpu", help="Computation device (cpu/cuda)")
+    parser_transcribe.add_argument("--compute-type", default="int8", help="Compute type (int8/float16)")
+
     args = parser.parse_args()
 
     if args.command == "project-new":
@@ -49,7 +57,6 @@ def main():
                 print(f"Error: Video file not found: {args.video_path}", file=sys.stderr)
                 sys.exit(1)
 
-            # Try cache first
             settings = {"threshold": args.threshold, "min_scene_len": args.min_scene_len}
             cache_key = get_cache_key(args.video_path, settings)
             cached_segments = get_cached_result("logs/cache", cache_key)
@@ -65,7 +72,6 @@ def main():
                 )
                 set_cached_result("logs/cache", cache_key, segments_data)
 
-            # Load or create project
             if os.path.exists(args.out):
                 proj = load_project(args.out)
             else:
@@ -98,6 +104,50 @@ def main():
 
         except Exception as e:
             print(f"Error during ingest: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "transcribe":
+        try:
+            if not os.path.exists(args.project_path):
+                print(f"Error: Project file not found: {args.project_path}", file=sys.stderr)
+                sys.exit(1)
+
+            proj = load_project(args.project_path)
+            if not proj.source_files:
+                print("Error: Project has no source files.", file=sys.stderr)
+                sys.exit(1)
+
+            video_path = proj.source_files[0]
+            if not os.path.exists(video_path):
+                print(f"Error: Source video file not found: {video_path}", file=sys.stderr)
+                sys.exit(1)
+
+            settings = {"model": args.model, "device": args.device, "compute_type": args.compute_type}
+            cache_key = get_cache_key(video_path, settings)
+            cached_dialogues = get_cached_result("logs/cache", cache_key)
+
+            if cached_dialogues is not None:
+                print("Using cached transcription result.")
+                dialogues = cached_dialogues
+            else:
+                dialogues = transcribe_video(
+                    video_path,
+                    model_size=args.model,
+                    device=args.device,
+                    compute_type=args.compute_type
+                )
+                set_cached_result("logs/cache", cache_key, dialogues)
+
+            attach_dialogue_to_segments(proj.segments, dialogues)
+            save_project(proj, args.project_path)
+
+            print(f"Transcribed and attached dialogue to project segments:")
+            for seg in proj.segments:
+                dlg_texts = [d.text for d in seg.dialogue]
+                print(f"Segment ID {seg.id} ({seg.visual.start}s - {seg.visual.end}s): {dlg_texts}")
+
+        except Exception as e:
+            print(f"Error during transcription: {e}", file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

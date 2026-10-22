@@ -27,69 +27,7 @@ from core.preflight import run_preflight_checks
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.jobs import JobQueue
 
-DARK_THEME_QSS = """
-QMainWindow {
-    background-color: #121212;
-    color: #e0e0e0;
-}
-QWidget {
-    background-color: #1e1e1e;
-    color: #e0e0e0;
-    font-family: 'Segoe UI', Arial, sans-serif;
-    font-size: 13px;
-}
-QListWidget, QTableWidget, QComboBox, QLineEdit, QTextEdit {
-    background-color: #252526;
-    border: 1px solid #333333;
-    color: #ffffff;
-    border-radius: 4px;
-    padding: 4px;
-}
-QListWidget::item:selected, QTableWidget::item:selected {
-    background-color: #007acc;
-    color: #ffffff;
-}
-QPushButton {
-    background-color: #0e639c;
-    color: #ffffff;
-    border: none;
-    padding: 6px 14px;
-    border-radius: 4px;
-    font-weight: 600;
-}
-QPushButton:hover {
-    background-color: #1177bb;
-}
-QPushButton:pressed {
-    background-color: #094771;
-}
-QLabel {
-    color: #cccccc;
-    background-color: transparent;
-}
-QProgressBar {
-    border: 1px solid #333333;
-    border-radius: 4px;
-    text-align: center;
-    color: white;
-    background-color: #252526;
-}
-QProgressBar::chunk {
-    background-color: #0e639c;
-    border-radius: 3px;
-}
-QToolBar {
-    background-color: #181818;
-    border-bottom: 1px solid #333333;
-    spacing: 6px;
-    padding: 4px;
-}
-QStatusBar {
-    background-color: #007acc;
-    color: white;
-    font-weight: bold;
-}
-"""
+from ui.theme.tokens import generate_stylesheet
 
 class WorkerThread(QThread):
     progress = Signal(float)
@@ -638,7 +576,7 @@ def exception_hook(exctype, value, tb):
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     app = QApplication(sys.argv)
-    app.setStyleSheet(DARK_THEME_QSS)
+    app.setStyleSheet(generate_stylesheet("dark"))
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

@@ -1,15 +1,15 @@
-"""Anime AI Studio: Fully functional GUI with thumbnail persistence, preview grid, export, and selection."""
+"""Professional Commercial UI Layout & Theme for Anime AI Studio (PySide6 LGPL)."""
 import sys
 import os
 import traceback
 import asyncio
-from PySide6.QtCore import Qt, Signal, QThread
-from PySide6.QtGui import QPixmap, QImage
+from PySide6.QtCore import Qt, Signal, QThread, QSize
+from PySide6.QtGui import QPixmap, QIcon, QAction
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
     QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox,
-    QGridLayout, QScrollArea
+    QGridLayout, QScrollArea, QSplitter, QToolBar, QMenuBar, QMenu, QStatusBar, QSlider
 )
 
 from core.project import Project, save_project, load_project
@@ -23,67 +23,80 @@ from core.thumbnails.compose import compose_thumbnails
 from core.ai.seo import generate_seo_metadata
 from core.jobs import JobRunner
 
-DARK_QSS = """
+DARK_THEME_QSS = """
 QMainWindow {
-    background-color: #1e1e1e;
-    color: #ffffff;
+    background-color: #121212;
+    color: #e0e0e0;
 }
 QWidget {
     background-color: #1e1e1e;
-    color: #ffffff;
-    font-family: Arial;
-    font-size: 14px;
+    color: #e0e0e0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 13px;
 }
-QListWidget, QTableWidget, QComboBox {
+QListWidget, QTableWidget, QComboBox, QLineEdit {
     background-color: #252526;
     border: 1px solid #333333;
     color: #ffffff;
-    gridline-color: #333333;
+    border-radius: 4px;
+    padding: 4px;
 }
 QListWidget::item:selected, QTableWidget::item:selected {
     background-color: #007acc;
+    color: #ffffff;
 }
 QPushButton {
     background-color: #0e639c;
     color: #ffffff;
     border: none;
-    padding: 8px 16px;
+    padding: 6px 14px;
     border-radius: 4px;
+    font-weight: 600;
 }
 QPushButton:hover {
     background-color: #1177bb;
 }
+QPushButton:pressed {
+    background-color: #094771;
+}
 QLabel {
     color: #cccccc;
+    background-color: transparent;
 }
 QProgressBar {
     border: 1px solid #333333;
     border-radius: 4px;
     text-align: center;
     color: white;
+    background-color: #252526;
 }
 QProgressBar::chunk {
     background-color: #0e639c;
+    border-radius: 3px;
 }
-QLineEdit, QComboBox {
-    background-color: #3c3c3c;
-    color: white;
-    border: 1px solid #555555;
+QToolBar {
+    background-color: #181818;
+    border-bottom: 1px solid #333333;
+    spacing: 6px;
     padding: 4px;
+}
+QStatusBar {
+    background-color: #007acc;
+    color: white;
+    font-weight: bold;
 }
 """
 
-class PipelineWorker(QThread):
+class WorkerThread(QThread):
     progress = Signal(float)
     finished = Signal(str)
     error = Signal(Exception)
 
-    def __init__(self, project, task_type="long", extra_arg=None):
+    def __init__(self, project, task_type, extra_arg=None):
         super().__init__()
         self.project = project
         self.task_type = task_type
         self.extra_arg = extra_arg
-        self.runner = JobRunner()
 
     def run(self):
         try:
@@ -92,9 +105,9 @@ class PipelineWorker(QThread):
 
             if self.task_type == "long":
                 prog(10.0)
-                if self.project.source_files:
+                if self.project.source_files and self.project.source_type == "anime":
                     video_path = self.project.source_files[0]
-                    if os.path.exists(video_path) and self.project.source_type == "anime":
+                    if os.path.exists(video_path):
                         dialogues = transcribe_video(video_path)
                         attach_dialogue_to_segments(self.project.segments, dialogues)
 
@@ -111,7 +124,7 @@ class PipelineWorker(QThread):
 
                 save_project(self.project, "project.json")
                 prog(100.0)
-                self.finished.emit(f"Long video rendered to {out_path}")
+                self.finished.emit(f"Long video successfully rendered to {out_path}")
 
             elif self.task_type == "shorts":
                 prog(20.0)
@@ -126,7 +139,6 @@ class PipelineWorker(QThread):
                 out_dir = self.extra_arg or "thumbs_out"
                 provider = get_provider(self.project.settings.get("llm", "mock"))
                 files = compose_thumbnails(self.project, output_dir=out_dir, llm_provider=provider)
-                # Store relative paths in project
                 rel_files = [os.path.relpath(f, os.getcwd()) for f in files]
                 self.project.thumbnails = rel_files
                 if rel_files and not self.project.selected_thumbnail:
@@ -145,291 +157,242 @@ class PipelineWorker(QThread):
         except Exception as e:
             self.error.emit(e)
 
-    def cancel(self):
-        self.runner.cancel()
-
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Anime AI Studio")
-        self.resize(1024, 768)
+        self.setWindowTitle("Anime AI Studio - Professional Edition")
+        self.setMinimumSize(1280, 720)
+        self.resize(1280, 720)
+
         self.project = Project()
         if os.path.exists("project.json"):
             try:
                 self.project = load_project("project.json")
             except Exception:
                 pass
-        self.pipeline_worker = None
 
+        self.worker = None
         self.init_ui()
 
     def init_ui(self):
+        # Top Menu Bar
+        menubar = self.menuBar()
+        file_menu = menubar.addMenu("File")
+
+        act_new = QAction("New Project", self)
+        act_new.triggered.connect(self.new_project)
+        file_menu.addAction(act_new)
+
+        act_open = QAction("Open Project...", self)
+        act_open.triggered.connect(self.open_project)
+        file_menu.addAction(act_open)
+
+        act_save = QAction("Save Project", self)
+        act_save.triggered.connect(self.save_project_file)
+        file_menu.addAction(act_save)
+
+        help_menu = menubar.addMenu("Help")
+        act_about = QAction("About / Licenses", self)
+        act_about.triggered.connect(self.show_about)
+        help_menu.addAction(act_about)
+
+        # Top Toolbar
+        toolbar = QToolBar("Main Toolbar", self)
+        self.addToolBar(toolbar)
+
+        btn_tb_new = QPushButton("New")
+        btn_tb_new.clicked.connect(self.new_project)
+        toolbar.addWidget(btn_tb_new)
+
+        btn_tb_open = QPushButton("Open")
+        btn_tb_open.clicked.connect(self.open_project)
+        toolbar.addWidget(btn_tb_open)
+
+        toolbar.addSeparator()
+        self.lbl_proj_title = QLabel(f"  Project: {self.project.name}  ")
+        toolbar.addWidget(self.lbl_proj_title)
+
+        toolbar.addSeparator()
+        btn_tb_export = QPushButton("Export Video")
+        btn_tb_export.setStyleSheet("background-color: #2b579a;")
+        btn_tb_export.clicked.connect(lambda: self.start_pipeline("long", "out.mp4"))
+        toolbar.addWidget(btn_tb_export)
+
+        # Central Workspace Splitter
         central_widget = QWidget()
         main_layout = QHBoxLayout(central_widget)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
+        # Left Sidebar (Icon Tabs)
         self.sidebar = QListWidget()
-        self.sidebar.addItems(["Project & Import", "Segments", "Shorts", "Thumbnails", "Export", "Settings"])
-        self.sidebar.setFixedWidth(200)
-        self.sidebar.currentRowChanged.connect(self.switch_page)
+        self.sidebar.addItems(["Media & Import", "Script & Segments", "Shorts", "Thumbnails", "SEO & Export", "Settings"])
+        self.sidebar.setFixedWidth(180)
+        self.sidebar.currentRowChanged.connect(self.switch_tab)
         main_layout.addWidget(self.sidebar)
 
+        # Center/Right Editor Workspace Stack
         self.stack = QStackedWidget()
 
-        # Page 0: Project & Import
-        self.page_project = QWidget()
-        proj_layout = QVBoxLayout(self.page_project)
-        self.proj_label = QLabel(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
-        proj_layout.addWidget(self.proj_label)
-
-        self.selected_thumb_preview = QLabel("No Selected Thumbnail")
-        self.selected_thumb_preview.setFixedSize(320, 180)
-        self.selected_thumb_preview.setStyleSheet("border: 1px solid #555; background: #222;")
-        self.selected_thumb_preview.setAlignment(Qt.AlignCenter)
-        proj_layout.addWidget(QLabel("Selected Thumbnail Preview:"))
-        proj_layout.addWidget(self.selected_thumb_preview)
-        self.update_project_thumb_preview()
-
-        self.btn_new = QPushButton("New Project")
-        self.btn_new.clicked.connect(self.new_project)
-        proj_layout.addWidget(self.btn_new)
-
-        self.btn_open = QPushButton("Open Project")
-        self.btn_open.clicked.connect(self.open_project)
-        proj_layout.addWidget(self.btn_open)
-
-        self.btn_import_video = QPushButton("Import Video File")
+        # Tab 0: Media & Import
+        self.page_media = QWidget()
+        m_layout = QVBoxLayout(self.page_media)
+        m_layout.addWidget(QLabel("<b>Project Media Assets & Ingestion</b>"))
+        self.btn_import_video = QPushButton("Import Video File (Anime Recap)")
         self.btn_import_video.clicked.connect(self.import_video)
-        proj_layout.addWidget(self.btn_import_video)
+        m_layout.addWidget(self.btn_import_video)
 
-        self.btn_import_comic = QPushButton("Import Comic Folder")
+        self.btn_import_comic = QPushButton("Import Comic Folder (Webtoon Recap)")
         self.btn_import_comic.clicked.connect(self.import_comic)
-        proj_layout.addWidget(self.btn_import_comic)
+        m_layout.addWidget(self.btn_import_comic)
 
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setValue(0)
-        proj_layout.addWidget(self.progress_bar)
+        m_layout.addWidget(QLabel("Selected Thumbnail Preview:"))
+        self.media_thumb_preview = QLabel("No Thumbnail")
+        self.media_thumb_preview.setFixedSize(320, 180)
+        self.media_thumb_preview.setStyleSheet("border: 1px solid #444; background: #111;")
+        self.media_thumb_preview.setAlignment(Qt.AlignCenter)
+        m_layout.addWidget(self.media_thumb_preview)
+        m_layout.addStretch()
+        self.stack.addWidget(self.page_media)
 
-        self.btn_run_pipeline = QPushButton("Run Full Pipeline (Script -> Voice -> Render)")
-        self.btn_run_pipeline.clicked.connect(lambda: self.start_worker("long", "out.mp4"))
-        proj_layout.addWidget(self.btn_run_pipeline)
-
-        self.btn_cancel = QPushButton("Cancel Job")
-        self.btn_cancel.clicked.connect(self.cancel_job)
-        proj_layout.addWidget(self.btn_cancel)
-
-        proj_layout.addStretch()
-        self.stack.addWidget(self.page_project)
-
-        # Page 1: Segments Screen
+        # Tab 1: Script & Segments
         self.page_segments = QWidget()
-        seg_layout = QVBoxLayout(self.page_segments)
+        s_layout = QVBoxLayout(self.page_segments)
+        s_layout.addWidget(QLabel("<b>Segment Narration & Timeline Script Editor</b>"))
         self.table_segments = QTableWidget()
         self.table_segments.setColumnCount(5)
-        self.table_segments.setHorizontalHeaderLabels(["ID", "Start (s)", "End (s)", "Narration", "User Edited"])
-        seg_layout.addWidget(self.table_segments)
+        self.table_segments.setHorizontalHeaderLabels(["ID", "Start (s)", "End (s)", "Narration", "Edited"])
+        s_layout.addWidget(self.table_segments)
 
-        btn_layout = QHBoxLayout()
-        self.btn_refresh_segs = QPushButton("Refresh Segments")
-        self.btn_refresh_segs.clicked.connect(self.populate_segments_table)
-        btn_layout.addWidget(self.btn_refresh_segs)
+        s_btn_layout = QHBoxLayout()
+        btn_ref_seg = QPushButton("Refresh Segments")
+        btn_ref_seg.clicked.connect(self.populate_segments_table)
+        s_btn_layout.addWidget(btn_ref_seg)
 
-        self.btn_save_segs = QPushButton("Save Segment Edits")
-        self.btn_save_segs.clicked.connect(self.save_segment_edits)
-        btn_layout.addWidget(self.btn_save_segs)
+        btn_save_seg = QPushButton("Save Edits")
+        btn_save_seg.clicked.connect(self.save_segment_edits)
+        s_btn_layout.addWidget(btn_save_seg)
 
-        self.btn_del_seg = QPushButton("Delete Selected Segment")
-        self.btn_del_seg.clicked.connect(self.delete_segment)
-        btn_layout.addWidget(self.btn_del_seg)
-
-        seg_layout.addLayout(btn_layout)
+        btn_del_seg = QPushButton("Delete Segment")
+        btn_del_seg.clicked.connect(self.delete_segment)
+        s_btn_layout.addWidget(btn_del_seg)
+        s_layout.addLayout(s_btn_layout)
         self.stack.addWidget(self.page_segments)
 
-        # Page 2: Shorts Screen
+        # Tab 2: Shorts
         self.page_shorts = QWidget()
-        shorts_layout = QVBoxLayout(self.page_shorts)
-        shorts_layout.addWidget(QLabel("Vertical Shorts Generator (9:16 Reframe & Captions)"))
-        self.btn_gen_shorts = QPushButton("Generate Shorts from Project")
-        self.btn_gen_shorts.clicked.connect(lambda: self.start_worker("shorts", "shorts_out"))
-        shorts_layout.addWidget(self.btn_gen_shorts)
-        shorts_layout.addStretch()
+        sh_layout = QVBoxLayout(self.page_shorts)
+        sh_layout.addWidget(QLabel("<b>Vertical Shorts Generator (9:16 Reframe & Animated Captions)</b>"))
+        btn_gen_shorts = QPushButton("Generate Vertical Shorts")
+        btn_gen_shorts.clicked.connect(lambda: self.start_pipeline("shorts", "shorts_out"))
+        sh_layout.addWidget(btn_gen_shorts)
+        sh_layout.addStretch()
         self.stack.addWidget(self.page_shorts)
 
-        # Page 3: Thumbnails Screen
+        # Tab 3: Thumbnails
         self.page_thumbs = QWidget()
-        thumbs_layout = QVBoxLayout(self.page_thumbs)
-        thumbs_layout.addWidget(QLabel("Thumbnail Generator (AI Best Frame & Composition)"))
-
-        self.btn_gen_thumbs = QPushButton("Generate Thumbnails")
-        self.btn_gen_thumbs.clicked.connect(lambda: self.start_worker("thumbnails", "thumbs_out"))
-        thumbs_layout.addWidget(self.btn_gen_thumbs)
+        t_layout = QVBoxLayout(self.page_thumbs)
+        t_layout.addWidget(QLabel("<b>AI Thumbnail Generator & Variant Selector</b>"))
+        btn_gen_thumbs = QPushButton("Generate Thumbnails")
+        btn_gen_thumbs.clicked.connect(lambda: self.start_pipeline("thumbnails", "thumbs_out"))
+        t_layout.addWidget(btn_gen_thumbs)
 
         self.thumbs_scroll = QScrollArea()
         self.thumbs_scroll.setWidgetResizable(True)
         self.thumbs_container = QWidget()
         self.thumbs_grid = QGridLayout(self.thumbs_container)
         self.thumbs_scroll.setWidget(self.thumbs_container)
-        thumbs_layout.addWidget(self.thumbs_scroll)
-
-        thumb_btn_layout = QHBoxLayout()
-        self.btn_refresh_thumbs = QPushButton("Refresh Thumbnails View")
-        self.btn_refresh_thumbs.clicked.connect(self.populate_thumbnails_grid)
-        thumb_btn_layout.addWidget(self.btn_refresh_thumbs)
-        thumbs_layout.addLayout(thumb_btn_layout)
-
+        t_layout.addWidget(self.thumbs_scroll)
         self.stack.addWidget(self.page_thumbs)
 
-        # Page 4: Export & SEO Screen
-        self.page_export = QWidget()
-        export_layout = QVBoxLayout(self.page_export)
-        export_layout.addWidget(QLabel("SEO Metadata & Publishing Export"))
+        # Tab 4: SEO & Export
+        self.page_seo = QWidget()
+        e_layout = QVBoxLayout(self.page_seo)
+        e_layout.addWidget(QLabel("<b>SEO Metadata & Publishing Export</b>"))
 
         self.export_thumb_preview = QLabel("No Selected Thumbnail")
         self.export_thumb_preview.setFixedSize(320, 180)
-        self.export_thumb_preview.setStyleSheet("border: 1px solid #555; background: #222;")
-        self.export_thumb_preview.setAlignment(Qt.AlignCenter)
-        export_layout.addWidget(QLabel("Selected Thumbnail for Export:"))
-        export_layout.addWidget(self.export_thumb_preview)
+        self.export_thumb_preview.setStyleSheet("border: 1px solid #444; background: #111;")
+        e_layout.addWidget(self.export_thumb_preview)
 
-        self.btn_gen_seo = QPushButton("Generate SEO Metadata")
-        self.btn_gen_seo.clicked.connect(lambda: self.start_worker("seo"))
-        export_layout.addWidget(self.btn_gen_seo)
+        btn_gen_seo = QPushButton("Generate YouTube SEO Metadata")
+        btn_gen_seo.clicked.connect(lambda: self.start_pipeline("seo"))
+        e_layout.addWidget(btn_gen_seo)
 
-        self.seo_output = QLineEdit()
-        self.seo_output.setReadOnly(True)
-        export_layout.addWidget(QLabel("SEO Result / Tags:"))
-        export_layout.addWidget(self.seo_output)
-        export_layout.addStretch()
-        self.stack.addWidget(self.page_export)
+        self.seo_result_box = QLineEdit()
+        self.seo_result_box.setReadOnly(True)
+        e_layout.addWidget(QLabel("Generated SEO Title & Tags:"))
+        e_layout.addWidget(self.seo_result_box)
+        e_layout.addStretch()
+        self.stack.addWidget(self.page_seo)
 
-        # Page 5: Settings Screen
+        # Tab 5: Settings
         self.page_settings = QWidget()
-        settings_layout = QVBoxLayout(self.page_settings)
-        settings_layout.addWidget(QLabel("Application Settings"))
-
-        settings_layout.addWidget(QLabel("LLM Provider:"))
+        st_layout = QVBoxLayout(self.page_settings)
+        st_layout.addWidget(QLabel("<b>Application Preferences & LLM Settings</b>"))
+        st_layout.addWidget(QLabel("LLM Provider:"))
         self.combo_llm = QComboBox()
         self.combo_llm.addItems(["mock", "anthropic", "openai", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
-        settings_layout.addWidget(self.combo_llm)
+        st_layout.addWidget(self.combo_llm)
 
-        settings_layout.addWidget(QLabel("TTS Voice:"))
+        st_layout.addWidget(QLabel("TTS Voice:"))
         self.input_voice = QLineEdit(self.project.settings.get("voice", "en-US-ChristopherNeural"))
-        settings_layout.addWidget(self.input_voice)
+        st_layout.addWidget(self.input_voice)
 
-        self.btn_save_settings = QPushButton("Save Settings")
-        self.btn_save_settings.clicked.connect(self.save_settings)
-        settings_layout.addWidget(self.btn_save_settings)
-
-        settings_layout.addStretch()
+        btn_save_st = QPushButton("Save Settings")
+        btn_save_st.clicked.connect(self.save_settings)
+        st_layout.addWidget(btn_save_st)
+        st_layout.addStretch()
         self.stack.addWidget(self.page_settings)
 
         main_layout.addWidget(self.stack)
         self.setCentralWidget(central_widget)
 
-    def switch_page(self, index):
+        # Status Bar
+        self.statusbar = QStatusBar()
+        self.setStatusBar(self.statusbar)
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setFixedWidth(200)
+        self.progress_bar.setValue(0)
+        self.statusbar.addPermanentWidget(self.progress_bar)
+        self.statusbar.showMessage("Ready")
+
+        self.update_previews()
+
+    def switch_tab(self, index):
         if index == 1:
             self.populate_segments_table()
         elif index == 3:
             self.populate_thumbnails_grid()
         elif index == 4:
-            self.update_export_thumb_preview()
+            self.update_previews()
         self.stack.setCurrentIndex(index)
 
-    def update_project_thumb_preview(self):
-        if self.project.selected_thumbnail and os.path.exists(self.project.selected_thumbnail):
-            pixmap = QPixmap(self.project.selected_thumbnail).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.selected_thumb_preview.setPixmap(pixmap)
-        else:
-            self.selected_thumb_preview.setText("No Selected Thumbnail")
-            self.selected_thumb_preview.setPixmap(QPixmap())
-
-    def update_export_thumb_preview(self):
-        if self.project.selected_thumbnail and os.path.exists(self.project.selected_thumbnail):
-            pixmap = QPixmap(self.project.selected_thumbnail).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            self.export_thumb_preview.setPixmap(pixmap)
-        else:
-            self.export_thumb_preview.setText("No Selected Thumbnail")
-            self.export_thumb_preview.setPixmap(QPixmap())
-
-    def populate_thumbnails_grid(self):
-        # Clear existing layout items
-        while self.thumbs_grid.count():
-            item = self.thumbs_grid.takeAt(0)
-            widget = item.widget()
-            if widget:
-                widget.deleteLater()
-
-        thumbnails = getattr(self.project, "thumbnails", [])
-        if not thumbnails:
-            self.thumbs_grid.addWidget(QLabel("No thumbnails generated yet. Click 'Generate Thumbnails' above."), 0, 0)
-            return
-
-        for idx, thumb_path in enumerate(thumbnails):
-            cell_widget = QWidget()
-            cell_layout = QVBoxLayout(cell_widget)
-
-            lbl = QLabel()
-            lbl.setFixedSize(240, 135)
-            lbl.setStyleSheet("border: 1px solid #555; background: #222;")
-            if os.path.exists(thumb_path):
-                pixmap = QPixmap(thumb_path).scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-                lbl.setPixmap(pixmap)
-            else:
-                lbl.setText("Missing file")
-            cell_layout.addWidget(lbl)
-
-            is_selected = (thumb_path == self.project.selected_thumbnail)
-            status_text = " [SELECTED]" if is_selected else ""
-            cell_layout.addWidget(QLabel(f"Variant {idx+1}{status_text}"))
-
-            btn_select = QPushButton("Set as Selected")
-            btn_select.clicked.connect(lambda checked=False, p=thumb_path: self.set_selected_thumbnail(p))
-            cell_layout.addWidget(btn_select)
-
-            btn_export = QPushButton("Export / Copy")
-            btn_export.clicked.connect(lambda checked=False, p=thumb_path: self.export_thumbnail(p))
-            cell_layout.addWidget(btn_export)
-
-            row = idx // 3
-            col = idx % 3
-            self.thumbs_grid.addWidget(cell_widget, row, col)
-
-    def set_selected_thumbnail(self, path):
-        self.project.selected_thumbnail = path
-        save_project(self.project, "project.json")
-        self.update_project_thumb_preview()
-        self.populate_thumbnails_grid()
-        QMessageBox.information(self, "Success", f"Selected thumbnail updated to {path}")
-
-    def export_thumbnail(self, path):
-        dest, _ = QFileDialog.getSaveFileName(self, "Export Thumbnail", "thumbnail_export.jpg", "JPEG Files (*.jpg);;PNG Files (*.png)")
-        if dest:
-            try:
-                import shutil
-                shutil.copy(path, dest)
-                # Check size under 2MB
-                size_mb = os.path.getsize(dest) / (1024 * 1024)
-                QMessageBox.information(self, "Success", f"Thumbnail exported successfully to {dest} ({size_mb:.2f} MB)")
-            except Exception as e:
-                self.show_error(e)
-
     def new_project(self):
-        self.project = Project(name="new_project")
+        self.project = Project(name="professional_project")
         save_project(self.project, "project.json")
-        self.proj_label.setText("New project created and saved to project.json")
-        self.update_project_thumb_preview()
-        QMessageBox.information(self, "Success", "New project created!")
+        self.lbl_proj_title.setText(f"  Project: {self.project.name}  ")
+        self.update_previews()
+        QMessageBox.information(self, "Success", "New project initialized successfully.")
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Project", "", "JSON Files (*.json)")
         if path:
             try:
                 self.project = load_project(path)
-                self.proj_label.setText(f"Loaded project: {self.project.name} ({len(self.project.segments)} segments)")
-                self.update_project_thumb_preview()
-                QMessageBox.information(self, "Success", f"Loaded project: {self.project.name}")
+                self.lbl_proj_title.setText(f"  Project: {self.project.name}  ")
+                self.update_previews()
+                QMessageBox.information(self, "Success", f"Opened project: {self.project.name}")
             except Exception as e:
                 self.show_error(e)
+
+    def save_project_file(self):
+        try:
+            save_project(self.project, "project.json")
+            QMessageBox.information(self, "Success", "Project saved successfully to project.json")
+        except Exception as e:
+            self.show_error(e)
 
     def import_video(self):
         path, _ = QFileDialog.getOpenFileName(self, "Import Video", "", "Video Files (*.mp4 *.mkv *.avi)")
@@ -437,6 +400,7 @@ class MainWindow(QMainWindow):
             self.project.source_files = [path]
             self.project.source_type = "anime"
             self.progress_bar.setValue(0)
+            self.statusbar.showMessage("Ingesting video...")
             segments_data = ingest_video(path)
             from core.project import Segment, Visual, Dialogue, Audio
             self.project.segments = []
@@ -447,8 +411,8 @@ class MainWindow(QMainWindow):
                 seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
                 self.project.add_segment(seg)
             save_project(self.project, "project.json")
-            self.proj_label.setText(f"Imported video and detected {len(self.project.segments)} segments.")
-            QMessageBox.information(self, "Success", f"Video imported successfully with {len(self.project.segments)} segments!")
+            self.statusbar.showMessage("Video ingested successfully.")
+            QMessageBox.information(self, "Success", f"Video imported with {len(self.project.segments)} segments.")
 
     def import_comic(self):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Folder")
@@ -467,36 +431,32 @@ class MainWindow(QMainWindow):
                     seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
                     self.project.add_segment(seg)
                 save_project(self.project, "project.json")
-                self.proj_label.setText(f"Imported comic folder with {len(self.project.segments)} panels.")
-                QMessageBox.information(self, "Success", f"Comic imported with {len(self.project.segments)} panels!")
+                self.statusbar.showMessage("Comic imported successfully.")
+                QMessageBox.information(self, "Success", f"Comic imported with {len(self.project.segments)} panels.")
             except Exception as e:
                 self.show_error(e)
 
-    def start_worker(self, task_type, extra_arg=None):
+    def start_pipeline(self, task_type, extra_arg=None):
         if task_type != "seo" and not self.project.segments:
             QMessageBox.warning(self, "Warning", "Please import a video or comic first.")
             return
 
         self.progress_bar.setValue(0)
-        self.pipeline_worker = PipelineWorker(self.project, task_type, extra_arg)
-        self.pipeline_worker.progress.connect(self.progress_bar.setValue)
-        self.pipeline_worker.finished.connect(self.on_worker_finished)
-        self.pipeline_worker.error.connect(self.show_error)
-        self.pipeline_worker.start()
-
-    def cancel_job(self):
-        if self.pipeline_worker and self.pipeline_worker.isRunning():
-            self.pipeline_worker.cancel()
-            self.pipeline_worker.terminate()
-            QMessageBox.information(self, "Cancelled", "Job cancelled by user.")
+        self.statusbar.showMessage(f"Running {task_type} task...")
+        self.worker = WorkerThread(self.project, task_type, extra_arg)
+        self.worker.progress.connect(self.progress_bar.setValue)
+        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.error.connect(self.show_error)
+        self.worker.start()
 
     def on_worker_finished(self, msg):
         self.progress_bar.setValue(100)
+        self.statusbar.showMessage("Ready")
         if "Thumbnails generated" in msg:
             self.populate_thumbnails_grid()
-            self.update_project_thumb_preview()
+            self.update_previews()
         elif "SEO Generated:" in msg:
-            self.seo_output.setText(msg)
+            self.seo_result_box.setText(msg)
         QMessageBox.information(self, "Success", msg)
 
     def populate_segments_table(self):
@@ -519,42 +479,95 @@ class MainWindow(QMainWindow):
             if seg and seg.narration != new_narration:
                 seg.narration = new_narration
                 seg.user_edited = True
-
         save_project(self.project, "project.json")
         self.populate_segments_table()
-        QMessageBox.information(self, "Success", "Segment edits saved successfully!")
+        QMessageBox.information(self, "Success", "Segment edits saved.")
 
     def delete_segment(self):
-        selected_rows = self.table_segments.selectionModel().selectedRows()
-        if not selected_rows:
-            QMessageBox.warning(self, "Warning", "Please select a segment to delete.")
+        selected = self.table_segments.selectionModel().selectedRows()
+        if not selected:
+            QMessageBox.warning(self, "Warning", "Select a segment to delete.")
             return
-
-        row = selected_rows[0].row()
+        row = selected[0].row()
         seg_id = int(self.table_segments.item(row, 0).text())
         self.project.segments = [s for s in self.project.segments if s.id != seg_id]
         save_project(self.project, "project.json")
         self.populate_segments_table()
-        QMessageBox.information(self, "Success", f"Segment ID {seg_id} deleted.")
+        QMessageBox.information(self, "Success", f"Segment {seg_id} deleted.")
+
+    def populate_thumbnails_grid(self):
+        while self.thumbs_grid.count():
+            item = self.thumbs_grid.takeAt(0)
+            w = item.widget()
+            if w:
+                w.deleteLater()
+
+        thumbnails = getattr(self.project, "thumbnails", [])
+        if not thumbnails:
+            self.thumbs_grid.addWidget(QLabel("No thumbnails generated yet."), 0, 0)
+            return
+
+        for idx, path in enumerate(thumbnails):
+            cell = QWidget()
+            clayout = QVBoxLayout(cell)
+            lbl = QLabel()
+            lbl.setFixedSize(240, 135)
+            lbl.setStyleSheet("border: 1px solid #444; background: #111;")
+            if os.path.exists(path):
+                lbl.setPixmap(QPixmap(path).scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            clayout.addWidget(lbl)
+
+            sel_str = " [SELECTED]" if path == self.project.selected_thumbnail else ""
+            clayout.addWidget(QLabel(f"Variant {idx+1}{sel_str}"))
+
+            btn_sel = QPushButton("Select")
+            btn_sel.clicked.connect(lambda checked=False, p=path: self.set_selected_thumb(p))
+            clayout.addWidget(btn_sel)
+
+            row = idx // 3
+            col = idx % 3
+            self.thumbs_grid.addWidget(cell, row, col)
+
+    def set_selected_thumb(self, path):
+        self.project.selected_thumbnail = path
+        save_project(self.project, "project.json")
+        self.update_previews()
+        self.populate_thumbnails_grid()
+        QMessageBox.information(self, "Success", "Selected thumbnail updated.")
+
+    def update_previews(self):
+        if self.project.selected_thumbnail and os.path.exists(self.project.selected_thumbnail):
+            pm = QPixmap(self.project.selected_thumbnail).scaled(320, 180, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            self.media_thumb_preview.setPixmap(pm)
+            self.export_thumb_preview.setPixmap(pm)
+        else:
+            self.media_thumb_preview.setText("No Thumbnail")
+            self.media_thumb_preview.setPixmap(QPixmap())
+            self.export_thumb_preview.setText("No Thumbnail")
+            self.export_thumb_preview.setPixmap(QPixmap())
 
     def save_settings(self):
         self.project.settings["llm"] = self.combo_llm.currentText()
         self.project.settings["voice"] = self.input_voice.text()
         save_project(self.project, "project.json")
-        QMessageBox.information(self, "Success", "Settings saved successfully!")
+        QMessageBox.information(self, "Success", "Settings saved.")
+
+    def show_about(self):
+        QMessageBox.about(self, "About Anime AI Studio", "Anime AI Studio Professional Edition\nCommercial desktop application built with Python 3.11 & PySide6 (LGPL).\n\nDependencies:\n- PySide6 (LGPL v3)\n- PySceneDetect (BSD)\n- faster-whisper (MIT)\n- edge-tts (MIT)")
 
     def show_error(self, err):
+        self.statusbar.showMessage("Error occurred.")
         QMessageBox.critical(self, "Error", f"An error occurred:\n{str(err)}")
 
-def global_exception_handler(exctype, value, tb):
-    err_msg = "".join(traceback.format_exception(exctype, value, tb))
-    print(err_msg, file=sys.stderr)
-    QMessageBox.critical(None, "Unhandled Exception", err_msg)
+def exception_hook(exctype, value, tb):
+    msg = "".join(traceback.format_exception(exctype, value, tb))
+    print(msg, file=sys.stderr)
+    QMessageBox.critical(None, "Critical Error", msg)
 
 if __name__ == "__main__":
-    sys.excepthook = global_exception_handler
+    sys.excepthook = exception_hook
     app = QApplication(sys.argv)
-    app.setStyleSheet(DARK_QSS)
+    app.setStyleSheet(DARK_THEME_QSS)
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

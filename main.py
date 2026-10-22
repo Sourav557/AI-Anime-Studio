@@ -1,4 +1,4 @@
-"""UI Sub-step 1, 2 & 3: Run pipeline from UI with progress bar and cancel."""
+"""Anime AI Studio: Fully functional PySide6 GUI with Shorts, Thumbnails, Export, and Settings screens."""
 import sys
 import os
 import traceback
@@ -7,7 +7,7 @@ from PySide6.QtCore import Qt, Signal, QThread
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem
+    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox
 )
 
 from core.project import Project, save_project, load_project
@@ -16,6 +16,9 @@ from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
 from core.render.long_video import render_long_video
+from core.render.shorts import render_shorts
+from core.thumbnails.compose import compose_thumbnails
+from core.ai.seo import generate_seo_metadata
 from core.jobs import JobRunner
 
 DARK_QSS = """
@@ -29,7 +32,7 @@ QWidget {
     font-family: Arial;
     font-size: 14px;
 }
-QListWidget, QTableWidget {
+QListWidget, QTableWidget, QComboBox {
     background-color: #252526;
     border: 1px solid #333333;
     color: #ffffff;
@@ -60,7 +63,7 @@ QProgressBar {
 QProgressBar::chunk {
     background-color: #0e639c;
 }
-QLineEdit {
+QLineEdit, QComboBox {
     background-color: #3c3c3c;
     color: white;
     border: 1px solid #555555;
@@ -73,9 +76,11 @@ class PipelineWorker(QThread):
     finished = Signal(str)
     error = Signal(Exception)
 
-    def __init__(self, project):
+    def __init__(self, project, task_type="long", extra_arg=None):
         super().__init__()
         self.project = project
+        self.task_type = task_type
+        self.extra_arg = extra_arg
         self.runner = JobRunner()
 
     def run(self):
@@ -83,27 +88,51 @@ class PipelineWorker(QThread):
             def prog(p):
                 self.progress.emit(p)
 
-            prog(10.0)
-            if self.project.source_files:
-                video_path = self.project.source_files[0]
-                if os.path.exists(video_path) and self.project.source_type == "anime":
-                    dialogues = transcribe_video(video_path)
-                    attach_dialogue_to_segments(self.project.segments, dialogues)
+            if self.task_type == "long":
+                prog(10.0)
+                if self.project.source_files:
+                    video_path = self.project.source_files[0]
+                    if os.path.exists(video_path) and self.project.source_type == "anime":
+                        dialogues = transcribe_video(video_path)
+                        attach_dialogue_to_segments(self.project.segments, dialogues)
 
-            prog(40.0)
-            provider = get_provider("mock")
-            generate_segment_narration(self.project, provider)
+                prog(40.0)
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                generate_segment_narration(self.project, provider)
 
-            prog(70.0)
-            asyncio.run(process_segment_audio_and_timing(self.project, provider))
+                prog(70.0)
+                asyncio.run(process_segment_audio_and_timing(self.project, provider))
 
-            prog(90.0)
-            out_path = "out.mp4"
-            render_long_video(self.project, out_path)
+                prog(90.0)
+                out_path = self.extra_arg or "out.mp4"
+                render_long_video(self.project, out_path)
 
-            save_project(self.project, "project.json")
-            prog(100.0)
-            self.finished.emit(out_path)
+                save_project(self.project, "project.json")
+                prog(100.0)
+                self.finished.emit(f"Long video rendered to {out_path}")
+
+            elif self.task_type == "shorts":
+                prog(20.0)
+                input_video = self.project.source_files[0] if self.project.source_files else "out.mp4"
+                out_dir = self.extra_arg or "shorts_out"
+                render_shorts(input_video, self.project, out_dir=out_dir)
+                prog(100.0)
+                self.finished.emit(f"Shorts rendered to {out_dir}")
+
+            elif self.task_type == "thumbnails":
+                prog(20.0)
+                out_dir = self.extra_arg or "thumbs_out"
+                compose_thumbnails(self.project, output_dir=out_dir)
+                prog(100.0)
+                self.finished.emit(f"Thumbnails generated in {out_dir}")
+
+            elif self.task_type == "seo":
+                prog(30.0)
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                seo = generate_seo_metadata(self.project, provider)
+                prog(100.0)
+                self.finished.emit(f"SEO Generated:\nTitle: {seo.get('title')}\nTags: {', '.join(seo.get('tags', []))}")
+
         except Exception as e:
             self.error.emit(e)
 
@@ -129,14 +158,12 @@ class MainWindow(QMainWindow):
         central_widget = QWidget()
         main_layout = QHBoxLayout(central_widget)
 
-        # Sidebar navigation
         self.sidebar = QListWidget()
         self.sidebar.addItems(["Project & Import", "Segments", "Shorts", "Thumbnails", "Export", "Settings"])
         self.sidebar.setFixedWidth(200)
         self.sidebar.currentRowChanged.connect(self.switch_page)
         main_layout.addWidget(self.sidebar)
 
-        # Stacked pages
         self.stack = QStackedWidget()
 
         # Page 0: Project & Import
@@ -166,7 +193,7 @@ class MainWindow(QMainWindow):
         proj_layout.addWidget(self.progress_bar)
 
         self.btn_run_pipeline = QPushButton("Run Full Pipeline (Script -> Voice -> Render)")
-        self.btn_run_pipeline.clicked.connect(self.run_pipeline)
+        self.btn_run_pipeline.clicked.connect(lambda: self.start_worker("long", "out.mp4"))
         proj_layout.addWidget(self.btn_run_pipeline)
 
         self.btn_cancel = QPushButton("Cancel Job")
@@ -200,12 +227,62 @@ class MainWindow(QMainWindow):
         seg_layout.addLayout(btn_layout)
         self.stack.addWidget(self.page_segments)
 
-        # Placeholder pages for 3-5
-        for name in ["Shorts", "Thumbnails", "Export", "Settings"]:
-            p = QWidget()
-            l = QVBoxLayout(p)
-            l.addWidget(QLabel(f"{name} Screen (Placeholder)"))
-            self.stack.addWidget(p)
+        # Page 2: Shorts Screen
+        self.page_shorts = QWidget()
+        shorts_layout = QVBoxLayout(self.page_shorts)
+        shorts_layout.addWidget(QLabel("Vertical Shorts Generator (9:16 Reframe & Captions)"))
+        self.btn_gen_shorts = QPushButton("Generate Shorts from Project")
+        self.btn_gen_shorts.clicked.connect(lambda: self.start_worker("shorts", "shorts_out"))
+        shorts_layout.addWidget(self.btn_gen_shorts)
+        shorts_layout.addStretch()
+        self.stack.addWidget(self.page_shorts)
+
+        # Page 3: Thumbnails Screen
+        self.page_thumbs = QWidget()
+        thumbs_layout = QVBoxLayout(self.page_thumbs)
+        thumbs_layout.addWidget(QLabel("Thumbnail Generator (AI Best Frame & Composition)"))
+        self.btn_gen_thumbs = QPushButton("Generate Thumbnails")
+        self.btn_gen_thumbs.clicked.connect(lambda: self.start_worker("thumbnails", "thumbs_out"))
+        thumbs_layout.addWidget(self.btn_gen_thumbs)
+        thumbs_layout.addStretch()
+        self.stack.addWidget(self.page_thumbs)
+
+        # Page 4: Export & SEO Screen
+        self.page_export = QWidget()
+        export_layout = QVBoxLayout(self.page_export)
+        export_layout.addWidget(QLabel("SEO Metadata & Publishing Export"))
+        self.btn_gen_seo = QPushButton("Generate SEO Metadata")
+        self.btn_gen_seo.clicked.connect(lambda: self.start_worker("seo"))
+        export_layout.addWidget(self.btn_gen_seo)
+
+        self.seo_output = QLineEdit()
+        self.seo_output.setReadOnly(True)
+        export_layout.addWidget(QLabel("SEO Result / Tags:"))
+        export_layout.addWidget(self.seo_output)
+        export_layout.addStretch()
+        self.stack.addWidget(self.page_export)
+
+        # Page 5: Settings Screen
+        self.page_settings = QWidget()
+        settings_layout = QVBoxLayout(self.page_settings)
+        settings_layout.addWidget(QLabel("Application Settings"))
+
+        settings_layout.addWidget(QLabel("LLM Provider:"))
+        self.combo_llm = QComboBox()
+        self.combo_llm.addItems(["mock", "anthropic", "openai", "ollama"])
+        self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
+        settings_layout.addWidget(self.combo_llm)
+
+        settings_layout.addWidget(QLabel("TTS Voice:"))
+        self.input_voice = QLineEdit(self.project.settings.get("voice", "en-US-ChristopherNeural"))
+        settings_layout.addWidget(self.input_voice)
+
+        self.btn_save_settings = QPushButton("Save Settings")
+        self.btn_save_settings.clicked.connect(self.save_settings)
+        settings_layout.addWidget(self.btn_save_settings)
+
+        settings_layout.addStretch()
+        self.stack.addWidget(self.page_settings)
 
         main_layout.addWidget(self.stack)
         self.setCentralWidget(central_widget)
@@ -235,6 +312,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Import Video", "", "Video Files (*.mp4 *.mkv *.avi)")
         if path:
             self.project.source_files = [path]
+            self.project.source_type = "anime"
             self.progress_bar.setValue(0)
             segments_data = ingest_video(path)
             from core.project import Segment, Visual, Dialogue, Audio
@@ -253,6 +331,7 @@ class MainWindow(QMainWindow):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Folder")
         if dir_path:
             self.project.source_files = [dir_path]
+            self.project.source_type = "comic"
             from core.ingest_comic import ingest_comic_folder
             try:
                 segments_data = ingest_comic_folder(dir_path)
@@ -270,15 +349,15 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 self.show_error(e)
 
-    def run_pipeline(self):
-        if not self.project.segments:
+    def start_worker(self, task_type, extra_arg=None):
+        if task_type != "seo" and not self.project.segments:
             QMessageBox.warning(self, "Warning", "Please import a video or comic first.")
             return
 
         self.progress_bar.setValue(0)
-        self.pipeline_worker = PipelineWorker(self.project)
+        self.pipeline_worker = PipelineWorker(self.project, task_type, extra_arg)
         self.pipeline_worker.progress.connect(self.progress_bar.setValue)
-        self.pipeline_worker.finished.connect(self.on_pipeline_finished)
+        self.pipeline_worker.finished.connect(self.on_worker_finished)
         self.pipeline_worker.error.connect(self.show_error)
         self.pipeline_worker.start()
 
@@ -288,9 +367,11 @@ class MainWindow(QMainWindow):
             self.pipeline_worker.terminate()
             QMessageBox.information(self, "Cancelled", "Job cancelled by user.")
 
-    def on_pipeline_finished(self, out_path):
+    def on_worker_finished(self, msg):
         self.progress_bar.setValue(100)
-        QMessageBox.information(self, "Success", f"Full pipeline complete! Video rendered to {out_path}")
+        if "SEO Generated:" in msg:
+            self.seo_output.setText(msg)
+        QMessageBox.information(self, "Success", msg)
 
     def populate_segments_table(self):
         self.table_segments.setRowCount(len(self.project.segments))
@@ -329,6 +410,12 @@ class MainWindow(QMainWindow):
         save_project(self.project, "project.json")
         self.populate_segments_table()
         QMessageBox.information(self, "Success", f"Segment ID {seg_id} deleted.")
+
+    def save_settings(self):
+        self.project.settings["llm"] = self.combo_llm.currentText()
+        self.project.settings["voice"] = self.input_voice.text()
+        save_project(self.project, "project.json")
+        QMessageBox.information(self, "Success", "Settings saved successfully!")
 
     def show_error(self, err):
         QMessageBox.critical(self, "Error", f"An error occurred:\n{str(err)}")

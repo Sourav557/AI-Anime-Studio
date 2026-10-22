@@ -7,6 +7,7 @@ import logging
 from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
+from core.ai.script import generate_segment_narration, get_provider
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -35,6 +36,12 @@ def main():
     parser_transcribe.add_argument("--model", default="small", help="Whisper model size")
     parser_transcribe.add_argument("--device", default="cpu", help="Computation device (cpu/cuda)")
     parser_transcribe.add_argument("--compute-type", default="int8", help="Compute type (int8/float16)")
+
+    # script command
+    parser_script = subparsers.add_parser("script", help="Generate narration script using LLM")
+    parser_script.add_argument("project_path", help="Path to project json file")
+    parser_script.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama"], help="LLM provider")
+    parser_script.add_argument("--model", default=None, help="LLM model name")
 
     args = parser.parse_args()
 
@@ -148,6 +155,29 @@ def main():
 
         except Exception as e:
             print(f"Error during transcription: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "script":
+        try:
+            if not os.path.exists(args.project_path):
+                print(f"Error: Project file not found: {args.project_path}", file=sys.stderr)
+                sys.exit(1)
+
+            proj = load_project(args.project_path)
+            provider = get_provider(args.provider, args.model)
+
+            proj = generate_segment_narration(proj, provider)
+            save_project(proj, args.project_path)
+
+            print(f"Generated narration script for project '{proj.name}':")
+            for seg in proj.segments:
+                word_count = len(seg.narration.split())
+                print(f"\nSegment ID {seg.id} (Budget: {seg.word_budget} words | Actual: {word_count} words):")
+                print(f"Narration: {seg.narration}")
+            print(f"\nStory So Far: {proj.story_so_far}")
+
+        except Exception as e:
+            print(f"Error during script generation: {e}", file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

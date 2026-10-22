@@ -1,4 +1,4 @@
-"""Activity Panel widget using design system tokens for theme-aware colors and thin progress bars."""
+"""Activity Panel widget with correct text_primary/text_secondary tokens and theme-aware progress bar empty track."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QProgressBar
 from ui.theme.tokens import TOKENS
@@ -39,9 +39,13 @@ class ActivityItem(QWidget):
 
         self.update_theme(theme)
 
+    def set_progress(self, val: int):
+        self.pbar.setValue(val)
+
     def update_theme(self, theme: str):
         self.theme_name = theme
         c = TOKENS["color"][theme]
+        track_bg = c["bg_base"] if theme == "dark" else "#E5E7EB"
 
         self.setStyleSheet(f"""
             QWidget#activityItem {{
@@ -68,7 +72,7 @@ class ActivityItem(QWidget):
         self.pbar.setStyleSheet(f"""
             QProgressBar {{
                 border: none;
-                background-color: {c['bg_base']};
+                background-color: {track_bg};
                 border-radius: 2px;
                 min-height: 4px; max-height: 4px;
             }}
@@ -114,8 +118,6 @@ class ActivityPanel(QWidget):
         self.main_layout.addWidget(self.scroll)
 
         self.update_theme(theme)
-        self.add_activity("Detected 42 scenes", 100)
-        self.add_activity("Generating voice 7/30", 45)
 
     def update_theme(self, theme: str):
         self.theme_name = theme
@@ -140,10 +142,11 @@ class ActivityPanel(QWidget):
             if isinstance(item, ActivityItem):
                 item.update_theme(theme)
 
-    def add_activity(self, title: str, progress: int = 0):
+    def add_activity(self, title: str, progress: int = 0) -> ActivityItem:
         item = ActivityItem(title, progress, theme=self.theme_name)
         item.canceled.connect(self.remove_activity)
         self.feed_layout.insertWidget(self.feed_layout.count() - 1, item)
+        return item
 
     def remove_activity(self, item):
         item.setParent(None)

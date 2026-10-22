@@ -1,4 +1,4 @@
-"""Anime AI Studio: Professional Edition with Token-driven UI Components, Stage Rail, Activity Panel, and Command Palette."""
+"""Anime AI Studio: Professional Edition with Full Real Pipeline & Activity Feed Integration (Phase 4)."""
 import sys
 import os
 import traceback
@@ -207,7 +207,7 @@ class MainWindow(QMainWindow):
         sh_layout = QVBoxLayout(self.page_shorts)
         sh_layout.addWidget(QLabel("<b>Vertical Shorts Generator (9:16 Reframe & Animated Captions)</b>"))
         btn_gen_shorts = QPushButton("Generate Vertical Shorts")
-        btn_gen_shorts.clicked.connect(lambda: self.start_pipeline("shorts", "shorts_out"))
+        btn_gen_shorts.clicked.connect(lambda: self.start_pipeline("shorts", "shorts_out", stage_idx=2))
         sh_layout.addWidget(btn_gen_shorts)
         sh_layout.addStretch()
         self.stack.addWidget(self.page_shorts)
@@ -217,7 +217,7 @@ class MainWindow(QMainWindow):
         t_layout = QVBoxLayout(self.page_thumbs)
         t_layout.addWidget(QLabel("<b>AI Thumbnail Generator & Variant Selector</b>"))
         btn_gen_thumbs = QPushButton("Generate Thumbnails")
-        btn_gen_thumbs.clicked.connect(lambda: self.start_pipeline("thumbnails", "thumbs_out"))
+        btn_gen_thumbs.clicked.connect(lambda: self.start_pipeline("thumbnails", "thumbs_out", stage_idx=3))
         t_layout.addWidget(btn_gen_thumbs)
 
         self.thumbs_scroll = QScrollArea()
@@ -239,13 +239,19 @@ class MainWindow(QMainWindow):
         e_layout.addWidget(self.export_thumb_preview)
 
         btn_gen_seo = QPushButton("Generate YouTube SEO Metadata")
-        btn_gen_seo.clicked.connect(lambda: self.start_pipeline("seo"))
+        btn_gen_seo.clicked.connect(lambda: self.start_pipeline("seo", stage_idx=4))
         e_layout.addWidget(btn_gen_seo)
 
         self.seo_result_box = QLineEdit()
         self.seo_result_box.setReadOnly(True)
         e_layout.addWidget(QLabel("Generated SEO Title & Tags:"))
         e_layout.addWidget(self.seo_result_box)
+
+        btn_export_video = QPushButton("Export Final Video")
+        btn_export_video.setStyleSheet("background-color: #6E56F8; color: #FFFFFF;")
+        btn_export_video.clicked.connect(lambda: self.start_pipeline("long", "out.mp4", stage_idx=4))
+        e_layout.addWidget(btn_export_video)
+
         e_layout.addStretch()
         self.stack.addWidget(self.page_seo)
 
@@ -382,6 +388,8 @@ class MainWindow(QMainWindow):
             save_project(self.project, "project.json")
             QMessageBox.information(self, "Success", f"Imported video: {os.path.basename(path)}")
             self.activity_panel.add_activity(f"Imported {os.path.basename(path)}", 100)
+            if 0 in self.stage_rail.items:
+                self.stage_rail.items[0].set_status("approved", 100)
 
     def import_comic(self):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Chapter Folder")
@@ -393,24 +401,43 @@ class MainWindow(QMainWindow):
                 save_project(self.project, "project.json")
                 QMessageBox.information(self, "Success", f"Imported {len(files)} comic pages.")
                 self.activity_panel.add_activity(f"Imported {len(files)} pages", 100)
+                if 0 in self.stage_rail.items:
+                    self.stage_rail.items[0].set_status("approved", 100)
             else:
                 QMessageBox.warning(self, "Warning", "No image files found in selected directory.")
 
-    def start_pipeline(self, task_type, extra_arg=None):
+    def start_pipeline(self, task_type, extra_arg=None, stage_idx=0):
         if self.worker and self.worker.isRunning():
             QMessageBox.warning(self, "Busy", "A background task is already running.")
             return
 
-        self.activity_panel.add_activity(f"Running {task_type}...", 10)
+        activity_item = self.activity_panel.add_activity(f"Running {task_type}...", 10)
+        if stage_idx in self.stage_rail.items:
+            self.stage_rail.items[stage_idx].set_status("outdated", 10)
+
         self.worker = WorkerThread(self.project, task_type, extra_arg)
-        self.worker.finished.connect(self.pipeline_finished)
-        self.worker.error.connect(self.show_error)
+        self.worker.progress.connect(lambda p: self.on_worker_progress(p, activity_item, stage_idx))
+        self.worker.finished.connect(lambda msg: self.pipeline_finished(msg, activity_item, stage_idx))
+        self.worker.error.connect(lambda err: self.pipeline_error(err, activity_item, stage_idx))
         self.worker.start()
 
-    def pipeline_finished(self, msg):
+    def on_worker_progress(self, progress: float, activity_item, stage_idx: int):
+        activity_item.set_progress(int(progress))
+        if stage_idx in self.stage_rail.items:
+            self.stage_rail.items[stage_idx].set_status("outdated", int(progress))
+
+    def pipeline_finished(self, msg: str, activity_item, stage_idx: int):
+        activity_item.set_progress(100)
         self.statusbar.showMessage(msg)
-        self.activity_panel.add_activity("Completed successfully", 100)
+        if stage_idx in self.stage_rail.items:
+            self.stage_rail.items[stage_idx].set_status("approved", 100)
         QMessageBox.information(self, "Success", msg)
+
+    def pipeline_error(self, err: Exception, activity_item, stage_idx: int):
+        self.statusbar.showMessage("Pipeline error.")
+        if stage_idx in self.stage_rail.items:
+            self.stage_rail.items[stage_idx].set_status("failed", 100)
+        QMessageBox.critical(self, "Error", f"Pipeline failed:\n{str(err)}")
 
     def populate_diagnostics(self):
         results = run_preflight_checks()

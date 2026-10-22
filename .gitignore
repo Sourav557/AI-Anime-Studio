@@ -1,0 +1,14 @@
+venv/
+__pycache__/
+*.pyc
+*.pyo
+logs/*.log
+.DS_Store
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+project.json
+samples/*.mp4
+samples/*.wav
+samples/*.ass

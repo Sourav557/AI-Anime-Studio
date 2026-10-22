@@ -10,6 +10,7 @@ from core.ingest_video import ingest_video
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
+from core.render.long_video import render_long_video
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -42,14 +43,28 @@ def main():
     # script command
     parser_script = subparsers.add_parser("script", help="Generate narration script using LLM")
     parser_script.add_argument("project_path", help="Path to project json file")
-    parser_script.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama"], help="LLM provider")
+    parser_script.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
 
     # voice command
     parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
     parser_voice.add_argument("project_path", help="Path to project json file")
-    parser_voice.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama"], help="LLM provider for shortener retry")
+    parser_voice.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider for shortener retry")
     parser_voice.add_argument("--model", default=None, help="LLM model name")
+
+    # render command
+    parser_render = subparsers.add_parser("render", help="Render final long recap video")
+    parser_render.add_argument("project_path", help="Path to project json file")
+    parser_render.add_argument("--out", default="out.mp4", help="Output MP4 video path")
+    parser_render.add_argument("--bgm", default=None, help="Optional background music file path")
+
+    # run-all command
+    parser_runall = subparsers.add_parser("run-all", help="Run full pipeline: ingest, transcribe, script, voice, render")
+    parser_runall.add_argument("video_path", help="Path to source video file")
+    parser_runall.add_argument("--out", default="out.mp4", help="Output MP4 video path")
+    parser_runall.add_argument("--project-out", default="project.json", help="Project JSON output path")
+    parser_runall.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_runall.add_argument("--model", default=None, help="LLM model name")
 
     args = parser.parse_args()
 
@@ -212,6 +227,60 @@ def main():
 
         except Exception as e:
             print(f"Error during voice synthesis: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "render":
+        try:
+            if not os.path.exists(args.project_path):
+                print(f"Error: Project file not found: {args.project_path}", file=sys.stderr)
+                sys.exit(1)
+
+            proj = load_project(args.project_path)
+            render_long_video(proj, args.out, bgm_path=args.bgm)
+            print(f"Successfully rendered final video to {args.out}")
+
+        except Exception as e:
+            print(f"Error during render: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "run-all":
+        try:
+            if not os.path.exists(args.video_path):
+                print(f"Error: Video file not found: {args.video_path}", file=sys.stderr)
+                sys.exit(1)
+
+            print("Step 1/5: Ingesting video...")
+            segments_data = ingest_video(args.video_path)
+            proj = Project(name="recap_full", source_type="anime", source_files=[args.video_path])
+            from core.project import Segment, Visual, Dialogue, Audio
+            for s in segments_data:
+                v = Visual(**s["visual"])
+                d = [Dialogue(**dg) for dg in s["dialogue"]]
+                a = Audio(**s["audio"])
+                seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
+                proj.add_segment(seg)
+            save_project(proj, args.project_out)
+
+            print("Step 2/5: Transcribing video...")
+            dialogues = transcribe_video(args.video_path)
+            attach_dialogue_to_segments(proj.segments, dialogues)
+            save_project(proj, args.project_out)
+
+            print("Step 3/5: Generating LLM narration script...")
+            provider = get_provider(args.provider, args.model)
+            proj = generate_segment_narration(proj, provider)
+            save_project(proj, args.project_out)
+
+            print("Step 4/5: Synthesizing voice and applying timing fit...")
+            asyncio.run(process_segment_audio_and_timing(proj, provider))
+            save_project(proj, args.project_out)
+
+            print("Step 5/5: Rendering final long video...")
+            render_long_video(proj, args.out)
+
+            print(f"\nPipeline complete! Final video rendered to {args.out}")
+        except Exception as e:
+            print(f"Error during run-all pipeline: {e}", file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

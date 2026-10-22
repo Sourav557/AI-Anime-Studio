@@ -11,9 +11,20 @@ from core.project import Project
 
 logger = logging.getLogger(__name__)
 
+class MockLLMProvider(LLMProvider):
+    def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
+        if "story continuity" in (system_prompt or ""):
+            return "Previously, the hero arrived at the arena."
+        return "The hero steps forward into the unknown arena, ready for intense battle."
+
+    def generate_with_images(self, prompt: str, image_paths: List[str], system_prompt: Optional[str] = None) -> str:
+        return "Mocked image analysis."
+
 def get_provider(provider_name: str, model: Optional[str] = None) -> LLMProvider:
     name = provider_name.lower()
-    if name == "anthropic":
+    if name == "mock":
+        return MockLLMProvider()
+    elif name == "anthropic":
         return AnthropicProvider(model=model or "claude-3-5-sonnet-20241022")
     elif name == "openai":
         return OpenAIProvider(model=model or "gpt-4o")
@@ -65,7 +76,6 @@ def generate_segment_narration(
             seg.narration = narration
             seg.word_budget = word_budget
 
-            # Update story_so_far
             update_prompt = update_template.format(
                 story_so_far=project.story_so_far,
                 narration=narration

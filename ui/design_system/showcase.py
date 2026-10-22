@@ -1,8 +1,8 @@
-"""Showcase window for the design system tokens, components, and color swatches."""
+"""Showcase window for the design system tokens, components, and color swatches with dynamic contrast text."""
 import sys
 import os
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontDatabase
+from PySide6.QtGui import QFont, QFontDatabase, QColor
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QComboBox, QLineEdit, QProgressBar, QScrollArea, QGridLayout
@@ -21,7 +21,6 @@ class DesignSystemShowcase(QMainWindow):
         central = QWidget()
         main_layout = QVBoxLayout(central)
 
-        # Top Bar Theme Switcher
         top_bar = QHBoxLayout()
         top_bar.addWidget(QLabel("<b>Design System Showcase</b>"))
 
@@ -30,7 +29,6 @@ class DesignSystemShowcase(QMainWindow):
         top_bar.addWidget(self.btn_toggle)
         main_layout.addLayout(top_bar)
 
-        # Scrollable content
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         container = QWidget()
@@ -49,7 +47,7 @@ class DesignSystemShowcase(QMainWindow):
 
         colors = TOKENS["color"][self.current_theme]
 
-        # Section 1: Colors
+        # Section 1: Colors with dynamic contrast text
         self.content_layout.addWidget(QLabel("<h2>Color Swatches</h2>"))
         color_grid = QGridLayout()
         row, col = 0, 0
@@ -57,7 +55,13 @@ class DesignSystemShowcase(QMainWindow):
             lbl = QLabel(f"{name}\n{hex_val}")
             lbl.setAlignment(Qt.AlignCenter)
             lbl.setFixedSize(140, 70)
-            lbl.setStyleSheet(f"background-color: {hex_val}; color: #ffffff; border: 1px solid #444; border-radius: 6px; font-size: 11px;")
+
+            # Calculate luminance for contrast text
+            qcolor = QColor(hex_val if not hex_val.startswith("rgba") else "#888888")
+            luminance = (0.299 * qcolor.red() + 0.587 * qcolor.green() + 0.114 * qcolor.blue()) / 255
+            text_color = "#000000" if luminance > 0.5 else "#FFFFFF"
+
+            lbl.setStyleSheet(f"background-color: {hex_val}; color: {text_color}; border: 1px solid #444; border-radius: 6px; font-size: 11px;")
             color_grid.addWidget(lbl, row, col)
             col += 1
             if col > 4:
@@ -109,7 +113,6 @@ class DesignSystemShowcase(QMainWindow):
 def main():
     app = QApplication(sys.argv)
 
-    # Load fonts if available
     font_dir = "ui/design_system/fonts"
     if os.path.exists(font_dir):
         for f in os.listdir(font_dir):

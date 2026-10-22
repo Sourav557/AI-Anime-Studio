@@ -12,6 +12,7 @@ from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
 from core.render.long_video import render_long_video, render_comic_video
+from core.render.shorts import render_shorts
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -66,6 +67,15 @@ def main():
     parser_render.add_argument("project_path", help="Path to project json file")
     parser_render.add_argument("--out", default="out.mp4", help="Output MP4 video path")
     parser_render.add_argument("--bgm", default=None, help="Optional background music file path")
+
+    # shorts command
+    parser_shorts = subparsers.add_parser("shorts", help="Generate vertical Shorts from project")
+    parser_shorts.add_argument("project_path", help="Path to project json file")
+    parser_shorts.add_argument("--mode", default="highlights", choices=["highlights", "series"], help="Shorts mode")
+    parser_shorts.add_argument("--count", type=int, default=3, help="Number of shorts to generate")
+    parser_shorts.add_argument("--out", default="shorts/", help="Output directory for shorts")
+    parser_shorts.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_shorts.add_argument("--model", default=None, help="LLM model name")
 
     # run-all command
     parser_runall = subparsers.add_parser("run-all", help="Run full pipeline: ingest, transcribe, script, voice, render")
@@ -286,6 +296,24 @@ def main():
 
         except Exception as e:
             print(f"Error during render: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "shorts":
+        try:
+            if not os.path.exists(args.project_path):
+                print(f"Error: Project file not found: {args.project_path}", file=sys.stderr)
+                sys.exit(1)
+
+            proj = load_project(args.project_path)
+            provider = get_provider(args.provider, args.model)
+
+            files = render_shorts(proj, mode=args.mode, count=args.count, output_dir=args.out, llm_provider=provider)
+            print(f"\nSuccessfully generated {len(files)} vertical shorts files in {args.out}:")
+            for f in files:
+                print(f" - {f}")
+
+        except Exception as e:
+            print(f"Error during shorts generation: {e}", file=sys.stderr)
             sys.exit(1)
 
     elif args.command == "run-all":

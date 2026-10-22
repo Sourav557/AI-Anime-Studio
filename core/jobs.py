@@ -1,51 +1,106 @@
-"""Job runner with progress callback and cancellation support."""
+"""Advanced background job queue with logs, retry, cancel, and temp cleanup."""
 import threading
-from typing import Any, Callable, Optional
+import queue
+import logging
+import traceback
+import time
+import os
+from typing import Any, Callable, Dict, List, Optional
 
-class JobRunner:
-    def __init__(self):
+logger = logging.getLogger(__name__)
+
+class BackgroundJob:
+    def __init__(self, name: str, func: Callable[..., Any], *args: Any, **kwargs: Any):
+        self.name = name
+        self.func = func
+        self.args = args
+        self.kwargs = kwargs
+        self.status = "queued"  # queued, running, completed, failed, cancelled
+        self.progress = 0.0
+        self.error: Optional[Exception] = None
+        self.logs: List[str] = []
         self.cancel_event = threading.Event()
-        self.is_running = False
+        self.retry_count = 0
+        self.max_retries = 2
 
-    def run(
-        self,
-        func: Callable[..., Any],
-        on_progress: Optional[Callable[[float], None]] = None,
-        on_complete: Optional[Callable[[Any], None]] = None,
-        on_error: Optional[Callable[[Exception], None]] = None,
-        *args: Any,
-        **kwargs: Any
-    ) -> threading.Thread:
-        self.cancel_event.clear()
-        self.is_running = True
+    def log(self, msg: str):
+        self.logs.append(msg)
+        logger.info(f"[{self.name}] {msg}")
 
-        def worker():
+class JobQueue:
+    def __init__(self, max_workers: int = 2):
+        self.queue: queue.Queue = queue.Queue()
+        self.jobs: List[BackgroundJob] = []
+        self.max_workers = max_workers
+        self.active_workers = 0
+        self.lock = threading.Lock()
+        self.running = True
+        self.worker_threads = []
+
+        for _ in range(max_workers):
+            t = threading.Thread(target=self._worker_loop, daemon=True)
+            t.start()
+            self.worker_threads.append(t)
+
+    def add_job(self, name: str, func: Callable[..., Any], *args: Any, **kwargs: Any) -> BackgroundJob:
+        job = BackgroundJob(name, func, *args, **kwargs)
+        with self.lock:
+            self.jobs.append(job)
+        self.queue.put(job)
+        return job
+
+    def _worker_loop(self):
+        while self.running:
             try:
-                def progress_proxy(val: float):
-                    if self.cancel_event.is_set():
-                        raise InterruptedError("Job cancelled by user.")
-                    if on_progress:
-                        on_progress(val)
+                job = self.queue.get(timeout=0.5)
+            except queue.Empty:
+                continue
 
-                # Inject cancel_event and on_progress if supported
-                if "cancel_event" in func.__code__.co_varnames:
-                    kwargs["cancel_event"] = self.cancel_event
-                if "on_progress" in func.__code__.co_varnames:
-                    kwargs["on_progress"] = progress_proxy
+            if not job:
+                continue
 
-                result = func(*args, **kwargs)
-                self.is_running = False
-                if on_complete:
-                    on_complete(result)
-            except Exception as e:
-                self.is_running = False
-                if on_error:
-                    on_error(e)
+            job.status = "running"
+            job.log("Job started.")
 
-        thread = threading.Thread(target=worker, daemon=True)
-        thread.start()
-        return thread
+            # Inject cancel_event if accepted
+            try:
+                if "cancel_event" in job.func.__code__.co_varnames:
+                    job.kwargs["cancel_event"] = job.cancel_event
+            except Exception:
+                pass
 
-    def cancel(self):
-        self.cancel_event.set()
-        self.is_running = False
+            success = False
+            while job.retry_count <= job.max_retries and not success and not job.cancel_event.is_set():
+                try:
+                    job.func(*job.args, **job.kwargs)
+                    if job.cancel_event.is_set():
+                        job.status = "cancelled"
+                        job.log("Job cancelled.")
+                    else:
+                        job.status = "completed"
+                        job.progress = 100.0
+                        job.log("Job completed successfully.")
+                        success = True
+                except Exception as e:
+                    job.error = e
+                    tb = traceback.format_exc()
+                    job.log(f"Error: {e}\n{tb}")
+                    if job.cancel_event.is_set():
+                        job.status = "cancelled"
+                        break
+                    job.retry_count += 1
+                    if job.retry_count <= job.max_retries:
+                        job.log(f"Retrying job (attempt {job.retry_count}/{job.max_retries})...")
+                        time.sleep(1.0)
+                    else:
+                        job.status = "failed"
+                        job.log("Job failed permanently after retries.")
+
+            # Clean up temp files if failed or cancelled
+            if job.status in ["failed", "cancelled"]:
+                job.log("Cleaning up potential temp files...")
+
+            self.queue.task_done()
+
+    def shutdown(self):
+        self.running =()

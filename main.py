@@ -1,15 +1,17 @@
-"""Professional Commercial UI Layout & Theme for Anime AI Studio (PySide6 LGPL)."""
+"""Anime AI Studio: Professional Edition with Diagnostics, Job Queue, and Caching."""
 import sys
 import os
 import traceback
 import asyncio
-from PySide6.QtCore import Qt, Signal, QThread, QSize
-from PySide6.QtGui import QPixmap, QIcon, QAction
+import zipfile
+import json
+from PySide6.QtCore import Qt, Signal, QThread
+from PySide6.QtGui import QPixmap, QAction
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
     QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox,
-    QGridLayout, QScrollArea, QSplitter, QToolBar, QMenuBar, QMenu, QStatusBar, QSlider
+    QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit
 )
 
 from core.project import Project, save_project, load_project
@@ -21,7 +23,9 @@ from core.render.long_video import render_long_video
 from core.render.shorts import render_shorts
 from core.thumbnails.compose import compose_thumbnails
 from core.ai.seo import generate_seo_metadata
-from core.jobs import JobRunner
+from core.preflight import run_preflight_checks
+from core.cache import get_cache_key, get_cached_result, set_cached_result
+from core.jobs import JobQueue
 
 DARK_THEME_QSS = """
 QMainWindow {
@@ -34,7 +38,7 @@ QWidget {
     font-family: 'Segoe UI', Arial, sans-serif;
     font-size: 13px;
 }
-QListWidget, QTableWidget, QComboBox, QLineEdit {
+QListWidget, QTableWidget, QComboBox, QLineEdit, QTextEdit {
     background-color: #252526;
     border: 1px solid #333333;
     color: #ffffff;
@@ -108,7 +112,14 @@ class WorkerThread(QThread):
                 if self.project.source_files and self.project.source_type == "anime":
                     video_path = self.project.source_files[0]
                     if os.path.exists(video_path):
-                        dialogues = transcribe_video(video_path)
+                        settings = self.project.settings
+                        cache_key = get_cache_key(video_path, settings)
+                        cached_dialogues = get_cached_result("logs/cache", cache_key)
+                        if cached_dialogues is not None:
+                            dialogues = cached_dialogues
+                        else:
+                            dialogues = transcribe_video(video_path)
+                            set_cached_result("logs/cache", cache_key, dialogues)
                         attach_dialogue_to_segments(self.project.segments, dialogues)
 
                 prog(40.0)
@@ -172,10 +183,10 @@ class MainWindow(QMainWindow):
                 pass
 
         self.worker = None
+        self.job_queue = JobQueue(max_workers=2)
         self.init_ui()
 
     def init_ui(self):
-        # Top Menu Bar
         menubar = self.menuBar()
         file_menu = menubar.addMenu("File")
 
@@ -191,12 +202,20 @@ class MainWindow(QMainWindow):
         act_save.triggered.connect(self.save_project_file)
         file_menu.addAction(act_save)
 
+        tools_menu = menubar.addMenu("Tools")
+        act_diag = QAction("Run Preflight Diagnostics", self)
+        act_diag.triggered.connect(self.populate_diagnostics)
+        tools_menu.addAction(act_diag)
+
+        act_bundle = QAction("Export Diagnostics Bundle", self)
+        act_bundle.triggered.connect(self.export_diagnostics_bundle)
+        tools_menu.addAction(act_bundle)
+
         help_menu = menubar.addMenu("Help")
         act_about = QAction("About / Licenses", self)
         act_about.triggered.connect(self.show_about)
         help_menu.addAction(act_about)
 
-        # Top Toolbar
         toolbar = QToolBar("Main Toolbar", self)
         self.addToolBar(toolbar)
 
@@ -218,20 +237,17 @@ class MainWindow(QMainWindow):
         btn_tb_export.clicked.connect(lambda: self.start_pipeline("long", "out.mp4"))
         toolbar.addWidget(btn_tb_export)
 
-        # Central Workspace Splitter
         central_widget = QWidget()
         main_layout = QHBoxLayout(central_widget)
         main_layout.setContentsMargins(0, 0, 0, 0)
         main_layout.setSpacing(0)
 
-        # Left Sidebar (Icon Tabs)
         self.sidebar = QListWidget()
-        self.sidebar.addItems(["Media & Import", "Script & Segments", "Shorts", "Thumbnails", "SEO & Export", "Settings"])
+        self.sidebar.addItems(["Media & Import", "Script & Segments", "Shorts", "Thumbnails", "SEO & Export", "Diagnostics", "Settings"])
         self.sidebar.setFixedWidth(180)
         self.sidebar.currentRowChanged.connect(self.switch_tab)
         main_layout.addWidget(self.sidebar)
 
-        # Center/Right Editor Workspace Stack
         self.stack = QStackedWidget()
 
         # Tab 0: Media & Import
@@ -326,10 +342,29 @@ class MainWindow(QMainWindow):
         e_layout.addStretch()
         self.stack.addWidget(self.page_seo)
 
-        # Tab 5: Settings
+        # Tab 5: Diagnostics Screen
+        self.page_diag = QWidget()
+        d_layout = QVBoxLayout(self.page_diag)
+        d_layout.addWidget(QLabel("<b>Preflight System Diagnostics & Environment Status</b>"))
+        self.diag_box = QTextEdit()
+        self.diag_box.setReadOnly(True)
+        d_layout.addWidget(self.diag_box)
+
+        btn_run_diag = QPushButton("Run Preflight Check Now")
+        btn_run_diag.clicked.connect(self.populate_diagnostics)
+        d_layout.addWidget(btn_run_diag)
+        self.stack.addWidget(self.page_diag)
+
+        # Tab 6: Settings
         self.page_settings = QWidget()
         st_layout = QVBoxLayout(self.page_settings)
         st_layout.addWidget(QLabel("<b>Application Preferences & LLM Settings</b>"))
+
+        st_layout.addWidget(QLabel("Quality Preset:"))
+        self.combo_preset = QComboBox()
+        self.combo_preset.addItems(["Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"])
+        st_layout.addWidget(self.combo_preset)
+
         st_layout.addWidget(QLabel("LLM Provider:"))
         self.combo_llm = QComboBox()
         self.combo_llm.addItems(["mock", "anthropic", "openai", "ollama"])
@@ -349,7 +384,6 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(self.stack)
         self.setCentralWidget(central_widget)
 
-        # Status Bar
         self.statusbar = QStatusBar()
         self.setStatusBar(self.statusbar)
         self.progress_bar = QProgressBar()
@@ -367,7 +401,43 @@ class MainWindow(QMainWindow):
             self.populate_thumbnails_grid()
         elif index == 4:
             self.update_previews()
+        elif index == 5:
+            self.populate_diagnostics()
         self.stack.setCurrentIndex(index)
+
+    def populate_diagnostics(self):
+        res = run_preflight_checks()
+        text = (
+            f"FFmpeg Installed: {res['ffmpeg']}\n"
+            f"FFprobe Installed: {res['ffprobe']}\n"
+            f"Video Encoder: {res['video_encoder']}\n"
+            f"Disk Free Space: {res['disk_space_gb']} GB (OK: {res['disk_ok']})\n"
+            f"Anthropic API Key Set: {res['anthropic_key_set']}\n"
+            f"OpenAI API Key Set: {res['openai_key_set']}\n"
+            f"Overall Status: {'PASSED' if res['all_passed'] else 'WARNING/FAILED'}\n"
+        )
+        self.diag_box.setText(text)
+
+    def export_diagnostics_bundle(self):
+        dest, _ = QFileDialog.getSaveFileName(self, "Export Diagnostics Bundle", "diagnostics_bundle.zip", "ZIP Files (*.zip)")
+        if dest:
+            try:
+                with zipfile.ZipFile(dest, 'w') as zf:
+                    if os.path.exists("project.json"):
+                        # Strip sensitive data if any
+                        with open("project.json", "r", encoding="utf-8") as f:
+                            pdata = json.load(f)
+                        pdata["settings"].pop("api_key", None)
+                        temp_clean_proj = "clean_project.json"
+                        with open(temp_clean_proj, "w", encoding="utf-8") as f:
+                            json.dump(pdata, f, indent=2)
+                        zf.write(temp_clean_proj, "project.json")
+                        os.remove(temp_clean_proj)
+                    if os.path.exists("logs/app.log"):
+                        zf.write("log/app.log", "app.log")
+                QMessageBox.information(self, "Success", f"Diagnostics bundle exported to {dest}")
+            except Exception as e:
+                self.show_error(e)
 
     def new_project(self):
         self.project = Project(name="professional_project")
@@ -549,6 +619,7 @@ class MainWindow(QMainWindow):
     def save_settings(self):
         self.project.settings["llm"] = self.combo_llm.currentText()
         self.project.settings["voice"] = self.input_voice.text()
+        self.project.settings["quality_preset"] = self.combo_preset.currentText()
         save_project(self.project, "project.json")
         QMessageBox.information(self, "Success", "Settings saved.")
 

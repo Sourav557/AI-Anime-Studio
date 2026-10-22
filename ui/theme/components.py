@@ -1,4 +1,4 @@
-"""Enhanced QSS stylesheet generator covering all states (Default, Hover, Active, Disabled, Focus) for every UI component (Phase 2)."""
+"""Enhanced QSS stylesheet generator with scoped component styling and no aggressive global spacing overrides."""
 
 from ui.theme.tokens import TOKENS
 
@@ -81,6 +81,7 @@ QComboBox {{
     color: {c["text_primary"]};
     border-radius: {r["sm"]};
     padding: {s["sm"]};
+    min-height: 24px;
 }}
 QComboBox:hover {{
     border-color: {c["accent"]};
@@ -121,6 +122,7 @@ QPushButton {{
     padding: {s["sm"]} {s["md"]};
     border-radius: {r["md"]};
     font-weight: 600;
+    min-height: 28px;
 }}
 QPushButton:hover {{
     background-color: {c["bg_base"]};
@@ -149,6 +151,8 @@ QPushButton[primary="true"]:pressed {{
 QLabel {{
     color: {c["text_secondary"]};
     background-color: transparent;
+    padding: 2px;
+    margin: 2px;
 }}
 QProgressBar {{
     border: 1px solid {c["border"]};
@@ -156,7 +160,10 @@ QProgressBar {{
     text-align: center;
     color: {c["text_primary"]};
     background-color: {c["bg_elevated"]};
-    max-height: 16px;
+    min-height: 20px;
+    max-height: 24px;
+    margin-top: 4px;
+    margin-bottom: 4px;
 }}
 QProgressBar::chunk {{
     background-color: {c["accent"]};

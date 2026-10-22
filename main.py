@@ -1,4 +1,4 @@
-"""Anime AI Studio: Professional Edition with Stage Rail, Top Bar, Activity Panel, and Command Palette."""
+"""Anime AI Studio: Professional Edition with Token-driven UI Components, Stage Rail, Activity Panel, and Command Palette."""
 import sys
 import os
 import traceback
@@ -129,7 +129,6 @@ class MainWindow(QMainWindow):
         self.job_queue = JobQueue(max_workers=2)
         self.init_ui()
 
-        # Keyboard shortcut for Command Palette: Ctrl+K or Cmd+K
         self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.palette_shortcut.activated.connect(self.open_command_palette)
 
@@ -140,7 +139,7 @@ class MainWindow(QMainWindow):
         root_layout.setSpacing(0)
 
         # 1. Custom Top Bar
-        self.top_bar = TopBar(self.project.name)
+        self.top_bar = TopBar(self.project.name, theme=self.current_theme)
         self.top_bar.modeChanged.connect(self.on_mode_changed)
         self.top_bar.projectNameChanged.connect(self.on_project_name_changed)
         root_layout.addWidget(self.top_bar)
@@ -152,7 +151,7 @@ class MainWindow(QMainWindow):
         body_layout.setSpacing(0)
 
         # 2. Stage Rail Sidebar
-        self.stage_rail = StageRail(on_navigate=self.switch_tab)
+        self.stage_rail = StageRail(on_navigate=self.switch_tab, theme=self.current_theme)
         body_layout.addWidget(self.stage_rail)
 
         # 3. Central Stack (Screens)
@@ -291,8 +290,8 @@ class MainWindow(QMainWindow):
 
         body_layout.addWidget(self.stack)
 
-        # 4. Activity Panel (Visible in Pro mode by default)
-        self.activity_panel = ActivityPanel()
+        # 4. Activity Panel
+        self.activity_panel = ActivityPanel(theme=self.current_theme)
         body_layout.addWidget(self.activity_panel)
 
         root_layout.addWidget(body_widget)
@@ -300,13 +299,8 @@ class MainWindow(QMainWindow):
 
         self.statusbar = QStatusBar()
         self.setStatusBar(self.statusbar)
-        self.progress_bar = QProgressBar()
-        self.progress_bar.setFixedWidth(200)
-        self.progress_bar.setValue(0)
-        self.statusbar.addPermanentWidget(self.progress_bar)
         self.statusbar.showMessage("Ready (Press Ctrl+K for Command Palette)")
 
-        # Initialize default selections
         self.stage_rail.set_current(0)
         self.stack.setCurrentIndex(0)
         self.update_previews()
@@ -335,7 +329,7 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage(f"Project renamed to {name}")
 
     def open_command_palette(self):
-        palette = CommandPalette(self)
+        palette = CommandPalette(self, theme=self.current_theme)
         palette.actionSelected.connect(self.handle_command_action)
         palette.exec()
 
@@ -348,6 +342,9 @@ class MainWindow(QMainWindow):
             app = QApplication.instance()
             if app:
                 app.setStyleSheet(build_component_qss(self.current_theme))
+            self.top_bar.update_theme(self.current_theme)
+            self.stage_rail.update_theme(self.current_theme)
+            self.activity_panel.update_theme(self.current_theme)
             self.statusbar.showMessage(f"Theme switched to {self.current_theme}")
         elif key == "run_diag":
             self.switch_tab(5)
@@ -406,13 +403,11 @@ class MainWindow(QMainWindow):
 
         self.activity_panel.add_activity(f"Running {task_type}...", 10)
         self.worker = WorkerThread(self.project, task_type, extra_arg)
-        self.worker.progress.connect(lambda p: self.progress_bar.setValue(int(p)))
         self.worker.finished.connect(self.pipeline_finished)
         self.worker.error.connect(self.show_error)
         self.worker.start()
 
     def pipeline_finished(self, msg):
-        self.progress_bar.setValue(100)
         self.statusbar.showMessage(msg)
         self.activity_panel.add_activity("Completed successfully", 100)
         QMessageBox.information(self, "Success", msg)

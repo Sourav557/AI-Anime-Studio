@@ -1,74 +1,39 @@
-"""Command Palette dialog for quick navigation and actions (Phase 3)."""
+"""Command Palette dialog for quick navigation and actions with theme-aware styling and slim scrollbar."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QWidget
+from ui.theme.tokens import TOKENS
 
 class CommandPalette(QDialog):
     actionSelected = Signal(str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme="dark"):
         super().__init__(parent)
         self.setWindowFlags(Qt.Popup | Qt.FramelessWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.resize(500, 320)
+        self.theme_name = theme
         self.init_ui()
 
     def init_ui(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 10, 10, 10)
 
-        container = QWidget()
-        container.setObjectName("paletteContainer")
-        container.setStyleSheet("""
-            QWidget#paletteContainer {
-                background-color: #1E1E2E;
-                border: 1px solid #45475A;
-                border-radius: 12px;
-            }
-        """)
-        c_layout = QVBoxLayout(container)
+        self.container = QWidget()
+        self.container.setObjectName("paletteContainer")
+        c_layout = QVBoxLayout(self.container)
+        c_layout.setContentsMargins(12, 12, 12, 12)
+        c_layout.setSpacing(10)
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderType = "Type a command or search..."
         self.search_input.setPlaceholderText("Type a command or search...")
-        self.search_input.setStyleSheet("""
-            QLineEdit {
-                background-color: #313244;
-                color: #CDD6F4;
-                border: 1px solid #585B70;
-                border-radius: 6px;
-                padding: 10px;
-                font-size: 14px;
-            }
-            QLineEdit:focus {
-                border: 1px solid #89B4FA;
-            }
-        """)
         self.search_input.textChanged.connect(self.filter_commands)
         c_layout.addWidget(self.search_input)
 
         self.list_widget = QListWidget()
-        self.list_widget.setStyleSheet("""
-            QListWidget {
-                background-color: transparent;
-                border: none;
-                color: #CDD6F4;
-                font-size: 13px;
-            }
-            QListWidget::item {
-                padding: 8px 12px;
-                border-radius: 6px;
-                margin-bottom: 2px;
-            }
-            QListWidget::item:selected {
-                background-color: #313244;
-                color: #89B4FA;
-                font-weight: bold;
-            }
-        """)
         self.list_widget.itemActivated.connect(self.execute_selected)
         c_layout.addWidget(self.list_widget)
 
-        layout.addWidget(container)
+        layout.addWidget(self.container)
 
         self.commands = [
             ("Navigate to Ingest / Media", "navigate_0"),
@@ -82,7 +47,66 @@ class CommandPalette(QDialog):
             ("Run Preflight Diagnostics", "run_diag"),
             ("Open Outputs Directory", "open_outputs")
         ]
+        self.update_theme(self.theme_name)
         self.populate_list(self.commands)
+
+    def update_theme(self, theme: str):
+        self.theme_name = theme
+        c = TOKENS["color"][theme]
+
+        self.container.setStyleSheet(f"""
+            QWidget#paletteContainer {{
+                background-color: {c["bg_surface"]};
+                border: 1px solid {c["border"]};
+                border-radius: 12px;
+            }}
+        """)
+        self.search_input.setStyleSheet(f"""
+            QLineEdit {{
+                background-color: {c["bg_elevated"]};
+                color: {c["text_primary"]};
+                border: 1px solid {c["border"]};
+                border-radius: 6px;
+                padding: 10px;
+                font-size: 13px;
+            }}
+            QLineEdit:focus {{
+                border: 1px solid {c["accent"]};
+            }}
+        """)
+        self.list_widget.setStyleSheet(f"""
+            QListWidget {{
+                background-color: transparent;
+                border: none;
+                color: {c["text_primary"]};
+                font-size: 13px;
+            }}
+            QListWidget::item {{
+                padding: 8px 12px;
+                border-radius: 6px;
+                margin-bottom: 2px;
+                color: {c["text_secondary"]};
+            }}
+            QListWidget::item:selected {{
+                background-color: {c["selection_bg"]};
+                color: {c["accent"]};
+                font-weight: bold;
+            }}
+            QListWidget::item:hover {{
+                background-color: {c["bg_elevated"]};
+                color: {c["text_primary"]};
+            }}
+            QScrollBar:vertical {{
+                background: {c["bg_surface"]};
+                width: 6px;
+                margin: 0px;
+            }}
+            QScrollBar::handle:vertical {{
+                background: {c["border"]};
+                border-radius: 3px;
+                min-height: 20px;
+            }}
+        """)
 
     def populate_list(self, cmds):
         self.list_widget.clear()

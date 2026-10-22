@@ -7,10 +7,11 @@ import sys
 import logging
 from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
+from core.ingest_comic import ingest_comic_folder
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
-from core.render.long_video import render_long_video
+from core.render.long_video import render_long_video, render_comic_video
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
@@ -32,6 +33,14 @@ def main():
     parser_ingest.add_argument("--out", default="project.json", help="Output project json path")
     parser_ingest.add_argument("--threshold", type=float, default=27.0, help="Scene detect threshold")
     parser_ingest.add_argument("--min-scene-len", type=float, default=1.5, help="Min scene length in seconds")
+
+    # run-comic command
+    parser_comic = subparsers.add_parser("run-comic", help="Ingest comic folder, generate narration, voice, and Ken Burns render")
+    parser_comic.add_argument("comic_folder", help="Path to folder containing comic/webtoon chapter images")
+    parser_comic.add_argument("--out", default="comic.mp4", help="Output MP4 video path")
+    parser_comic.add_argument("--project-out", default="comic_project.json", help="Project JSON output path")
+    parser_comic.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_comic.add_argument("--model", default=None, help="LLM model name")
 
     # transcribe command
     parser_transcribe = subparsers.add_parser("transcribe", help="Transcribe project video and attach dialogue")
@@ -134,6 +143,42 @@ def main():
 
         except Exception as e:
             print(f"Error during ingest: {e}", file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "run-comic":
+        try:
+            if not os.path.exists(args.comic_folder):
+                print(f"Error: Comic folder not found: {args.comic_folder}", file=sys.stderr)
+                sys.exit(1)
+
+            print("Step 1/4: Slicing comic panels from folder...")
+            segments_data = ingest_comic_folder(args.comic_folder)
+            proj = Project(name="comic_recap", source_type="comic", source_files=[args.comic_folder])
+            from core.project import Segment, Visual, Dialogue, Audio
+            for s in segments_data:
+                v = Visual(**s["visual"])
+                d = [Dialogue(**dg) for dg in s["dialogue"]]
+                a = Audio(**s["audio"])
+                seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
+                proj.add_segment(seg)
+            save_project(proj, args.project_out)
+            print(f"Sliced {len(proj.segments)} total panels across comic pages.")
+
+            print("Step 2/4: Generating LLM narration script for panels...")
+            provider = get_provider(args.provider, args.model)
+            proj = generate_segment_narration(proj, provider)
+            save_project(proj, args.project_out)
+
+            print("Step 3/4: Synthesizing voice and measuring duration...")
+            asyncio.run(process_segment_audio_and_timing(proj, provider))
+            save_project(proj, args.project_out)
+
+            print("Step 4/4: Rendering comic video with Ken Burns pan/zoom effect...")
+            render_comic_video(proj, args.out)
+
+            print(f"\nComic pipeline complete! Final video rendered to {args.out}")
+        except Exception as e:
+            print(f"Error during comic pipeline: {e}", file=sys.stderr)
             sys.exit(1)
 
     elif args.command == "transcribe":

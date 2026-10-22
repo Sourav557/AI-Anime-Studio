@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "name": "comic_recap",
+  "source_type": "comic",
+  "source_files": [
+    "samples/comic_pages/"
+  ],
+  "settings": {
+    "language": "en",
+    "voice": "en-US-ChristopherNeural",
+    "llm": "anthropic"
+  },
+  "cast": [],
+  "story_so_far": "Previously, the hero arrived at the arena.",
+  "segments": [
+    {
+      "id": 1,
+      "visual": {
+        "type": "image",
+        "file": "samples/panels\\page_1_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.112,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "Webtoon panel action.",
+      "narration": "The hero steps forward into the unknown arena, ready for intense battle.",
+      "word_budget": 15,
+      "audio": {
+        "file": "samples/audio\\segment_1.wav",
+        "duration": 5.112
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false
+    },
+    {
+      "id": 2,
+      "visual": {
+        "type": "image",
+        "file": "samples/panels\\page_1_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.112,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "Webtoon panel action.",
+      "narration": "The hero steps forward into the unknown arena, ready for intense battle.",
+      "word_budget": 15,
+      "audio": {
+        "file": "samples/audio\\segment_2.wav",
+        "duration": 5.112
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false
+    }
+  ]
+}

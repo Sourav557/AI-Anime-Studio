@@ -27,7 +27,7 @@ from core.preflight import run_preflight_checks
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.jobs import JobQueue
 
-from ui.theme.tokens import generate_stylesheet
+from ui.theme.tokens import build_qss
 
 class WorkerThread(QThread):
     progress = Signal(float)
@@ -576,7 +576,7 @@ def exception_hook(exctype, value, tb):
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     app = QApplication(sys.argv)
-    app.setStyleSheet(generate_stylesheet("dark"))
+    app.setStyleSheet(build_qss("dark"))
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

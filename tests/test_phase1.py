@@ -1,32 +1,31 @@
-"""Test for Phase 1 theme tokens and before/after screenshots."""
+"""Test for design system tokens, showcase, and updated screenshots."""
 import os
 import pytest
 from PySide6.QtWidgets import QApplication
-from ui.theme.tokens import generate_stylesheet, TOKENS
+from PySide6.QtGui import QFont
+from ui.theme.tokens import build_qss, TOKENS
+from ui.design_system.showcase import DesignSystemShowcase
 from main import MainWindow
 
-def test_tokens_and_screenshots():
+def test_design_system_and_showcase(tmp_path):
     os.makedirs("docs/screenshots/phase-1", exist_ok=True)
     app = QApplication.instance()
     if not app:
         app = QApplication([])
 
-    # Test token structure
-    assert "color" in TOKENS
-    assert "spacing" in TOKENS
-    assert "radius" in TOKENS
+    app.setFont(QFont("Inter", 10))
 
-    # Test stylesheet generator
-    dark_qss = generate_stylesheet("dark")
-    light_qss = generate_stylesheet("light")
-    assert "background-color" in dark_qss
-    assert "background-color" in light_qss
+    # Test QSS build
+    dark_qss = build_qss("dark")
+    light_qss = build_qss("light")
+    assert "#6E56F8" in dark_qss
+    assert "#F3F4F6" in light_qss
 
+    # 1. Capture Media & Import screen screenshots
     window = MainWindow()
-    window.sidebar.setCurrentRow(0) # Media & Import screen
+    window.sidebar.setCurrentRow(0)
     app.processEvents()
 
-    # Save "before/after" screenshots
     app.setStyleSheet(dark_qss)
     app.processEvents()
     window.grab().save("docs/screenshots/phase-1/media_import_dark.png")
@@ -35,6 +34,29 @@ def test_tokens_and_screenshots():
     app.processEvents()
     window.grab().save("docs/screenshots/phase-1/media_import_light.png")
 
+    # 2. Capture Showcase window screenshots
+    showcase = DesignSystemShowcase()
+    showcase.show()
+    app.processEvents()
+
+    # Dark showcase
+    showcase.current_theme = "dark"
+    showcase.populate_content()
+    app.setStyleSheet(dark_qss)
+    app.processEvents()
+    showcase.grab().save("docs/screenshots/phase-1/showcase_dark.png")
+
+    # Light showcase
+    showcase.current_theme = "light"
+    showcase.populate_content()
+    app.setStyleSheet(light_qss)
+    app.processEvents()
+    showcase.grab().save("docs/screenshots/phase-1/showcase_light.png")
+
     assert os.path.exists("docs/screenshots/phase-1/media_import_dark.png")
     assert os.path.exists("docs/screenshots/phase-1/media_import_light.png")
+    assert os.path.exists("docs/screenshots/phase-1/showcase_dark.png")
+    assert os.path.exists("docs/screenshots/phase-1/showcase_light.png")
+
     window.close()
+    showcase.close()

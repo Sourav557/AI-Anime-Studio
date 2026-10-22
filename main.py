@@ -1,4 +1,4 @@
-"""Anime AI Studio: Professional Edition with Diagnostics, Job Queue, and Caching."""
+"""Anime AI Studio: Professional Edition with Stage Rail, Top Bar, Activity Panel, and Command Palette."""
 import sys
 import os
 import traceback
@@ -6,7 +6,7 @@ import asyncio
 import zipfile
 import json
 from PySide6.QtCore import Qt, Signal, QThread
-from PySide6.QtGui import QPixmap, QAction
+from PySide6.QtGui import QPixmap, QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
@@ -27,7 +27,11 @@ from core.preflight import run_preflight_checks
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.jobs import JobQueue
 
-from ui.theme.tokens import build_qss
+from ui.theme.components import build_component_qss
+from ui.components.stage_rail import StageRail
+from ui.components.top_bar import TopBar
+from ui.components.activity_panel import ActivityPanel
+from ui.components.command_palette import CommandPalette
 
 class WorkerThread(QThread):
     progress = Signal(float)
@@ -112,6 +116,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Anime AI Studio - Professional Edition")
         self.setMinimumSize(1280, 720)
         self.resize(1280, 720)
+        self.current_theme = "dark"
 
         self.project = Project()
         if os.path.exists("project.json"):
@@ -124,68 +129,33 @@ class MainWindow(QMainWindow):
         self.job_queue = JobQueue(max_workers=2)
         self.init_ui()
 
+        # Keyboard shortcut for Command Palette: Ctrl+K or Cmd+K
+        self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
+        self.palette_shortcut.activated.connect(self.open_command_palette)
+
     def init_ui(self):
-        menubar = self.menuBar()
-        file_menu = menubar.addMenu("File")
+        root_widget = QWidget()
+        root_layout = QVBoxLayout(root_widget)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
 
-        act_new = QAction("New Project", self)
-        act_new.triggered.connect(self.new_project)
-        file_menu.addAction(act_new)
+        # 1. Custom Top Bar
+        self.top_bar = TopBar(self.project.name)
+        self.top_bar.modeChanged.connect(self.on_mode_changed)
+        self.top_bar.projectNameChanged.connect(self.on_project_name_changed)
+        root_layout.addWidget(self.top_bar)
 
-        act_open = QAction("Open Project...", self)
-        act_open.triggered.connect(self.open_project)
-        file_menu.addAction(act_open)
+        # Body Layout: Stage Rail + Central Stack + Activity Panel
+        body_widget = QWidget()
+        body_layout = QHBoxLayout(body_widget)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(0)
 
-        act_save = QAction("Save Project", self)
-        act_save.triggered.connect(self.save_project_file)
-        file_menu.addAction(act_save)
+        # 2. Stage Rail Sidebar
+        self.stage_rail = StageRail(on_navigate=self.switch_tab)
+        body_layout.addWidget(self.stage_rail)
 
-        tools_menu = menubar.addMenu("Tools")
-        act_diag = QAction("Run Preflight Diagnostics", self)
-        act_diag.triggered.connect(self.populate_diagnostics)
-        tools_menu.addAction(act_diag)
-
-        act_bundle = QAction("Export Diagnostics Bundle", self)
-        act_bundle.triggered.connect(self.export_diagnostics_bundle)
-        tools_menu.addAction(act_bundle)
-
-        help_menu = menubar.addMenu("Help")
-        act_about = QAction("About / Licenses", self)
-        act_about.triggered.connect(self.show_about)
-        help_menu.addAction(act_about)
-
-        toolbar = QToolBar("Main Toolbar", self)
-        self.addToolBar(toolbar)
-
-        btn_tb_new = QPushButton("New")
-        btn_tb_new.clicked.connect(self.new_project)
-        toolbar.addWidget(btn_tb_new)
-
-        btn_tb_open = QPushButton("Open")
-        btn_tb_open.clicked.connect(self.open_project)
-        toolbar.addWidget(btn_tb_open)
-
-        toolbar.addSeparator()
-        self.lbl_proj_title = QLabel(f"  Project: {self.project.name}  ")
-        toolbar.addWidget(self.lbl_proj_title)
-
-        toolbar.addSeparator()
-        btn_tb_export = QPushButton("Export Video")
-        btn_tb_export.setStyleSheet("background-color: #2b579a;")
-        btn_tb_export.clicked.connect(lambda: self.start_pipeline("long", "out.mp4"))
-        toolbar.addWidget(btn_tb_export)
-
-        central_widget = QWidget()
-        main_layout = QHBoxLayout(central_widget)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
-
-        self.sidebar = QListWidget()
-        self.sidebar.addItems(["Media & Import", "Script & Segments", "Shorts", "Thumbnails", "SEO & Export", "Diagnostics", "Settings"])
-        self.sidebar.setFixedWidth(180)
-        self.sidebar.currentRowChanged.connect(self.switch_tab)
-        main_layout.addWidget(self.sidebar)
-
+        # 3. Central Stack (Screens)
         self.stack = QStackedWidget()
 
         # Tab 0: Media & Import
@@ -319,8 +289,14 @@ class MainWindow(QMainWindow):
         st_layout.addStretch()
         self.stack.addWidget(self.page_settings)
 
-        main_layout.addWidget(self.stack)
-        self.setCentralWidget(central_widget)
+        body_layout.addWidget(self.stack)
+
+        # 4. Activity Panel (Visible in Pro mode by default)
+        self.activity_panel = ActivityPanel()
+        body_layout.addWidget(self.activity_panel)
+
+        root_layout.addWidget(body_widget)
+        self.setCentralWidget(root_widget)
 
         self.statusbar = QStatusBar()
         self.setStatusBar(self.statusbar)
@@ -328,11 +304,16 @@ class MainWindow(QMainWindow):
         self.progress_bar.setFixedWidth(200)
         self.progress_bar.setValue(0)
         self.statusbar.addPermanentWidget(self.progress_bar)
-        self.statusbar.showMessage("Ready")
+        self.statusbar.showMessage("Ready (Press Ctrl+K for Command Palette)")
 
+        # Initialize default selections
+        self.stage_rail.set_current(0)
+        self.stack.setCurrentIndex(0)
         self.update_previews()
 
-    def switch_tab(self, index):
+    def switch_tab(self, index: int):
+        self.stack.setCurrentIndex(index)
+        self.stage_rail.set_current(index)
         if index == 1:
             self.populate_segments_table()
         elif index == 3:
@@ -341,162 +322,135 @@ class MainWindow(QMainWindow):
             self.update_previews()
         elif index == 5:
             self.populate_diagnostics()
-        self.stack.setCurrentIndex(index)
 
-    def populate_diagnostics(self):
-        res = run_preflight_checks()
-        text = (
-            f"FFmpeg Installed: {res['ffmpeg']}\n"
-            f"FFprobe Installed: {res['ffprobe']}\n"
-            f"Video Encoder: {res['video_encoder']}\n"
-            f"Disk Free Space: {res['disk_space_gb']} GB (OK: {res['disk_ok']})\n"
-            f"Anthropic API Key Set: {res['anthropic_key_set']}\n"
-            f"OpenAI API Key Set: {res['openai_key_set']}\n"
-            f"Overall Status: {'PASSED' if res['all_passed'] else 'WARNING/FAILED'}\n"
-        )
-        self.diag_box.setText(text)
+    def on_mode_changed(self, mode: str):
+        if mode == "Guided":
+            self.activity_panel.hide()
+        elif mode == "Pro" or mode == "Auto":
+            self.activity_panel.show()
 
-    def export_diagnostics_bundle(self):
-        dest, _ = QFileDialog.getSaveFileName(self, "Export Diagnostics Bundle", "diagnostics_bundle.zip", "ZIP Files (*.zip)")
-        if dest:
-            try:
-                with zipfile.ZipFile(dest, 'w') as zf:
-                    if os.path.exists("project.json"):
-                        # Strip sensitive data if any
-                        with open("project.json", "r", encoding="utf-8") as f:
-                            pdata = json.load(f)
-                        pdata["settings"].pop("api_key", None)
-                        temp_clean_proj = "clean_project.json"
-                        with open(temp_clean_proj, "w", encoding="utf-8") as f:
-                            json.dump(pdata, f, indent=2)
-                        zf.write(temp_clean_proj, "project.json")
-                        os.remove(temp_clean_proj)
-                    if os.path.exists("logs/app.log"):
-                        zf.write("log/app.log", "app.log")
-                QMessageBox.information(self, "Success", f"Diagnostics bundle exported to {dest}")
-            except Exception as e:
-                self.show_error(e)
+    def on_project_name_changed(self, name: str):
+        self.project.name = name
+        save_project(self.project, "project.json")
+        self.statusbar.showMessage(f"Project renamed to {name}")
+
+    def open_command_palette(self):
+        palette = CommandPalette(self)
+        palette.actionSelected.connect(self.handle_command_action)
+        palette.exec()
+
+    def handle_command_action(self, key: str):
+        if key.startswith("navigate_"):
+            idx = int(key.split("_")[1])
+            self.switch_tab(idx)
+        elif key == "toggle_theme":
+            self.current_theme = "light" if self.current_theme == "dark" else "dark"
+            app = QApplication.instance()
+            if app:
+                app.setStyleSheet(build_component_qss(self.current_theme))
+            self.statusbar.showMessage(f"Theme switched to {self.current_theme}")
+        elif key == "run_diag":
+            self.switch_tab(5)
+        elif key == "open_outputs":
+            os.makedirs("shorts_out", exist_ok=True)
+            os.startfile(os.path.abspath("shorts_out"))
 
     def new_project(self):
-        self.project = Project(name="professional_project")
+        self.project = Project()
+        self.top_bar.set_project_name(self.project.name)
         save_project(self.project, "project.json")
-        self.lbl_proj_title.setText(f"  Project: {self.project.name}  ")
-        self.update_previews()
-        QMessageBox.information(self, "Success", "New project initialized successfully.")
+        self.switch_tab(0)
+        QMessageBox.information(self, "Success", "New project created.")
 
     def open_project(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Open Project", "", "JSON Files (*.json)")
+        path, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JSON Files (*.json)")
         if path:
             try:
                 self.project = load_project(path)
-                self.lbl_proj_title.setText(f"  Project: {self.project.name}  ")
-                self.update_previews()
-                QMessageBox.information(self, "Success", f"Opened project: {self.project.name}")
+                self.top_bar.set_project_name(self.project.name)
+                self.switch_tab(0)
+                QMessageBox.information(self, "Success", f"Loaded project from {path}")
             except Exception as e:
-                self.show_error(e)
+                QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
 
     def save_project_file(self):
-        try:
-            save_project(self.project, "project.json")
-            QMessageBox.information(self, "Success", "Project saved successfully to project.json")
-        except Exception as e:
-            self.show_error(e)
+        save_project(self.project, "project.json")
+        QMessageBox.information(self, "Success", "Project saved successfully.")
 
     def import_video(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import Video", "", "Video Files (*.mp4 *.mkv *.avi)")
+        path, _ = QFileDialog.getOpenFileName(self, "Import Video", ".", "Video Files (*.mp4 *.mkv *.avi *.mov)")
         if path:
-            self.project.source_files = [path]
             self.project.source_type = "anime"
-            self.progress_bar.setValue(0)
-            self.statusbar.showMessage("Ingesting video...")
-            segments_data = ingest_video(path)
-            from core.project import Segment, Visual, Dialogue, Audio
-            self.project.segments = []
-            for s in segments_data:
-                v = Visual(**s["visual"])
-                d = [Dialogue(**dg) for dg in s["dialogue"]]
-                a = Audio(**s["audio"])
-                seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
-                self.project.add_segment(seg)
+            self.project.source_files = [path]
             save_project(self.project, "project.json")
-            self.statusbar.showMessage("Video ingested successfully.")
-            QMessageBox.information(self, "Success", f"Video imported with {len(self.project.segments)} segments.")
+            QMessageBox.information(self, "Success", f"Imported video: {os.path.basename(path)}")
+            self.activity_panel.add_activity(f"Imported {os.path.basename(path)}", 100)
 
     def import_comic(self):
-        dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Folder")
+        dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Chapter Folder")
         if dir_path:
-            self.project.source_files = [dir_path]
-            self.project.source_type = "comic"
-            from core.ingest_comic import ingest_comic_folder
-            try:
-                segments_data = ingest_comic_folder(dir_path)
-                from core.project import Segment, Visual, Dialogue, Audio
-                self.project.segments = []
-                for s in segments_data:
-                    v = Visual(**s["visual"])
-                    d = [Dialogue(**dg) for dg in s["dialogue"]]
-                    a = Audio(**s["audio"])
-                    seg = Segment(id=s["id"], visual=v, dialogue=d, analysis=s["analysis"], narration=s["narration"], word_budget=s["word_budget"], audio=a, characters=s["characters"], hook_score=s["hook_score"], user_edited=s["user_edited"])
-                    self.project.add_segment(seg)
+            files = [os.path.join(dir_path, f) for f in sorted(os.listdir(dir_path)) if f.lower().endswith((".png", ".jpg", ".jpeg"))]
+            if files:
+                self.project.source_type = "comic"
+                self.project.source_files = files
                 save_project(self.project, "project.json")
-                self.statusbar.showMessage("Comic imported successfully.")
-                QMessageBox.information(self, "Success", f"Comic imported with {len(self.project.segments)} panels.")
-            except Exception as e:
-                self.show_error(e)
+                QMessageBox.information(self, "Success", f"Imported {len(files)} comic pages.")
+                self.activity_panel.add_activity(f"Imported {len(files)} pages", 100)
+            else:
+                QMessageBox.warning(self, "Warning", "No image files found in selected directory.")
 
     def start_pipeline(self, task_type, extra_arg=None):
-        if task_type != "seo" and not self.project.segments:
-            QMessageBox.warning(self, "Warning", "Please import a video or comic first.")
+        if self.worker and self.worker.isRunning():
+            QMessageBox.warning(self, "Busy", "A background task is already running.")
             return
 
-        self.progress_bar.setValue(0)
-        self.statusbar.showMessage(f"Running {task_type} task...")
+        self.activity_panel.add_activity(f"Running {task_type}...", 10)
         self.worker = WorkerThread(self.project, task_type, extra_arg)
-        self.worker.progress.connect(self.progress_bar.setValue)
-        self.worker.finished.connect(self.on_worker_finished)
+        self.worker.progress.connect(lambda p: self.progress_bar.setValue(int(p)))
+        self.worker.finished.connect(self.pipeline_finished)
         self.worker.error.connect(self.show_error)
         self.worker.start()
 
-    def on_worker_finished(self, msg):
+    def pipeline_finished(self, msg):
         self.progress_bar.setValue(100)
-        self.statusbar.showMessage("Ready")
-        if "Thumbnails generated" in msg:
-            self.populate_thumbnails_grid()
-            self.update_previews()
-        elif "SEO Generated:" in msg:
-            self.seo_result_box.setText(msg)
+        self.statusbar.showMessage(msg)
+        self.activity_panel.add_activity("Completed successfully", 100)
         QMessageBox.information(self, "Success", msg)
 
+    def populate_diagnostics(self):
+        results = run_preflight_checks()
+        txt = ""
+        for k, v in results.items():
+            status = "PASS" if v.get("ok") else "FAIL"
+            txt += f"[{status}] {k.upper()}\n  Details: {v.get('details')}\n\n"
+        self.diag_box.setPlainText(txt)
+
     def populate_segments_table(self):
-        self.table_segments.setRowCount(len(self.project.segments))
-        for row, seg in enumerate(self.project.segments):
+        segments = self.project.segments
+        self.table_segments.setRowCount(len(segments))
+        for row, seg in enumerate(segments):
             self.table_segments.setItem(row, 0, QTableWidgetItem(str(seg.id)))
-            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.start)))
-            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.end)))
-            self.table_segments.setItem(row, 3, QTableWidgetItem(seg.narration))
+            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.get("start", 0.0))))
+            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.get("end", 0.0))))
+            self.table_segments.setItem(row, 3, QTableWidgetItem(seg.narration or seg.analysis))
             self.table_segments.setItem(row, 4, QTableWidgetItem("Yes" if seg.user_edited else "No"))
 
     def save_segment_edits(self):
         for row in range(self.table_segments.rowCount()):
-            seg_id_item = self.table_segments.item(row, 0)
-            if not seg_id_item:
-                continue
-            seg_id = int(seg_id_item.text())
-            new_narration = self.table_segments.item(row, 3).text()
-            seg = self.project.get_segment(seg_id)
-            if seg and seg.narration != new_narration:
-                seg.narration = new_narration
-                seg.user_edited = True
+            seg_id = int(self.table_segments.item(row, 0).text())
+            narr = self.table_segments.item(row, 3).text()
+            for seg in self.project.segments:
+                if seg.id == seg_id:
+                    seg.narration = narr
+                    seg.user_edited = True
         save_project(self.project, "project.json")
-        self.populate_segments_table()
         QMessageBox.information(self, "Success", "Segment edits saved.")
 
     def delete_segment(self):
-        selected = self.table_segments.selectionModel().selectedRows()
-        if not selected:
+        row = self.table_segments.currentRow()
+        if row < 0:
             QMessageBox.warning(self, "Warning", "Select a segment to delete.")
             return
-        row = selected[0].row()
         seg_id = int(self.table_segments.item(row, 0).text())
         self.project.segments = [s for s in self.project.segments if s.id != seg_id]
         save_project(self.project, "project.json")
@@ -576,7 +530,7 @@ def exception_hook(exctype, value, tb):
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     app = QApplication(sys.argv)
-    app.setStyleSheet(build_qss("dark"))
+    app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()
     window.show()
     sys.exit(app.exec())

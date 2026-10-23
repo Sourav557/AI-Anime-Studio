@@ -5,8 +5,9 @@ import traceback
 import asyncio
 import zipfile
 import json
+from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QThread
-from PySide6.QtGui import QPixmap, QAction, QKeySequence, QShortcut
+from PySide6.QtGui import QIcon, QPixmap, QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
@@ -35,6 +36,10 @@ from ui.components.command_palette import CommandPalette
 from ui.components.voice_studio import VoiceStudioView
 from ui.components.timeline_editor import TimelineEditorView
 from ui.components.asset_board import AssetBoardView
+
+APP_ROOT = Path(__file__).resolve().parent
+APP_ICON_PATH = APP_ROOT / "ui" / "assets" / "app_icon.ico"
+
 
 class WorkerThread(QThread):
     progress = Signal(float)
@@ -116,6 +121,7 @@ class WorkerThread(QThread):
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
+        self.setWindowIcon(QIcon(str(APP_ICON_PATH)))
         self.setWindowTitle("Anime AI Studio - Professional Edition")
         self.setMinimumSize(1280, 720)
         self.resize(1280, 720)
@@ -747,6 +753,7 @@ def exception_hook(exctype, value, tb):
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()
     window.show()

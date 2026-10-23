@@ -165,10 +165,8 @@ class VoiceStudioView(QWidget):
         f_layout.setSpacing(4)
 
         self.filters = [
-            ("All Voices", True),
-            ("Local Models (Piper/Kokoro)", False),
-            ("Free Online (Edge-TTS)", False),
-            ("Paid API (ElevenLabs, OpenAI)", False)
+            ("All voices", True),
+            ("Edge-TTS (free online)", False),
         ]
         self.filter_buttons = []
         for name, active in self.filters:
@@ -182,7 +180,9 @@ class VoiceStudioView(QWidget):
         c1_layout.addLayout(f_layout)
         c1_layout.addStretch()
 
-        self.btn_cast_mgr = QPushButton("👥 Cast Manager")
+        self.btn_cast_mgr = QPushButton("Cast Manager")
+        self.btn_cast_mgr.setEnabled(False)
+        self.btn_cast_mgr.setToolTip("Cast management is planned for a later release")
         c1_layout.addWidget(self.btn_cast_mgr)
         splitter.addWidget(self.col1)
 
@@ -199,6 +199,9 @@ class VoiceStudioView(QWidget):
             t_btn = QPushButton(t_name)
             t_btn.setCheckable(True)
             t_btn.setChecked(idx == 0)
+            if t_name == "Voice Clone":
+                t_btn.setEnabled(False)
+                t_btn.setToolTip("Voice cloning is planned for a later release")
             t_btn.clicked.connect(lambda checked, i=idx: self.switch_center_tab(i))
             tab_bar_layout.addWidget(t_btn)
             self.tab_buttons.append(t_btn)
@@ -328,12 +331,9 @@ class VoiceStudioView(QWidget):
         main_layout.addWidget(splitter)
 
         self.voices = [
-            {"name": "Christopher", "id": "en-US-ChristopherNeural", "gender": "Male", "style": "Narrative", "cost": "Free (Local)"},
-            {"name": "Aria", "id": "en-US-AriaNeural", "gender": "Female", "style": "Expressive", "cost": "Free (Local)"},
-            {"name": "Guy", "id": "en-US-GuyNeural", "gender": "Male", "style": "Energetic", "cost": "Free (Local)"},
-            {"name": "ElevenLabs Adam", "id": "eleven_adam_v2", "gender": "Male", "style": "Cinematic", "cost": "$0.30 / 1k"},
-            {"name": "OpenAI Alloy", "id": "openai_alloy", "gender": "Neutral", "style": "Smooth", "cost": "$0.15 / 1k"},
-            {"name": "Piper Ryan", "id": "piper_ryan_low", "gender": "Male", "style": "Casual", "cost": "Free (Local)"}
+            {"name": "Christopher", "id": "en-US-ChristopherNeural", "gender": "Male", "style": "Narrative", "cost": "Edge-TTS"},
+            {"name": "Aria", "id": "en-US-AriaNeural", "gender": "Female", "style": "Expressive", "cost": "Edge-TTS"},
+            {"name": "Guy", "id": "en-US-GuyNeural", "gender": "Male", "style": "Energetic", "cost": "Edge-TTS"},
         ]
         self.voice_cards = []
         self.populate_voices(self.voices)

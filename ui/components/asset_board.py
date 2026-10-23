@@ -121,13 +121,7 @@ class AssetBoardView(QWidget):
 
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
-        root_item = QTreeWidgetItem(self.tree, ["Project Root"])
-        chapters_item = QTreeWidgetItem(root_item, ["Chapters"])
-        QTreeWidgetItem(chapters_item, ["Chapter 1"])
-        QTreeWidgetItem(chapters_item, ["Chapter 2"])
-        scenes_item = QTreeWidgetItem(root_item, ["Scenes"])
-        QTreeWidgetItem(scenes_item, ["Scene 1"])
-        self.tree.expandAll()
+        self.populate_tree()
         l_layout.addWidget(self.tree)
         splitter.addWidget(self.left_pane)
 
@@ -170,7 +164,24 @@ class AssetBoardView(QWidget):
         self.populate_grid()
         self.update_theme(self.theme_name)
 
+    def populate_tree(self):
+        if not hasattr(self, "tree"):
+            return
+        self.tree.clear()
+        root = QTreeWidgetItem(self.tree, ["Project Root"])
+        sources = getattr(self.project, "source_files", [])
+        if not sources:
+            QTreeWidgetItem(root, ["No source files"])
+        folders = {}
+        for path in sources:
+            folder = os.path.basename(os.path.dirname(path)) or "Source"
+            if folder not in folders:
+                folders[folder] = QTreeWidgetItem(root, [folder])
+            QTreeWidgetItem(folders[folder], [os.path.basename(path)])
+        self.tree.expandAll()
+
     def populate_grid(self):
+        self.populate_tree()
         while self.grid_layout.count():
             item = self.grid_layout.takeAt(0)
             if item.widget():
@@ -178,11 +189,14 @@ class AssetBoardView(QWidget):
 
         sources = getattr(self.project, "source_files", [])
         if not sources:
-            # Fallback mock assets if none imported (e.g. 8 cards for a nice 4x2 grid view)
-            sources = [f"chapter1_panel_long_filename_sample_{i}.png" for i in range(1, 9)]
+            empty = QLabel("No assets yet.\nImport media to populate the asset board.")
+            empty.setObjectName("muted")
+            empty.setAlignment(Qt.AlignCenter)
+            self.grid_layout.addWidget(empty, 0, 0)
+            return
 
         for idx, src in enumerate(sources):
-            asset = {"path" if os.path.exists(src) else "mock": src, "path": src if os.path.exists(src) else ""}
+            asset = {"path": src if os.path.exists(src) else ""}
             card = DraggableThumbnailCard(asset, idx, theme=self.theme_name)
             card.cardSelected.connect(self.on_asset_selected)
             card.cardReordered.connect(self.reorder_assets)
@@ -193,14 +207,20 @@ class AssetBoardView(QWidget):
 
     def on_asset_selected(self, asset_data):
         self.selected_asset = asset_data
-        path = asset_data.get("path", "Mock Panel")
-        name = os.path.basename(path) if path else "Mock Panel"
-        self.lbl_meta.setText(f"<b>File Name:</b> {name}\n<b>Path:</b> {path}\n<b>Dimensions:</b> 1080 x 1920 px\n<b>Assigned Character:</b> Kael\n<b>Detected Text:</b> \"Let's finish this!\"")
+        path = asset_data.get("path", "")
+        name = os.path.basename(path) if path else "Unavailable asset"
+        size = "unknown"
+        if path and os.path.isfile(path):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                size = f"{pixmap.width()} x {pixmap.height()} px"
+        self.lbl_meta.setText(
+            f"<b>File:</b> {name}\n<b>Path:</b> {path or '—'}\n<b>Dimensions:</b> {size}")
 
     def reorder_assets(self, source_idx, target_idx):
         sources = getattr(self.project, "source_files", [])
         if not sources:
-            sources = [f"chapter1_panel_long_filename_sample_{i}.png" for i in range(1, 9)]
+            return
 
         item = sources.pop(source_idx)
         sources.insert(target_idx, item)

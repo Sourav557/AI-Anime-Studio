@@ -1,85 +1,174 @@
-"""Top Bar widget using design system tokens for theme-aware styling."""
+"""Editor project bar: brand, project identity, search, theme and mode controls."""
+import os
+
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QLineEdit, QPushButton, QComboBox
+from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineEdit,
+                               QPushButton, QComboBox, QFrame)
+from PySide6.QtGui import QPixmap
+
+from ui.theme.icons import icon
 from ui.theme.tokens import TOKENS
+
+_LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "logo.png")
+
 
 class TopBar(QWidget):
     modeChanged = Signal(str)
     projectNameChanged = Signal(str)
+    homeClicked = Signal()
+    searchRequested = Signal()
+    themeToggled = Signal()
+    activityToggled = Signal()
 
     def __init__(self, project_name: str, theme="dark", parent=None):
         super().__init__(parent)
         self.setObjectName("topBar")
-        self.setFixedHeight(48)
+        self.setFixedHeight(54)
         self.theme_name = theme
 
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 0, 16, 0)
-        layout.setSpacing(12)
+        layout.setSpacing(10)
 
-        self.monogram = QLabel("🎬 Anime AI Studio")
-        layout.addWidget(self.monogram)
+        self.logo = QLabel()
+        self.logo.setFixedSize(28, 28)
+        self.logo.setAlignment(Qt.AlignCenter)
+        layout.addWidget(self.logo)
 
+        brand = QVBoxLayout()
+        brand.setSpacing(0)
+        self.brand_name = QLabel("Anime AI Studio")
+        self.brand_name.setObjectName("brandName")
+        self.brand_sub = QLabel("AI RECAP WORKSPACE")
+        self.brand_sub.setObjectName("brandSub")
+        brand.addWidget(self.brand_name)
+        brand.addWidget(self.brand_sub)
+        layout.addLayout(brand)
+
+        self.btn_home = QPushButton()
+        self.btn_home.setObjectName("iconBtn")
+        self.btn_home.setFixedSize(30, 30)
+        self.btn_home.setCursor(Qt.PointingHandCursor)
+        self.btn_home.setToolTip("Back to Launcher")
+        self.btn_home.clicked.connect(self.homeClicked)
+        layout.addWidget(self.btn_home)
+
+        line = QFrame()
+        line.setFrameShape(QFrame.VLine)
+        line.setObjectName("barDivider")
+        layout.addWidget(line)
+
+        project = QVBoxLayout()
+        project.setSpacing(1)
+        project.addWidget(self._tiny("PROJECT"))
+        self.name_edit = QLineEdit("" if project_name in ("", "unnamed") else project_name)
+        self.name_edit.setFixedWidth(250)
+        self.name_edit.setAlignment(Qt.AlignLeft)
+        self.name_edit.setPlaceholderText("Untitled project")
+        self.name_edit.editingFinished.connect(
+            lambda: self.projectNameChanged.emit(self.name_edit.text().strip()))
+        project.addWidget(self.name_edit)
+        layout.addLayout(project)
+
+        self.status_lbl = QLabel("Saved")
+        self.status_lbl.setObjectName("saveStatus")
+        layout.addWidget(self.status_lbl)
         layout.addStretch()
 
-        self.name_edit = QLineEdit(project_name)
-        self.name_edit.setFixedWidth(240)
-        self.name_edit.setAlignment(Qt.AlignCenter)
-        self.name_edit.editingFinished.connect(lambda: self.projectNameChanged.emit(self.name_edit.text()))
-        layout.addWidget(self.name_edit)
+        self.btn_search = QPushButton("  Search commands")
+        self.btn_search.setObjectName("searchBtn")
+        self.btn_search.setFixedHeight(32)
+        self.btn_search.setMinimumWidth(190)
+        self.btn_search.setCursor(Qt.PointingHandCursor)
+        self.btn_search.setToolTip("Search commands (Ctrl+K)")
+        self.btn_search.clicked.connect(self.searchRequested)
+        layout.addWidget(self.btn_search)
 
-        layout.addStretch()
+        self.btn_theme = QPushButton()
+        self.btn_theme.setObjectName("iconBtn")
+        self.btn_theme.setFixedSize(32, 32)
+        self.btn_theme.setCursor(Qt.PointingHandCursor)
+        self.btn_theme.setToolTip("Toggle light / dark theme")
+        self.btn_theme.clicked.connect(self.themeToggled)
+        layout.addWidget(self.btn_theme)
 
-        self.mode_lbl = QLabel("Mode:")
-        layout.addWidget(self.mode_lbl)
+        self.btn_activity = QPushButton()
+        self.btn_activity.setObjectName("iconBtn")
+        self.btn_activity.setFixedSize(32, 32)
+        self.btn_activity.setCheckable(True)
+        self.btn_activity.setChecked(True)
+        self.btn_activity.setCursor(Qt.PointingHandCursor)
+        self.btn_activity.setToolTip("Show / hide activity panel")
+        self.btn_activity.clicked.connect(self.activityToggled)
+        layout.addWidget(self.btn_activity)
 
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Guided", "Pro", "Auto"])
         self.mode_combo.setCurrentText("Pro")
-        self.mode_combo.setFixedWidth(90)
+        self.mode_combo.setFixedWidth(96)
         self.mode_combo.currentTextChanged.connect(self.modeChanged)
         layout.addWidget(self.mode_combo)
 
         self.update_theme(theme)
 
+    @staticmethod
+    def _tiny(text):
+        label = QLabel(text)
+        label.setObjectName("tinyLabel")
+        return label
+
+    def set_project_name(self, name: str):
+        display = "" if name in ("", "unnamed") else name
+        if self.name_edit.text() != display:
+            self.name_edit.setText(display)
+
+    def set_status(self, text: str):
+        self.status_lbl.setText(text)
+
+    def set_activity_checked(self, checked: bool):
+        self.btn_activity.setChecked(checked)
+
     def update_theme(self, theme: str):
         self.theme_name = theme
         t = TOKENS.get(theme, TOKENS["dark"])
+
+        pixmap = QPixmap(_LOGO)
+        if not pixmap.isNull():
+            self.logo.setPixmap(pixmap.scaled(28, 28, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+
+        self.btn_home.setIcon(icon("home", t["muted"], 16))
+        self.btn_search.setIcon(icon("search", t["muted"], 15))
+        self.btn_theme.setIcon(icon("moon" if theme == "dark" else "sun", t["muted"], 16))
+        self.btn_activity.setIcon(icon("panel", t["muted"], 16))
 
         self.setStyleSheet(f"""
             QWidget#topBar {{
                 background-color: {t["panel"]};
                 border-bottom: 1px solid {t["border"]};
             }}
-        """)
-        self.monogram.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {t['accent']}; background: transparent;")
-        self.name_edit.setStyleSheet(f"""
+            QLabel#brandName {{ color: {t["text"]}; font-size: 14px; font-weight: 700; }}
+            QLabel#brandSub {{ color: {t["muted"]}; font-size: 8px; font-weight: 700; letter-spacing: 1.4px; }}
+            QLabel#tinyLabel {{ color: {t["muted"]}; font-size: 8px; font-weight: 700; letter-spacing: 1.2px; }}
+            QLabel#saveStatus {{ color: {t["success"]}; font-size: 11px; padding-left: 4px; }}
+            QFrame#barDivider {{ color: {t["border"]}; max-width: 1px; margin: 10px 2px; }}
             QLineEdit {{
-                background-color: {t["card"]};
-                color: {t["text"]};
-                border: 1px solid {t["border"]};
-                border-radius: 6px;
-                padding: 4px 8px;
-                font-weight: 600;
-                font-size: 12px;
+                background: transparent; border: 1px solid transparent; border-radius: 5px;
+                color: {t["text"]}; font-size: 13px; font-weight: 600; padding: 1px 5px;
             }}
-            QLineEdit:focus {{
-                border: 1px solid {t["accent"]};
-            }}
-        """)
-        self.mode_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 11px; background: transparent;")
-        self.mode_combo.setStyleSheet(f"""
+            QLineEdit:hover {{ background: {t["card"]}; border-color: {t["border"]}; }}
+            QLineEdit:focus {{ background: {t["card"]}; border-color: {t["accent"]}; }}
             QComboBox {{
-                background-color: {t["card"]};
-                color: {t["text"]};
-                border: 1px solid {t["border"]};
-                border-radius: 6px;
-                padding: 3px 6px;
-                font-size: 11px;
+                background: {t["card"]}; color: {t["text"]}; border: 1px solid {t["border"]};
+                border-radius: 6px; padding: 5px 8px; font-size: 11px;
             }}
-            QComboBox::drop-down {{ border: none; width: 16px; }}
+            QPushButton#searchBtn {{
+                color: {t["muted"]}; background: {t["card"]}; border: 1px solid {t["border"]};
+                border-radius: 7px; padding: 0 10px; text-align: left; font-weight: 400;
+            }}
+            QPushButton#searchBtn:hover {{ border-color: {t["accent"]}; color: {t["text"]}; }}
+            QPushButton#iconBtn {{
+                background: transparent; border: 1px solid transparent; padding: 0; border-radius: 7px;
+            }}
+            QPushButton#iconBtn:hover {{ background: {t["card_hover"]}; border-color: {t["border"]}; }}
+            QPushButton#iconBtn:checked {{ background: {t["card"]}; border-color: {t["border"]}; }}
         """)
-
-    def set_project_name(self, name: str):
-        if self.name_edit.text() != name:
-            self.name_edit.setText(name)

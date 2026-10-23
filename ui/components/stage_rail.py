@@ -1,14 +1,15 @@
-"""Stage Rail sidebar with correct pipeline order: Ingest -> Script -> Voice -> Assemble -> Export."""
+"""Left workspace rail: pipeline stages, tools and project summary."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QProgressBar, QHBoxLayout, QSizePolicy
+from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar,
+                               QFrame, QSizePolicy)
 from ui.theme.tokens import TOKENS
 
 PIPELINE_ITEMS = [
     ("Ingest", "Media & Import", 0),
-    ("Script", "Script & Segments", 1),
-    ("Voice", "Voice Studio", 7),
-    ("Assemble", "Timeline Editor", 8),
-    ("Export", "SEO & Export", 4),
+    ("Script", "Narration & segments", 1),
+    ("Voice", "Voice studio", 7),
+    ("Assemble", "Timeline editor", 8),
+    ("Export", "SEO & deliverables", 4),
 ]
 
 TOOL_ITEMS = [
@@ -19,14 +20,15 @@ TOOL_ITEMS = [
 ]
 
 STATUS_COLORS = {
-    "idle":     "muted",
+    "idle": "muted",
     "approved": "success",
     "outdated": "accent",
-    "failed":   "danger",
+    "failed": "danger",
 }
 
+
 class StageRailItem(QWidget):
-    def __init__(self, label, tab_index, show_progress=False, theme="dark", parent=None):
+    def __init__(self, label, subtitle, tab_index, show_progress=False, theme="dark", parent=None):
         super().__init__(parent)
         self.tab_index = tab_index
         self.show_prog = show_progress
@@ -36,92 +38,101 @@ class StageRailItem(QWidget):
 
         self.setObjectName("stageRailItem")
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedHeight(50 if show_progress else 38)
+        self.setFixedHeight(56 if show_progress else 38)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(8, 4, 8, 4)
-        self._layout.setSpacing(2)
+        self._layout.setContentsMargins(9, 6, 9, 4)
+        self._layout.setSpacing(3)
 
         top_row = QHBoxLayout()
         top_row.setContentsMargins(0, 0, 0, 0)
-        top_row.setSpacing(6)
+        top_row.setSpacing(7)
 
         self.dot = QLabel("●")
-        self.dot.setFixedWidth(12)
+        self.dot.setFixedWidth(10)
         top_row.addWidget(self.dot)
 
         self.lbl = QLabel(label)
         top_row.addWidget(self.lbl)
         top_row.addStretch()
 
+        self.state_lbl = QLabel("")
+        top_row.addWidget(self.state_lbl)
         self._layout.addLayout(top_row)
+
+        if subtitle:
+            self.sub = QLabel(subtitle)
+            self.sub.setObjectName("railSub")
+            self.sub.setContentsMargins(17, 0, 0, 0)
+            self._layout.addWidget(self.sub)
+        else:
+            self.sub = None
 
         if show_progress:
             self.pbar = QProgressBar()
             self.pbar.setRange(0, 100)
             self.pbar.setValue(0)
             self.pbar.setTextVisible(False)
-            self.pbar.setFixedHeight(3)
+            self.pbar.setFixedHeight(2)
             self._layout.addWidget(self.pbar)
         else:
             self.pbar = None
 
         self.update_theme(theme)
         self.set_selected(False)
+        self.set_status("idle", 0)
 
     def update_theme(self, theme: str):
         self.theme_name = theme
         t = TOKENS.get(theme, TOKENS["dark"])
-
         status_key = STATUS_COLORS.get(self.status, "muted")
         dot_color = t.get(status_key, t["muted"])
-        self.dot.setStyleSheet(f"color: {dot_color}; font-size: 9px; background: transparent;")
+        self.dot.setStyleSheet(f"color: {dot_color}; font-size: 7px; background: transparent;")
 
         if self.selected:
             self.setStyleSheet(f"""
                 QWidget#stageRailItem {{
                     background-color: {t["card_hover"]};
-                    border-left: 3px solid {t["accent"]};
-                    border-radius: 4px;
+                    border-left: 2px solid {t["accent"]};
+                    border-radius: 6px;
                 }}
             """)
-            self.lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {t['text']}; background: transparent;")
+            self.lbl.setStyleSheet(f"font-size: 12px; font-weight: 700; color: {t['text']}; background: transparent;")
         else:
             self.setStyleSheet(f"""
                 QWidget#stageRailItem {{
                     background-color: transparent;
-                    border-left: 3px solid transparent;
-                    border-radius: 4px;
+                    border-left: 2px solid transparent;
+                    border-radius: 6px;
                 }}
-                QWidget#stageRailItem:hover {{
-                    background-color: {t["card_hover"]};
-                }}
+                QWidget#stageRailItem:hover {{ background-color: {t["card"]}; }}
             """)
-            self.lbl.setStyleSheet(f"font-size: 13px; font-weight: 600; color: {t['muted']}; background: transparent;")
+            self.lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {t['muted']}; background: transparent;")
+
+        if self.sub:
+            self.sub.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
+        self.state_lbl.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")
 
         if self.pbar:
             self.pbar.setStyleSheet(f"""
                 QProgressBar {{
-                    border: none;
-                    border-radius: 1px;
-                    background-color: {t["border"]};
-                    min-height: 3px; max-height: 3px;
+                    border: none; border-radius: 1px;
+                    background-color: {t["border"]}; min-height: 2px; max-height: 2px;
                 }}
-                QProgressBar::chunk {{
-                    background-color: {t["accent"]};
-                    border-radius: 1px;
-                }}
+                QProgressBar::chunk {{ background-color: {t["accent"]}; border-radius: 1px; }}
             """)
 
     def set_status(self, status: str, progress: int = 0):
         self.status = status
         t = TOKENS.get(self.theme_name, TOKENS["dark"])
         status_key = STATUS_COLORS.get(status, "muted")
-        dot_color = t.get(status_key, t["muted"])
-        self.dot.setStyleSheet(f"color: {dot_color}; font-size: 9px; background: transparent;")
+        self.dot.setStyleSheet(f"color: {t.get(status_key, t['muted'])}; font-size: 7px; background: transparent;")
         if self.pbar:
             self.pbar.setValue(progress)
+            self.pbar.setVisible(status != "idle" or progress > 0)
+        labels = {"approved": "done", "outdated": "stale", "failed": "error", "idle": ""}
+        self.state_lbl.setText(labels.get(status, ""))
 
     def set_selected(self, selected: bool):
         self.selected = selected
@@ -129,11 +140,11 @@ class StageRailItem(QWidget):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            parent_widget = self.parent()
-            while parent_widget and not hasattr(parent_widget, "on_rail_click"):
-                parent_widget = parent_widget.parent()
-            if parent_widget:
-                parent_widget.on_rail_click(self.tab_index)
+            parent = self.parent()
+            while parent and not hasattr(parent, "on_rail_click"):
+                parent = parent.parent()
+            if parent:
+                parent.on_rail_click(self.tab_index)
         super().mousePressEvent(event)
 
 
@@ -143,50 +154,80 @@ class StageRail(QWidget):
         self.on_navigate = on_navigate
         self.theme_name = theme
         self.items: dict = {}
-        self.setFixedWidth(184)
+        self.setFixedWidth(208)
         self.setObjectName("stageRail")
 
         self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(8, 16, 8, 16)
-        self.main_layout.setSpacing(4)
-
-        self.monogram = QLabel("✦ Anime AI Studio")
-        self.main_layout.addWidget(self.monogram)
+        self.main_layout.setContentsMargins(10, 14, 10, 12)
+        self.main_layout.setSpacing(3)
 
         self.pipe_lbl = QLabel("PIPELINE")
         self.main_layout.addWidget(self.pipe_lbl)
 
-        for label, _, tab_index in PIPELINE_ITEMS:
-            item = StageRailItem(label, tab_index, show_progress=True, theme=theme)
+        for label, subtitle, tab_index in PIPELINE_ITEMS:
+            item = StageRailItem(label, subtitle, tab_index, show_progress=True, theme=theme)
             self.items[tab_index] = item
             self.main_layout.addWidget(item)
 
-        sp = QWidget()
-        sp.setFixedHeight(12)
-        self.main_layout.addWidget(sp)
-
+        self.main_layout.addSpacing(10)
         self.tools_lbl = QLabel("TOOLS")
         self.main_layout.addWidget(self.tools_lbl)
 
         for label, tab_index in TOOL_ITEMS:
-            item = StageRailItem(label, tab_index, show_progress=False, theme=theme)
+            item = StageRailItem(label, "", tab_index, show_progress=False, theme=theme)
             self.items[tab_index] = item
             self.main_layout.addWidget(item)
 
         self.main_layout.addStretch()
+
+        self.project_card = QFrame()
+        self.project_card.setObjectName("railCard")
+        card_layout = QVBoxLayout(self.project_card)
+        card_layout.setContentsMargins(10, 8, 10, 8)
+        card_layout.setSpacing(2)
+        self.card_title = QLabel("PROJECT")
+        self.project_meta = QLabel("No source imported")
+        self.project_stats = QLabel("0 segments")
+        card_layout.addWidget(self.card_title)
+        card_layout.addWidget(self.project_meta)
+        card_layout.addWidget(self.project_stats)
+        self.main_layout.addWidget(self.project_card)
+
         self.update_theme(theme)
 
     def update_theme(self, theme: str):
         self.theme_name = theme
         t = TOKENS.get(theme, TOKENS["dark"])
 
-        self.setStyleSheet(f"QWidget#stageRail {{ background-color: {t['panel']}; border-right: 1px solid {t['border']}; }}")
-        self.monogram.setStyleSheet(f"font-size: 11px; font-weight: bold; color: {t['accent']}; margin-bottom: 12px; padding-left: 4px; background: transparent;")
-        self.pipe_lbl.setStyleSheet(f"font-size: 9px; font-weight: bold; color: {t['muted']}; letter-spacing: 1.5px; margin-bottom: 4px; padding-left: 4px; background: transparent;")
-        self.tools_lbl.setStyleSheet(f"font-size: 9px; font-weight: bold; color: {t['muted']}; letter-spacing: 1.5px; margin-bottom: 4px; padding-left: 4px; background: transparent;")
+        self.setStyleSheet(f"""
+            QWidget#stageRail {{
+                background-color: {t["panel"]};
+                border-right: 1px solid {t["border"]};
+            }}
+            QLabel#railSub {{ color: {t["muted"]}; }}
+        """)
+        self.pipe_lbl.setStyleSheet(
+            f"font-size: 9px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.4px; margin-top: 4px; padding-left: 4px; background: transparent;")
+        self.tools_lbl.setStyleSheet(
+            f"font-size: 9px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.4px; margin-top: 4px; padding-left: 4px; background: transparent;")
+        self.project_card.setStyleSheet(f"""
+            QFrame#railCard {{
+                background-color: {t["card"]};
+                border: 1px solid {t["border"]};
+                border-radius: 8px;
+            }}
+        """)
+        self.card_title.setStyleSheet(
+            f"font-size: 8px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.2px; background: transparent;")
+        self.project_meta.setStyleSheet(f"font-size: 11px; color: {t['text']}; background: transparent;")
+        self.project_stats.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
 
         for item in self.items.values():
             item.update_theme(theme)
+
+    def set_project_summary(self, meta: str, stats: str):
+        self.project_meta.setText(meta)
+        self.project_stats.setText(stats)
 
     def on_rail_click(self, tab_index: int):
         for item in self.items.values():

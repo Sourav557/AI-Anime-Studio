@@ -1,0 +1,141 @@
+"""Tests for the editor menu bar, workspace navigation and menu actions."""
+import sys
+from unittest.mock import patch
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+import main as app_main
+from main import MainWindow
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv)
+    return app
+
+
+@pytest.fixture
+def editor(qapp):
+    window = MainWindow()
+    window.resize(1280, 720)
+    window.show()
+    qapp.processEvents()
+    window.transition_to_main_editor()
+    qapp.processEvents()
+    yield window
+    window.close()
+
+
+def test_menu_structure(editor):
+    titles = [action.text() for action in editor.menu_bar.actions()]
+    assert titles == ["File", "Edit", "View", "Project", "Generate", "Export", "Help"]
+
+
+def test_workspace_navigation(editor):
+    pages = {
+        "view.ingest": 0, "view.script": 1, "view.shorts": 2, "view.thumbs": 3,
+        "view.export": 4, "view.diag": 5, "view.settings": 6, "view.voice": 7,
+        "view.assemble": 8,
+    }
+    for key, index in pages.items():
+        editor.handle_menu_action(key)
+        assert editor.stack.currentIndex() == index
+        assert editor.stage_rail.items[index].selected is True
+
+
+def test_theme_and_activity_actions(editor):
+    assert editor.current_theme == "dark"
+    editor.handle_menu_action("view.theme")
+    assert editor.current_theme == "light"
+    editor.handle_menu_action("view.theme")
+    assert editor.current_theme == "dark"
+
+    assert editor.activity_panel.isVisible()
+    editor.handle_menu_action("view.activity")
+    assert not editor.activity_panel.isVisible()
+    editor.handle_menu_action("view.activity")
+    assert editor.activity_panel.isVisible()
+
+
+def test_generate_and_export_actions(editor):
+    with patch.object(editor, "start_pipeline") as start:
+        editor.handle_menu_action("gen.transcribe")
+        assert start.call_args.args[0] == "transcribe"
+        editor.handle_menu_action("gen.script")
+        assert start.call_args.args[0] == "script"
+        editor.handle_menu_action("gen.voice")
+        assert start.call_args.args[0] == "voice"
+        editor.handle_menu_action("gen.shorts")
+        assert start.call_args.args[0] == "shorts"
+        editor.handle_menu_action("gen.thumbs")
+        assert start.call_args.args[0] == "thumbnails"
+        editor.handle_menu_action("gen.seo")
+        assert start.call_args.args[0] == "seo"
+        editor.handle_menu_action("gen.full")
+        assert start.call_args.args[0] == "long"
+        editor.handle_menu_action("export.video")
+        assert start.call_args.args[0] == "render_only"
+
+
+def test_file_actions(editor):
+    with patch.object(editor.sub_import_panel, "open_file_dialog") as dialog:
+        editor.handle_menu_action("file.import")
+        assert dialog.called
+
+    with patch.object(app_main, "save_project") as save:
+        editor.handle_menu_action("file.save")
+        assert save.called
+
+    with patch.object(QMessageBox, "information") as info:
+        editor.handle_menu_action("help.quick")
+        assert info.called
+
+
+def test_new_project_menu_rebuilds_editor(editor, qapp):
+    with patch.object(app_main, "save_project"):
+        editor.handle_menu_action("file.new")
+        qapp.processEvents()
+    assert editor.project.name == "unnamed"
+    assert editor.stack.count() == 9
+
+
+def test_open_recent_project_rebuilds_editor(editor, qapp):
+    editor.open_project_path(str(app_main.APP_ROOT / "comic_project.json"))
+    qapp.processEvents()
+    assert editor.project.name == "comic_recap"
+    assert editor.stack.count() == 9
+
+
+def test_home_action_returns_to_launcher(editor, qapp):
+    editor.handle_menu_action("view.home")
+    qapp.processEvents()
+    assert editor.home_view.isVisible()
+    assert not editor.statusbar.isVisible()
+
+
+def test_menu_shortcuts(editor, qapp):
+    editor.activateWindow()
+    qapp.processEvents()
+    with patch.object(app_main, "save_project") as save:
+        QTest.keyClick(editor, Qt.Key_S, Qt.ControlModifier)
+        qapp.processEvents()
+        assert save.called
+
+    QTest.keyClick(editor, Qt.Key_2, Qt.ControlModifier)
+    qapp.processEvents()
+    assert editor.stack.currentIndex() == 1
+
+
+def test_undo_restores_project_snapshot(editor):
+    editor.project.name = "Before"
+    editor._push_undo()
+    editor.project.name = "After"
+    editor.stack.setFocus()
+    with patch.object(app_main, "save_project"):
+        editor.undo()
+    assert editor.project.name == "Before"

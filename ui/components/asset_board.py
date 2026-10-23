@@ -46,7 +46,7 @@ def fmt_size(size):
 
 
 class AssetCard(QFrame):
-    selected = Signal(object)
+    selected = Signal(object, object)
     reordered = Signal(str, str)
     removeRequested = Signal(str)
     revealRequested = Signal(str)
@@ -128,7 +128,7 @@ class AssetCard(QFrame):
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
             self._press_pos = event.position().toPoint()
-            self.selected.emit(self.asset)
+            self.selected.emit(self.asset, event.modifiers())
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -176,6 +176,9 @@ class AssetBoardView(QWidget):
         self.project = project
         self.theme_name = theme
         self.selected_path = None
+        self.selected_paths = []
+        self._selection_anchor = None
+        self._cursor_index = -1
         self._folder_filter = None
         self._type_filter = "all"
         self._sort_mode = "order"
@@ -183,6 +186,7 @@ class AssetBoardView(QWidget):
         self._info_cache = {}
         self.cards = []
         self.setAcceptDrops(True)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.init_ui()
         self.update_theme(theme)
 
@@ -333,7 +337,7 @@ class AssetBoardView(QWidget):
         self.btn_reveal.clicked.connect(lambda: self.reveal(self.selected_path))
         self.btn_remove = QPushButton("Remove")
         self.btn_remove.setObjectName("dangerBtn")
-        self.btn_remove.clicked.connect(lambda: self.remove_asset(self.selected_path))
+        self.btn_remove.clicked.connect(self.remove_selected)
         actions.addWidget(self.btn_reveal)
         actions.addWidget(self.btn_remove)
         il.addLayout(actions)
@@ -539,6 +543,13 @@ class AssetBoardView(QWidget):
         self.cards = []
         self._columns = self._columns_for_width()
         sources = self._visible_sources()
+        visible = set(sources)
+        self.selected_paths = [p for p in self.selected_paths if p in visible]
+        if self.selected_path not in visible:
+            self.selected_path = self.selected_paths[-1] if self.selected_paths else None
+        if not self.selected_paths:
+            self._selection_anchor = None
+            self.inspector.setVisible(False)
         total = len(self._sources())
         self.count_lbl.setText(f"{len(sources)} of {total} assets" if len(sources) != total else f"{total} assets")
 
@@ -560,9 +571,15 @@ class AssetBoardView(QWidget):
             card.reordered.connect(self.reorder_assets)
             card.removeRequested.connect(self.remove_asset)
             card.revealRequested.connect(self.reveal)
-            card.set_selected(path == self.selected_path)
+            card.set_selected(path in self.selected_paths)
             self.cards.append(card)
             self.grid_layout.addWidget(card, idx // self._columns, idx % self._columns)
+        if self.selected_path in {card.path for card in self.cards}:
+            self._cursor_index = [card.path for card in self.cards].index(self.selected_path)
+        else:
+            self._cursor_index = -1
+        if self.selected_paths and self.inspector.isVisible():
+            self._render_inspector()
 
     def _toggle_tree(self):
         visible = self.btn_tree.isChecked()
@@ -586,30 +603,150 @@ class AssetBoardView(QWidget):
             QTimer.singleShot(0, self._relayout)
 
     # ------------------------------------------------------------------ selection
-    def on_asset_selected(self, asset):
-        self.selected_path = asset["path"]
+    def on_asset_selected(self, asset, modifiers=None):
+        path = asset["path"]
+        mods = modifiers if modifiers is not None else Qt.NoModifier
+        ctrl = bool(mods & (Qt.ControlModifier | Qt.MetaModifier))
+        shift = bool(mods & Qt.ShiftModifier)
+        visible = [card.path for card in self.cards]
+        if path in visible:
+            self._cursor_index = visible.index(path)
+
+        if shift and self._selection_anchor in visible:
+            start = visible.index(self._selection_anchor)
+            end = visible.index(path)
+            self.selected_paths = visible[min(start, end):max(start, end) + 1]
+        elif ctrl:
+            if path in self.selected_paths:
+                self.selected_paths.remove(path)
+            else:
+                self.selected_paths.append(path)
+            self._selection_anchor = path
+        else:
+            self.selected_paths = [path]
+            self._selection_anchor = path
+
+        if path in self.selected_paths:
+            self.selected_path = path
+        else:
+            self.selected_path = self.selected_paths[-1] if self.selected_paths else None
+        self._apply_selection()
+        self.setFocus(Qt.MouseFocusReason)
+
+    def _apply_selection(self):
+        selected = set(self.selected_paths)
         for card in self.cards:
-            card.set_selected(card.path == self.selected_path)
-        info = self._info(self.selected_path)
-        self.preview.setPixmap(info["thumb"].scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        self.insp_name.setText(info["name"])
-        details = [info["type"]]
-        if info["width"] and info["height"]:
-            details.append(f"{info['width']} × {info['height']} px")
-        if info["duration"]:
-            details.append(f"Duration {fmt_duration(info['duration'])}")
-        if info["fps"]:
-            details.append(f"{info['fps']:.0f} fps")
-        details.append(fmt_size(info["size"]))
-        self.insp_meta.setText("  ·  ".join(details))
-        self.insp_path.setText(info["path"])
+            card.set_selected(card.path in selected)
+        if not self.selected_paths:
+            self.selected_path = None
+            self.inspector.setVisible(False)
+            QTimer.singleShot(0, self._relayout)
+            return
+        self._render_inspector()
+
+    def _render_inspector(self):
+        paths = self.selected_paths
+        if not paths:
+            return
+        infos = [self._info(path) for path in paths]
+        first = infos[0]
+        self.preview.setPixmap(first["thumb"].scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        if len(paths) == 1:
+            info = first
+            self.insp_name.setText(info["name"])
+            details = [info["type"]]
+            if info["width"] and info["height"]:
+                details.append(f"{info['width']} × {info['height']} px")
+            if info["duration"]:
+                details.append(f"Duration {fmt_duration(info['duration'])}")
+            if info["fps"]:
+                details.append(f"{info['fps']:.0f} fps")
+            details.append(fmt_size(info["size"]))
+            self.insp_meta.setText("  ·  ".join(details))
+            self.insp_path.setText(info["path"])
+            self.btn_reveal.setEnabled(True)
+            self.btn_remove.setText("Remove")
+        else:
+            counts = {}
+            for info in infos:
+                counts[info["type"]] = counts.get(info["type"], 0) + 1
+            type_text = ", ".join(
+                f"{count} {kind.lower()}{'' if count == 1 else 's'}" for kind, count in counts.items())
+            total = sum(info["size"] for info in infos)
+            self.insp_name.setText(f"{len(paths)} assets selected")
+            self.insp_meta.setText(f"{type_text}\n{fmt_size(total)} total")
+            self.insp_path.setText("Remove unlinks the selected files from this project only.")
+            self.btn_reveal.setEnabled(False)
+            self.btn_remove.setText("Remove selected")
         self.inspector.setVisible(True)
         self.splitter.setSizes([180, max(200, self.splitter.width() - 448), 268])
         QTimer.singleShot(0, self._relayout)
 
+    def select_all_visible(self):
+        paths = [card.path for card in self.cards]
+        if not paths:
+            return
+        self.selected_paths = paths
+        self.selected_path = paths[-1]
+        self._selection_anchor = paths[0]
+        self._cursor_index = len(paths) - 1
+        self._apply_selection()
+        self.setFocus(Qt.MouseFocusReason)
+
+    def _move_selection(self, key, shift):
+        if not self.cards:
+            return
+        if self._cursor_index < 0:
+            self._cursor_index = 0
+        else:
+            step = {
+                Qt.Key_Left: -1,
+                Qt.Key_Right: 1,
+                Qt.Key_Up: -self._columns,
+                Qt.Key_Down: self._columns,
+            }[key]
+            self._cursor_index = max(0, min(len(self.cards) - 1, self._cursor_index + step))
+        path = self.cards[self._cursor_index].path
+        visible = [card.path for card in self.cards]
+        if shift:
+            anchor = self._selection_anchor if self._selection_anchor in visible else path
+            start = visible.index(anchor)
+            end = visible.index(path)
+            self.selected_paths = visible[min(start, end):max(start, end) + 1]
+        else:
+            self.selected_paths = [path]
+            self._selection_anchor = path
+        self.selected_path = path
+        self._apply_selection()
+        self.scroll.ensureWidgetVisible(self.cards[self._cursor_index])
+        self.setFocus(Qt.MouseFocusReason)
+
+    def keyPressEvent(self, event):
+        ctrl = bool(event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier))
+        if ctrl and event.key() == Qt.Key_A:
+            self.select_all_visible()
+            event.accept()
+            return
+        if event.key() in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down):
+            self._move_selection(event.key(), bool(event.modifiers() & Qt.ShiftModifier))
+            event.accept()
+            return
+        if event.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.remove_selected()
+            event.accept()
+            return
+        if event.key() == Qt.Key_Escape:
+            self.hide_inspector()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def hide_inspector(self):
         self.inspector.setVisible(False)
         self.selected_path = None
+        self.selected_paths = []
+        self._selection_anchor = None
+        self._cursor_index = -1
         for card in self.cards:
             card.set_selected(False)
         QTimer.singleShot(0, self._relayout)
@@ -638,18 +775,44 @@ class AssetBoardView(QWidget):
         self.populate_grid()
         self._populate_tree()
 
+    def remove_selected(self):
+        paths = list(self.selected_paths)
+        if not paths and self.selected_path:
+            paths = [self.selected_path]
+        self.remove_assets(paths)
+
     def remove_asset(self, path):
-        if not path:
+        self.remove_assets([path] if path else [])
+
+    def remove_assets(self, paths):
+        sources = self._sources()
+        source_abs = {os.path.abspath(p) for p in sources}
+        paths = [p for p in dict.fromkeys(paths) if os.path.abspath(p) in source_abs]
+        if not paths:
             return
+        count = len(paths)
+        if count == 1:
+            title = "Remove asset"
+            text = (
+                f"Remove '{os.path.basename(paths[0])}' from the project?\n\n"
+                "The file will not be deleted from disk.")
+        else:
+            names = "\n".join(f"- {os.path.basename(p)}" for p in paths[:6])
+            if count > 6:
+                names += f"\n- and {count - 6} more"
+            title = f"Remove {count} assets"
+            text = (
+                f"Remove {count} assets from the project?\n\n{names}\n\n"
+                "The files will not be deleted from disk.")
         choice = QMessageBox.question(
-            self, "Remove asset",
-            f"Remove '{os.path.basename(path)}' from the project?\n\nThe file will not be deleted from disk.",
-            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            self, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
         if choice != QMessageBox.Yes:
             return
-        sources = [p for p in self._sources() if os.path.abspath(p) != os.path.abspath(path)]
-        self.project.source_files = sources
+        remove_abs = {os.path.abspath(p) for p in paths}
+        self.project.source_files = [p for p in sources if os.path.abspath(p) not in remove_abs]
         self.selected_path = None
+        self.selected_paths = []
+        self._selection_anchor = None
         self.inspector.setVisible(False)
         self.assetsChanged.emit()
         self.populate_grid()

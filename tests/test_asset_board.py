@@ -4,6 +4,8 @@ import sys
 from unittest.mock import patch
 
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.project import Project
@@ -82,6 +84,67 @@ def test_folder_pane_can_be_collapsed(qapp):
     view.btn_tree.click()
     qapp.processEvents()
     assert view.tree_pane.isVisible()
+    view.close()
+
+
+def test_multi_select_with_mouse_and_keyboard(qapp):
+    paths = [
+        os.path.abspath("samples/test.mp4"),
+        os.path.abspath("samples/comic_pages/page_1.jpg"),
+        os.path.abspath("samples/audio/segment_1.wav"),
+    ]
+    project, view = make_view(qapp, paths)
+    view.on_asset_selected(view.cards[0].asset)
+    QTest.mouseClick(view.cards[1], Qt.LeftButton, Qt.ControlModifier, view.cards[1].rect().center())
+    qapp.processEvents()
+    assert view.selected_paths == paths[:2]
+    assert view.insp_name.text() == "2 assets selected"
+    assert view.btn_reveal.isEnabled() is False
+    assert view.btn_remove.text() == "Remove selected"
+
+    QTest.mouseClick(view.cards[1], Qt.LeftButton, Qt.ControlModifier, view.cards[1].rect().center())
+    qapp.processEvents()
+    assert view.selected_paths == paths[:1]
+    assert view.btn_reveal.isEnabled() is True
+
+    view.on_asset_selected(view.cards[0].asset)
+    view.setFocus()
+    qapp.processEvents()
+    QTest.keyClick(view, Qt.Key_Right)
+    qapp.processEvents()
+    assert view.selected_paths == paths[1:2]
+    QTest.keyClick(view, Qt.Key_Right, Qt.ShiftModifier)
+    qapp.processEvents()
+    assert view.selected_paths == paths[1:3]
+
+    QTest.keyClick(view, Qt.Key_A, Qt.ControlModifier)
+    qapp.processEvents()
+    assert view.selected_paths == paths
+
+    QTest.keyClick(view, Qt.Key_Escape)
+    qapp.processEvents()
+    assert view.selected_paths == []
+    view.close()
+
+
+def test_bulk_delete_selected(qapp):
+    paths = [
+        os.path.abspath("samples/test.mp4"),
+        os.path.abspath("samples/comic_pages/page_1.jpg"),
+        os.path.abspath("samples/audio/segment_1.wav"),
+    ]
+    project, view = make_view(qapp, paths)
+    view.setFocus()
+    view.select_all_visible()
+    qapp.processEvents()
+    assert len(view.selected_paths) == 3
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes) as question:
+        QTest.keyClick(view, Qt.Key_Delete)
+        qapp.processEvents()
+    assert question.called
+    assert project.source_files == []
+    assert view.cards == []
     view.close()
 
 

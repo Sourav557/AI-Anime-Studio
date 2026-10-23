@@ -211,4 +211,29 @@ QToolTip {{
     background-color: {t["card"]}; color: {t["text"]};
     border: 1px solid {t["border"]}; padding: 5px 8px; border-radius: 5px;
 }}
+
+QMessageBox {{
+    background-color: {t["panel"]};
+}}
+QMessageBox QLabel {{
+    background: transparent;
+    color: {t["text"]};
+    font-size: 12px;
+}}
+QMessageBox QLabel#qt_msgbox_label {{
+    color: {t["text"]};
+    min-width: 300px;
+}}
+QMessageBox QLabel#qt_msgbox_informativelabel {{
+    color: {t["muted"]};
+    font-size: 11px;
+}}
+QMessageBox QLabel#qt_msgboxex_icon_label {{
+    min-width: 0;
+    background: transparent;
+}}
+QMessageBox QPushButton {{
+    min-width: 74px;
+    min-height: 28px;
+}}
 """

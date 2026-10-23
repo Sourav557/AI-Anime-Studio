@@ -17,7 +17,26 @@ class ImportPanel(QWidget):
         self.media_items = []
         self.current_view_mode = "grid"
         self.current_tab = "All"
+        self.setAcceptDrops(True)
         self.init_ui()
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        files = []
+        for url in event.mimeData().urls():
+            path = url.toLocalFile()
+            if path and os.path.isfile(path):
+                ext = os.path.splitext(path)[1].lower()
+                if ext in ['.mp4', '.avi', '.mov', '.mkv', '.mp3', '.wav', '.aac', '.flac', '.png', '.jpg', '.jpeg', '.webp']:
+                    files.append(path)
+        if files:
+            self.add_media(files)
+            event.acceptProposedAction()
 
     def init_ui(self):
         self.setStyleSheet("""

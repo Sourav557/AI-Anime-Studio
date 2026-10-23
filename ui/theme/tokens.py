@@ -34,6 +34,26 @@ TOKENS = {
     }
 }
 
+# Legacy views (asset board, timeline, voice studio) still read the old nested
+# palette shape. Build an alias table from the flat tokens so both shapes work
+# while those views are migrated.
+TOKENS["color"] = {}
+for _name in ("dark", "light"):
+    _t = TOKENS[_name]
+    TOKENS["color"][_name] = {
+        "bg_base": _t["background"],
+        "bg_surface": _t["panel"],
+        "bg_elevated": _t["card"],
+        "border": _t["border"],
+        "accent": _t["accent"],
+        "accent_hover": "#6a4df0",
+        "selection_bg": "#2e7c5cff" if _name == "dark" else "#1a7c5cff",
+        "text_primary": _t["text"],
+        "text_secondary": _t["muted"],
+        "success": _t["success"],
+        "info": _t["accent_2"],
+    }
+
 def get_stylesheet(theme_name="dark"):
     return build_qss(theme_name)
 

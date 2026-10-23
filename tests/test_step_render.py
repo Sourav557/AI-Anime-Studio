@@ -26,7 +26,7 @@ def test_render_step_screenshots():
     window_light.resize(1280, 720)
     window_light.show()
     app.processEvents()
-    window_light.home_view.toggle_theme_clicked()
+    window_light.home_view.toggle_theme()
     app.processEvents()
     window_light.grab().save("docs/screenshots/step_light.png")
     window_light.close()

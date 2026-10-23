@@ -1,378 +1,784 @@
-import os
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QListWidget, QListWidgetItem, QFrame, QGraphicsDropShadowEffect, QLineEdit
-)
-from PySide6.QtCore import Qt, Signal, QSize
-from PySide6.QtGui import QColor, QFont, QDragEnterEvent, QDropEvent, QPainter, QLinearGradient
-from ui.theme.tokens import TOKENS, get_stylesheet
+"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
 
+Signals kept from the old HomeView:
+    newProjectClicked(), openProjectClicked(), settingsClicked(), projectSelected(str)
+New signals:
+    themeChanged(str), filesDropped(list), commandPaletteRequested(), diagnosticsRequested()
+All colors come from THEMES below. No widget sets its own colors.
+"""
+import json
+import os
+import sys
+import time
+import zlib
+
+from PySide6.QtCore import Qt, Signal, QByteArray, QPointF, QRectF, QStandardPaths, QUrl
+from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPainter,
+                           QPainterPath, QPixmap, QRadialGradient)
+from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
+                               QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+# ----------------------------------------------------------------- tokens
+THEMES = {
+    "dark": dict(bg="#0b0b10", panel="#12121a", card="#171722", cardh="#1e1e2c", line="#262636",
+                 text="#f3f3f8", muted="#9a9ab0", accent="#7c5cff", accent2="#22d3ee",
+                 ok="#34d399", warn="#fbbf24", danger="#f87171", glow=(124, 92, 255, 56)),
+    "light": dict(bg="#f4f4f9", panel="#ffffff", card="#ffffff", cardh="#f0eefc", line="#e1e1ec",
+                  text="#14141f", muted="#5d5d73", accent="#7c5cff", accent2="#0e7490",
+                  ok="#047857", warn="#b45309", danger="#b91c1c", glow=(124, 92, 255, 36)),
+}
+
+QSS = """
+#homeRoot, #strip, #leftPanel, #rightPanel, #recentHost, #homeFooter, #bodyHost { background: transparent; }
+#homeRoot { background: @bg; }
+#strip { background: @bg; }
+#homeBody { background: @bg; border: 1px solid @line; border-radius: 12px; }
+#leftPanel { background: transparent; border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+#rightPanel { background: @panel; border-left: 1px solid @line;
+    border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+#homeFooter { background: @bg; }
+QLabel { background: transparent; color: @text; }
+QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
+QLabel#studio { font-size: 12px; }
+QLabel#brand { font-size: 17px; font-weight: 700; }
+QLabel#title { font-size: 33px; font-weight: 700; }
+QLabel#sub { font-size: 14px; }
+QLabel#section { font-size: 15px; font-weight: 700; }
+QLabel#cardTitle { font-size: 14px; font-weight: 700; }
+QLabel#cardSub { font-size: 12px; color: @muted; }
+QLabel#projName { font-size: 14px; font-weight: 700; }
+QLabel#openHint { color: @muted; font-size: 13px; }
+QLabel#kbd { border: 1px solid @line; border-radius: 6px; padding: 2px 6px; font-size: 10px; color: @muted; }
+QLabel#chip { border: 1px solid @line; border-radius: 10px; padding: 2px 9px; font-size: 11px; color: @muted; min-height: 16px; }
+QLabel#chip[variant="warn"] { color: @warn; border-color: @warn; }
+QLabel#chip[variant="info"] { color: @accent2; border-color: @accent2; }
+QLabel#chip[variant="ok"] { color: @ok; border-color: @ok; }
+QLabel#chip[variant="bad"] { color: @danger; border-color: @danger; }
+QFrame#typeCard, QFrame#projRow { background: @card; border: 1px solid @line; border-radius: 14px; }
+QFrame#projRow { border-radius: 14px; }
+QFrame#ready { background: @card; border: 1px solid @line; border-radius: 10px; }
+QFrame#typeCard:hover, QFrame#projRow:hover { background: @cardh; border-color: @accent; }
+QFrame#typeCard[selected="true"] { border: 2px solid @accent; }
+QFrame#typeCard:focus, QFrame#projRow:focus { border-color: @accent2; }
+QFrame#drop { border: 1px dashed @line; border-radius: 14px; background: transparent; }
+QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
+QLabel#dropText { color: @muted; font-size: 14px; }
+QPushButton { font-size: 14px; }
+QPushButton#primary { color: #ffffff; font-weight: 700; border: none; border-radius: 12px; padding: 0 18px;
+    background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #7c5cff, stop:1 #5b8cff); }
+QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #8d70ff, stop:1 #6e9bff); }
+QPushButton#secondary { color: @text; font-weight: 600; background: @card; border: 1px solid @line;
+    border-radius: 12px; padding: 0 18px; }
+QPushButton#secondary:hover { background: @cardh; }
+QPushButton#link { color: @muted; border: none; background: transparent; padding: 4px 2px; font-size: 13px; }
+QPushButton#link:hover { color: @text; }
+QPushButton#toggle { color: @muted; background: transparent; border: 1px solid @line; border-radius: 8px;
+    padding: 0 8px; font-size: 12px; }
+QPushButton#toggle:hover { color: @text; border-color: @accent; }
+QPushButton#fix { color: @accent2; border: none; background: transparent; font-size: 13px; padding: 2px 4px; }
+QPushButton:focus { border: 2px solid @accent2; }
+QLineEdit#search { background: @card; border: 1px solid @line; border-radius: 10px; padding: 0 12px; color: @text; font-size: 13px; }
+QScrollArea { border: none; background: transparent; }
+QScrollBar:vertical { background: transparent; width: 8px; }
+QScrollBar::handle:vertical { background: @line; border-radius: 4px; min-height: 24px; }
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+"""
+
+
+def build_qss(theme):
+    t = THEMES[theme]
+    out = QSS
+    for key in sorted((k for k in t if k != "glow"), key=len, reverse=True):
+        out = out.replace("@" + key, t[key])
+    return out
+
+
+# ------------------------------------------------------------------ icons
+_SVG = {
+    "bolt": '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+    "video": '<rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+    "grid": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/>',
+    "phone": '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "folder": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    "sliders": '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    "mic": '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h0"/>',
+    "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    "moon": '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+}
+
+
+def icon_pixmap(name, color, size=20):
+    svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%s" '
+           'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">%s</svg>') % (color, _SVG[name])
+    scale = 2
+    pm = QPixmap(size * scale, size * scale)
+    pm.fill(Qt.transparent)
+    p = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode())).render(p)
+    p.end()
+    pm.setDevicePixelRatio(scale)
+    return pm
+
+
+def icon(name, color, size=20):
+    return QIcon(icon_pixmap(name, color, size))
+
+
+# ------------------------------------------------------------ recent list
+def _recent_file():
+    base = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or os.path.expanduser("~")
+    os.makedirs(base, exist_ok=True)
+    return os.path.join(base, "recent_projects.json")
+
+
+def _read_paths():
+    try:
+        with open(_recent_file(), "r", encoding="utf-8") as f:
+            return [p for p in json.load(f) if isinstance(p, str)]
+    except Exception:
+        return []
+
+
+def add_recent(path):
+    path = os.path.abspath(path)
+    paths = [p for p in _read_paths() if p != path]
+    paths.insert(0, path)
+    try:
+        with open(_recent_file(), "w", encoding="utf-8") as f:
+            json.dump(paths[:30], f)
+    except Exception:
+        pass
+
+
+def remove_recent(path):
+    paths = [p for p in _read_paths() if p != os.path.abspath(path)]
+    try:
+        with open(_recent_file(), "w", encoding="utf-8") as f:
+            json.dump(paths, f)
+    except Exception:
+        pass
+
+
+def rel_time(ts):
+    d = max(0, time.time() - ts)
+    if d < 60:
+        return "just now"
+    if d < 3600:
+        n = int(d // 60)
+        return "%d minute%s ago" % (n, "" if n == 1 else "s")
+    if d < 86400:
+        n = int(d // 3600)
+        return "%d hour%s ago" % (n, "" if n == 1 else "s")
+    if d < 172800:
+        return "yesterday"
+    if d < 86400 * 30:
+        return "%d days ago" % int(d // 86400)
+    return time.strftime("%b %d, %Y", time.localtime(ts))
+
+
+def describe_project(path):
+    """Read real data from a project file. Only fields that exist are returned."""
+    info = {"path": path, "exists": os.path.isfile(path), "name": None, "edited": None,
+            "type": None, "thumb": None, "status": None}
+    if not info["exists"]:
+        info["name"] = os.path.basename(os.path.dirname(path)) or os.path.basename(path)
+        return info
+    info["edited"] = os.path.getmtime(path)
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        info["name"] = os.path.splitext(os.path.basename(path))[0]
+        info["status"] = ("bad", "Unreadable file")
+        return info
+    settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
+    name = data.get("name") or ""
+    info["name"] = name if name and name != "unnamed" else "Untitled project"
+    source_type = data.get("source_type")
+    info["type"] = data.get("project_type") or settings.get("project_type") or (
+        "video" if source_type == "anime" else source_type)
+    segments = data.get("segments") if isinstance(data.get("segments"), list) else []
+    if not segments:
+        info["status"] = ("warn", "No media")
+    elif not any(seg.get("narration") for seg in segments if isinstance(seg, dict)):
+        info["status"] = ("warn", "Script needed")
+    elif any(not (seg.get("audio") or {}).get("file")
+             for seg in segments if isinstance(seg, dict)):
+        info["status"] = ("info", "Voice pending")
+    else:
+        info["status"] = ("ok", "Ready")
+    thumb = data.get("selected_thumbnail") or data.get("thumbnail")
+    if isinstance(thumb, str):
+        thumb = thumb if os.path.isabs(thumb) else os.path.join(os.path.dirname(path), thumb)
+        info["thumb"] = thumb if os.path.isfile(thumb) else None
+    return info
+
+
+# ---------------------------------------------------------------- widgets
+class GlowPanel(QWidget):
+    """Left panel with a soft radial glow from the top-left corner (no hard edge)."""
+    def __init__(self, theme="dark"):
+        super().__init__()
+        self.setObjectName("leftPanel")
+        self.theme = theme
+
+    def paintEvent(self, _):
+        g = THEMES[self.theme]["glow"]
+        p = QPainter(self)
+        grad = QRadialGradient(QPointF(0, 0), max(self.width(), 700) * 0.85)
+        grad.setColorAt(0, QColor(*g))
+        grad.setColorAt(1, QColor(g[0], g[1], g[2], 0))
+        p.fillRect(self.rect(), grad)
+
+
+class ClickFrame(QFrame):
+    clicked = Signal()
+
+    def __init__(self, name):
+        super().__init__()
+        self.setObjectName(name)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setCursor(Qt.PointingHandCursor)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
+
+
+def _ghost(label):
+    label.setAttribute(Qt.WA_TransparentForMouseEvents)
+    return label
+
+
+def _repolish(w):
+    w.style().unpolish(w)
+    w.style().polish(w)
+
+
+class TypeCard(ClickFrame):
+    def __init__(self, key, icon_name, title, subtitle):
+        super().__init__("typeCard")
+        self.key, self.icon_name = key, icon_name
+        self.setFixedHeight(128)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(14, 24, 14, 12)
+        lay.setSpacing(0)
+        self.ic = _ghost(QLabel())
+        self.ic.setFixedHeight(22)
+        self.t = _ghost(QLabel(title))
+        self.t.setObjectName("cardTitle")
+        self.s = _ghost(QLabel(subtitle))
+        self.s.setObjectName("cardSub")
+        self.s.setWordWrap(True)
+        lay.addWidget(self.ic)
+        lay.addSpacing(12)
+        lay.addWidget(self.t)
+        lay.addSpacing(4)
+        lay.addWidget(self.s)
+        lay.addStretch()
+
+    def set_selected(self, on):
+        self.setProperty("selected", "true" if on else "false")
+        _repolish(self)
+
+    def retint(self, color):
+        self.ic.setPixmap(icon_pixmap(self.icon_name, color, 22))
+
+
+class ProjectRow(ClickFrame):
+    openRequested = Signal(str)
+    removeRequested = Signal(str)
+
+    def __init__(self, info):
+        super().__init__("projRow")
+        self.info = info
+        self.setFixedHeight(88)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(15, 14, 15, 14)
+        row.setSpacing(16)
+        th = _ghost(QLabel())
+        th.setFixedSize(96, 58)
+        th.setPixmap(self._thumb(info))
+        row.addWidget(th)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        name = _ghost(QLabel(info["name"] or "Untitled project"))
+        name.setObjectName("projName")
+        col.addWidget(name)
+        if info["exists"]:
+            ed = _ghost(QLabel("Edited " + rel_time(info["edited"]) if info["edited"] else ""))
+            ed.setObjectName("edited")
+            col.addWidget(ed)
+        chips = QHBoxLayout()
+        chips.setSpacing(6)
+        if not info["exists"]:
+            chips.addWidget(self._chip("File not found", "bad"))
+        else:
+            if info["type"]:
+                chips.addWidget(self._chip(str(info["type"]).title()))
+            if info["status"]:
+                chips.addWidget(self._chip(info["status"][1], info["status"][0]))
+        chips.addStretch()
+        col.addLayout(chips)
+        row.addLayout(col, 1)
+        self.hint = _ghost(QLabel("Open"))
+        self.hint.setObjectName("openHint")
+        self.hint.setVisible(False)
+        row.addWidget(self.hint)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+        self.clicked.connect(lambda: self.openRequested.emit(info["path"]))
+
+    @staticmethod
+    def _chip(text, variant=""):
+        c = _ghost(QLabel(text))
+        c.setObjectName("chip")
+        c.setProperty("variant", variant)
+        return c
+
+    @staticmethod
+    def _thumb(info):
+        w, h = 96, 58
+        pm = QPixmap(w, h)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, w, h), 9, 9)
+        p.setClipPath(path)
+        src = QPixmap(info["thumb"]) if info.get("thumb") else QPixmap()
+        if not src.isNull():
+            p.drawPixmap(0, 0, src.scaled(w, h, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+        else:
+            pairs = [("#5b3df5", "#22d3ee"), ("#f43f5e", "#f59e0b"), ("#10b981", "#3b82f6"), ("#a855f7", "#ec4899")]
+            c1, c2 = pairs[zlib.crc32((info["name"] or "").encode()) % len(pairs)]
+            g = QLinearGradient(0, 0, w, h)
+            g.setColorAt(0, QColor(c1))
+            g.setColorAt(1, QColor(c2))
+            p.fillRect(0, 0, w, h, g)
+        p.end()
+        return pm
+
+    def enterEvent(self, e):
+        self.hint.setVisible(self.info["exists"])
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.hint.setVisible(False)
+        super().leaveEvent(e)
+
+    def _menu(self, pos):
+        m = QMenu(self)
+        a_open = m.addAction("Open")
+        a_open.setEnabled(self.info["exists"])
+        a_show = m.addAction("Show in folder")
+        a_rm = m.addAction("Remove from list")
+        chosen = m.exec(self.mapToGlobal(pos))
+        if chosen == a_open:
+            self.openRequested.emit(self.info["path"])
+        elif chosen == a_show:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(self.info["path"])))
+        elif chosen == a_rm:
+            self.removeRequested.emit(self.info["path"])
+
+
+class DropZone(QFrame):
+    filesDropped = Signal(list)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("drop")
+        self.setAcceptDrops(True)
+        self.setMinimumHeight(68)
+        lay = QVBoxLayout(self)
+        t = _ghost(QLabel("Drop a video, images, PDF or folder here to start"))
+        t.setObjectName("dropText")
+        t.setAlignment(Qt.AlignCenter)
+        lay.addWidget(t)
+
+    def _set(self, on):
+        self.setProperty("drag", "true" if on else "false")
+        _repolish(self)
+
+    def dragEnterEvent(self, e):
+        if e.mimeData().hasUrls():
+            e.acceptProposedAction()
+            self._set(True)
+
+    def dragLeaveEvent(self, e):
+        self._set(False)
+
+    def dropEvent(self, e):
+        self._set(False)
+        files = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
+        if files:
+            self.filesDropped.emit(files)
+
+
+# ------------------------------------------------------------------- view
 class HomeView(QWidget):
     newProjectClicked = Signal()
     openProjectClicked = Signal()
     settingsClicked = Signal()
-    voicesClicked = Signal()
-    helpClicked = Signal()
     projectSelected = Signal(str)
+    themeChanged = Signal(str)
     filesDropped = Signal(list)
-    themeToggled = Signal(str)
-    fixSetupClicked = Signal()
-    projectTypeChanged = Signal(str)
+    commandPaletteRequested = Signal()
+    diagnosticsRequested = Signal()
 
-    def __init__(self, recent_projects=None, theme_name="dark", parent=None):
+    TYPES = [("video", "video", "Video recap", "Anime or footage"),
+             ("comic", "grid", "Comic recap", "Manga, manhwa, webtoon"),
+             ("shorts", "phone", "Shorts", "Vertical 9:16 clips")]
+
+    def __init__(self, theme="dark", product_name="Anime AI Studio", tagline="AI recap studio",
+                 version="v1.0.0", parent=None):
         super().__init__(parent)
-        self.recent_projects = recent_projects or []
-        self.theme_name = theme_name
-        self.selected_type = "Video recap"
-        self.setAcceptDrops(True)
-        self.init_ui()
+        self.theme = theme if theme in THEMES else "dark"
+        self.selected_type = "video"
+        self._rows_data = []
+        self._issues = None
+        self.setObjectName("homeRoot")
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
-    def set_theme(self, theme_name):
-        self.theme_name = theme_name
-        self.setStyleSheet(get_stylesheet(theme_name))
-        if hasattr(self, 'theme_toggle_btn'):
-            self.theme_toggle_btn.setText("☀️ Light Theme" if theme_name == "dark" else "🌙 Dark Theme")
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        outer.addWidget(self._build_strip())
+        outer.addWidget(self._build_body(product_name, tagline), 1)
+        outer.addWidget(self._build_footer(version))
+
+        self.set_theme(self.theme)
+        self.refresh_recent()
+
+    # ---- building
+    def _build_strip(self):
+        strip = QFrame()
+        strip.setObjectName("strip")
+        strip.setFixedHeight(42)
+        lay = QHBoxLayout(strip)
+        lay.setContentsMargins(122, 0, 100, 0)
+        studio = QLabel("Studio")
+        studio.setObjectName("studio")
+        lay.addWidget(studio)
+        lay.addStretch()
+        s = QLabel("Search commands")
+        s.setObjectName("muted")
+        k = QLabel("Ctrl K")
+        k.setObjectName("kbd")
+        lay.addWidget(s)
+        lay.addWidget(k)
+        lay.addSpacing(8)
+        self.btn_theme = QPushButton()
+        self.btn_theme.setObjectName("toggle")
+        self.btn_theme.setCursor(Qt.PointingHandCursor)
+        self.btn_theme.setFixedHeight(28)
+        self.btn_theme.setMinimumWidth(56)
+        self.btn_theme.setToolTip("Switch between Dark and Light theme")
+        self.btn_theme.clicked.connect(self.toggle_theme)
+        lay.addWidget(self.btn_theme)
+        return strip
+
+    def _build_body(self, product_name, tagline):
+        host = QWidget()
+        host.setObjectName("bodyHost")
+        host_lay = QVBoxLayout(host)
+        host_lay.setContentsMargins(50, 1, 50, 0)
+        host_lay.setSpacing(0)
+        card = QFrame()
+        card.setObjectName("homeBody")
+        card.setAttribute(Qt.WA_StyledBackground, True)
+        lay = QHBoxLayout(card)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        lay.addWidget(self._build_left(product_name, tagline), 604)
+        lay.addWidget(self._build_right(), 575)
+        host_lay.addWidget(card)
+        return host
+
+    def _build_footer(self, version):
+        bar = QFrame()
+        bar.setObjectName("homeFooter")
+        bar.setFixedHeight(34)
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(64, 0, 64, 0)
+        v = QLabel(version)
+        v.setObjectName("foot")
+        r = QLabel("Ready")
+        r.setObjectName("foot")
+        hint = QLabel("Press Ctrl K for commands")
+        hint.setObjectName("foot")
+        lay.addWidget(v)
+        lay.addSpacing(11)
+        lay.addWidget(r)
+        lay.addStretch()
+        lay.addWidget(hint)
+        return bar
+
+    def _build_left(self, product_name, tagline):
+        self.left = GlowPanel(self.theme)
+        lay = QVBoxLayout(self.left)
+        lay.setContentsMargins(38, 41, 43, 0)
+        lay.setSpacing(0)
+
+        brand = QHBoxLayout()
+        brand.setSpacing(4)
+        self.logo = QLabel()
+        self.logo.setFixedSize(42, 42)
+        self.logo.setAlignment(Qt.AlignCenter)
+        self.logo.setStyleSheet("")  # tile painted in set_theme
+        brand.addWidget(self.logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        b = QLabel(product_name)
+        b.setObjectName("brand")
+        t = QLabel(tagline)
+        t.setObjectName("tagline")
+        names.addWidget(b)
+        names.addWidget(t)
+        brand.addLayout(names)
+        brand.addStretch()
+        lay.addLayout(brand)
+        lay.addSpacing(32)
+
+        title = QLabel('<div style="line-height:93%">Turn chapters and footage into finished recaps</div>')
+        title.setObjectName("title")
+        title.setWordWrap(True)
+        lay.addWidget(title)
+        lay.addSpacing(5)
+        sub = QLabel("Pick what you\u2019re making, drop your files, and go straight to the workspace.")
+        sub.setObjectName("sub")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+        lay.addSpacing(42)
+
+        cards = QHBoxLayout()
+        cards.setSpacing(10)
+        self.cards = []
+        for key, ic, ttl, st in self.TYPES:
+            c = TypeCard(key, ic, ttl, st)
+            c.clicked.connect(lambda k=key: self.select_type(k))
+            self.cards.append(c)
+            cards.addWidget(c)
+        lay.addLayout(cards)
+        lay.addSpacing(16)
+
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        self.btn_new = QPushButton("  New Project")
+        self.btn_new.setObjectName("primary")
+        self.btn_new.setCursor(Qt.PointingHandCursor)
+        self.btn_new.setFixedHeight(47)
+        self.btn_new.clicked.connect(self.newProjectClicked)
+        glow = QGraphicsDropShadowEffect(self.btn_new)
+        glow.setBlurRadius(28)
+        glow.setOffset(0, 8)
+        glow.setColor(QColor(124, 92, 255, 90))
+        self.btn_new.setGraphicsEffect(glow)
+        self.btn_open = QPushButton("  Open Project")
+        self.btn_open.setObjectName("secondary")
+        self.btn_open.setCursor(Qt.PointingHandCursor)
+        self.btn_open.setFixedHeight(47)
+        self.btn_open.clicked.connect(self.openProjectClicked)
+        row.addWidget(self.btn_new, 68)
+        row.addWidget(self.btn_open, 32)
+        lay.addLayout(row)
+        lay.addSpacing(17)
+
+        self.drop = DropZone()
+        self.drop.setFixedHeight(66)
+        self.drop.filesDropped.connect(self.filesDropped)
+        lay.addWidget(self.drop)
+        lay.addSpacing(18)
+
+        links = QHBoxLayout()
+        links.setSpacing(24)
+        self.links = []
+        for name, label, sig in (("sliders", "Settings and API keys", self.settingsClicked),
+                                 ("mic", "Voices", self.settingsClicked),
+                                 ("help", "Help", None)):
+            b = QPushButton(label)
+            b.setObjectName("link")
+            b.setCursor(Qt.PointingHandCursor)
+            b.setProperty("ic", name)
+            if sig is not None:
+                b.clicked.connect(sig)
+            self.links.append(b)
+            links.addWidget(b)
+        links.addStretch()
+        lay.addLayout(links)
+        lay.addStretch()
+        return self.left
+
+    def _build_right(self):
+        panel = QFrame()
+        panel.setObjectName("rightPanel")
+        lay = QVBoxLayout(panel)
+        lay.setContentsMargins(36, 43, 39, 0)
+        lay.setSpacing(0)
+        head = QHBoxLayout()
+        h = QLabel("Recent projects")
+        h.setObjectName("section")
+        head.addWidget(h)
+        head.addStretch()
+        self.search = QLineEdit()
+        self.search.setObjectName("search")
+        self.search.setPlaceholderText("Search")
+        self.search.setFixedSize(146, 37)
+        self.search.textChanged.connect(self._render_rows)
+        head.addWidget(self.search)
+        lay.addLayout(head)
+        lay.addSpacing(17)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFixedHeight(290)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        host = QWidget()
+        host.setObjectName("recentHost")
+        self.rows_layout = QVBoxLayout(host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(13)
+        self.scroll.setWidget(host)
+        lay.addWidget(self.scroll)
+        lay.addSpacing(22)
+
+        self.ready = QFrame()
+        self.ready.setObjectName("ready")
+        self.ready.setFixedHeight(38)
+        rl = QHBoxLayout(self.ready)
+        rl.setContentsMargins(15, 0, 14, 0)
+        self.ready_dot = QLabel("\u25cf")
+        self.ready_text = QLabel("")
+        self.ready_text.setObjectName("muted")
+        self.btn_fix = QPushButton("Fix")
+        self.btn_fix.setObjectName("fix")
+        self.btn_fix.setCursor(Qt.PointingHandCursor)
+        self.btn_fix.clicked.connect(self.diagnosticsRequested)
+        rl.addWidget(self.ready_dot)
+        rl.addWidget(self.ready_text, 1)
+        rl.addWidget(self.btn_fix)
+        self.ready.setVisible(False)
+        lay.addWidget(self.ready)
+        lay.addStretch()
+        return panel
+
+    # ---- behaviour
+    def select_type(self, key):
+        self.selected_type = key
+        for c in self.cards:
+            c.set_selected(c.key == key)
+
+    def set_theme(self, theme):
+        self.theme = theme if theme in THEMES else "dark"
+        t = THEMES[self.theme]
+        self.setStyleSheet(build_qss(self.theme))
+        self.left.theme = self.theme
+        self.left.update()
+        pm = QPixmap(42, 42)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        g = QLinearGradient(0, 0, 42, 42)
+        g.setColorAt(0, QColor("#7c5cff"))
+        g.setColorAt(1, QColor("#22d3ee"))
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(0, 0, 42, 42), 12, 12)
+        p.fillPath(path, g)
+        p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
+        p.end()
+        self.logo.setPixmap(pm)
+        for c in self.cards:
+            c.retint(t["accent2"])
+            c.set_selected(c.key == self.selected_type)
+        self.btn_new.setIcon(icon("plus", "#ffffff", 18))
+        self.btn_open.setIcon(icon("folder", t["text"], 18))
+        self.btn_theme.setIcon(icon("moon" if self.theme == "dark" else "sun", t["muted"], 14))
+        self.btn_theme.setText(" Dark" if self.theme == "dark" else " Light")
+        self.btn_theme.setToolTip("Switch to light theme" if self.theme == "dark" else "Switch to dark theme")
+        self._paint_ready()
         self.update()
 
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        t = TOKENS.get(self.theme_name, TOKENS["dark"])
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing)
+    def toggle_theme(self):
+        self.set_theme("light" if self.theme == "dark" else "dark")
+        self.themeChanged.emit(self.theme)
 
-        left_w = self.width() // 2
-        grad = QLinearGradient(0, 0, left_w, 380)
-        glow_color = QColor(124, 92, 255, 50 if self.theme_name == "dark" else 35)
-        grad.setColorAt(0.0, glow_color)
-        grad.setColorAt(1.0, QColor(0, 0, 0, 0))
-        painter.fillRect(0, 0, left_w, 400, grad)
+    def set_recent(self, paths):
+        self._rows_data = [describe_project(p) for p in paths]
+        self._render_rows()
 
-    def dragEnterEvent(self, event: QDragEnterEvent):
-        if event.mimeData().hasUrls():
-            event.acceptProposedAction()
-        else:
-            event.ignore()
+    def refresh_recent(self):
+        paths = _read_paths()
+        cwd_project = os.path.abspath("project.json")
+        if os.path.isfile(cwd_project) and cwd_project not in paths:
+            paths.append(cwd_project)
+        self.set_recent(paths)
 
-    def dropEvent(self, event: QDropEvent):
-        paths = [url.toLocalFile() for url in event.mimeData().urls() if url.toLocalFile()]
-        if paths:
-            self.filesDropped.emit(paths)
-            event.acceptProposedAction()
+    def _render_rows(self):
+        while self.rows_layout.count():
+            item = self.rows_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+        self.search.setVisible(True)
+        q = self.search.text().strip().lower()
+        shown = [d for d in self._rows_data if q in (d["name"] or "").lower()]
+        if not self._rows_data:
+            empty = QLabel("No projects yet.\nChoose a type and click New Project to begin.")
+            empty.setObjectName("muted")
+            empty.setAlignment(Qt.AlignCenter)
+            self.rows_layout.addWidget(empty)
+        for d in shown:
+            r = ProjectRow(d)
+            r.openRequested.connect(self._open_row)
+            r.removeRequested.connect(self._remove_row)
+            self.rows_layout.addWidget(r)
+        self.rows_layout.addStretch()
 
-    def init_ui(self):
-        self.setStyleSheet(get_stylesheet(self.theme_name))
-        t = TOKENS.get(self.theme_name, TOKENS["dark"])
+    def _open_row(self, path):
+        if os.path.isfile(path):
+            self.projectSelected.emit(path)
 
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+    def _remove_row(self, path):
+        remove_recent(path)
+        self.refresh_recent()
 
-        # Main Split Content (Strictly matching original home_dark.png layout & spacing)
-        split_widget = QWidget()
-        split_layout = QHBoxLayout(split_widget)
-        split_layout.setContentsMargins(0, 0, 0, 0)
-        split_layout.setSpacing(0)
+    def set_readiness(self, issues):
+        """issues: None = unknown (card hidden), [] = all good, ['GPU encoder', ...] = needs attention."""
+        self._issues = issues
+        self._paint_ready()
 
-        # Left Column
-        left_widget = QWidget()
-        left_widget.setAutoFillBackground(False)
-        left_layout = QVBoxLayout(left_widget)
-        left_layout.setContentsMargins(44, 44, 40, 44)
-        left_layout.setSpacing(16)
-
-        # Brand
-        brand_layout = QHBoxLayout()
-        brand_layout.setSpacing(12)
-        logo_badge = QLabel("⚡")
-        logo_badge.setFixedSize(42, 42)
-        logo_badge.setAlignment(Qt.AlignCenter)
-        logo_badge.setStyleSheet(f"font-size: 20px; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 {t['accent']}, stop:1 {t['accent_2']}); border-radius: 12px; color: white;")
-        brand_layout.addWidget(logo_badge)
-
-        title_layout = QVBoxLayout()
-        title_layout.setSpacing(2)
-        brand_title = QLabel("Anime AI Studio")
-        brand_title.setStyleSheet(f"font-size: 17px; font-weight: 700; color: {t['text']}; background: transparent;")
-        brand_sub = QLabel("AI recap studio")
-        brand_sub.setStyleSheet(f"font-size: 12px; color: {t['muted']}; background: transparent;")
-        title_layout.addWidget(brand_title)
-        title_layout.addWidget(brand_sub)
-        brand_layout.addLayout(title_layout)
-        brand_layout.addStretch()
-        left_layout.addLayout(brand_layout)
-
-        # H1 & Sub
-        h1 = QLabel("Turn chapters and footage into finished recaps")
-        h1.setWordWrap(True)
-        h1.setStyleSheet(f"font-size: 30px; font-weight: 800; color: {t['text']}; background: transparent; letter-spacing: -0.4px; line-height: 1.2;")
-        sub = QLabel("Pick what you're making, drop your files, and go straight to the workspace.")
-        sub.setWordWrap(True)
-        sub.setStyleSheet(f"font-size: 14px; color: {t['muted']}; background: transparent; margin-bottom: 10px;")
-        left_layout.addWidget(h1)
-        left_layout.addWidget(sub)
-
-        # Project Type Cards (3)
-        types_layout = QHBoxLayout()
-        types_layout.setSpacing(10)
-
-        self.type_buttons = {}
-        type_data = [
-            ("Video recap", "Anime or footage", "▶"),
-            ("Comic recap", "Manga, manhwa, webtoon", "📖"),
-            ("Shorts", "Vertical 9:16 clips", "📱")
-        ]
-
-        for name, desc, icon in type_data:
-            btn = QPushButton()
-            btn.setCheckable(True)
-            btn.setObjectName("typeCard")
-            btn.setCursor(Qt.PointingHandCursor)
-            if name == self.selected_type:
-                btn.setChecked(True)
-
-            blayout = QVBoxLayout(btn)
-            blayout.setSpacing(4)
-            blayout.setContentsMargins(14, 14, 14, 14)
-
-            icon_lbl = QLabel(icon)
-            icon_lbl.setStyleSheet(f"color: {t['accent_2']}; font-size: 18px; background: transparent;")
-            title_lbl = QLabel(name)
-            title_lbl.setStyleSheet(f"font-size: 13.5px; font-weight: 700; color: {t['text']}; background: transparent;")
-            desc_lbl = QLabel(desc)
-            desc_lbl.setStyleSheet(f"font-size: 12px; color: {t['muted']}; background: transparent;")
-
-            blayout.addWidget(icon_lbl)
-            blayout.addWidget(title_lbl)
-            blayout.addWidget(desc_lbl)
-
-            btn.clicked.connect(lambda checked, n=name: self.select_project_type(n))
-            types_layout.addWidget(btn)
-            self.type_buttons[name] = btn
-
-        left_layout.addLayout(types_layout)
-
-        # Action Buttons Row
-        row_btns = QHBoxLayout()
-        row_btns.setSpacing(10)
-
-        self.btn_new = QPushButton("➕ New Project")
-        self.btn_new.setObjectName("primaryBtn")
-        self.btn_new.setCursor(Qt.PointingHandCursor)
-        self.btn_new.clicked.connect(self.newProjectClicked.emit)
-
-        shadow = QGraphicsDropShadowEffect(self)
-        shadow.setBlurRadius(24)
-        shadow.setColor(QColor(124, 92, 255, 60 if self.theme_name=="dark" else 35))
-        shadow.setOffset(0, 8)
-        self.btn_new.setGraphicsEffect(shadow)
-
-        self.btn_open = QPushButton("📂 Open Project")
-        self.btn_open.setObjectName("secondaryBtn")
-        self.btn_open.setCursor(Qt.PointingHandCursor)
-        self.btn_open.clicked.connect(self.openProjectClicked.emit)
-
-        row_btns.addWidget(self.btn_new, stretch=1)
-        row_btns.addWidget(self.btn_open, stretch=1)
-        left_layout.addLayout(row_btns)
-
-        # Single Dashed Drop Zone
-        self.drop_frame = QFrame()
-        self.drop_frame.setObjectName("dropZone")
-        self.drop_frame.setCursor(Qt.PointingHandCursor)
-        drop_layout = QVBoxLayout(self.drop_frame)
-        drop_layout.setContentsMargins(20, 22, 20, 22)
-        drop_lbl = QLabel("Drop a video, images, PDF or folder here to start")
-        drop_lbl.setAlignment(Qt.AlignCenter)
-        drop_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 13px; background: transparent;")
-        drop_layout.addWidget(drop_lbl)
-
-        self.drop_frame.dragEnterEvent = self.dragEnterEvent
-        self.drop_frame.dropEvent = self.dropEvent
-        left_layout.addWidget(self.drop_frame)
-
-        # Links & Theme Toggle Button
-        links_layout = QHBoxLayout()
-        links_layout.setSpacing(16)
-
-        link_settings = QPushButton("⚙️ Settings and API keys")
-        link_settings.setObjectName("linkBtn")
-        link_settings.clicked.connect(self.settingsClicked.emit)
-
-        link_voices = QPushButton("🎙️ Voices")
-        link_voices.setObjectName("linkBtn")
-        link_voices.clicked.connect(self.voicesClicked.emit)
-
-        link_help = QPushButton("❓ Help")
-        link_help.setObjectName("linkBtn")
-        link_help.clicked.connect(self.helpClicked.emit)
-
-        self.theme_toggle_btn = QPushButton("☀️ Light Theme" if self.theme_name == "dark" else "🌙 Dark Theme")
-        self.theme_toggle_btn.setObjectName("themeToggleBtn")
-        self.theme_toggle_btn.setCursor(Qt.PointingHandCursor)
-        self.theme_toggle_btn.clicked.connect(self.toggle_theme_clicked)
-
-        links_layout.addWidget(link_settings)
-        links_layout.addWidget(link_voices)
-        links_layout.addWidget(link_help)
-        links_layout.addStretch()
-        links_layout.addWidget(self.theme_toggle_btn)
-
-        left_layout.addLayout(links_layout)
-
-        left_layout.addStretch()
-        split_layout.addWidget(left_widget, stretch=105)
-
-        # Right Column
-        right_widget = QFrame()
-        right_widget.setObjectName("panelFrame")
-        right_widget.setAutoFillBackground(False)
-        right_layout = QVBoxLayout(right_widget)
-        right_layout.setContentsMargins(36, 44, 36, 44)
-        right_layout.setSpacing(16)
-
-        rh_layout = QHBoxLayout()
-        rh_title = QLabel("Recent projects")
-        rh_title.setStyleSheet(f"font-size: 15px; font-weight: 700; color: {t['text']}; background: transparent;")
-        rh_layout.addWidget(rh_title)
-        rh_layout.addStretch()
-
-        self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Search")
-        self.search_input.setObjectName("searchBox")
-        self.search_input.textChanged.connect(self.filter_recent)
-        self.search_input.setVisible(len(self.recent_projects) >= 6)
-        rh_layout.addWidget(self.search_input)
-        right_layout.addLayout(rh_layout)
-
-        self.recent_list = QListWidget()
-        self.recent_list.setObjectName("recentList")
-        self.recent_list.itemDoubleClicked.connect(lambda item: self.projectSelected.emit(item.data(Qt.UserRole)))
-        right_layout.addWidget(self.recent_list, stretch=1)
-
-        # Readiness Box
-        ready_frame = QFrame()
-        ready_frame.setObjectName("readyBox")
-        ready_layout = QHBoxLayout(ready_frame)
-        ready_layout.setContentsMargins(14, 11, 14, 11)
-
-        ready_dot = QLabel("●")
-        ready_dot.setStyleSheet(f"color: {t['warning']}; font-size: 10px; background: transparent;")
-        ready_text = QLabel("2 setup items need attention (voice model, GPU encoder)")
-        ready_text.setStyleSheet(f"color: {t['muted']}; font-size: 12.5px; background: transparent;")
-
-        fix_btn = QPushButton("Fix")
-        fix_btn.setObjectName("linkBtn")
-        fix_btn.setStyleSheet(f"color: {t['accent_2']}; font-weight: 600; background: transparent; border: none;")
-        fix_btn.clicked.connect(self.fixSetupClicked.emit)
-
-        ready_layout.addWidget(ready_dot)
-        ready_layout.addWidget(ready_text)
-        ready_layout.addStretch()
-        ready_layout.addWidget(fix_btn)
-        right_layout.addWidget(ready_frame)
-
-        split_layout.addWidget(right_widget, stretch=100)
-        main_layout.addWidget(split_widget, stretch=1)
-
-        # Bottom Footer Stat Bar (.stat)
-        stat_bar = QFrame()
-        stat_bar.setObjectName("statBarFrame")
-        stat_layout = QHBoxLayout(stat_bar)
-        stat_layout.setContentsMargins(18, 8, 18, 8)
-
-        v_lbl = QLabel("v1.0.0")
-        v_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 12px; background: transparent;")
-        r_lbl = QLabel("Ready")
-        r_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 12px; background: transparent;")
-        sp_lbl = QLabel("")
-        sp_lbl.setStyleSheet("background: transparent;")
-        cmd_lbl = QLabel("Press Ctrl K for commands")
-        cmd_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 12px; background: transparent;")
-
-        stat_layout.addWidget(v_lbl)
-        stat_layout.addWidget(r_lbl)
-        stat_layout.addWidget(sp_lbl, stretch=1)
-        stat_layout.addWidget(cmd_lbl)
-        main_layout.addWidget(stat_bar)
-
-        self.populate_recent()
-
-    def select_project_type(self, name):
-        self.selected_type = name
-        for k, btn in self.type_buttons.items():
-            btn.setChecked(k == name)
-        self.projectTypeChanged.emit(name)
-
-    def toggle_theme_clicked(self):
-        new_theme = "light" if self.theme_name == "dark" else "dark"
-        self.set_theme(new_theme)
-        self.themeToggled.emit(new_theme)
-
-    def populate_recent(self, query=""):
-        self.recent_list.clear()
-        projects = self.recent_projects
-        if os.path.exists("project.json") and "project.json" not in projects:
-            projects = ["project.json"] + projects
-
-        if not projects:
-            item = QListWidgetItem("No recent projects")
-            item.setFlags(Qt.NoItemFlags)
-            self.recent_list.addItem(item)
+    def _paint_ready(self):
+        t = THEMES[self.theme]
+        if self._issues is None:
+            self.ready.setVisible(False)
             return
+        self.ready.setVisible(True)
+        ok = not self._issues
+        self.ready_dot.setStyleSheet("color: %s; background: transparent;" % (t["ok"] if ok else t["warn"]))
+        self.ready_text.setText("Ready" if ok else "%d setup item%s %s attention (%s)" % (
+            len(self._issues), "" if len(self._issues) == 1 else "s",
+            "needs" if len(self._issues) == 1 else "need", ", ".join(self._issues)))
+        self.btn_fix.setVisible(not ok)
 
-        for p in projects:
-            if query and query.lower() not in p.lower():
-                continue
 
-            row_widget = QWidget()
-            row_widget.setAutoFillBackground(False)
-            row_layout = QHBoxLayout(row_widget)
-            row_layout.setContentsMargins(8, 8, 8, 8)
-            row_layout.setSpacing(14)
-
-            th = QLabel()
-            th.setFixedSize(96, 58)
-            th.setStyleSheet("border-radius: 9px; background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #5b3df5, stop:1 #22d3ee);")
-            row_layout.addWidget(th)
-
-            meta_layout = QVBoxLayout()
-            meta_layout.setSpacing(3)
-
-            proj_name = os.path.basename(os.path.dirname(os.path.abspath(p))) or "Anime Episode Recap"
-            name_lbl = QLabel(proj_name)
-            name_lbl.setStyleSheet("font-weight: 700; font-size: 13px; background: transparent;")
-
-            time_lbl = QLabel("Edited 2 hours ago")
-            time_lbl.setStyleSheet("color: #9a9ab0; font-size: 12px; background: transparent;")
-
-            chips_layout = QHBoxLayout()
-            chips_layout.setSpacing(6)
-            chips_layout.setContentsMargins(0, 0, 0, 0)
-
-            chip1 = QLabel("Comic")
-            chip1.setObjectName("chip")
-            chip2 = QLabel("Script needs review")
-            chip2.setObjectName("chipWarning")
-
-            chips_layout.addWidget(chip1)
-            chips_layout.addWidget(chip2)
-            chips_layout.addStretch()
-
-            meta_layout.addWidget(name_lbl)
-            meta_layout.addWidget(time_lbl)
-            meta_layout.addLayout(chips_layout)
-            row_layout.addLayout(meta_layout, stretch=1)
-
-            open_lbl = QLabel("Open")
-            open_lbl.setObjectName("openLink")
-            row_layout.addWidget(open_lbl)
-
-            item = QListWidgetItem()
-            item.setSizeHint(row_widget.sizeHint())
-            item.setData(Qt.UserRole, p)
-
-            self.recent_list.addItem(item)
-            self.recent_list.setItemWidget(item, row_widget)
-
-    def filter_recent(self, query):
-        self.populate_recent(query)
+def apply_titlebar_theme(window, theme):
+    """Windows 10/11: make the native title bar follow the theme. No-op elsewhere."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        hwnd = int(window.winId())
+        val = ctypes.c_int(1 if theme == "dark" else 0)
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / older Win10)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4) == 0:
+                break
+    except Exception:
+        pass

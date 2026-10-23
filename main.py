@@ -141,18 +141,51 @@ class MainWindow(QMainWindow):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        from ui.components.home_view import HomeView
-        self.home_view = HomeView()
+        from ui.components.home_view import HomeView, add_recent, apply_titlebar_theme
+        app = QApplication.instance()
+        if app:
+            app.setStyleSheet("")
+        self.home_view = HomeView(theme=self.current_theme)
         self.home_view.newProjectClicked.connect(self.on_home_new_project)
         self.home_view.openProjectClicked.connect(self.on_home_open_project)
         self.home_view.settingsClicked.connect(self.on_home_settings)
         self.home_view.projectSelected.connect(self.on_home_project_selected)
+        self.home_view.themeChanged.connect(self.on_home_theme_changed)
+        self.home_view.filesDropped.connect(self.on_home_files_dropped)
+        self.home_view.commandPaletteRequested.connect(self.open_command_palette)
+        self.home_view.diagnosticsRequested.connect(self.on_home_diagnostics)
+        self.home_view.set_readiness(self._home_issues())
+        apply_titlebar_theme(self, self.current_theme)
         root_layout.addWidget(self.home_view)
         self.setCentralWidget(root_widget)
 
+    def _home_issues(self):
+        from core.preflight import run_preflight_checks
+        checks = run_preflight_checks()
+        issues = []
+        if not checks.get("ffmpeg") or not checks.get("ffprobe"):
+            issues.append("FFmpeg")
+        if not (checks.get("anthropic_key_set") or checks.get("openai_key_set")):
+            issues.append("API key")
+        if "CPU" in str(checks.get("video_encoder", "")):
+            issues.append("GPU encoder")
+        if not checks.get("disk_ok"):
+            issues.append("Disk space")
+        return issues
+
+    def on_home_theme_changed(self, theme: str):
+        self.current_theme = theme
+        from ui.components.home_view import apply_titlebar_theme
+        apply_titlebar_theme(self, theme)
+
     def on_home_new_project(self):
+        kind = getattr(self.home_view, "selected_type", "video")
         self.project = Project()
+        self.project.source_type = "comic" if kind == "comic" else "anime"
+        self.project.settings["project_type"] = kind
         save_project(self.project, "project.json")
+        from ui.components.home_view import add_recent
+        add_recent("project.json")
         self.transition_to_main_editor()
 
     def on_home_open_project(self):
@@ -160,6 +193,8 @@ class MainWindow(QMainWindow):
         if path:
             try:
                 self.project = load_project(path)
+                from ui.components.home_view import add_recent
+                add_recent(path)
                 self.transition_to_main_editor()
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -168,15 +203,42 @@ class MainWindow(QMainWindow):
         self.transition_to_main_editor()
         self.switch_tab(6)
 
+    def on_home_diagnostics(self):
+        self.transition_to_main_editor()
+        self.switch_tab(5)
+
+    def on_home_files_dropped(self, files):
+        if not files:
+            return
+        images = [f for f in files if os.path.splitext(f)[1].lower() in (".png", ".jpg", ".jpeg", ".webp")]
+        videos = [f for f in files if os.path.splitext(f)[1].lower() in (".mp4", ".avi", ".mov", ".mkv")]
+        if videos:
+            self.project.source_type = "anime"
+            self.project.source_files = videos
+        elif images:
+            self.project.source_type = "comic"
+            self.project.source_files = images
+        save_project(self.project, "project.json")
+        from ui.components.home_view import add_recent
+        add_recent("project.json")
+        self.transition_to_main_editor()
+        if hasattr(self, "sub_import_panel"):
+            self.sub_import_panel.add_media(files)
+
     def on_home_project_selected(self, path):
         if os.path.exists(path):
             try:
                 self.project = load_project(path)
+                from ui.components.home_view import add_recent
+                add_recent(path)
                 self.transition_to_main_editor()
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
 
     def transition_to_main_editor(self):
+        app = QApplication.instance()
+        if app:
+            app.setStyleSheet(build_component_qss(self.current_theme))
         self.centralWidget().deleteLater()
         self.init_main_editor()
 
@@ -537,8 +599,14 @@ class MainWindow(QMainWindow):
         results = run_preflight_checks()
         txt = ""
         for k, v in results.items():
-            status = "PASS" if v.get("ok") else "FAIL"
-            txt += f"[{status}] {k.upper()}\n  Details: {v.get('details')}\n\n"
+            if isinstance(v, dict):
+                ok = bool(v.get("ok"))
+                details = v.get("details")
+            else:
+                ok = bool(v) if isinstance(v, bool) else (v not in (None, "", 0, 0.0))
+                details = v
+            status = "PASS" if ok else "FAIL"
+            txt += f"[{status}] {k.upper()}\n  Details: {details}\n\n"
         self.diag_box.setPlainText(txt)
 
     def populate_segments_table(self):
@@ -546,8 +614,8 @@ class MainWindow(QMainWindow):
         self.table_segments.setRowCount(len(segments))
         for row, seg in enumerate(segments):
             self.table_segments.setItem(row, 0, QTableWidgetItem(str(seg.id)))
-            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.get("start", 0.0))))
-            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.get("end", 0.0))))
+            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.start)))
+            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.end)))
             self.table_segments.setItem(row, 3, QTableWidgetItem(seg.narration or seg.analysis))
             self.table_segments.setItem(row, 4, QTableWidgetItem("Yes" if seg.user_edited else "No"))
 

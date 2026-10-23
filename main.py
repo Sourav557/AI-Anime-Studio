@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
     QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox,
     QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit, QHeaderView,
-    QFrame, QSizePolicy
+    QFrame, QSizePolicy, QDialog
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
@@ -41,6 +41,7 @@ from ui.components.timeline_editor import TimelineEditorView
 from ui.components.asset_board import AssetBoardView
 from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
+from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
 
 APP_ROOT = Path(__file__).resolve().parent
 APP_ICON_PATH = APP_ROOT / "ui" / "assets" / "app_icon.ico"
@@ -51,11 +52,12 @@ class WorkerThread(QThread):
     finished = Signal(str)
     error = Signal(Exception)
 
-    def __init__(self, project, task_type, extra_arg=None):
+    def __init__(self, project, task_type, extra_arg=None, project_path="project.json"):
         super().__init__()
         self.project = project
         self.task_type = task_type
         self.extra_arg = extra_arg
+        self.project_path = project_path
 
     def run(self):
         try:
@@ -88,7 +90,7 @@ class WorkerThread(QThread):
                 out_path = self.extra_arg or "out.mp4"
                 render_long_video(self.project, out_path)
 
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Long video successfully rendered to {out_path}")
 
@@ -107,7 +109,7 @@ class WorkerThread(QThread):
                         word_budget=s["word_budget"], audio=Audio(**s["audio"]),
                         characters=s["characters"], hook_score=s["hook_score"],
                         user_edited=s["user_edited"]))
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Ingested {len(self.project.segments)} scenes")
 
@@ -118,7 +120,7 @@ class WorkerThread(QThread):
                 prog(20.0)
                 dialogues = transcribe_video(source)
                 attach_dialogue_to_segments(self.project.segments, dialogues)
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Transcribed {len(dialogues)} dialogue lines")
 
@@ -128,7 +130,7 @@ class WorkerThread(QThread):
                 prog(30.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
                 generate_segment_narration(self.project, provider)
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Narration written for {len(self.project.segments)} segments")
 
@@ -138,7 +140,7 @@ class WorkerThread(QThread):
                 prog(30.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit("Voice track generated and fitted")
 
@@ -148,7 +150,7 @@ class WorkerThread(QThread):
                 prog(30.0)
                 out_path = self.extra_arg or "out.mp4"
                 render_long_video(self.project, out_path)
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Rendered {out_path}")
 
@@ -169,7 +171,7 @@ class WorkerThread(QThread):
                 self.project.thumbnails = rel_files
                 if rel_files and not self.project.selected_thumbnail:
                     self.project.selected_thumbnail = rel_files[0]
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Thumbnails generated in {out_dir}")
 
@@ -180,7 +182,7 @@ class WorkerThread(QThread):
                 self.project.settings["seo_title"] = seo.get("title", "")
                 self.project.settings["seo_description"] = seo.get("description", "")
                 self.project.settings["seo_tags"] = ", ".join(seo.get("hashtags", []))
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"SEO generated for {self.project.name}")
 
@@ -199,10 +201,11 @@ class MainWindow(QMainWindow):
         self._redo_stack = []
         self._activity_visible = True
 
+        self.project_path = os.path.abspath("project.json")
         self.project = Project()
-        if os.path.exists("project.json"):
+        if os.path.exists(self.project_path):
             try:
-                self.project = load_project("project.json")
+                self.project = load_project(self.project_path)
             except Exception:
                 pass
 
@@ -260,20 +263,47 @@ class MainWindow(QMainWindow):
         apply_titlebar_theme(self, theme)
 
     def on_home_new_project(self):
-        kind = getattr(self.home_view, "selected_type", "video")
-        self.project = Project()
-        self.project.source_type = "comic" if kind == "comic" else "anime"
-        self.project.settings["project_type"] = kind
-        save_project(self.project, "project.json")
+        dialog = NewProjectDialog(
+            self, theme=self.current_theme,
+            default_type=getattr(self.home_view, "selected_type", "video"))
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.create_project(dialog.config())
+
+    def create_project(self, config):
+        if not config:
+            return
+        self.project = Project(name=config["name"], source_type=config["source_type"])
+        self.project.settings.update(config["settings"])
+        self.project_path = config["path"]
+        self._undo_stack.clear()
+        self._redo_stack.clear()
+        try:
+            save_project(self.project, self.project_path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Could not create project", f"Failed to save the project file:\n{exc}")
+            return
+        from ui.components.home_view import add_recent
+        add_recent(self.project_path)
+        self._pending_import = config.get("import_media", False)
+        QTimer.singleShot(0, self._finish_new_project)
+
+    def _finish_new_project(self):
         self.transition_to_main_editor()
+        if getattr(self, "_pending_import", False):
+            self._pending_import = False
+            QTimer.singleShot(120, self.sub_import_panel.open_file_dialog)
 
     def on_home_open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JSON Files (*.json)")
         if path:
             try:
                 self.project = load_project(path)
+                self.project_path = os.path.abspath(path)
+                self._undo_stack.clear()
+                self._redo_stack.clear()
                 from ui.components.home_view import add_recent
-                add_recent(path)
+                add_recent(self.project_path)
                 self.transition_to_main_editor()
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -313,9 +343,9 @@ class MainWindow(QMainWindow):
         elif images:
             self.project.source_type = "comic"
             self.project.source_files = images
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         from ui.components.home_view import add_recent
-        add_recent("project.json")
+        add_recent(self.project_path)
         self.transition_to_main_editor()
         if hasattr(self, "sub_import_panel"):
             self.sub_import_panel.add_media(files)
@@ -324,8 +354,11 @@ class MainWindow(QMainWindow):
         if os.path.exists(path):
             try:
                 self.project = load_project(path)
+                self.project_path = os.path.abspath(path)
+                self._undo_stack.clear()
+                self._redo_stack.clear()
                 from ui.components.home_view import add_recent
-                add_recent(path)
+                add_recent(self.project_path)
                 self.transition_to_main_editor()
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -660,6 +693,26 @@ class MainWindow(QMainWindow):
         oc_title = QLabel("Output")
         oc_title.setObjectName("sectionTitle")
         oc_layout.addWidget(oc_title)
+        oc_layout.addWidget(QLabel("Resolution"))
+        self.combo_resolution = QComboBox()
+        for data, label in RESOLUTIONS:
+            self.combo_resolution.addItem(label, data)
+        current_res = (
+            int(self.project.settings.get("width", 1920)),
+            int(self.project.settings.get("height", 1080)),
+            str(self.project.settings.get("aspect_ratio", "16:9")))
+        res_index = self.combo_resolution.findData(current_res)
+        if res_index >= 0:
+            self.combo_resolution.setCurrentIndex(res_index)
+        oc_layout.addWidget(self.combo_resolution)
+        oc_layout.addWidget(QLabel("Frame rate"))
+        self.combo_fps = QComboBox()
+        for fps in (24, 25, 30, 60):
+            self.combo_fps.addItem(f"{fps} fps", fps)
+        fps_index = self.combo_fps.findData(int(self.project.settings.get("fps", 25)))
+        if fps_index >= 0:
+            self.combo_fps.setCurrentIndex(fps_index)
+        oc_layout.addWidget(self.combo_fps)
         oc_layout.addWidget(QLabel("Quality preset"))
         self.combo_preset = QComboBox()
         self.combo_preset.addItems(["Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"])
@@ -680,6 +733,14 @@ class MainWindow(QMainWindow):
         self.combo_llm.addItems(["mock", "anthropic", "openai", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
         ac_layout.addWidget(self.combo_llm)
+        ac_layout.addWidget(QLabel("Narration language"))
+        self.combo_language = QComboBox()
+        for code, label in LANGUAGES:
+            self.combo_language.addItem(label, code)
+        lang_index = self.combo_language.findData(self.project.settings.get("language", "en"))
+        if lang_index >= 0:
+            self.combo_language.setCurrentIndex(lang_index)
+        ac_layout.addWidget(self.combo_language)
         sb_layout.addWidget(ai_card)
 
         voice_card = QFrame()
@@ -781,7 +842,7 @@ class MainWindow(QMainWindow):
             self.page_asset_board.populate_grid()
 
     def on_assets_reordered(self):
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         # Mark downstream stages as outdated
         if 1 in self.stage_rail.items:
             self.stage_rail.items[1].set_status("outdated", 0)
@@ -889,7 +950,7 @@ class MainWindow(QMainWindow):
         if name != self.project.name:
             self._push_undo()
             self.project.name = name
-            save_project(self.project, "project.json")
+            save_project(self.project, self.project_path)
             self._update_title()
             self.top_bar.set_status("Saved")
             self.statusbar.showMessage(f"Project renamed to {name}")
@@ -1052,7 +1113,7 @@ class MainWindow(QMainWindow):
             self.page_asset_board.project = self.project
             self.page_asset_board.populate_grid()
         self._refresh_all()
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
 
     def undo(self):
         focus = QApplication.focusWidget()
@@ -1083,10 +1144,11 @@ class MainWindow(QMainWindow):
             return
         try:
             self.project = load_project(path)
+            self.project_path = os.path.abspath(path)
             self._undo_stack.clear()
             self._redo_stack.clear()
             from ui.components.home_view import add_recent
-            add_recent(path)
+            add_recent(self.project_path)
             QTimer.singleShot(0, self.transition_to_main_editor)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -1168,11 +1230,11 @@ class MainWindow(QMainWindow):
     def new_project(self):
         if self._busy():
             return
-        self.project = Project()
-        self._undo_stack.clear()
-        self._redo_stack.clear()
-        save_project(self.project, "project.json")
-        QTimer.singleShot(0, self.transition_to_main_editor)
+        default_type = self.project.settings.get("project_type", "video") if self.project else "video"
+        dialog = NewProjectDialog(self, theme=self.current_theme, default_type=default_type)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.create_project(dialog.config())
 
     def open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JSON Files (*.json)")
@@ -1180,9 +1242,9 @@ class MainWindow(QMainWindow):
             self.open_project_path(path)
 
     def save_project_file(self):
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         from ui.components.home_view import add_recent
-        add_recent("project.json")
+        add_recent(self.project_path)
         if hasattr(self, "top_bar"):
             self.top_bar.set_status("Saved")
         self.statusbar.showMessage("Project saved")
@@ -1198,9 +1260,9 @@ class MainWindow(QMainWindow):
             elif ext in ['.png', '.jpg', '.jpeg', '.webp']:
                 self.project.source_type = "comic"
                 self.project.source_files = files
-            save_project(self.project, "project.json")
+            save_project(self.project, self.project_path)
             from ui.components.home_view import add_recent
-            add_recent("project.json")
+            add_recent(self.project_path)
             if hasattr(self, "sub_import_panel"):
                 for path in files:
                     if path not in self.sub_import_panel.media_items:
@@ -1224,7 +1286,7 @@ class MainWindow(QMainWindow):
                 self._push_undo()
                 self.project.source_type = "comic"
                 self.project.source_files = files
-                save_project(self.project, "project.json")
+                save_project(self.project, self.project_path)
                 self._refresh_project_summary()
                 QMessageBox.information(self, "Success", f"Imported {len(files)} comic pages.")
                 item = self.activity_panel.add_activity(f"Imported {len(files)} pages", 100)
@@ -1247,7 +1309,7 @@ class MainWindow(QMainWindow):
         if stage_idx in self.stage_rail.items:
             self.stage_rail.items[stage_idx].set_status("outdated", 10)
 
-        self.worker = WorkerThread(self.project, task_type, extra_arg)
+        self.worker = WorkerThread(self.project, task_type, extra_arg, project_path=self.project_path)
         self.worker.progress.connect(lambda p: self.on_worker_progress(p, activity_item, stage_idx))
         self.worker.finished.connect(lambda msg: self.pipeline_finished(msg, activity_item, stage_idx))
         self.worker.error.connect(lambda err: self.pipeline_error(err, activity_item, stage_idx))
@@ -1311,7 +1373,7 @@ class MainWindow(QMainWindow):
                 if seg.id == seg_id:
                     seg.narration = narr
                     seg.user_edited = True
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         self._refresh_project_summary()
         self.statusbar.showMessage("Segment edits saved")
         self.top_bar.set_status("Saved")
@@ -1324,7 +1386,7 @@ class MainWindow(QMainWindow):
         self._push_undo()
         seg_id = int(self.table_segments.item(row, 0).text())
         self.project.segments = [s for s in self.project.segments if s.id != seg_id]
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         self.populate_segments_table()
         self._refresh_project_summary()
         self.statusbar.showMessage(f"Segment {seg_id} deleted")
@@ -1377,7 +1439,7 @@ class MainWindow(QMainWindow):
     def set_selected_thumb(self, path):
         self._push_undo()
         self.project.selected_thumbnail = path
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         self.update_previews()
         self.populate_thumbnails_grid()
         self.statusbar.showMessage("Cover selection updated")
@@ -1410,9 +1472,16 @@ class MainWindow(QMainWindow):
         self.project.settings["llm"] = self.combo_llm.currentText()
         self.project.settings["voice"] = self.input_voice.text()
         self.project.settings["quality_preset"] = self.combo_preset.currentText()
+        width, height, aspect = self.combo_resolution.currentData()
+        self.project.settings["width"] = width
+        self.project.settings["height"] = height
+        self.project.settings["resolution"] = f"{width}x{height}"
+        self.project.settings["aspect_ratio"] = aspect
+        self.project.settings["fps"] = self.combo_fps.currentData()
+        self.project.settings["language"] = self.combo_language.currentData()
         self.project.settings["elevenlabs_key"] = self.input_eleven.text()
         self.project.settings["openai_key"] = self.input_openai.text()
-        save_project(self.project, "project.json")
+        save_project(self.project, self.project_path)
         self.statusbar.showMessage("Settings saved")
         self.top_bar.set_status("Saved")
 

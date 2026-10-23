@@ -1,11 +1,11 @@
 """Tests for the editor menu bar, workspace navigation and menu actions."""
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 import main as app_main
 from main import MainWindow
@@ -97,10 +97,30 @@ def test_file_actions(editor):
 
 
 def test_new_project_menu_rebuilds_editor(editor, qapp):
-    with patch.object(app_main, "save_project"):
+    config = {
+        "name": "QA Editor Project",
+        "path": str(app_main.APP_ROOT / "qa_editor_project.json"),
+        "location": str(app_main.APP_ROOT),
+        "project_type": "video",
+        "source_type": "anime",
+        "import_media": False,
+        "settings": {
+            "project_type": "video", "language": "en",
+            "voice": "en-US-ChristopherNeural", "llm": "mock",
+            "quality_preset": "Standard (1080p)",
+            "resolution": "1920x1080", "width": 1920, "height": 1080,
+            "fps": 25, "aspect_ratio": "16:9",
+        },
+    }
+    dialog = MagicMock()
+    dialog.exec.return_value = QDialog.Accepted
+    dialog.config.return_value = config
+    with patch.object(app_main, "save_project"), \
+            patch.object(app_main, "NewProjectDialog", return_value=dialog):
         editor.handle_menu_action("file.new")
         qapp.processEvents()
-    assert editor.project.name == "unnamed"
+    assert editor.project.name == config["name"]
+    assert editor.project_path == config["path"]
     assert editor.stack.count() == 9
 
 

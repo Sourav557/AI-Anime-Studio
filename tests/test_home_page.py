@@ -1,13 +1,13 @@
 """Integration test for the redesigned launcher and light/dark switch."""
 import os
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QEnterEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFrame, QLabel, QMessageBox
 
 import main as app_main
 from main import MainWindow
@@ -68,7 +68,31 @@ def test_home_theme_switch_and_editor_transition(qapp):
     ("shorts", "anime", "shorts"),
 ])
 def test_new_project_types(qapp, kind, source_type, project_type):
-    with patch("main.save_project"):
+    config = {
+        "name": f"{kind.title()} Project",
+        "path": os.path.abspath(f"qa_{kind}_project.json"),
+        "location": os.getcwd(),
+        "project_type": project_type,
+        "source_type": source_type,
+        "import_media": False,
+        "settings": {
+            "project_type": project_type,
+            "language": "en",
+            "voice": "en-US-ChristopherNeural",
+            "llm": "mock",
+            "quality_preset": "Standard (1080p)",
+            "resolution": "1920x1080",
+            "width": 1920,
+            "height": 1080,
+            "fps": 25,
+            "aspect_ratio": "16:9",
+        },
+    }
+    dialog = MagicMock()
+    dialog.exec.return_value = QDialog.Accepted
+    dialog.config.return_value = config
+
+    with patch("main.save_project"), patch("main.NewProjectDialog", return_value=dialog):
         window = MainWindow()
         window.resize(1280, 720)
         window.show()
@@ -79,6 +103,8 @@ def test_new_project_types(qapp, kind, source_type, project_type):
         window.home_view.btn_new.click()
         qapp.processEvents()
 
+        assert window.project.name == config["name"]
+        assert window.project_path == config["path"]
         assert window.project.source_type == source_type
         assert window.project.settings["project_type"] == project_type
         assert window.stack.count() == 9

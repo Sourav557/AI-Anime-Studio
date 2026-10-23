@@ -204,7 +204,7 @@ def describe_project(path):
     settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
     name = data.get("name") or ""
     info["name"] = name if name and name != "unnamed" else "Untitled project"
-    info["is_default"] = name.strip().lower() in ("", "unnamed")
+    info["is_default"] = name.strip().lower() in ("", "unnamed", "untitled project")
     source_type = data.get("source_type")
     info["type"] = data.get("project_type") or settings.get("project_type") or (
         "video" if source_type == "anime" else source_type)

@@ -135,7 +135,37 @@ class MainWindow(QMainWindow):
         self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.palette_shortcut.activated.connect(self.open_command_palette)
 
-    def init_ui(self):
+    def on_home_new_project(self):
+        self.project = Project()
+        save_project(self.project, "project.json")
+        self.transition_to_main_editor()
+
+    def on_home_open_project(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JSON Files (*.json)")
+        if path:
+            try:
+                self.project = load_project(path)
+                self.transition_to_main_editor()
+            except Exception as e:
+                QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
+
+    def on_home_settings(self):
+        self.transition_to_main_editor()
+        self.switch_tab(6)
+
+    def on_home_project_selected(self, path):
+        if os.path.exists(path):
+            try:
+                self.project = load_project(path)
+                self.transition_to_main_editor()
+            except Exception as e:
+                QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
+
+    def transition_to_main_editor(self):
+        self.centralWidget().deleteLater()
+        self.init_main_editor()
+
+    def init_main_editor(self):
         root_widget = QWidget()
         root_layout = QVBoxLayout(root_widget)
         root_layout.setContentsMargins(0, 0, 0, 0)
@@ -329,14 +359,8 @@ class MainWindow(QMainWindow):
 
         root_layout.addWidget(body_widget)
         self.setCentralWidget(root_widget)
-
-        self.statusbar = QStatusBar()
-        self.setStatusBar(self.statusbar)
-        self.statusbar.showMessage("Ready (Press Ctrl+K for Command Palette)")
-
         self.stage_rail.set_current(0)
         self.stack.setCurrentIndex(0)
-        self.update_previews()
 
     def switch_ingest_subview(self, index: int):
         self.btn_sub_import.setChecked(index == 0)

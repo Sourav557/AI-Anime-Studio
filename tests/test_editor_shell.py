@@ -79,6 +79,10 @@ def test_generate_and_export_actions(editor):
     with patch.object(editor, "start_pipeline") as start:
         editor.handle_menu_action("gen.transcribe")
         assert start.call_args.args[0] == "transcribe"
+        editor.handle_menu_action("gen.analyze")
+        assert start.call_args.args[0] == "analyze"
+        editor.handle_menu_action("gen.outline")
+        assert start.call_args.args[0] == "outline"
         editor.handle_menu_action("gen.script")
         assert start.call_args.args[0] == "script"
         editor.handle_menu_action("gen.voice")
@@ -89,6 +93,9 @@ def test_generate_and_export_actions(editor):
         assert start.call_args.args[0] == "thumbnails"
         editor.handle_menu_action("gen.seo")
         assert start.call_args.args[0] == "seo"
+        with patch.object(editor.script_view, "rewrite_selected") as rewrite:
+            editor.handle_menu_action("gen.rewrite")
+            assert rewrite.called
         editor.handle_menu_action("gen.full")
         assert start.call_args.args[0] == "long"
         editor.handle_menu_action("export.video")

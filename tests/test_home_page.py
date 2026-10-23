@@ -23,10 +23,11 @@ def test_home_theme_switch_and_editor_transition(qapp):
 
     body = window.home_view.findChild(QFrame, "homeBody")
     assert body is not None
-    assert body.geometry().top() == 0
-    assert body.geometry().left() == 0
-    assert body.width() == window.home_view.width()
-    assert body.height() == window.home_view.height()
+    origin = body.mapTo(window.home_view, body.rect().topLeft())
+    assert origin.x() == 50
+    assert origin.y() == 43
+    assert body.width() == window.home_view.width() - 100
+    assert body.height() == window.home_view.height() - 77
 
     title = window.home_view.findChild(QLabel, "title")
     assert title is not None

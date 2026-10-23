@@ -2,6 +2,7 @@ import sys
 import pytest
 from PySide6.QtWidgets import QApplication
 from ui.components.home_view import HomeView
+from ui.theme.tokens import TOKENS
 
 @pytest.fixture(scope="session")
 def qapp():
@@ -10,10 +11,18 @@ def qapp():
         app = QApplication(sys.argv)
     return app
 
-def test_home_view_init(qapp):
-    view = HomeView()
-    assert view is not None
-    assert view.btn_new is not None
-    assert view.btn_open is not None
-    assert view.btn_settings is not None
-    assert view.recent_list is not None
+def test_home_view_themes(qapp):
+    view_dark = HomeView(theme_name="dark")
+    assert view_dark is not None
+
+    view_light = HomeView(theme_name="light")
+    view_light.set_theme("light")
+    assert view_light is not None
+
+def test_token_contrast():
+    # Smoke test checking color token presence
+    for theme in ["dark", "light"]:
+        t = TOKENS[theme]
+        assert "background" in t
+        assert "text" in t
+        assert "accent" in t

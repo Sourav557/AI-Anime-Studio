@@ -1,193 +1,92 @@
-"""Token definitions and stylesheet generator for the design system (Phase 1)."""
+import json
+import os
 
 TOKENS = {
-    "color": {
-        "dark": {
-            "bg_base": "#0B0C0E",
-            "bg_surface": "#121418",
-            "bg_elevated": "#1A1D24",
-            "border": "rgba(255, 255, 255, 0.10)",
-            "border_subtle": "rgba(255, 255, 255, 0.06)",
-            "text_primary": "#F2F3F5",
-            "text_secondary": "#A8ADB8",
-            "accent": "#6E56F8",
-            "accent_hover": "#7C65F9",
-            "accent_pressed": "#5B42D9",
-            "selection_bg": "rgba(110, 86, 248, 0.14)",
-            "danger": "#F87171",
-            "success": "#4ADE80",
-            "thumb_bg": "#121418"
-        },
-        "light": {
-            "bg_base": "#F8F9FA",
-            "bg_surface": "#FFFFFF",
-            "bg_elevated": "#F3F4F6",
-            "border": "rgba(0, 0, 0, 0.10)",
-            "border_subtle": "rgba(0, 0, 0, 0.06)",
-            "text_primary": "#111827",
-            "text_secondary": "#4B5563",
-            "accent": "#6E56F8",
-            "accent_hover": "#5B42D9",
-            "accent_pressed": "#4C32C4",
-            "selection_bg": "rgba(110, 86, 248, 0.10)",
-            "danger": "#DC2626",
-            "success": "#16A34A",
-            "thumb_bg": "#F3F4F6"
-        }
+    "dark": {
+        "background": "#0b0b10",
+        "panel": "#12121a",
+        "card": "#171722",
+        "card_hover": "#1e1e2c",
+        "border": "#262636",
+        "text": "#f3f3f8",
+        "muted": "#9a9ab0",
+        "accent": "#7c5cff",
+        "accent_2": "#22d3ee",
+        "success": "#34d399",
+        "warning": "#fbbf24",
+        "danger": "#f87171",
+        "glow": "rgba(124,92,255,0.22)"
     },
-    "spacing": {
-        "xs": "4px",
-        "sm": "8px",
-        "md": "16px",
-        "lg": "24px",
-        "xl": "32px"
-    },
-    "radius": {
-        "sm": "4px",
-        "md": "8px",
-        "lg": "12px"
-    },
-    "typography": {
-        "sans": "Inter, 'Segoe UI', Arial, sans-serif",
-        "mono": "JetBrains Mono, Consolas, monospace"
+    "light": {
+        "background": "#f4f4f9",
+        "panel": "#ffffff",
+        "card": "#ffffff",
+        "card_hover": "#f0eefc",
+        "border": "#e1e1ec",
+        "text": "#14141f",
+        "muted": "#5d5d73",
+        "accent": "#7c5cff",
+        "accent_2": "#0891b2",
+        "success": "#047857",
+        "warning": "#b45309",
+        "danger": "#b91c1c",
+        "glow": "rgba(124,92,255,0.14)"
     }
 }
 
-def build_qss(theme: str = "dark") -> str:
-    c = TOKENS["color"][theme]
-    s = TOKENS["spacing"]
-    r = TOKENS["radius"]
-    t = TOKENS["typography"]
-
+def get_stylesheet(theme_name="dark"):
+    t = TOKENS.get(theme_name, TOKENS["dark"])
     return f"""
-QMainWindow {{
-    background-color: {c["bg_base"]};
-    color: {c["text_primary"]};
-    font-family: {t["sans"]};
-}}
-QWidget {{
-    background-color: {c["bg_surface"]};
-    color: {c["text_primary"]};
-    font-family: {t["sans"]};
-    font-size: 13px;
-}}
-QListWidget {{
-    background-color: {c["bg_surface"]};
-    border: none;
-    outline: none;
-    padding: {s["xs"]};
-}}
-QListWidget::item {{
-    padding: {s["sm"]} {s["md"]};
-    border-radius: {r["sm"]};
-    margin-bottom: 2px;
-    color: {c["text_secondary"]};
-}}
-QListWidget::item:selected {{
-    background-color: {c["selection_bg"]};
-    color: {c["accent"]};
-    font-weight: 600;
-}}
-QListWidget::item:hover {{
-    background-color: {c["bg_elevated"]};
-    color: {c["text_primary"]};
-}}
-QTableWidget {{
-    background-color: {c["bg_surface"]};
-    border: 1px solid {c["border"]};
-    gridline-color: {c["border_subtle"]};
-    border-radius: {r["md"]};
-    color: {c["text_primary"]};
-}}
-QHeaderView::section {{
-    background-color: {c["bg_elevated"]};
-    color: {c["text_secondary"]};
-    padding: {s["sm"]};
-    border: none;
-    border-bottom: 1px solid {c["border"]};
-    font-weight: 600;
-}}
-QComboBox, QLineEdit, QTextEdit {{
-    background-color: {c["bg_elevated"]};
-    border: 1px solid {c["border"]};
-    color: {c["text_primary"]};
-    border-radius: {r["sm"]};
-    padding: {s["sm"]};
-}}
-QPushButton {{
-    background-color: {c["bg_elevated"]};
-    color: {c["text_primary"]};
-    border: 1px solid {c["border"]};
-    padding: {s["sm"]} {s["md"]};
-    border-radius: {r["md"]};
-    font-weight: 600;
-}}
-QPushButton:hover {{
-    background-color: {c["bg_base"]};
-    border-color: {c["accent"]};
-}}
-QPushButton:pressed {{
-    background-color: {c["bg_surface"]};
-}}
-/* Primary action button style */
-QPushButton[primary="true"] {{
-    background-color: {c["accent"]};
-    color: #FFFFFF;
-    border: 1px solid {c["accent"]};
-}}
-QPushButton[primary="true"]:hover {{
-    background-color: {c["accent_hover"]};
-}}
-QLabel {{
-    color: {c["text_secondary"]};
-    background-color: transparent;
-}}
-QProgressBar {{
-    border: 1px solid {c["border"]};
-    border-radius: {r["sm"]};
-    text-align: center;
-    color: {c["text_primary"]};
-    background-color: {c["bg_elevated"]};
-    max-height: 16px;
-}}
-QProgressBar::chunk {{
-    background-color: {c["accent"]};
-    border-radius: {r["sm"]};
-}}
-QToolBar {{
-    background-color: {c["bg_surface"]};
-    border-bottom: 1px solid {c["border_subtle"]};
-    spacing: {s["sm"]};
-    padding: {s["xs"]};
-}}
-QStatusBar {{
-    background-color: {c["bg_surface"]};
-    color: {c["text_secondary"]};
-    border-top: 1px solid {c["border_subtle"]};
-    font-family: {t["mono"]};
-    font-size: 11px;
-}}
-QScrollBar:vertical {{
-    background: {c["bg_surface"]};
-    width: 8px;
-    margin: 0px;
-}}
-QScrollBar::handle:vertical {{
-    background: {c["border"]};
-    border-radius: 4px;
-    min-height: 20px;
-}}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
-    height: 0px;
-}}
-QScrollBar:horizontal {{
-    background: {c["bg_surface"]};
-    height: 8px;
-    margin: 0px;
-}}
-QScrollBar::handle:horizontal {{
-    background: {c["border"]};
-    border-radius: 4px;
-    min-width: 20px;
-}}
-"""
+        QWidget {{
+            background-color: {t['background']};
+            color: {t['text']};
+            font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+            font-size: 13px;
+        }}
+        QPushButton#primaryBtn {{
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #5b8cff);
+            border: none;
+            border-radius: 12px;
+            padding: 12px 24px;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 700;
+        }}
+        QPushButton#primaryBtn:hover {{
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8a6eff, stop:1 #6b9cff);
+        }}
+        QPushButton#secondaryBtn {{
+            background-color: {t['card']};
+            border: 1px solid {t['border']};
+            border-radius: 12px;
+            padding: 12px 20px;
+            color: {t['text']};
+            font-weight: 600;
+        }}
+        QPushButton#secondaryBtn:hover {{
+            background-color: {t['card_hover']};
+            border-color: {t['accent']};
+        }}
+        QListWidget {{
+            background-color: {t['panel']};
+            border: 1px solid {t['border']};
+            border-radius: 12px;
+            padding: 6px;
+        }}
+        QListWidget::item {{
+            background-color: {t['card']};
+            border: 1px solid {t['border']};
+            border-radius: 10px;
+            margin: 4px 0px;
+            padding: 12px;
+            color: {t['text']};
+        }}
+        QListWidget::item:hover {{
+            background-color: {t['card_hover']};
+            border-color: {t['accent']};
+        }}
+        QFrame#panelFrame {{
+            background-color: {t['panel']};
+            border-left: 1px solid {t['border']};
+        }}
+    """

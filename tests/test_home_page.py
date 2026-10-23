@@ -29,6 +29,10 @@ def test_home_theme_switch_and_editor_transition(qapp):
     assert body.width() == window.home_view.width() - 100
     assert body.height() == window.home_view.height() - 77
 
+    logo = window.home_view.logo.pixmap()
+    assert not logo.isNull()
+    assert logo.width() > 0 and logo.height() > 0
+
     title = window.home_view.findChild(QLabel, "title")
     assert title is not None
     assert "finished recaps" in title.text()

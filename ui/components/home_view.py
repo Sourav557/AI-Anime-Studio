@@ -11,6 +11,7 @@ import os
 import sys
 import time
 import zlib
+from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal, QByteArray, QPointF, QRectF, QStandardPaths, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPainter,
@@ -18,6 +19,9 @@ from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPa
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
                                QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+
+_ASSETS = Path(__file__).resolve().parent.parent / "assets"
+LOGO_PATH = _ASSETS / "logo.png"
 
 # ----------------------------------------------------------------- tokens
 THEMES = {
@@ -683,18 +687,23 @@ class HomeView(QWidget):
         self.setStyleSheet(build_qss(self.theme))
         self.left.theme = self.theme
         self.left.update()
-        pm = QPixmap(42, 42)
-        pm.fill(Qt.transparent)
-        p = QPainter(pm)
-        p.setRenderHint(QPainter.Antialiasing)
-        g = QLinearGradient(0, 0, 42, 42)
-        g.setColorAt(0, QColor("#7c5cff"))
-        g.setColorAt(1, QColor("#22d3ee"))
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(0, 0, 42, 42), 12, 12)
-        p.fillPath(path, g)
-        p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
-        p.end()
+        pm = QPixmap(str(LOGO_PATH))
+        if pm.isNull():
+            # Fallback mark if the bundled asset is missing.
+            pm = QPixmap(42, 42)
+            pm.fill(Qt.transparent)
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.Antialiasing)
+            g = QLinearGradient(0, 0, 42, 42)
+            g.setColorAt(0, QColor("#7c5cff"))
+            g.setColorAt(1, QColor("#22d3ee"))
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(0, 0, 42, 42), 12, 12)
+            p.fillPath(path, g)
+            p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
+            p.end()
+        else:
+            pm = pm.scaled(42, 42, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.logo.setPixmap(pm)
         for c in self.cards:
             c.retint(t["accent2"])

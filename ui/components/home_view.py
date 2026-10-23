@@ -16,8 +16,8 @@ from PySide6.QtCore import Qt, Signal, QByteArray, QPointF, QRectF, QStandardPat
 from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPainter,
                            QPainterPath, QPixmap, QRadialGradient)
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
-                               QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 # ----------------------------------------------------------------- tokens
 THEMES = {
@@ -32,11 +32,11 @@ THEMES = {
 QSS = """
 #homeRoot, #strip, #leftPanel, #rightPanel, #recentHost, #homeFooter, #bodyHost { background: transparent; }
 #homeRoot { background: @bg; }
-#strip { background: @bg; border-bottom: 1px solid @line; }
+#strip { background: transparent; }
 #homeBody { background: @bg; border: none; border-radius: 0; }
 #leftPanel { background: transparent; }
 #rightPanel { background: @panel; border-left: 1px solid @line; }
-#homeFooter { background: @bg; border-top: 1px solid @line; }
+#homeFooter { background: transparent; }
 QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
@@ -58,8 +58,8 @@ QFrame#typeCard, QFrame#projRow { background: @card; border: 1px solid @line; bo
 QFrame#projRow { border-radius: 14px; }
 QFrame#ready { background: @card; border: 1px solid @line; border-radius: 10px; }
 QFrame#typeCard:hover, QFrame#projRow:hover { background: @cardh; border-color: @accent; }
-QFrame#typeCard[selected="true"] { border: 2px solid @accent; }
 QFrame#typeCard:focus, QFrame#projRow:focus { border-color: @accent2; }
+QFrame#typeCard[selected="true"] { border: 2px solid @accent; }
 QFrame#drop { border: 1px dashed @line; border-radius: 14px; background: transparent; }
 QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
@@ -448,12 +448,20 @@ class HomeView(QWidget):
         self.setObjectName("homeRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
 
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
-        outer.addWidget(self._build_strip())
-        outer.addWidget(self._build_body(product_name, tagline), 1)
-        outer.addWidget(self._build_footer(version))
+        grid = QGridLayout(self)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(0)
+        body = self._build_body(product_name, tagline)
+        strip = self._build_strip()
+        footer = self._build_footer(version)
+        # The split panels run the full window height; the strip and footer
+        # are transparent overlays so there is no top/bottom band.
+        grid.addWidget(body, 0, 0, 3, 1)
+        grid.addWidget(strip, 0, 0)
+        grid.addWidget(footer, 2, 0)
+        grid.setRowStretch(1, 1)
+        strip.raise_()
+        footer.raise_()
 
         self.set_theme(self.theme)
         self.refresh_recent()
@@ -525,7 +533,7 @@ class HomeView(QWidget):
     def _build_left(self, product_name, tagline):
         self.left = GlowPanel(self.theme)
         lay = QVBoxLayout(self.left)
-        lay.setContentsMargins(88, 41, 43, 0)
+        lay.setContentsMargins(88, 83, 43, 0)
         lay.setSpacing(0)
 
         brand = QHBoxLayout()
@@ -621,7 +629,7 @@ class HomeView(QWidget):
         panel = QFrame()
         panel.setObjectName("rightPanel")
         lay = QVBoxLayout(panel)
-        lay.setContentsMargins(36, 43, 39, 0)
+        lay.setContentsMargins(36, 85, 39, 0)
         lay.setSpacing(0)
         head = QHBoxLayout()
         h = QLabel("Recent projects")

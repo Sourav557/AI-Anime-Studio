@@ -2,7 +2,7 @@
 import sys
 
 import pytest
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QFrame, QLabel
 
 from main import MainWindow
 
@@ -18,6 +18,15 @@ def qapp():
 def test_home_theme_switch_and_editor_transition(qapp):
     window = MainWindow()
     window.resize(1280, 720)
+    window.show()
+    qapp.processEvents()
+
+    body = window.home_view.findChild(QFrame, "homeBody")
+    assert body is not None
+    assert body.geometry().top() == 0
+    assert body.geometry().left() == 0
+    assert body.width() == window.home_view.width()
+    assert body.height() == window.home_view.height()
 
     title = window.home_view.findChild(QLabel, "title")
     assert title is not None

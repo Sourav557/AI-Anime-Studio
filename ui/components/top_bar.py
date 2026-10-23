@@ -44,35 +44,35 @@ class TopBar(QWidget):
 
     def update_theme(self, theme: str):
         self.theme_name = theme
-        c = TOKENS["color"][theme]
+        t = TOKENS.get(theme, TOKENS["dark"])
 
         self.setStyleSheet(f"""
             QWidget#topBar {{
-                background-color: {c["bg_surface"]};
-                border-bottom: 1px solid {c["border"]};
+                background-color: {t["panel"]};
+                border-bottom: 1px solid {t["border"]};
             }}
         """)
-        self.monogram.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {c['accent']}; background: transparent;")
+        self.monogram.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {t['accent']}; background: transparent;")
         self.name_edit.setStyleSheet(f"""
             QLineEdit {{
-                background-color: {c["bg_elevated"]};
-                color: {c["text_primary"]};
-                border: 1px solid {c["border"]};
+                background-color: {t["card"]};
+                color: {t["text"]};
+                border: 1px solid {t["border"]};
                 border-radius: 6px;
                 padding: 4px 8px;
                 font-weight: 600;
                 font-size: 12px;
             }}
             QLineEdit:focus {{
-                border: 1px solid {c["accent"]};
+                border: 1px solid {t["accent"]};
             }}
         """)
-        self.mode_lbl.setStyleSheet(f"color: {c['text_secondary']}; font-size: 11px; background: transparent;")
+        self.mode_lbl.setStyleSheet(f"color: {t['muted']}; font-size: 11px; background: transparent;")
         self.mode_combo.setStyleSheet(f"""
             QComboBox {{
-                background-color: {c["bg_elevated"]};
-                color: {c["text_primary"]};
-                border: 1px solid {c["border"]};
+                background-color: {t["card"]};
+                color: {t["text"]};
+                border: 1px solid {t["border"]};
                 border-radius: 6px;
                 padding: 3px 6px;
                 font-size: 11px;

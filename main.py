@@ -445,15 +445,6 @@ class MainWindow(QMainWindow):
 
     def on_media_selected(self, path):
         self.statusbar.showMessage(f"Selected media: {path}")
-        path, _ = QFileDialog.getOpenFileName(self, "Import Video", ".", "Video Files (*.mp4 *.mkv *.avi *.mov)")
-        if path:
-            self.project.source_type = "anime"
-            self.project.source_files = [path]
-            save_project(self.project, "project.json")
-            QMessageBox.information(self, "Success", f"Imported video: {os.path.basename(path)}")
-            item = self.activity_panel.add_activity(f"Imported {os.path.basename(path)}", 100)
-            if 0 in self.stage_rail.items:
-                self.stage_rail.items[0].set_status("approved", 100)
 
     def import_comic(self):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Chapter Folder")

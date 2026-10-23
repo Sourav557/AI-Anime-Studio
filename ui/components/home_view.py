@@ -32,12 +32,11 @@ THEMES = {
 QSS = """
 #homeRoot, #strip, #leftPanel, #rightPanel, #recentHost, #homeFooter, #bodyHost { background: transparent; }
 #homeRoot { background: @bg; }
-#strip { background: @bg; }
-#homeBody { background: @bg; border: 1px solid @line; border-radius: 12px; }
-#leftPanel { background: transparent; border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
-#rightPanel { background: @panel; border-left: 1px solid @line;
-    border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
-#homeFooter { background: @bg; }
+#strip { background: @bg; border-bottom: 1px solid @line; }
+#homeBody { background: @bg; border: none; border-radius: 0; }
+#leftPanel { background: transparent; }
+#rightPanel { background: @panel; border-left: 1px solid @line; }
+#homeFooter { background: @bg; border-top: 1px solid @line; }
 QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
@@ -491,7 +490,7 @@ class HomeView(QWidget):
         host = QWidget()
         host.setObjectName("bodyHost")
         host_lay = QVBoxLayout(host)
-        host_lay.setContentsMargins(50, 1, 50, 0)
+        host_lay.setContentsMargins(0, 0, 0, 0)
         host_lay.setSpacing(0)
         card = QFrame()
         card.setObjectName("homeBody")
@@ -526,7 +525,7 @@ class HomeView(QWidget):
     def _build_left(self, product_name, tagline):
         self.left = GlowPanel(self.theme)
         lay = QVBoxLayout(self.left)
-        lay.setContentsMargins(38, 41, 43, 0)
+        lay.setContentsMargins(88, 41, 43, 0)
         lay.setSpacing(0)
 
         brand = QHBoxLayout()

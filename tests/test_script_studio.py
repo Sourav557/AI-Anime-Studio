@@ -3,7 +3,10 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from core.project import Project, Segment, Visual
 from ui.components.script_studio import ScriptStudioView
@@ -19,11 +22,13 @@ def qapp():
 
 def make_project():
     project = Project(name="script-test")
+    project.source_files = ["samples/test.mp4"]
     project.settings["story_outline"] = "STORY GOAL: Test the arena.\nSTORY OUTLINE:\n- Enter\n- Fight"
     for index in range(1, 4):
         project.add_segment(Segment(
             id=index,
-            visual=Visual(start=(index - 1) * 5.0, end=index * 5.0),
+            visual=Visual(type="clip", file="samples/test.mp4",
+                          start=(index - 1) * 5.0, end=index * 5.0),
             analysis=f"Beat {index}.",
             narration=f"The hero takes action in beat {index}.",
             word_budget=12,
@@ -51,6 +56,61 @@ def test_rows_metrics_and_inline_edit(qapp):
     assert view.project.segments[0].user_edited is True
     assert view.project.settings["script_approved"] is False
     assert view.table.item(0, 4).text().startswith("3/")
+    view.close()
+
+
+def test_source_column_and_analyze_without_segments(qapp):
+    view = make_view(qapp)
+    assert "test.mp4" in view.table.item(0, 1).text()
+    assert view.btn_analyze.isEnabled()
+
+    empty = Project(name="empty")
+    empty.source_files = ["samples/test.mp4"]
+    view2 = ScriptStudioView(empty, theme="dark")
+    view2.resize(1000, 700)
+    view2.show()
+    qapp.processEvents()
+    assert view2.btn_analyze.isEnabled()
+    assert view2.btn_analyze.text() == "Ingest & analyze source"
+    assert not view2.btn_script.isEnabled()
+    view.close()
+    view2.close()
+
+
+def test_drag_selects_multiple_rows(qapp):
+    view = make_view(qapp)
+    table = view.table
+    viewport = table.viewport()
+    start = table.visualItemRect(table.item(0, 3)).center()
+    end = table.visualItemRect(table.item(2, 3)).center()
+    for event_type, pos, button, buttons in [
+        (QEvent.MouseButtonPress, start, Qt.LeftButton, Qt.LeftButton),
+        (QEvent.MouseMove, end, Qt.NoButton, Qt.LeftButton),
+        (QEvent.MouseButtonRelease, end, Qt.LeftButton, Qt.NoButton),
+    ]:
+        qapp.sendEvent(viewport, QMouseEvent(
+            event_type, pos, button, buttons, Qt.NoModifier))
+    qapp.processEvents()
+    assert sorted({index.row() for index in table.selectedIndexes()}) == [0, 1, 2]
+    view.close()
+
+
+def test_rewrite_and_delete_shortcut(qapp):
+    view = make_view(qapp)
+    view.table.selectRow(0)
+    view.table.setFocus()
+    captured = []
+    view.rewriteRequested.connect(lambda ids, feedback: captured.append((ids, feedback)))
+    with patch.object(
+            QInputDialog, "getMultiLineText",
+            return_value=("Make it a professional explanation.", True)):
+        view.rewrite_selected()
+    assert captured == [([1], "Make it a professional explanation.")]
+
+    with patch.object(QMessageBox, "question", return_value=QMessageBox.Yes):
+        QTest.keyClick(view.table, Qt.Key_Delete)
+        qapp.processEvents()
+    assert view.table.rowCount() == 2
     view.close()
 
 

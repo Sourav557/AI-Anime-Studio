@@ -13,6 +13,7 @@ from ui.theme.tokens import TOKENS
 VIDEO_EXT = ('.mp4', '.avi', '.mov', '.mkv')
 AUDIO_EXT = ('.mp3', '.wav', '.aac', '.flac')
 IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
+PDF_EXT = ('.pdf',)
 
 
 class ImportPanel(QWidget):
@@ -51,7 +52,7 @@ class ImportPanel(QWidget):
         for url in event.mimeData().urls():
             path = url.toLocalFile()
             if path and os.path.isfile(path):
-                if os.path.splitext(path)[1].lower() in VIDEO_EXT + AUDIO_EXT + IMAGE_EXT:
+                if os.path.splitext(path)[1].lower() in VIDEO_EXT + AUDIO_EXT + IMAGE_EXT + PDF_EXT:
                     files.append(path)
         if files:
             self.add_media(files)
@@ -103,7 +104,7 @@ class ImportPanel(QWidget):
         drop_text.setSpacing(1)
         self.drop_title = QLabel("Drop media here to import")
         self.drop_title.setObjectName("dropTitle")
-        self.drop_hint = QLabel("Video, audio, images or a comic chapter folder")
+        self.drop_hint = QLabel("Video, audio, images, PDF chapters or a comic folder")
         self.drop_hint.setObjectName("muted")
         drop_text.addWidget(self.drop_title)
         drop_text.addWidget(self.drop_hint)
@@ -190,7 +191,7 @@ class ImportPanel(QWidget):
     def open_file_dialog(self):
         files, _ = QFileDialog.getOpenFileNames(
             self, "Import Media", "",
-            "Media Files (*.mp4 *.avi *.mov *.mkv *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp)")
+            "Media Files (*.mp4 *.avi *.mov *.mkv *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp *.pdf)")
         if files:
             self.add_media(files)
 
@@ -218,11 +219,12 @@ class ImportPanel(QWidget):
                 is_video = ext in VIDEO_EXT
                 is_audio = ext in AUDIO_EXT
                 is_image = ext in IMAGE_EXT
+                is_pdf = ext in PDF_EXT
                 if category == "Video" and not is_video:
                     continue
                 if category == "Audio" and not is_audio:
                     continue
-                if category == "Images" and not is_image:
+                if category == "Images" and not (is_image or is_pdf):
                     continue
 
                 item = QListWidgetItem(filename)

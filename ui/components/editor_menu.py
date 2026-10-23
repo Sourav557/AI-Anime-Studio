@@ -85,6 +85,7 @@ class EditorMenuBar(QMenuBar):
         self._action(generate_menu, "gen.analyze", "Analyze Story Beats")
         self._action(generate_menu, "gen.outline", "Generate Story Brief")
         self._action(generate_menu, "gen.script", "Write Narration")
+        self._action(generate_menu, "gen.rewrite", "Rewrite Selected Narration")
         self._action(generate_menu, "gen.voice", "Generate Voice")
         generate_menu.addSeparator()
         self._action(generate_menu, "gen.shorts", "Generate Shorts")

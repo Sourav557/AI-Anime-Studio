@@ -20,16 +20,19 @@ from PySide6.QtWidgets import (
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
 from core.ingest_video import ingest_video
-from core.transcribe import transcribe_video, attach_dialogue_to_segments
+from core.transcribe import transcribe_project_segments
 from core.ai.analysis import analyze_segments
-from core.ai.script import generate_segment_narration, generate_story_outline, get_provider
+from core.ai.script import (
+    generate_segment_narration, generate_story_outline, get_provider,
+    rewrite_segment_narration,
+)
+from core.ingest_sources import ingest_project_sources
 from core.audio.mixer import process_segment_audio_and_timing
 from core.render.long_video import render_long_video
 from core.render.shorts import render_shorts
 from core.thumbnails.compose import compose_thumbnails
 from core.ai.seo import generate_seo_metadata
 from core.preflight import run_preflight_checks
-from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.jobs import JobQueue
 
 from ui.theme.components import build_component_qss
@@ -67,22 +70,18 @@ class WorkerThread(QThread):
                 self.progress.emit(p)
 
             if self.task_type == "long":
+                if not self.project.segments:
+                    ingest_project_sources(self.project, prog)
+                    save_project(self.project, self.project_path)
                 prog(10.0)
-                if self.project.source_files and self.project.source_type == "anime":
-                    video_path = self.project.source_files[0]
-                    if os.path.exists(video_path):
-                        settings = self.project.settings
-                        cache_key = get_cache_key(video_path, settings)
-                        cached_dialogues = get_cached_result("logs/cache", cache_key)
-                        if cached_dialogues is not None:
-                            dialogues = cached_dialogues
-                        else:
-                            dialogues = transcribe_video(video_path)
-                            set_cached_result("logs/cache", cache_key, dialogues)
-                        attach_dialogue_to_segments(self.project.segments, dialogues)
+                if any(seg.visual.type == "clip" and seg.visual.file
+                       for seg in self.project.segments):
+                    transcribe_project_segments(self.project)
 
                 prog(40.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
+                if any(not seg.analysis.strip() for seg in self.project.segments):
+                    analyze_segments(self.project, provider, prog)
                 if not self.project.settings.get("story_outline"):
                     generate_story_outline(self.project, provider)
                 generate_segment_narration(self.project, provider)
@@ -99,38 +98,25 @@ class WorkerThread(QThread):
                 self.finished.emit(f"Long video successfully rendered to {out_path}")
 
             elif self.task_type == "ingest":
-                source = self.project.source_files[0] if self.project.source_files else None
-                if not source or not os.path.exists(source):
-                    raise FileNotFoundError("Import a source video before ingesting.")
-                prog(20.0)
-                data = ingest_video(source)
-                self.project.segments = []
-                for s in data:
-                    self.project.add_segment(Segment(
-                        id=s["id"], visual=Visual(**s["visual"]),
-                        dialogue=[Dialogue(**d) for d in s["dialogue"]],
-                        analysis=s["analysis"], narration=s["narration"],
-                        word_budget=s["word_budget"], audio=Audio(**s["audio"]),
-                        characters=s["characters"], hook_score=s["hook_score"],
-                        user_edited=s["user_edited"]))
+                count = ingest_project_sources(self.project, prog)
                 save_project(self.project, self.project_path)
                 prog(100.0)
-                self.finished.emit(f"Ingested {len(self.project.segments)} scenes")
+                self.finished.emit(
+                    f"Ingested {count} segments from {len(self.project.source_files)} sources")
 
             elif self.task_type == "transcribe":
-                source = self.project.source_files[0] if self.project.source_files else None
-                if not source or not os.path.exists(source):
-                    raise FileNotFoundError("Import a source video before transcribing.")
+                if not self.project.segments:
+                    ingest_project_sources(self.project, prog)
                 prog(20.0)
-                dialogues = transcribe_video(source)
-                attach_dialogue_to_segments(self.project.segments, dialogues)
+                transcribe_project_segments(self.project, prog)
                 save_project(self.project, self.project_path)
                 prog(100.0)
-                self.finished.emit(f"Transcribed {len(dialogues)} dialogue lines")
+                self.finished.emit(f"Transcribed {len(self.project.segments)} segments")
 
             elif self.task_type == "analyze":
                 if not self.project.segments:
-                    raise ValueError("No segments. Ingest a video or comic first.")
+                    ingest_project_sources(self.project, prog)
+                    save_project(self.project, self.project_path)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
                 analyze_segments(self.project, provider, prog)
                 self.project.settings["script_approved"] = False
@@ -140,9 +126,12 @@ class WorkerThread(QThread):
 
             elif self.task_type == "outline":
                 if not self.project.segments:
-                    raise ValueError("No segments. Ingest and analyze the source first.")
-                prog(30.0)
+                    ingest_project_sources(self.project, prog)
+                    save_project(self.project, self.project_path)
+                prog(20.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
+                if any(not seg.analysis.strip() for seg in self.project.segments):
+                    analyze_segments(self.project, provider, prog)
                 generate_story_outline(self.project, provider)
                 self.project.settings["script_approved"] = False
                 save_project(self.project, self.project_path)
@@ -151,9 +140,12 @@ class WorkerThread(QThread):
 
             elif self.task_type == "script":
                 if not self.project.segments:
-                    raise ValueError("No segments. Ingest a video or comic first.")
+                    ingest_project_sources(self.project, prog)
+                    save_project(self.project, self.project_path)
                 prog(20.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
+                if any(not seg.analysis.strip() for seg in self.project.segments):
+                    analyze_segments(self.project, provider, prog)
                 if not self.project.settings.get("story_outline"):
                     generate_story_outline(self.project, provider)
                 prog(45.0)
@@ -162,6 +154,18 @@ class WorkerThread(QThread):
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Narration written for {len(self.project.segments)} segments")
+
+            elif self.task_type == "rewrite":
+                if not isinstance(self.extra_arg, dict):
+                    raise ValueError("Rewrite requires segment ids and feedback.")
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                count = rewrite_segment_narration(
+                    self.project, provider,
+                    self.extra_arg.get("ids", []),
+                    self.extra_arg.get("feedback", ""))
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit(f"Rewrote {count} segment(s)")
 
             elif self.task_type == "voice":
                 if not self.project.segments:
@@ -510,6 +514,9 @@ class MainWindow(QMainWindow):
             lambda: self.start_pipeline("outline", stage_idx=1))
         self.script_view.scriptRequested.connect(
             lambda: self.start_pipeline("script", stage_idx=1))
+        self.script_view.rewriteRequested.connect(
+            lambda ids, feedback: self.start_pipeline(
+                "rewrite", {"ids": ids, "feedback": feedback}, stage_idx=1))
         self.script_view.saveRequested.connect(self.save_script_project)
         self.script_view.approved.connect(self.on_script_approved)
         s_layout.addWidget(self.script_view, 1)
@@ -881,17 +888,24 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Assets reordered. Downstream stages marked outdated.")
 
     def on_assets_changed(self):
+        # Source set changed: old segments no longer describe the project.
+        self.project.segments = []
+        self.project.settings["script_approved"] = False
         save_project(self.project, self.project_path)
         from ui.components.home_view import add_recent
         add_recent(self.project_path)
         if hasattr(self, "sub_import_panel"):
             self.sub_import_panel.media_items = self.page_asset_board._sources()
             self.sub_import_panel.populate_media()
+        if hasattr(self, "script_view"):
+            self.script_view.refresh()
         self._refresh_project_summary()
         if 0 in self.stage_rail.items:
             self.stage_rail.items[0].set_status("approved", 100)
+        if 1 in self.stage_rail.items:
+            self.stage_rail.items[1].set_status("outdated", 0)
         self.top_bar.set_status("Saved")
-        self.statusbar.showMessage("Asset board updated")
+        self.statusbar.showMessage("Sources changed. Run Ingest & analyze source.")
 
     def switch_tab(self, index: int):
         names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
@@ -1119,6 +1133,9 @@ class MainWindow(QMainWindow):
             self.start_pipeline("outline", stage_idx=1)
         elif key == "gen.script":
             self.start_pipeline("script", stage_idx=1)
+        elif key == "gen.rewrite":
+            self.switch_tab(1)
+            self.script_view.rewrite_selected()
         elif key == "gen.voice":
             self.start_pipeline("voice", stage_idx=7)
         elif key == "gen.shorts":
@@ -1312,13 +1329,19 @@ class MainWindow(QMainWindow):
     def on_media_imported(self, files):
         if files:
             self._push_undo()
-            ext = os.path.splitext(files[0])[1].lower()
-            if ext in ['.mp4', '.avi', '.mov', '.mkv']:
+            old_sources = list(self.project.source_files)
+            merged = old_sources + [path for path in files if path not in old_sources]
+            exts = {os.path.splitext(path)[1].lower() for path in merged}
+            self.project.source_files = merged
+            if exts & {'.mp4', '.avi', '.mov', '.mkv', '.webm', '.m4v'}:
                 self.project.source_type = "anime"
-                self.project.source_files = files
-            elif ext in ['.png', '.jpg', '.jpeg', '.webp']:
+            else:
                 self.project.source_type = "comic"
-                self.project.source_files = files
+            if merged != old_sources and self.project.segments:
+                self.project.segments = []
+                self.project.settings["script_approved"] = False
+                if hasattr(self, "script_view"):
+                    self.script_view.refresh()
             save_project(self.project, self.project_path)
             from ui.components.home_view import add_recent
             add_recent(self.project_path)
@@ -1330,10 +1353,13 @@ class MainWindow(QMainWindow):
             if hasattr(self, "page_asset_board"):
                 self.page_asset_board.project = self.project
                 self.page_asset_board.refresh()
+            if hasattr(self, "script_view"):
+                self.script_view.refresh()
             self._refresh_project_summary()
             self._update_title()
             self.top_bar.set_status("Saved")
-            self.statusbar.showMessage(f"Imported {len(files)} media files.")
+            self.statusbar.showMessage(
+                f"Imported {len(files)} source(s). Use Ingest & analyze source to build segments.")
             if 0 in self.stage_rail.items:
                 self.stage_rail.items[0].set_status("approved", 100)
 
@@ -1365,10 +1391,14 @@ class MainWindow(QMainWindow):
         labels = {
             "long": "Full pipeline", "ingest": "Ingest source", "transcribe": "Transcribe audio",
             "analyze": "Analyze story beats", "outline": "Generate story brief",
-            "script": "Write narration", "voice": "Generate voice", "render_only": "Render video",
+            "script": "Write narration", "rewrite": "Rewrite selected narration",
+            "voice": "Generate voice", "render_only": "Render video",
             "shorts": "Generate shorts", "thumbnails": "Generate thumbnails", "seo": "Generate SEO",
         }
         activity_item = self.activity_panel.add_activity(labels.get(task_type, task_type.title()), 10)
+        if stage_idx == 1:
+            # Script tasks can auto-ingest long videos; keep progress visible.
+            self._set_activity_visible(True)
         if stage_idx in self.stage_rail.items:
             self.stage_rail.items[stage_idx].set_status("outdated", 10)
 
@@ -1388,7 +1418,7 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage(msg)
         task = getattr(self.worker, "task_type", "") if self.worker else ""
         if stage_idx in self.stage_rail.items:
-            if stage_idx == 1 and task in ("analyze", "outline", "script") \
+            if stage_idx == 1 and task in ("analyze", "outline", "script", "rewrite") \
                     and not self.project.settings.get("script_approved"):
                 self.stage_rail.items[stage_idx].set_status("outdated", 80)
             else:

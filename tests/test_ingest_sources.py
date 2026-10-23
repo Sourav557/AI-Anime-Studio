@@ -1,0 +1,89 @@
+"""Tests for multi-source ingestion and PDF chapters."""
+import os
+import shutil
+
+from PIL import Image
+
+from core.ingest_sources import ingest_project_sources
+from core.pdf_ingest import pdf_to_images
+from core.project import Project, Segment, Visual
+from core.transcribe import transcribe_project_segments
+
+
+def test_multiple_videos_are_all_ingested(monkeypatch):
+    first = os.path.abspath("qa_multi_a.mp4")
+    second = os.path.abspath("qa_multi_b.mp4")
+    shutil.copyfile("samples/test.mp4", first)
+    shutil.copyfile("samples/test.mp4", second)
+    try:
+        def fake_ingest(path, on_progress=None):
+            return [{
+                "id": 1,
+                "visual": {"type": "clip", "file": path, "start": 0.0, "end": 1.0, "crop": None},
+                "dialogue": [], "analysis": "", "narration": "", "word_budget": 5,
+                "audio": {"file": None, "duration": None},
+                "characters": [], "hook_score": None, "user_edited": False,
+            }]
+        monkeypatch.setattr("core.ingest_sources.ingest_video", fake_ingest)
+        project = Project(name="multi-video")
+        project.source_files = [first, second]
+        count = ingest_project_sources(project)
+        assert count == 2
+        assert [seg.visual.file for seg in project.segments] == [first, second]
+        assert project.source_type == "anime"
+    finally:
+        for path in (first, second):
+            if os.path.exists(path):
+                os.remove(path)
+
+
+def test_transcription_groups_multiple_videos(monkeypatch):
+    first = os.path.abspath("qa_transcribe_a.mp4")
+    second = os.path.abspath("qa_transcribe_b.mp4")
+    shutil.copyfile("samples/test.mp4", first)
+    shutil.copyfile("samples/test.mp4", second)
+    try:
+        monkeypatch.setattr("core.transcribe.get_cached_result", lambda *a, **k: None)
+        monkeypatch.setattr("core.transcribe.set_cached_result", lambda *a, **k: None)
+        monkeypatch.setattr(
+            "core.transcribe.transcribe_video",
+            lambda path: [{"start": 0.0, "end": 1.0, "text": f"from {os.path.basename(path)}"}])
+        project = Project(name="transcribe-multi")
+        project.source_files = [first, second]
+        project.segments = [
+            Segment(id=1, visual=Visual(file=first, start=0.0, end=1.0)),
+            Segment(id=2, visual=Visual(file=second, start=0.0, end=1.0)),
+        ]
+        transcribe_project_segments(project)
+        assert project.segments[0].dialogue[0].text == "from qa_transcribe_a.mp4"
+        assert project.segments[1].dialogue[0].text == "from qa_transcribe_b.mp4"
+    finally:
+        for path in (first, second):
+            if os.path.exists(path):
+                os.remove(path)
+
+
+def test_pdf_chapters_render_and_slice():
+    pdf_paths = []
+    source_image = os.path.abspath("samples/comic_pages/page_1.jpg")
+    image = Image.open(source_image).convert("RGB")
+    for name in ("qa_chapter_a.pdf", "qa_chapter_b.pdf"):
+        pdf_path = os.path.abspath(name)
+        image.save(pdf_path, "PDF", resolution=150.0)
+        pdf_paths.append(pdf_path)
+    try:
+        pages = pdf_to_images(pdf_paths[0])
+        assert len(pages) == 1
+        assert os.path.exists(pages[0])
+
+        project = Project(name="pdf-chapters")
+        project.source_files = pdf_paths
+        count = ingest_project_sources(project)
+        assert count >= 2
+        assert project.source_type == "comic"
+        assert all(seg.visual.type == "image" for seg in project.segments)
+        assert all(os.path.exists(seg.visual.file) for seg in project.segments)
+    finally:
+        for path in pdf_paths:
+            if os.path.exists(path):
+                os.remove(path)

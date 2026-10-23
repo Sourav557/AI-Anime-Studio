@@ -132,3 +132,27 @@ def attach_dialogue_to_segments(segments: List[Any], dialogues: List[Dict[str, A
             matched_seg.dialogue.append(Dialogue(start=d_start, end=d_end, text=d_text))
 
     return segments
+
+
+def transcribe_project_segments(project, on_progress: Optional[Callable[[float], None]] = None):
+    """Transcribe each distinct video source once and attach dialogue to its own segments."""
+    groups: Dict[str, List[Any]] = {}
+    for seg in project.segments:
+        if seg.visual.type == "clip" and seg.visual.file:
+            groups.setdefault(seg.visual.file, []).append(seg)
+    if not groups:
+        raise ValueError("No video segments to transcribe.")
+    total = len(groups)
+    for index, (video_path, segments) in enumerate(groups.items(), start=1):
+        if not os.path.exists(video_path):
+            raise FileNotFoundError(f"Source video not found: {video_path}")
+        settings = project.settings
+        cache_key = get_cache_key(video_path, settings)
+        dialogues = get_cached_result("logs/cache", cache_key)
+        if dialogues is None:
+            dialogues = transcribe_video(video_path)
+            set_cached_result("logs/cache", cache_key, dialogues)
+        attach_dialogue_to_segments(segments, dialogues)
+        if on_progress:
+            on_progress(index / total * 100.0)
+    return project

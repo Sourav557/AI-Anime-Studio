@@ -7,7 +7,7 @@ from core.ai.base import LLMProvider
 from core.ai.anthropic_provider import AnthropicProvider
 from core.ai.openai_provider import OpenAIProvider
 from core.ai.ollama_provider import OllamaProvider
-from core.project import Project
+from core.project import Audio, Project
 
 logger = logging.getLogger(__name__)
 
@@ -127,3 +127,36 @@ def generate_segment_narration(
             raise RuntimeError(f"Failed to generate script for segment {seg.id}: {e}")
 
     return project
+
+
+def rewrite_segment_narration(
+    project: Project,
+    provider: LLMProvider,
+    segment_ids: List[int],
+    feedback: str,
+) -> int:
+    """Rewrite selected segments with explicit user feedback."""
+    targets = [seg for seg in project.segments if seg.id in set(segment_ids)]
+    if not targets:
+        raise ValueError("No matching segments to rewrite.")
+    template = load_prompt_template("rewrite.txt")
+    for seg in targets:
+        word_budget = max(5, int(seg.word_budget or 15))
+        prompt = template.format(
+            feedback=feedback.strip() or "Make the narration clearer and more professional.",
+            word_budget=word_budget,
+            max_words=int(word_budget * 1.2),
+            story_outline=project.settings.get("story_outline") or "No story brief yet.",
+            analysis=seg.analysis or "No visual analysis.",
+            narration=seg.narration or "No current narration.",
+        )
+        try:
+            rewritten = provider.generate_text(
+                prompt, system_prompt="You are a professional recap script editor.")
+        except Exception as exc:
+            raise RuntimeError(f"Failed to rewrite segment {seg.id}: {exc}") from exc
+        seg.narration = rewritten.strip()
+        seg.user_edited = True
+        seg.audio = Audio()
+    project.settings["script_approved"] = False
+    return len(targets)

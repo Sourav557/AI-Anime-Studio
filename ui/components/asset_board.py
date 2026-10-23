@@ -18,6 +18,7 @@ from ui.theme.tokens import TOKENS
 VIDEO_EXT = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
 AUDIO_EXT = (".mp3", ".wav", ".aac", ".flac", ".m4a")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+PDF_EXT = (".pdf",)
 
 
 def file_kind(path):
@@ -28,6 +29,8 @@ def file_kind(path):
         return "Audio"
     if ext in IMAGE_EXT:
         return "Image"
+    if ext in PDF_EXT:
+        return "PDF"
     return "File"
 
 
@@ -255,6 +258,7 @@ class AssetBoardView(QWidget):
         self.type_combo.addItem("All types", "all")
         self.type_combo.addItem("Video", "Video")
         self.type_combo.addItem("Image", "Image")
+        self.type_combo.addItem("PDF", "PDF")
         self.type_combo.addItem("Audio", "Audio")
         self.type_combo.currentIndexChanged.connect(self._type_changed)
         self.type_combo.setFixedWidth(110)
@@ -402,7 +406,7 @@ class AssetBoardView(QWidget):
             if os.path.isdir(path):
                 sources.extend(
                     os.path.join(path, name) for name in sorted(os.listdir(path))
-                    if name.lower().endswith(VIDEO_EXT + AUDIO_EXT + IMAGE_EXT))
+                    if name.lower().endswith(VIDEO_EXT + AUDIO_EXT + IMAGE_EXT + PDF_EXT))
             else:
                 sources.append(path)
         return sources
@@ -823,7 +827,7 @@ class AssetBoardView(QWidget):
     def import_media(self):
         files, _ = QFileDialog.getOpenFileNames(
             self, "Add media to project", "",
-            "Media Files (*.mp4 *.avi *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp *.bmp)")
+            "Media Files (*.mp4 *.avi *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp *.bmp *.pdf)")
         if files:
             self.add_assets(files)
 
@@ -834,7 +838,7 @@ class AssetBoardView(QWidget):
             return
         self.project.source_files = current + added
         kinds = {file_kind(p) for p in self.project.source_files}
-        if kinds and kinds <= {"Image"}:
+        if kinds and kinds <= {"Image", "PDF"}:
             self.project.source_type = "comic"
         elif "Video" in kinds:
             self.project.source_type = "anime"

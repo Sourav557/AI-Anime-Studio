@@ -1,10 +1,12 @@
 """Script Studio: story brief, editable narration, validation and approval gate."""
-from PySide6.QtCore import Qt, Signal
+import os
+
+from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QListWidget,
-    QListWidgetItem, QMessageBox, QPushButton, QSplitter, QTableWidget,
-    QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
+    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSplitter,
+    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from core.ai.script_validation import blocking_issues, estimated_read_seconds, validate_script, words_in
@@ -21,6 +23,7 @@ class ScriptStudioView(QWidget):
     analyzeRequested = Signal()
     outlineRequested = Signal()
     scriptRequested = Signal()
+    rewriteRequested = Signal(list, str)
     saveRequested = Signal()
     approved = Signal()
 
@@ -66,6 +69,10 @@ class ScriptStudioView(QWidget):
         self.btn_save.setObjectName("ghostBtn")
         self.btn_save.clicked.connect(self.save)
         actions.addWidget(self.btn_save)
+        self.btn_rewrite = QPushButton("Rewrite selected")
+        self.btn_rewrite.setObjectName("secondaryBtn")
+        self.btn_rewrite.clicked.connect(self.rewrite_selected)
+        actions.addWidget(self.btn_rewrite)
         actions.addStretch()
         self.btn_approve = QPushButton("Approve script")
         self.btn_approve.setObjectName("primaryBtn")
@@ -83,7 +90,7 @@ class ScriptStudioView(QWidget):
         self.table = QTableWidget()
         self.table.setColumnCount(7)
         self.table.setHorizontalHeaderLabels(
-            ["#", "Time", "Visual beat", "Narration", "Words", "Read", "Status"])
+            ["#", "Source", "Visual beat", "Narration", "Words", "Read", "Status"])
         self.table.verticalHeader().setVisible(False)
         self.table.setAlternatingRowColors(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -94,15 +101,17 @@ class ScriptStudioView(QWidget):
             | QAbstractItemView.SelectedClicked)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Interactive)
+        self.table.setColumnWidth(1, 120)
         header.setSectionResizeMode(2, QHeaderView.Interactive)
-        self.table.setColumnWidth(2, 210)
+        self.table.setColumnWidth(2, 180)
         header.setSectionResizeMode(3, QHeaderView.Stretch)
         header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeToContents)
         self.table.verticalHeader().setDefaultSectionSize(58)
         self.table.itemChanged.connect(self._item_changed)
+        self.table.installEventFilter(self)
         th.addWidget(self.table, 1)
 
         row_actions = QHBoxLayout()
@@ -113,11 +122,15 @@ class ScriptStudioView(QWidget):
         self.btn_merge = QPushButton("Merge next")
         self.btn_merge.setObjectName("ghostBtn")
         self.btn_merge.clicked.connect(self.merge_selected)
-        self.btn_delete = QPushButton("Delete")
+        self.btn_select_all = QPushButton("Select all")
+        self.btn_select_all.setObjectName("ghostBtn")
+        self.btn_select_all.clicked.connect(self.table.selectAll)
+        self.btn_delete = QPushButton("Delete selected")
         self.btn_delete.setObjectName("dangerBtn")
         self.btn_delete.clicked.connect(self.delete_selected)
         row_actions.addWidget(self.btn_split)
         row_actions.addWidget(self.btn_merge)
+        row_actions.addWidget(self.btn_select_all)
         row_actions.addWidget(self.btn_delete)
         row_actions.addStretch()
         self.hint = QLabel("Double-click narration to edit. Changes invalidate generated voice.")
@@ -182,9 +195,12 @@ class ScriptStudioView(QWidget):
             id_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
             self.table.setItem(row, 0, id_item)
 
-            time_item = QTableWidgetItem(f"{fmt_time(seg.visual.start)}–{fmt_time(seg.visual.end)}")
-            time_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
-            self.table.setItem(row, 1, time_item)
+            source_name = os.path.basename(seg.visual.file or "Source")
+            source_item = QTableWidgetItem(
+                f"{source_name}\n{fmt_time(seg.visual.start)}–{fmt_time(seg.visual.end)}")
+            source_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
+            source_item.setToolTip(seg.visual.file or "")
+            self.table.setItem(row, 1, source_item)
 
             beat = QTableWidgetItem(seg.analysis or "Not analyzed")
             beat.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
@@ -292,13 +308,27 @@ class ScriptStudioView(QWidget):
 
     def _update_actions(self):
         has_segments = bool(self.project.segments)
-        self.btn_analyze.setEnabled(has_segments)
+        has_sources = bool(self.project.source_files)
+        self.btn_analyze.setEnabled(has_sources)
+        self.btn_analyze.setText("Ingest & analyze source" if not has_segments else "Analyze source")
+        self.btn_analyze.setObjectName("primaryBtn" if not has_segments else "secondaryBtn")
+        self.btn_script.setObjectName("secondaryBtn" if not has_segments else "primaryBtn")
+        for button in (self.btn_analyze, self.btn_script):
+            button.style().unpolish(button)
+            button.style().polish(button)
         self.btn_outline.setEnabled(has_segments)
         self.btn_script.setEnabled(has_segments)
+        self.btn_rewrite.setEnabled(has_segments)
         self.btn_approve.setEnabled(has_segments)
         self.btn_split.setEnabled(has_segments)
         self.btn_merge.setEnabled(has_segments)
+        self.btn_select_all.setEnabled(has_segments)
         self.btn_delete.setEnabled(has_segments)
+        if not has_segments:
+            self.hint.setText("No segments yet. Import sources, then click Ingest & analyze source.")
+        else:
+            self.hint.setText(
+                "Double-click narration to edit · drag rows to select · Delete removes selected.")
 
     def _selected_rows(self):
         return sorted({index.row() for index in self.table.selectedIndexes()})
@@ -309,6 +339,28 @@ class ScriptStudioView(QWidget):
         self.saveRequested.emit()
         self.refresh()
         self._update_actions()
+
+    def rewrite_selected(self):
+        rows = self._selected_rows()
+        if not rows:
+            QMessageBox.information(self, "Rewrite narration", "Select one or more segments first.")
+            return
+        ids = [self._segment_for_row(row).id for row in rows]
+        feedback, ok = QInputDialog.getMultiLineText(
+            self, "Rewrite selected narration",
+            "Tell the AI what to change. Be specific about tone, clarity, length, or focus:",
+            "Rewrite these as a clear, professional story explanation. "
+            "Keep the same facts and timing.")
+        if ok and feedback.strip():
+            self.rewriteRequested.emit(ids, feedback.strip())
+
+    def eventFilter(self, watched, event):
+        if (watched is self.table and event.type() == QEvent.Type.KeyPress
+                and event.key() in (Qt.Key_Delete, Qt.Key_Backspace)
+                and self.table.state() != QAbstractItemView.EditingState):
+            self.delete_selected()
+            return True
+        return super().eventFilter(watched, event)
 
     def _sync_table(self):
         for row in range(self.table.rowCount()):

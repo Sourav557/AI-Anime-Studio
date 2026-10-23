@@ -12,3 +12,4 @@ ollama==0.4.4
 pillow==11.0.0
 srt==3.5.3
 keyring==25.5.0
+pypdfium2==5.7.0

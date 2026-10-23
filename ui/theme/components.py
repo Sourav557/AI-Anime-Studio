@@ -236,4 +236,23 @@ QMessageBox QPushButton {{
     min-width: 74px;
     min-height: 28px;
 }}
+QInputDialog {{
+    background-color: {t["panel"]};
+}}
+QInputDialog QLabel {{
+    background: transparent;
+    color: {t["text"]};
+    font-size: 12px;
+}}
+QInputDialog QTextEdit, QInputDialog QLineEdit {{
+    background-color: {t["card"]};
+    color: {t["text"]};
+    border: 1px solid {t["border"]};
+    border-radius: 6px;
+    padding: 6px;
+}}
+QInputDialog QPushButton {{
+    min-width: 74px;
+    min-height: 28px;
+}}
 """

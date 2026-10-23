@@ -2,8 +2,8 @@
 import os
 
 from core.ai.analysis import analyze_segments
-from core.ai.script import MockLLMProvider, generate_story_outline
-from core.project import Project, Segment, Visual
+from core.ai.script import MockLLMProvider, generate_story_outline, rewrite_segment_narration
+from core.project import Audio, Project, Segment, Visual
 
 
 def test_story_outline_saved_to_project():
@@ -15,6 +15,22 @@ def test_story_outline_saved_to_project():
     assert "STORY GOAL:" in outline
     assert project.settings["story_outline"] == outline
     assert project.settings["story_goal"].startswith("A lone hero")
+
+
+def test_rewrite_selected_segment_with_feedback():
+    project = Project(name="rewrite-test")
+    project.settings["story_outline"] = "STORY GOAL: Test."
+    project.settings["script_approved"] = True
+    project.add_segment(Segment(
+        id=1, visual=Visual(start=0.0, end=5.0),
+        narration="Old narration.", analysis="A hero enters.", word_budget=12,
+        audio=Audio(file="old.wav")))
+    count = rewrite_segment_narration(
+        project, MockLLMProvider(), [1], "Use a more professional explanation.")
+    assert count == 1
+    assert project.segments[0].narration != "Old narration."
+    assert project.segments[0].audio.file is None
+    assert project.settings["script_approved"] is False
 
 
 def test_analyze_segments_with_image():

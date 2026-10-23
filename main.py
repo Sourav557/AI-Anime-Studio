@@ -130,10 +130,29 @@ class MainWindow(QMainWindow):
 
         self.worker = None
         self.job_queue = JobQueue(max_workers=2)
-        self.init_ui()
+        self.init_home()
 
         self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.palette_shortcut.activated.connect(self.open_command_palette)
+
+    def init_home(self):
+        root_widget = QWidget()
+        root_layout = QVBoxLayout(root_widget)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+
+        from ui.components.home_view import HomeView
+        self.home_view = HomeView()
+        self.home_view.newProjectClicked.connect(self.on_home_new_project)
+        self.home_view.openProjectClicked.connect(self.on_home_open_project)
+        self.home_view.settingsClicked.connect(self.on_home_settings)
+        self.home_view.projectSelected.connect(self.on_home_project_selected)
+        root_layout.addWidget(self.home_view)
+        self.setCentralWidget(root_widget)
+
+        self.statusbar = QStatusBar()
+        self.setStatusBar(self.statusbar)
+        self.statusbar.showMessage("Ready (Press Ctrl+K for Command Palette)")
 
     def on_home_new_project(self):
         self.project = Project()

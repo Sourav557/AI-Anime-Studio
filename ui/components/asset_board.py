@@ -3,12 +3,12 @@ import os
 import subprocess
 import sys
 
-from PySide6.QtCore import Qt, Signal, QMimeData, QTimer, QSize, QUrl
+from PySide6.QtCore import Qt, Signal, QMimeData, QTimer, QSize, QRect, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QDrag, QFontMetrics, QImage,
                            QImageReader, QPainter, QPainterPath, QPixmap)
 from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
-                               QPushButton, QScrollArea, QSplitter,
+                               QPushButton, QRubberBand, QScrollArea, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from core.ffmpeg_utils import probe
@@ -167,6 +167,51 @@ class AssetCard(QFrame):
             self.removeRequested.emit(self.path)
 
 
+class AssetGridContainer(QWidget):
+    rubberSelected = Signal(object, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._origin = None
+        self._band = QRubberBand(QRubberBand.Rectangle, self)
+        self._band.setAttribute(Qt.WA_TransparentForMouseEvents, True)
+        self._band.hide()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._origin = event.position().toPoint()
+            self._band.setGeometry(QRect(self._origin, QSize()))
+            self._band.raise_()
+            self._band.show()
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._origin is not None and (event.buttons() & Qt.LeftButton):
+            self._band.setGeometry(QRect(self._origin, event.position().toPoint()).normalized())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self._origin is not None and event.button() == Qt.LeftButton:
+            rect = QRect(self._origin, event.position().toPoint()).normalized()
+            self._origin = None
+            self._band.hide()
+            self.rubberSelected.emit(rect, event.modifiers())
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def update_theme(self, theme):
+        t = TOKENS.get(theme, TOKENS["dark"])
+        c = QColor(t["accent"])
+        self._band.setStyleSheet(
+            f"QRubberBand {{ background: rgba({c.red()}, {c.green()}, {c.blue()}, 42); "
+            f"border: 1px solid {t['accent']}; }}")
+
+
 class AssetBoardView(QWidget):
     assetsReordered = Signal()
     assetsChanged = Signal()
@@ -283,7 +328,8 @@ class AssetBoardView(QWidget):
         cl.setSpacing(6)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.grid_container = QWidget()
+        self.grid_container = AssetGridContainer()
+        self.grid_container.rubberSelected.connect(self._rubber_select)
         self.grid_layout = QGridLayout(self.grid_container)
         self.grid_layout.setContentsMargins(2, 2, 2, 2)
         self.grid_layout.setSpacing(12)
@@ -682,6 +728,28 @@ class AssetBoardView(QWidget):
         self.splitter.setSizes([180, max(200, self.splitter.width() - 448), 268])
         QTimer.singleShot(0, self._relayout)
 
+    def _rubber_select(self, rect, modifiers):
+        mods = modifiers if modifiers is not None else Qt.NoModifier
+        ctrl = bool(mods & (Qt.ControlModifier | Qt.MetaModifier))
+        shift = bool(mods & Qt.ShiftModifier)
+        if rect.width() < 4 and rect.height() < 4:
+            if not ctrl and not shift:
+                self.hide_inspector()
+            return
+        paths = [card.path for card in self.cards if card.geometry().intersects(rect)]
+        if not paths:
+            if not ctrl and not shift:
+                self.hide_inspector()
+            return
+        if ctrl or shift:
+            paths = list(dict.fromkeys(self.selected_paths + paths))
+        self.selected_paths = paths
+        self.selected_path = paths[-1]
+        self._selection_anchor = paths[0]
+        self._cursor_index = [card.path for card in self.cards].index(paths[-1])
+        self._apply_selection()
+        self.setFocus(Qt.MouseFocusReason)
+
     def select_all_visible(self):
         paths = [card.path for card in self.cards]
         if not paths:
@@ -893,6 +961,7 @@ class AssetBoardView(QWidget):
             }}
         """)
         self.btn_add.setIcon(icon("plus", "#ffffff", 14))
+        self.grid_container.update_theme(theme)
         for card in self.cards:
             card.update_theme(theme)
         self.populate_grid()

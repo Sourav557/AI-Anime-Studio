@@ -135,38 +135,76 @@ def icon(name, color, size=20):
 
 
 # ------------------------------------------------------------ recent list
+def _recent_candidates():
+    bases = []
+    for location in (QStandardPaths.AppDataLocation, QStandardPaths.AppLocalDataLocation):
+        base = QStandardPaths.writableLocation(location)
+        if base:
+            bases.append(base)
+    bases.extend([
+        os.path.join(os.path.expanduser("~"), ".anime_ai_studio"),
+        os.path.join(str(Path(__file__).resolve().parents[2]), ".anime_ai_studio"),
+    ])
+    candidates = []
+    for base in bases:
+        path = os.path.join(base, "recent_projects.json")
+        if path not in candidates:
+            candidates.append(path)
+    return candidates
+
+
 def _recent_file():
-    base = QStandardPaths.writableLocation(QStandardPaths.AppDataLocation) or os.path.expanduser("~")
-    os.makedirs(base, exist_ok=True)
-    return os.path.join(base, "recent_projects.json")
+    """Primary recent-project file. Writes fall back through _write_paths."""
+    return _recent_candidates()[0]
 
 
 def _read_paths():
-    try:
-        with open(_recent_file(), "r", encoding="utf-8") as f:
-            return [p for p in json.load(f) if isinstance(p, str)]
-    except Exception:
+    newest = None
+    for candidate in _recent_candidates():
+        try:
+            with open(candidate, "r", encoding="utf-8") as f:
+                paths = [p for p in json.load(f) if isinstance(p, str)]
+            mtime = os.path.getmtime(candidate)
+            if newest is None or mtime > newest[0]:
+                newest = (mtime, paths)
+        except Exception:
+            continue
+    if newest is None:
         return []
+    seen = set()
+    result = []
+    for path in newest[1]:
+        if path not in seen:
+            seen.add(path)
+            result.append(path)
+    return result
+
+
+def _write_paths(paths):
+    payload = json.dumps(paths[:30], ensure_ascii=False)
+    for candidate in _recent_candidates():
+        try:
+            os.makedirs(os.path.dirname(candidate), exist_ok=True)
+            temp = candidate + ".tmp"
+            with open(temp, "w", encoding="utf-8") as f:
+                f.write(payload)
+            os.replace(temp, candidate)
+            return True
+        except Exception:
+            continue
+    return False
 
 
 def add_recent(path):
     path = os.path.abspath(path)
     paths = [p for p in _read_paths() if p != path]
     paths.insert(0, path)
-    try:
-        with open(_recent_file(), "w", encoding="utf-8") as f:
-            json.dump(paths[:30], f)
-    except Exception:
-        pass
+    return _write_paths(paths)
 
 
 def remove_recent(path):
     paths = [p for p in _read_paths() if p != os.path.abspath(path)]
-    try:
-        with open(_recent_file(), "w", encoding="utf-8") as f:
-            json.dump(paths, f)
-    except Exception:
-        pass
+    return _write_paths(paths)
 
 
 def rel_time(ts):
@@ -204,7 +242,7 @@ def describe_project(path):
     settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
     name = data.get("name") or ""
     info["name"] = name if name and name != "unnamed" else "Untitled project"
-    info["is_default"] = name.strip().lower() in ("", "unnamed", "untitled project")
+    info["is_default"] = name.strip().lower() in ("", "unnamed")
     source_type = data.get("source_type")
     info["type"] = data.get("project_type") or settings.get("project_type") or (
         "video" if source_type == "anime" else source_type)

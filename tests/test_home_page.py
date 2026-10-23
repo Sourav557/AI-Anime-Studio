@@ -182,6 +182,43 @@ def test_recent_delete_button_only_on_hover(qapp):
         window.close()
 
 
+def test_new_empty_project_appears_in_recents(qapp):
+    path = os.path.abspath("qa_recent_empty_project.json")
+    config = {
+        "name": "Untitled Project",
+        "path": path,
+        "location": os.getcwd(),
+        "project_type": "video",
+        "source_type": "anime",
+        "import_media": False,
+        "settings": {
+            "project_type": "video", "language": "en",
+            "voice": "en-US-ChristopherNeural", "llm": "mock",
+            "quality_preset": "Standard (1080p)",
+            "resolution": "1920x1080", "width": 1920, "height": 1080,
+            "fps": 25, "aspect_ratio": "16:9",
+        },
+    }
+    try:
+        window = MainWindow()
+        window.resize(1280, 720)
+        window.show()
+        qapp.processEvents()
+        window.create_project(config)
+        qapp.processEvents()
+        window.go_home()
+        qapp.processEvents()
+
+        names = [row.info["name"] for row in window.home_view.findChildren(ProjectRow)]
+        assert "Untitled Project" in names
+        window.close()
+    finally:
+        from ui.components.home_view import remove_recent
+        remove_recent(path)
+        if os.path.exists(path):
+            os.remove(path)
+
+
 def test_default_empty_project_is_hidden(qapp):
     project = os.path.abspath("project.json")
     comic = os.path.abspath("comic_project.json")

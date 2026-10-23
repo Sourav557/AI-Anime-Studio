@@ -4,7 +4,7 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -122,6 +122,25 @@ def test_multi_select_with_mouse_and_keyboard(qapp):
     assert view.selected_paths == paths
 
     QTest.keyClick(view, Qt.Key_Escape)
+    qapp.processEvents()
+    assert view.selected_paths == []
+    view.close()
+
+
+def test_rubber_band_selects_intersecting_cards(qapp):
+    paths = [
+        os.path.abspath("samples/test.mp4"),
+        os.path.abspath("samples/comic_pages/page_1.jpg"),
+        os.path.abspath("samples/audio/segment_1.wav"),
+    ]
+    project, view = make_view(qapp, paths)
+    rect = QRect(view.cards[0].geometry().topLeft(), view.cards[1].geometry().bottomRight())
+    view._rubber_select(rect, Qt.NoModifier)
+    qapp.processEvents()
+    assert view.selected_paths == paths[:2]
+    assert view.insp_name.text() == "2 assets selected"
+
+    view._rubber_select(QRect(0, 400, 2, 2), Qt.NoModifier)
     qapp.processEvents()
     assert view.selected_paths == []
     view.close()

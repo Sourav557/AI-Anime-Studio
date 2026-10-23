@@ -13,7 +13,7 @@ from PySide6.QtGui import QIcon, QPixmap, QAction, QKeySequence, QShortcut, QDes
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QTableWidget, QTableWidgetItem, QLineEdit, QComboBox,
+    QMessageBox, QProgressBar, QLineEdit, QComboBox,
     QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit, QHeaderView,
     QFrame, QSizePolicy, QDialog
 )
@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
 from core.ingest_video import ingest_video
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
-from core.ai.script import generate_segment_narration, get_provider
+from core.ai.analysis import analyze_segments
+from core.ai.script import generate_segment_narration, generate_story_outline, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
 from core.render.long_video import render_long_video
 from core.render.shorts import render_shorts
@@ -41,6 +42,7 @@ from ui.components.timeline_editor import TimelineEditorView
 from ui.components.asset_board import AssetBoardView
 from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
+from ui.components.script_studio import ScriptStudioView
 from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
 
 APP_ROOT = Path(__file__).resolve().parent
@@ -81,6 +83,8 @@ class WorkerThread(QThread):
 
                 prog(40.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
+                if not self.project.settings.get("story_outline"):
+                    generate_story_outline(self.project, provider)
                 generate_segment_narration(self.project, provider)
 
                 prog(70.0)
@@ -124,12 +128,37 @@ class WorkerThread(QThread):
                 prog(100.0)
                 self.finished.emit(f"Transcribed {len(dialogues)} dialogue lines")
 
+            elif self.task_type == "analyze":
+                if not self.project.segments:
+                    raise ValueError("No segments. Ingest a video or comic first.")
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                analyze_segments(self.project, provider, prog)
+                self.project.settings["script_approved"] = False
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit(f"Analyzed {len(self.project.segments)} story beats")
+
+            elif self.task_type == "outline":
+                if not self.project.segments:
+                    raise ValueError("No segments. Ingest and analyze the source first.")
+                prog(30.0)
+                provider = get_provider(self.project.settings.get("llm", "mock"))
+                generate_story_outline(self.project, provider)
+                self.project.settings["script_approved"] = False
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit("Story brief generated")
+
             elif self.task_type == "script":
                 if not self.project.segments:
                     raise ValueError("No segments. Ingest a video or comic first.")
-                prog(30.0)
+                prog(20.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
+                if not self.project.settings.get("story_outline"):
+                    generate_story_outline(self.project, provider)
+                prog(45.0)
                 generate_segment_narration(self.project, provider)
+                self.project.settings["script_approved"] = False
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Narration written for {len(self.project.segments)} segments")
@@ -137,6 +166,8 @@ class WorkerThread(QThread):
             elif self.task_type == "voice":
                 if not self.project.segments:
                     raise ValueError("No segments. Generate a script first.")
+                if not self.project.settings.get("script_approved"):
+                    raise ValueError("Approve the script in Script Studio before generating voice.")
                 prog(30.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"))
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
@@ -201,6 +232,7 @@ class MainWindow(QMainWindow):
         self._redo_stack = []
         self._activity_visible = True
         self._asset_focus_active = False
+        self._script_focus_active = False
 
         self.project_path = os.path.abspath("project.json")
         self.project = Project()
@@ -461,42 +493,26 @@ class MainWindow(QMainWindow):
         media_layout.addWidget(self.ingest_stack, 1)
         self.stack.addWidget(self.page_media)
 
-        # Index 1: Script & Segments
+        # Index 1: Script Studio
         self.page_segments = QWidget()
         self.page_segments.setObjectName("pageRoot")
         s_layout = QVBoxLayout(self.page_segments)
         s_layout.setContentsMargins(24, 18, 24, 20)
-        s_layout.setSpacing(14)
+        s_layout.setSpacing(12)
         script_header = PageHeader(
-            "Script & Segments",
-            "Review narration, word budgets, and timing before voice generation.")
-        btn_ref_seg = QPushButton("Refresh")
-        btn_ref_seg.setObjectName("ghostBtn")
-        btn_ref_seg.clicked.connect(self.populate_segments_table)
-        script_header.add_action(btn_ref_seg)
-        btn_save_seg = QPushButton("Save edits")
-        btn_save_seg.setObjectName("primaryBtn")
-        btn_save_seg.clicked.connect(self.save_segment_edits)
-        script_header.add_action(btn_save_seg)
-        btn_del_seg = QPushButton("Delete")
-        btn_del_seg.setObjectName("dangerBtn")
-        btn_del_seg.clicked.connect(self.delete_segment)
-        script_header.add_action(btn_del_seg)
+            "Script Studio",
+            "Analyze the source, build a story brief, then review narration and timing.")
         s_layout.addWidget(script_header)
-
-        self.table_segments = QTableWidget()
-        self.table_segments.setColumnCount(5)
-        self.table_segments.setHorizontalHeaderLabels(["ID", "Start (s)", "End (s)", "Narration", "Edited"])
-        self.table_segments.verticalHeader().setVisible(False)
-        self.table_segments.setAlternatingRowColors(True)
-        self.table_segments.setSelectionBehavior(QTableWidget.SelectRows)
-        self.table_segments.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        self.table_segments.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
-        self.table_segments.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        self.table_segments.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.table_segments.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
-        self.table_segments.verticalHeader().setDefaultSectionSize(34)
-        s_layout.addWidget(self.table_segments, 1)
+        self.script_view = ScriptStudioView(self.project, theme=self.current_theme)
+        self.script_view.analyzeRequested.connect(
+            lambda: self.start_pipeline("analyze", stage_idx=1))
+        self.script_view.outlineRequested.connect(
+            lambda: self.start_pipeline("outline", stage_idx=1))
+        self.script_view.scriptRequested.connect(
+            lambda: self.start_pipeline("script", stage_idx=1))
+        self.script_view.saveRequested.connect(self.save_script_project)
+        self.script_view.approved.connect(self.on_script_approved)
+        s_layout.addWidget(self.script_view, 1)
         self.stack.addWidget(self.page_segments)
 
         # Index 2: Shorts
@@ -878,7 +894,7 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Asset board updated")
 
     def switch_tab(self, index: int):
-        names = {0: "Media & Import", 1: "Script & Segments", 2: "Shorts", 3: "Thumbnails",
+        names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
                  4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Timeline"}
         self.stack.setCurrentIndex(index)
         self.stage_rail.set_current(index)
@@ -888,7 +904,14 @@ class MainWindow(QMainWindow):
             self._set_activity_visible(self.top_bar.mode_combo.currentText() != "Guided")
             self._asset_focus_active = False
         if index == 1:
-            self.populate_segments_table()
+            if not self._script_focus_active:
+                self._script_focus_active = True
+                self._set_activity_visible(False)
+        elif self._script_focus_active:
+            self._set_activity_visible(self.top_bar.mode_combo.currentText() != "Guided")
+            self._script_focus_active = False
+        if index == 1 and hasattr(self, "script_view"):
+            self.script_view.refresh()
         elif index == 3:
             self.populate_thumbnails_grid()
         elif index == 4:
@@ -941,8 +964,8 @@ class MainWindow(QMainWindow):
         self.seo_desc_box.setPlainText(settings.get("seo_description", ""))
 
     def _refresh_all(self):
-        if hasattr(self, "table_segments"):
-            self.populate_segments_table()
+        if hasattr(self, "script_view"):
+            self.script_view.refresh()
         if hasattr(self, "thumbs_grid"):
             self.populate_thumbnails_grid()
         if hasattr(self, "export_thumb_preview"):
@@ -957,6 +980,7 @@ class MainWindow(QMainWindow):
         self._activity_visible = visible
         if visible:
             self._asset_focus_active = False
+            self._script_focus_active = False
         if hasattr(self, "activity_panel"):
             self.activity_panel.setVisible(visible)
         if hasattr(self, "top_bar"):
@@ -1001,7 +1025,8 @@ class MainWindow(QMainWindow):
         if app:
             app.setStyleSheet(build_component_qss(self.current_theme))
         for widget in ("top_bar", "stage_rail", "activity_panel", "page_voice",
-                       "page_asset_board", "page_timeline", "sub_import_panel"):
+                       "page_asset_board", "page_timeline", "sub_import_panel",
+                       "script_view"):
             target = getattr(self, widget, None)
             if target is not None and hasattr(target, "update_theme"):
                 target.update_theme(self.current_theme)
@@ -1088,6 +1113,10 @@ class MainWindow(QMainWindow):
             self.clear_cache()
         elif key == "gen.transcribe":
             self.start_pipeline("transcribe", stage_idx=1)
+        elif key == "gen.analyze":
+            self.start_pipeline("analyze", stage_idx=1)
+        elif key == "gen.outline":
+            self.start_pipeline("outline", stage_idx=1)
         elif key == "gen.script":
             self.start_pipeline("script", stage_idx=1)
         elif key == "gen.voice":
@@ -1335,6 +1364,7 @@ class MainWindow(QMainWindow):
 
         labels = {
             "long": "Full pipeline", "ingest": "Ingest source", "transcribe": "Transcribe audio",
+            "analyze": "Analyze story beats", "outline": "Generate story brief",
             "script": "Write narration", "voice": "Generate voice", "render_only": "Render video",
             "shorts": "Generate shorts", "thumbnails": "Generate thumbnails", "seo": "Generate SEO",
         }
@@ -1356,8 +1386,13 @@ class MainWindow(QMainWindow):
     def pipeline_finished(self, msg: str, activity_item, stage_idx: int):
         activity_item.set_progress(100)
         self.statusbar.showMessage(msg)
+        task = getattr(self.worker, "task_type", "") if self.worker else ""
         if stage_idx in self.stage_rail.items:
-            self.stage_rail.items[stage_idx].set_status("approved", 100)
+            if stage_idx == 1 and task in ("analyze", "outline", "script") \
+                    and not self.project.settings.get("script_approved"):
+                self.stage_rail.items[stage_idx].set_status("outdated", 80)
+            else:
+                self.stage_rail.items[stage_idx].set_status("approved", 100)
         self._refresh_all()
         if hasattr(self, "top_bar"):
             self.top_bar.set_status("Saved")
@@ -1387,42 +1422,18 @@ class MainWindow(QMainWindow):
             txt += f"[{status}] {k.upper()}\n  Details: {details}\n\n"
         self.diag_box.setPlainText(txt)
 
-    def populate_segments_table(self):
-        segments = self.project.segments
-        self.table_segments.setRowCount(len(segments))
-        for row, seg in enumerate(segments):
-            self.table_segments.setItem(row, 0, QTableWidgetItem(str(seg.id)))
-            self.table_segments.setItem(row, 1, QTableWidgetItem(str(seg.visual.start)))
-            self.table_segments.setItem(row, 2, QTableWidgetItem(str(seg.visual.end)))
-            self.table_segments.setItem(row, 3, QTableWidgetItem(seg.narration or seg.analysis))
-            self.table_segments.setItem(row, 4, QTableWidgetItem("Yes" if seg.user_edited else "No"))
-
-    def save_segment_edits(self):
-        self._push_undo()
-        for row in range(self.table_segments.rowCount()):
-            seg_id = int(self.table_segments.item(row, 0).text())
-            narr = self.table_segments.item(row, 3).text()
-            for seg in self.project.segments:
-                if seg.id == seg_id:
-                    seg.narration = narr
-                    seg.user_edited = True
+    def save_script_project(self):
         save_project(self.project, self.project_path)
         self._refresh_project_summary()
-        self.statusbar.showMessage("Segment edits saved")
         self.top_bar.set_status("Saved")
+        self.statusbar.showMessage("Script edits saved")
 
-    def delete_segment(self):
-        row = self.table_segments.currentRow()
-        if row < 0:
-            QMessageBox.warning(self, "Warning", "Select a segment to delete.")
-            return
-        self._push_undo()
-        seg_id = int(self.table_segments.item(row, 0).text())
-        self.project.segments = [s for s in self.project.segments if s.id != seg_id]
+    def on_script_approved(self):
         save_project(self.project, self.project_path)
-        self.populate_segments_table()
-        self._refresh_project_summary()
-        self.statusbar.showMessage(f"Segment {seg_id} deleted")
+        if 1 in self.stage_rail.items:
+            self.stage_rail.items[1].set_status("approved", 100)
+        self.top_bar.set_status("Saved")
+        self.statusbar.showMessage("Script approved. Voice generation unlocked.")
 
     def populate_thumbnails_grid(self):
         while self.thumbs_grid.count():

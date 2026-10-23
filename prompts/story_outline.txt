@@ -1,0 +1,25 @@
+You are the story editor for a narrated anime/comic recap.
+
+Build a compact story spine from the analyzed beats below. The narration writer will follow this spine.
+
+Project goal: {story_goal}
+Audience: {audience}
+Tone: {tone}
+Target runtime: {target_minutes} minutes
+Cast: {cast}
+
+Analyzed beats:
+{beats}
+
+Return exactly this format:
+STORY GOAL: one sentence describing the promise of this recap.
+STORY OUTLINE:
+- Act/beat 1: one line
+- Act/beat 2: one line
+- Act/beat 3: one line
+- Ending hook: one line
+
+Rules:
+- Preserve the source order and continuity.
+- Do not invent plot events.
+- Keep the outline under 180 words.

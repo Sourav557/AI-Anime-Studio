@@ -13,7 +13,17 @@ logger = logging.getLogger(__name__)
 
 class MockLLMProvider(LLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
-        if "story continuity" in (system_prompt or ""):
+        system = (system_prompt or "").lower()
+        if "story editor" in system:
+            return (
+                "STORY GOAL: A lone hero faces the arena and discovers the cost of winning.\n"
+                "STORY OUTLINE:\n"
+                "- Act 1: The hero enters the arena and reads the crowd.\n"
+                "- Act 2: The first exchange reveals a hidden power.\n"
+                "- Act 3: The hero commits to the fight.\n"
+                "- Ending hook: A stronger opponent watches from the shadows."
+            )
+        if "story continuity" in system:
             return "Previously, the hero arrived at the arena."
         return "The hero steps forward into the unknown arena, ready for intense battle."
 
@@ -40,6 +50,35 @@ def load_prompt_template(filename: str) -> str:
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
 
+def generate_story_outline(project: Project, provider: LLMProvider) -> str:
+    """Build the story spine that narration must follow, before writing segments."""
+    if not project.segments:
+        raise ValueError("No segments. Ingest and analyze the source first.")
+    template = load_prompt_template("story_outline.txt")
+    beats = "\n".join(
+        f"{index}. [{seg.visual.start:.1f}-{seg.visual.end:.1f}s] "
+        f"{seg.analysis or 'No analysis yet.'}"
+        for index, seg in enumerate(project.segments, start=1)
+    )
+    target_seconds = sum(
+        max(0.0, seg.visual.end - seg.visual.start) for seg in project.segments)
+    prompt = template.format(
+        story_goal=project.settings.get("description") or project.name,
+        audience=project.settings.get("audience", "General anime fans"),
+        tone=project.settings.get("tone", "Energetic, cinematic recap"),
+        target_minutes=max(1, round(target_seconds / 60)),
+        cast=project.cast or "Not specified",
+        beats=beats,
+    )
+    outline = provider.generate_text(
+        prompt, system_prompt="You are a story editor for a recap channel.").strip()
+    project.settings["story_outline"] = outline
+    first = next((line for line in outline.splitlines() if line.upper().startswith("STORY GOAL:")), "")
+    if first:
+        project.settings["story_goal"] = first.split(":", 1)[1].strip()
+    return outline
+
+
 def generate_segment_narration(
     project: Project,
     provider: LLMProvider
@@ -63,6 +102,7 @@ def generate_segment_narration(
         prompt = narration_template.format(
             word_budget=word_budget,
             max_words=max_words,
+            story_outline=project.settings.get("story_outline") or "No story brief generated yet.",
             story_so_far=story_so_far,
             cast=cast_str,
             analysis=seg.analysis or "Visual scene clip.",

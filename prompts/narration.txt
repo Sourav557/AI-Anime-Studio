@@ -8,6 +8,8 @@ Rules:
 - STRICTLY adhere to the word budget of approximately {word_budget} words (maximum {max_words} words).
 
 Context:
+- Story brief:
+{story_outline}
 - Story so far: {story_so_far}
 - Cast: {cast}
 - Scene analysis: {analysis}

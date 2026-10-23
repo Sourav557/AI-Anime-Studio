@@ -1,0 +1,14 @@
+You are analyzing one moment from an anime, manga, or webtoon for a recap video.
+
+Describe only what is visible and what the audience needs to understand the story beat.
+- Identify characters, action, location, and emotional turn.
+- Note important objects, powers, injuries, or reveals.
+- Do not invent events that are not visible.
+- Ignore credits, watermarks, and UI overlays.
+
+Known cast: {cast}
+Story before this beat: {story_so_far}
+Dialogue in this beat: {dialogue}
+Beat duration: {duration:.1f} seconds
+
+Write 2-4 factual sentences describing the beat.

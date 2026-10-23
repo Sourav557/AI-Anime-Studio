@@ -18,7 +18,6 @@ class HomeView(QWidget):
         self.init_ui()
 
     def init_ui(self):
-        # 1. Professional QSS Stylesheet
         self.setStyleSheet("""
             QWidget {
                 background-color: #121212;
@@ -32,7 +31,7 @@ class HomeView(QWidget):
             QLabel#editionLabel {
                 font-size: 10px;
                 font-weight: 600;
-                color: #888888;
+                color: #8E8E99;
                 letter-spacing: 2px;
             }
             QLabel#sectionHeader {
@@ -51,6 +50,7 @@ class HomeView(QWidget):
                 font-size: 14px;
                 font-weight: 600;
                 text-align: center;
+                max-height: 48px;
             }
             QPushButton#primaryBtn:hover {
                 background-color: #7C65FF;
@@ -61,13 +61,15 @@ class HomeView(QWidget):
             /* Secondary Ghost Buttons */
             QPushButton#ghostBtn {
                 background-color: transparent;
-                border: 1px solid #2C2C35;
+                border: 1px solid #333340;
                 border-radius: 6px;
-                padding: 10px 16px;
+                padding: 8px 16px;
                 color: #C0C0C0;
                 font-size: 13px;
                 font-weight: 500;
                 text-align: left;
+                max-height: 40px;
+                min-height: 40px;
             }
             QPushButton#ghostBtn:hover {
                 background-color: #1E1E24;
@@ -76,29 +78,32 @@ class HomeView(QWidget):
             }
             /* Recent Projects List */
             QListWidget {
-                background-color: #1E1E24;
+                background-color: #18181D;
                 border: 1px solid #2C2C35;
                 border-radius: 8px;
                 padding: 6px;
             }
             QListWidget::item {
-                background-color: transparent;
-                border-radius: 6px;
-                margin: 2px 0px;
-                padding: 10px 12px;
-                color: #D0D0D5;
+                background-color: #1E1E24;
+                border: 1px solid #2C2C35;
+                border-radius: 8px;
+                margin: 4px 0px;
+                padding: 12px 14px;
+                color: #E0E0E5;
             }
             QListWidget::item:hover {
-                background-color: #2C2C35;
+                background-color: #25252E;
+                border-color: #6E56F8;
                 color: #FFFFFF;
             }
             QListWidget::item:selected {
                 background-color: #6E56F8;
+                border-color: #6E56F8;
                 color: #FFFFFF;
             }
             /* Pipeline Card */
             QFrame#infoCard {
-                background-color: #1E1E24;
+                background-color: #18181D;
                 border: 1px solid #2C2C35;
                 border-radius: 8px;
                 padding: 16px;
@@ -112,7 +117,7 @@ class HomeView(QWidget):
         # Left Column: Brand Hero & Actions
         left_widget = QWidget()
         left_layout = QVBoxLayout(left_widget)
-        left_layout.setContentsMargins(60, 0, 40, 0) # Vertically centered via stretch
+        left_layout.setContentsMargins(60, 0, 40, 0)
         left_layout.setSpacing(20)
 
         left_layout.addStretch()
@@ -151,9 +156,9 @@ class HomeView(QWidget):
         left_layout.addSpacing(10)
 
         # Primary Button with Drop Shadow
-        self.btn_new = QPushButton("Create New AI Project")
+        self.btn_new = QPushButton("✨  Create New AI Project")
         self.btn_new.setObjectName("primaryBtn")
-        self.btn_new.setMinimumHeight(44)
+        self.btn_new.setMinimumHeight(48)
 
         shadow = QGraphicsDropShadowEffect(self)
         shadow.setBlurRadius(20)
@@ -164,16 +169,14 @@ class HomeView(QWidget):
         self.btn_new.clicked.connect(self.newProjectClicked.emit)
         left_layout.addWidget(self.btn_new)
 
-        # Ghost Buttons
+        # Ghost Buttons (Shorter height, max-height 40px)
         self.btn_open = QPushButton("📂  Open Existing Project...")
         self.btn_open.setObjectName("ghostBtn")
-        self.btn_open.setMinimumHeight(38)
         self.btn_open.clicked.connect(self.openProjectClicked.emit)
         left_layout.addWidget(self.btn_open)
 
         self.btn_settings = QPushButton("⚙️  Global Settings & API Keys")
         self.btn_settings.setObjectName("ghostBtn")
-        self.btn_settings.setMinimumHeight(38)
         self.btn_settings.clicked.connect(self.settingsClicked.emit)
         left_layout.addWidget(self.btn_settings)
 
@@ -182,7 +185,7 @@ class HomeView(QWidget):
 
         # Right Column: Recent Work & Status Card
         right_widget = QWidget()
-        right_widget.setStyleSheet("background-color: #17171C;")
+        right_widget.setStyleSheet("background-color: #18181D;")
         right_layout = QVBoxLayout(right_widget)
         right_layout.setContentsMargins(40, 60, 60, 60)
         right_layout.setSpacing(20)
@@ -224,16 +227,30 @@ class HomeView(QWidget):
             projects = ["project.json"] + [p for p in projects if p != "project.json"]
 
         if not projects:
-            item = QListWidgetItem("No recent projects found")
-            item.setFlags(Qt.NoItemFlags)
-            item.setTextAlignment(Qt.AlignCenter)
-            item.setForeground(QColor("#666670"))
-            self.recent_list.addItem(item)
+            # Empty State Widget
+            empty_container = QWidget()
+            empty_layout = QVBoxLayout(empty_container)
+            empty_layout.setAlignment(Qt.AlignCenter)
+            empty_layout.setSpacing(6)
+
+            icon_lbl = QLabel("📁")
+            icon_lbl.setStyleSheet("font-size: 28px; color: #444450;")
+            icon_lbl.setAlignment(Qt.AlignCenter)
+
+            text_lbl = QLabel("No other recent projects")
+            text_lbl.setStyleSheet("font-size: 12px; color: #666675;")
+            text_lbl.setAlignment(Qt.AlignCenter)
+
+            empty_layout.addWidget(icon_lbl)
+            empty_layout.addWidget(text_lbl)
+
+            self.recent_list.setMinimumHeight(150)
+            self.recent_list.setLayout(empty_layout)
             return
 
         for p in projects:
             if os.path.exists(p):
                 proj_name = os.path.basename(os.path.dirname(os.path.abspath(p))) or "Anime Project"
-                item = QListWidgetItem(f"🎬  {proj_name}   •   {p}")
+                item = QListWidgetItem(f"🎬  {proj_name}\n      {p}")
                 item.setData(Qt.UserRole, p)
                 self.recent_list.addItem(item)

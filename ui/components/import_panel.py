@@ -114,6 +114,32 @@ class ImportPanel(QWidget):
         main_layout.setContentsMargins(8, 8, 8, 8)
         main_layout.setSpacing(8)
 
+        # Drag and Drop Banner/Dropzone Widget at the top
+        self.drop_zone = QFrame()
+        self.drop_zone.setObjectName("dropZone")
+        self.drop_zone.setAcceptDrops(True)
+        self.drop_zone.setMinimumHeight(80)
+        self.drop_zone.setStyleSheet("""
+            QFrame#dropZone {
+                background-color: #252525;
+                border: 2px dashed #007acc;
+                border-radius: 6px;
+            }
+            QFrame#dropZone:hover {
+                background-color: #2a2a2a;
+                border: 2px dashed #0098ff;
+            }
+        """)
+        drop_layout = QVBoxLayout(self.drop_zone)
+        drop_label = QLabel("Drag & Drop media files here (Video, Audio, Images)")
+        drop_label.setAlignment(Qt.AlignCenter)
+        drop_label.setStyleSheet("color: #aaaaaa; font-size: 13px; background: transparent;")
+        drop_layout.addWidget(drop_label)
+
+        self.drop_zone.dragEnterEvent = self.dragEnterEvent
+        self.drop_zone.dropEvent = self.dropEvent
+        main_layout.addWidget(self.drop_zone)
+
         # Top Header: Title & Import Button
         header_layout = QHBoxLayout()
         title_label = QLabel("Import Media")

@@ -4,12 +4,14 @@ import sys
 from unittest.mock import patch
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QPointF, Qt
+from PySide6.QtGui import QEnterEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox
 
 import main as app_main
 from main import MainWindow
+from ui.components.home_view import ProjectRow
 
 
 @pytest.fixture(scope="session")
@@ -119,6 +121,40 @@ def test_home_command_palette_shortcut(qapp):
         qapp.processEvents()
         assert exec_mock.called
     window.close()
+
+
+def test_recent_delete_button_only_on_hover(qapp):
+    p1 = os.path.abspath("project.json")
+    p2 = os.path.abspath("comic_project.json")
+
+    def rows(view):
+        return [view.rows_layout.itemAt(i).widget()
+                for i in range(view.rows_layout.count())
+                if isinstance(view.rows_layout.itemAt(i).widget(), ProjectRow)]
+
+    with patch("ui.components.home_view._read_paths", return_value=[p1, p2]), \
+            patch("ui.components.home_view.remove_recent") as remove_mock:
+        window = MainWindow()
+        window.resize(1280, 720)
+        window.show()
+        qapp.processEvents()
+
+        assert len(rows(window.home_view)) == 2
+        row = rows(window.home_view)[0]
+        row.leaveEvent(QEvent(QEvent.Leave))
+        assert row.btn_delete.icon().isNull()
+
+        row.enterEvent(QEnterEvent(QPointF(1, 1), QPointF(1, 1), QPointF(1, 1)))
+        qapp.processEvents()
+        assert not row.btn_delete.icon().isNull()
+
+        QTest.mouseClick(row.btn_delete, Qt.LeftButton)
+        qapp.processEvents()
+        assert len(rows(window.home_view)) == 1
+        assert remove_mock.called
+        assert not hasattr(window, "stack")
+        assert os.path.exists(p1)
+        window.close()
 
 
 def test_home_drop_opens_editor(qapp):

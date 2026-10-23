@@ -53,6 +53,8 @@ QLabel#cardTitle { font-size: 14px; font-weight: 700; }
 QLabel#cardSub { font-size: 12px; color: @muted; }
 QLabel#projName { font-size: 14px; font-weight: 700; }
 QLabel#openHint { color: @muted; font-size: 13px; }
+QPushButton#deleteBtn { background: transparent; border: none; padding: 0; }
+QPushButton#deleteBtn:hover { background: @cardh; border-radius: 6px; }
 QLabel#kbd { border: 1px solid @line; border-radius: 6px; padding: 2px 6px; font-size: 10px; color: @muted; }
 QLabel#chip { border: 1px solid @line; border-radius: 10px; padding: 2px 9px; font-size: 11px; color: @muted; min-height: 16px; }
 QLabel#chip[variant="warn"] { color: @warn; border-color: @warn; }
@@ -111,6 +113,7 @@ _SVG = {
     "help": '<circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 17.5h0"/>',
     "sun": '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
     "moon": '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>',
+    "trash": '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/>',
 }
 
 
@@ -301,6 +304,7 @@ class TypeCard(ClickFrame):
 class ProjectRow(ClickFrame):
     openRequested = Signal(str)
     removeRequested = Signal(str)
+    deleteRequested = Signal(str)
 
     def __init__(self, info):
         super().__init__("projRow")
@@ -338,6 +342,16 @@ class ProjectRow(ClickFrame):
         self.hint.setObjectName("openHint")
         self.hint.setVisible(False)
         row.addWidget(self.hint)
+        self._trash_icon = icon("trash", "#f87171", 15)
+        self.btn_delete = QPushButton()
+        self.btn_delete.setObjectName("deleteBtn")
+        self.btn_delete.setFixedSize(28, 28)
+        self.btn_delete.setCursor(Qt.PointingHandCursor)
+        self.btn_delete.setFocusPolicy(Qt.NoFocus)
+        self.btn_delete.setIcon(QIcon())
+        self.btn_delete.setToolTip("Remove from recent projects (file stays on disk)")
+        self.btn_delete.clicked.connect(lambda: self.deleteRequested.emit(info["path"]))
+        row.addWidget(self.btn_delete)
         self.setContextMenuPolicy(Qt.CustomContextMenu)
         self.customContextMenuRequested.connect(self._menu)
         self.clicked.connect(lambda: self.openRequested.emit(info["path"]))
@@ -374,10 +388,12 @@ class ProjectRow(ClickFrame):
 
     def enterEvent(self, e):
         self.hint.setVisible(self.info["exists"])
+        self.btn_delete.setIcon(self._trash_icon)
         super().enterEvent(e)
 
     def leaveEvent(self, e):
         self.hint.setVisible(False)
+        self.btn_delete.setIcon(QIcon())
         super().leaveEvent(e)
 
     def _menu(self, pos):
@@ -452,6 +468,7 @@ class HomeView(QWidget):
         self.selected_type = "video"
         self._rows_data = []
         self._issues = None
+        self._removed_recent = set()
         self.setObjectName("homeRoot")
         self.setAttribute(Qt.WA_StyledBackground, True)
 
@@ -727,10 +744,8 @@ class HomeView(QWidget):
         self._render_rows()
 
     def refresh_recent(self):
-        paths = _read_paths()
-        cwd_project = os.path.abspath("project.json")
-        if os.path.isfile(cwd_project) and cwd_project not in paths:
-            paths.append(cwd_project)
+        paths = [p for p in _read_paths()
+                 if os.path.abspath(p) not in self._removed_recent]
         self.set_recent(paths)
 
     def _render_rows(self):
@@ -750,6 +765,7 @@ class HomeView(QWidget):
             r = ProjectRow(d)
             r.openRequested.connect(self._open_row)
             r.removeRequested.connect(self._remove_row)
+            r.deleteRequested.connect(self._remove_row)
             self.rows_layout.addWidget(r)
         self.rows_layout.addStretch()
 
@@ -758,7 +774,9 @@ class HomeView(QWidget):
             self.projectSelected.emit(path)
 
     def _remove_row(self, path):
-        remove_recent(path)
+        absolute = os.path.abspath(path)
+        remove_recent(absolute)
+        self._removed_recent.add(absolute)
         self.refresh_recent()
 
     def set_readiness(self, issues):

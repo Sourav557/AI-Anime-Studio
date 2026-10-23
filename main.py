@@ -186,8 +186,6 @@ class MainWindow(QMainWindow):
         self.project.source_type = "comic" if kind == "comic" else "anime"
         self.project.settings["project_type"] = kind
         save_project(self.project, "project.json")
-        from ui.components.home_view import add_recent
-        add_recent("project.json")
         self.transition_to_main_editor()
 
     def on_home_open_project(self):
@@ -547,6 +545,8 @@ class MainWindow(QMainWindow):
 
     def save_project_file(self):
         save_project(self.project, "project.json")
+        from ui.components.home_view import add_recent
+        add_recent("project.json")
         QMessageBox.information(self, "Success", "Project saved successfully.")
 
     def on_media_imported(self, files):
@@ -559,6 +559,8 @@ class MainWindow(QMainWindow):
                 self.project.source_type = "comic"
                 self.project.source_files = files
             save_project(self.project, "project.json")
+            from ui.components.home_view import add_recent
+            add_recent("project.json")
             self.statusbar.showMessage(f"Imported {len(files)} media files.")
             if 0 in self.stage_rail.items:
                 self.stage_rail.items[0].set_status("approved", 100)

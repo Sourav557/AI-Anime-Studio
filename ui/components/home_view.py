@@ -204,10 +204,12 @@ def describe_project(path):
     settings = data.get("settings") if isinstance(data.get("settings"), dict) else {}
     name = data.get("name") or ""
     info["name"] = name if name and name != "unnamed" else "Untitled project"
+    info["is_default"] = name.strip().lower() in ("", "unnamed")
     source_type = data.get("source_type")
     info["type"] = data.get("project_type") or settings.get("project_type") or (
         "video" if source_type == "anime" else source_type)
     segments = data.get("segments") if isinstance(data.get("segments"), list) else []
+    info["has_content"] = bool(data.get("source_files")) or bool(segments)
     if not segments:
         info["status"] = ("warn", "No media")
     elif not any(seg.get("narration") for seg in segments if isinstance(seg, dict)):
@@ -744,15 +746,23 @@ class HomeView(QWidget):
         self._render_rows()
 
     def refresh_recent(self):
-        paths = [p for p in _read_paths()
-                 if os.path.abspath(p) not in self._removed_recent]
+        paths = []
+        for path in _read_paths():
+            if os.path.abspath(path) in self._removed_recent:
+                continue
+            info = describe_project(path)
+            if info.get("is_default") and not info.get("has_content"):
+                continue
+            paths.append(path)
         self.set_recent(paths)
 
     def _render_rows(self):
         while self.rows_layout.count():
             item = self.rows_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
         self.search.setVisible(True)
         q = self.search.text().strip().lower()
         shown = [d for d in self._rows_data if q in (d["name"] or "").lower()]

@@ -124,22 +124,21 @@ def test_home_command_palette_shortcut(qapp):
 
 
 def test_recent_delete_button_only_on_hover(qapp):
-    p1 = os.path.abspath("project.json")
-    p2 = os.path.abspath("comic_project.json")
+    p1 = os.path.abspath("comic_project.json")
 
     def rows(view):
         return [view.rows_layout.itemAt(i).widget()
                 for i in range(view.rows_layout.count())
                 if isinstance(view.rows_layout.itemAt(i).widget(), ProjectRow)]
 
-    with patch("ui.components.home_view._read_paths", return_value=[p1, p2]), \
+    with patch("ui.components.home_view._read_paths", return_value=[p1]), \
             patch("ui.components.home_view.remove_recent") as remove_mock:
         window = MainWindow()
         window.resize(1280, 720)
         window.show()
         qapp.processEvents()
 
-        assert len(rows(window.home_view)) == 2
+        assert len(rows(window.home_view)) == 1
         row = rows(window.home_view)[0]
         row.leaveEvent(QEvent(QEvent.Leave))
         assert row.btn_delete.icon().isNull()
@@ -150,10 +149,25 @@ def test_recent_delete_button_only_on_hover(qapp):
 
         QTest.mouseClick(row.btn_delete, Qt.LeftButton)
         qapp.processEvents()
-        assert len(rows(window.home_view)) == 1
+        assert len(rows(window.home_view)) == 0
         assert remove_mock.called
         assert not hasattr(window, "stack")
         assert os.path.exists(p1)
+        window.close()
+
+
+def test_default_empty_project_is_hidden(qapp):
+    project = os.path.abspath("project.json")
+    comic = os.path.abspath("comic_project.json")
+    with patch("ui.components.home_view._read_paths", return_value=[project, comic]):
+        window = MainWindow()
+        window.resize(1280, 720)
+        window.show()
+        qapp.processEvents()
+
+        names = [row.info["name"] for row in window.home_view.findChildren(ProjectRow)]
+        assert "Untitled project" not in names
+        assert "comic_recap" in names
         window.close()
 
 

@@ -35,31 +35,67 @@ TOKENS = {
 }
 
 def get_stylesheet(theme_name="dark"):
+    return build_qss(theme_name)
+
+def build_qss(theme_name="dark"):
     t = TOKENS.get(theme_name, TOKENS["dark"])
     return f"""
         QWidget {{
-            background-color: {t['background']};
+            background-color: transparent;
             color: {t['text']};
             font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
             font-size: 13px;
         }}
+        QFrame#statBarFrame {{
+            background-color: {t['background']};
+            border-top: 1px solid {t['border']};
+        }}
+        QPushButton#themeToggleBtn {{
+            border: 1px solid {t['border']};
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 600;
+            color: {t['text']};
+            background: {t['card']};
+        }}
+        QPushButton#themeToggleBtn:hover {{
+            background: {t['card_hover']};
+            border-color: {t['accent']};
+        }}
+        QPushButton#typeCard {{
+            background-color: {t['card']};
+            border: 1px solid {t['border']};
+            border-radius: 14px;
+            text-align: left;
+            padding: 0px;
+        }}
+        QPushButton#typeCard:hover {{
+            background-color: {t['card_hover']};
+            border-color: {t['accent']};
+        }}
+        QPushButton#typeCard:checked {{
+            border-color: {t['accent']};
+            border-width: 1.5px;
+            background-color: {t['card_hover']};
+        }}
         QPushButton#primaryBtn {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7c5cff, stop:1 #5b8cff);
+            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {t['accent']}, stop:1 #5b8cff);
             border: none;
             border-radius: 12px;
-            padding: 12px 24px;
+            padding: 12px 18px;
             color: #ffffff;
             font-size: 14px;
-            font-weight: 700;
+            font-weight: 600;
         }}
         QPushButton#primaryBtn:hover {{
-            background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #8a6eff, stop:1 #6b9cff);
+            filter: brightness(1.1);
         }}
         QPushButton#secondaryBtn {{
             background-color: {t['card']};
             border: 1px solid {t['border']};
             border-radius: 12px;
-            padding: 12px 20px;
+            padding: 12px 18px;
             color: {t['text']};
             font-weight: 600;
         }}
@@ -67,23 +103,79 @@ def get_stylesheet(theme_name="dark"):
             background-color: {t['card_hover']};
             border-color: {t['accent']};
         }}
-        QListWidget {{
-            background-color: {t['panel']};
+        QPushButton#linkBtn {{
+            background: transparent;
+            border: none;
+            color: {t['muted']};
+            font-size: 13px;
+            text-align: left;
+            padding: 0px;
+        }}
+        QPushButton#linkBtn:hover {{
+            color: {t['text']};
+        }}
+        QFrame#dropZone {{
+            background-color: transparent;
+            border: 1.5px dashed {t['border']};
+            border-radius: 14px;
+        }}
+        QFrame#dropZone:hover {{
+            border-color: {t['accent']};
+            background-color: {t['glow']};
+        }}
+        QFrame#readyBox {{
+            background-color: {t['card']};
             border: 1px solid {t['border']};
             border-radius: 12px;
-            padding: 6px;
         }}
-        QListWidget::item {{
+        QListWidget#recentList {{
+            background-color: transparent;
+            border: none;
+            outline: none;
+        }}
+        QListWidget#recentList::item {{
+            background-color: {t['card']};
+            border: 1px solid {t['border']};
+            border-radius: 14px;
+            margin-bottom: 10px;
+            padding: 4px;
+        }}
+        QListWidget#recentList::item:hover {{
+            background-color: {t['card_hover']};
+            border-color: {t['accent']};
+        }}
+        QLineEdit#searchBox {{
             background-color: {t['card']};
             border: 1px solid {t['border']};
             border-radius: 10px;
-            margin: 4px 0px;
-            padding: 12px;
+            padding: 6px 12px;
             color: {t['text']};
+            font-size: 13px;
+            width: 150px;
         }}
-        QListWidget::item:hover {{
-            background-color: {t['card_hover']};
+        QLineEdit#searchBox:focus {{
             border-color: {t['accent']};
+        }}
+        QLabel#chip {{
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            border: 1px solid {t['border']};
+            color: {t['muted']};
+            background: transparent;
+        }}
+        QLabel#chipWarning {{
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 99px;
+            border: 1px solid rgba(251,191,36,0.4);
+            color: {t['warning']};
+            background: transparent;
+        }}
+        QLabel#openLink {{
+            color: {t['muted']};
+            font-size: 12px;
+            background: transparent;
         }}
         QFrame#panelFrame {{
             background-color: {t['panel']};

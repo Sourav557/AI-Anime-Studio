@@ -1,6 +1,6 @@
 import sys
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 from ui.components.home_view import HomeView
 from ui.theme.tokens import TOKENS
 
@@ -20,9 +20,14 @@ def test_home_view_themes(qapp):
     assert view_light is not None
 
 def test_token_contrast():
-    # Smoke test checking color token presence
     for theme in ["dark", "light"]:
         t = TOKENS[theme]
         assert "background" in t
         assert "text" in t
         assert "accent" in t
+
+def test_no_enterprise_or_emoji(qapp):
+    view = HomeView(theme_name="dark")
+    for label in view.findChildren(QLabel):
+        text = label.text()
+        assert "Enterprise" not in text

@@ -224,6 +224,15 @@ class AssetBoardView(QWidget):
         toolbar.addWidget(self.count_lbl)
         toolbar.addStretch()
 
+        self.btn_tree = QPushButton()
+        self.btn_tree.setObjectName("iconBtn")
+        self.btn_tree.setFixedSize(30, 30)
+        self.btn_tree.setCheckable(True)
+        self.btn_tree.setChecked(True)
+        self.btn_tree.setToolTip("Show / hide folder bins")
+        self.btn_tree.clicked.connect(self._toggle_tree)
+        toolbar.addWidget(self.btn_tree)
+
         self.btn_add = QPushButton("  Add media")
         self.btn_add.setObjectName("primaryBtn")
         self.btn_add.setCursor(Qt.PointingHandCursor)
@@ -259,6 +268,7 @@ class AssetBoardView(QWidget):
         self.tree.setHeaderHidden(True)
         self.tree.itemClicked.connect(self._tree_clicked)
         ll.addWidget(self.tree)
+        self.tree_pane = left
         self.splitter.addWidget(left)
 
         # Asset grid
@@ -554,6 +564,15 @@ class AssetBoardView(QWidget):
             self.cards.append(card)
             self.grid_layout.addWidget(card, idx // self._columns, idx % self._columns)
 
+    def _toggle_tree(self):
+        visible = self.btn_tree.isChecked()
+        self.tree_pane.setVisible(visible)
+        inspector_w = 268 if self.inspector.isVisible() else 0
+        tree_w = 180 if visible else 0
+        self.splitter.setSizes(
+            [tree_w, max(200, self.splitter.width() - tree_w - inspector_w), inspector_w])
+        QTimer.singleShot(0, self._relayout)
+
     def _relayout(self):
         if not hasattr(self, "scroll"):
             return
@@ -700,6 +719,7 @@ class AssetBoardView(QWidget):
             QLineEdit:focus {{ border-color: {t["accent"]}; }}
         """)
         self.btn_refresh.setIcon(icon("refresh", t["muted"], 15))
+        self.btn_tree.setIcon(icon("panel", t["muted"], 15))
         self.insp_name.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {t['text']}; background: transparent;")
         self.insp_meta.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
         self.insp_path.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")

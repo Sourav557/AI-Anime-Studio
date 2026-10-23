@@ -73,6 +73,18 @@ def test_reorder_remove_and_add(qapp):
     view.close()
 
 
+def test_folder_pane_can_be_collapsed(qapp):
+    project, view = make_view(qapp, [os.path.abspath("samples/comic_pages/page_1.jpg")])
+    assert view.tree_pane.isVisible()
+    view.btn_tree.click()
+    qapp.processEvents()
+    assert not view.tree_pane.isVisible()
+    view.btn_tree.click()
+    qapp.processEvents()
+    assert view.tree_pane.isVisible()
+    view.close()
+
+
 def test_empty_board(qapp):
     project, view = make_view(qapp, [])
     assert len(view.cards) == 0

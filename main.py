@@ -200,6 +200,7 @@ class MainWindow(QMainWindow):
         self._undo_stack = []
         self._redo_stack = []
         self._activity_visible = True
+        self._asset_focus_active = False
 
         self.project_path = os.path.abspath("project.json")
         self.project = Project()
@@ -841,6 +842,13 @@ class MainWindow(QMainWindow):
         self.ingest_stack.setCurrentIndex(index)
         if index == 1:
             self.page_asset_board.populate_grid()
+            self._asset_focus_active = True
+            self._set_activity_visible(False)
+            self.statusbar.showMessage("Asset Board focus mode - activity panel collapsed")
+        else:
+            if self._asset_focus_active:
+                self._set_activity_visible(self.top_bar.mode_combo.currentText() != "Guided")
+            self._asset_focus_active = False
 
     def on_assets_reordered(self):
         save_project(self.project, self.project_path)
@@ -876,6 +884,9 @@ class MainWindow(QMainWindow):
         self.stage_rail.set_current(index)
         if hasattr(self, "statusbar"):
             self.statusbar.clearMessage()
+        if index != 0 and getattr(self, "_asset_focus_active", False):
+            self._set_activity_visible(self.top_bar.mode_combo.currentText() != "Guided")
+            self._asset_focus_active = False
         if index == 1:
             self.populate_segments_table()
         elif index == 3:
@@ -944,6 +955,8 @@ class MainWindow(QMainWindow):
 
     def _set_activity_visible(self, visible: bool):
         self._activity_visible = visible
+        if visible:
+            self._asset_focus_active = False
         if hasattr(self, "activity_panel"):
             self.activity_panel.setVisible(visible)
         if hasattr(self, "top_bar"):

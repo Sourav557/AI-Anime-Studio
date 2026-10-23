@@ -48,6 +48,19 @@ def test_workspace_navigation(editor):
         assert editor.stage_rail.items[index].selected is True
 
 
+def test_asset_board_focus_collapses_activity(editor, qapp):
+    editor.switch_tab(0)
+    editor.switch_ingest_subview(1)
+    qapp.processEvents()
+    assert editor._asset_focus_active is True
+    assert not editor.activity_panel.isVisible()
+
+    editor.switch_ingest_subview(0)
+    qapp.processEvents()
+    assert editor._asset_focus_active is False
+    assert editor.activity_panel.isVisible()
+
+
 def test_theme_and_activity_actions(editor):
     assert editor.current_theme == "dark"
     editor.handle_menu_action("view.theme")

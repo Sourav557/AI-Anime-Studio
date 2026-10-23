@@ -59,6 +59,29 @@ def test_home_theme_switch_and_editor_transition(qapp):
     window.close()
 
 
+@pytest.mark.parametrize("kind,source_type,project_type", [
+    ("video", "anime", "video"),
+    ("comic", "comic", "comic"),
+    ("shorts", "anime", "shorts"),
+])
+def test_new_project_types(qapp, kind, source_type, project_type):
+    with patch("main.save_project"):
+        window = MainWindow()
+        window.resize(1280, 720)
+        window.show()
+        qapp.processEvents()
+
+        card = next(card for card in window.home_view.cards if card.key == kind)
+        QTest.mouseClick(card, Qt.LeftButton)
+        window.home_view.btn_new.click()
+        qapp.processEvents()
+
+        assert window.project.source_type == source_type
+        assert window.project.settings["project_type"] == project_type
+        assert window.stack.count() == 9
+        window.close()
+
+
 def test_home_voices_and_help_links(qapp):
     window = MainWindow()
     window.resize(1280, 720)

@@ -55,13 +55,22 @@ def _video_segments(path: str, start_id: int, on_progress: Optional[Callable[[fl
             characters=data["characters"],
             hook_score=data["hook_score"],
             user_edited=data["user_edited"],
+            source_label=os.path.basename(path),
         ))
     return segments
 
 
-def _comic_segments(page: str, source_index: int, page_index: int, start_id: int) -> List[Segment]:
+def _comic_segments(
+    page: str,
+    source_index: int,
+    page_index: int,
+    start_id: int,
+    source_label: str,
+) -> List[Segment]:
     stem = os.path.splitext(os.path.basename(page))[0]
-    out_dir = os.path.join("samples", "panels", f"src{source_index:02d}_{stem}_p{page_index:03d}")
+    chapter = os.path.basename(os.path.dirname(page)) or source_label
+    out_dir = os.path.join(
+        "samples", "panels", f"src{source_index:02d}_{chapter}_{stem}_p{page_index:03d}")
     panels = slice_panels_from_image(page, out_dir)
     segments = []
     for index, panel in enumerate(panels, start=start_id):
@@ -71,6 +80,7 @@ def _comic_segments(page: str, source_index: int, page_index: int, start_id: int
             analysis="",
             narration="",
             word_budget=15,
+            source_label=f"{source_label} · page {page_index}",
         ))
     return segments
 
@@ -106,7 +116,9 @@ def ingest_project_sources(
             new_segments = []
             for page_index, page in enumerate(pages, start=1):
                 new_segments.extend(
-                    _comic_segments(page, source_index, page_index, next_id + len(new_segments)))
+                    _comic_segments(
+                        page, source_index, page_index,
+                        next_id + len(new_segments), os.path.basename(source)))
         segments.extend(new_segments)
         next_id += len(new_segments)
         if on_progress:

@@ -195,7 +195,7 @@ class ScriptStudioView(QWidget):
             id_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
             self.table.setItem(row, 0, id_item)
 
-            source_name = os.path.basename(seg.visual.file or "Source")
+            source_name = seg.source_label or os.path.basename(seg.visual.file or "Source")
             source_item = QTableWidgetItem(
                 f"{source_name}\n{fmt_time(seg.visual.start)}–{fmt_time(seg.visual.end)}")
             source_item.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)

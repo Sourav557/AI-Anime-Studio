@@ -38,6 +38,7 @@ class Segment:
     characters: List[str] = dataclasses.field(default_factory=list)
     hook_score: Optional[float] = None
     user_edited: bool = False
+    source_label: str = ""
 
 @dataclasses.dataclass
 class Project:

@@ -83,6 +83,9 @@ def test_pdf_chapters_render_and_slice():
         assert project.source_type == "comic"
         assert all(seg.visual.type == "image" for seg in project.segments)
         assert all(os.path.exists(seg.visual.file) for seg in project.segments)
+        labels = {seg.source_label for seg in project.segments}
+        assert any("qa_chapter_a.pdf" in label for label in labels)
+        assert any("qa_chapter_b.pdf" in label for label in labels)
     finally:
         for path in pdf_paths:
             if os.path.exists(path):

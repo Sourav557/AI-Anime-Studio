@@ -26,6 +26,7 @@ _SVG = {
     "check": '<path d="m5 12 4 4L19 6"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "activity": '<path d="M3 12h4l2-6 4 12 2-6h6"/>',
+    "refresh": '<path d="M21 12a9 9 0 0 1-15.5 6.3L3 16"/><path d="M3 21v-5h5"/><path d="M3 12A9 9 0 0 1 18.5 5.7L21 8"/><path d="M21 3v5h-5"/>',
     "external": '<path d="M14 3h7v7M21 3l-9 9"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>',
     "menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',

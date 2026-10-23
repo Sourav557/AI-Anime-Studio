@@ -454,6 +454,7 @@ class MainWindow(QMainWindow):
 
         self.page_asset_board = AssetBoardView(self.project, theme=self.current_theme)
         self.page_asset_board.assetsReordered.connect(self.on_assets_reordered)
+        self.page_asset_board.assetsChanged.connect(self.on_assets_changed)
         self.ingest_stack.addWidget(self.page_asset_board)
 
         media_layout.addWidget(self.ingest_stack, 1)
@@ -843,6 +844,9 @@ class MainWindow(QMainWindow):
 
     def on_assets_reordered(self):
         save_project(self.project, self.project_path)
+        if hasattr(self, "sub_import_panel"):
+            self.sub_import_panel.media_items = self.page_asset_board._sources()
+            self.sub_import_panel.populate_media()
         # Mark downstream stages as outdated
         if 1 in self.stage_rail.items:
             self.stage_rail.items[1].set_status("outdated", 0)
@@ -851,6 +855,19 @@ class MainWindow(QMainWindow):
         if 8 in self.stage_rail.items:
             self.stage_rail.items[8].set_status("outdated", 0)
         self.statusbar.showMessage("Assets reordered. Downstream stages marked outdated.")
+
+    def on_assets_changed(self):
+        save_project(self.project, self.project_path)
+        from ui.components.home_view import add_recent
+        add_recent(self.project_path)
+        if hasattr(self, "sub_import_panel"):
+            self.sub_import_panel.media_items = self.page_asset_board._sources()
+            self.sub_import_panel.populate_media()
+        self._refresh_project_summary()
+        if 0 in self.stage_rail.items:
+            self.stage_rail.items[0].set_status("approved", 100)
+        self.top_bar.set_status("Saved")
+        self.statusbar.showMessage("Asset board updated")
 
     def switch_tab(self, index: int):
         names = {0: "Media & Import", 1: "Script & Segments", 2: "Shorts", 3: "Thumbnails",
@@ -1268,6 +1285,9 @@ class MainWindow(QMainWindow):
                     if path not in self.sub_import_panel.media_items:
                         self.sub_import_panel.media_items.append(path)
                 self.sub_import_panel.populate_media()
+            if hasattr(self, "page_asset_board"):
+                self.page_asset_board.project = self.project
+                self.page_asset_board.refresh()
             self._refresh_project_summary()
             self._update_title()
             self.top_bar.set_status("Saved")

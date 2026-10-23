@@ -1,250 +1,715 @@
-"""Asset Board widget with polished card padding, elided text, subtle scroll area border, and 4xN grid wrapping."""
+"""Media-pool style Asset Board: folder bins, thumbnails, filters and inspector."""
 import os
-from PySide6.QtCore import Qt, Signal, QMimeData, QRect
-from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
-    QGridLayout, QFrame, QSplitter, QTreeWidget, QTreeWidgetItem
-)
-from PySide6.QtGui import QPixmap, QDrag, QFontMetrics
+import subprocess
+import sys
+
+from PySide6.QtCore import Qt, Signal, QMimeData, QTimer, QSize, QUrl
+from PySide6.QtGui import (QColor, QDesktopServices, QDrag, QFontMetrics, QImage,
+                           QImageReader, QPainter, QPainterPath, QPixmap)
+from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QGridLayout,
+                               QHBoxLayout, QLabel, QLineEdit, QMenu, QMessageBox,
+                               QPushButton, QScrollArea, QSplitter,
+                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+
+from core.ffmpeg_utils import probe
+from ui.theme.icons import icon, icon_pixmap
 from ui.theme.tokens import TOKENS
 
-class DraggableThumbnailCard(QFrame):
-    cardSelected = Signal(object)
-    cardReordered = Signal(int, int)
+VIDEO_EXT = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
+AUDIO_EXT = (".mp3", ".wav", ".aac", ".flac", ".m4a")
+IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
 
-    def __init__(self, asset_data, index, theme="dark", parent=None):
+
+def file_kind(path):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in VIDEO_EXT:
+        return "Video"
+    if ext in AUDIO_EXT:
+        return "Audio"
+    if ext in IMAGE_EXT:
+        return "Image"
+    return "File"
+
+
+def fmt_duration(seconds):
+    seconds = max(0, int(round(seconds or 0)))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def fmt_size(size):
+    size = float(size or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return "0 B"
+
+
+class AssetCard(QFrame):
+    selected = Signal(object)
+    reordered = Signal(str, str)
+    removeRequested = Signal(str)
+    revealRequested = Signal(str)
+
+    def __init__(self, asset, index, thumb, theme="dark", parent=None):
         super().__init__(parent)
-        self.asset_data = asset_data
+        self.asset = asset
+        self.path = asset["path"]
         self.index = index
         self.theme_name = theme
-        self.setFixedSize(160, 190)
+        self.setObjectName("assetCard")
+        self.setProperty("selected", "false")
+        self.setFixedSize(168, 156)
         self.setCursor(Qt.PointingHandCursor)
         self.setAcceptDrops(True)
-        self.init_ui()
+        self._press_pos = None
+        self._thumbnail = thumb
+        self._build()
+        self.update_theme(theme)
 
-    def init_ui(self):
+    def _build(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 10, 10, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(8, 8, 8, 7)
+        layout.setSpacing(3)
 
-        self.img_lbl = QLabel()
-        self.img_lbl.setFixedSize(140, 115)
-        self.img_lbl.setAlignment(Qt.AlignCenter)
-        path = self.asset_data.get("path", "")
-        pixmap = QPixmap(path) if path else QPixmap()
-        if not pixmap.isNull():
-            self.img_lbl.setPixmap(pixmap.scaled(140, 115, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        else:
-            self.img_lbl.setText("🖼 Panel")
-            self.img_lbl.setStyleSheet("background-color: #222; border-radius: 4px; color: #888;")
+        self.img = QLabel()
+        self.img.setFixedSize(152, 84)
+        self.img.setAlignment(Qt.AlignCenter)
+        self.img.setPixmap(self._thumbnail)
+        layout.addWidget(self.img)
 
-        layout.addWidget(self.img_lbl)
+        self.type_lbl = QLabel(self.asset["type"].upper())
+        self.type_lbl.setObjectName("assetType")
+        layout.addWidget(self.type_lbl, alignment=Qt.AlignLeft)
 
-        name_str = os.path.basename(path) if path else f"Panel {self.index + 1}"
-        self.full_name = name_str
-        self.lbl_name = QLabel()
-        self.lbl_name.setAlignment(Qt.AlignCenter)
-        layout.addWidget(self.lbl_name)
+        self.name_lbl = QLabel()
+        self.name_lbl.setObjectName("assetName")
+        layout.addWidget(self.name_lbl)
 
-        self.update_theme(self.theme_name)
+        self.meta_lbl = QLabel(self.asset["summary"])
+        self.meta_lbl.setObjectName("assetMeta")
+        layout.addWidget(self.meta_lbl)
+        self._elide_name()
 
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        fm = QFontMetrics(self.lbl_name.font())
-        elided = fm.elidedText(self.full_name, Qt.ElideMiddle, 130)
-        self.lbl_name.setText(elided)
+    def _elide_name(self):
+        fm = QFontMetrics(self.name_lbl.font())
+        self.name_lbl.setText(fm.elidedText(self.asset["name"], Qt.ElideMiddle, 148))
 
-    def update_theme(self, theme: str):
+    def set_selected(self, selected):
+        self.setProperty("selected", "true" if selected else "false")
+        self.style().unpolish(self)
+        self.style().polish(self)
+
+    def update_theme(self, theme):
         self.theme_name = theme
-        c = TOKENS["color"][theme]
+        t = TOKENS.get(theme, TOKENS["dark"])
         self.setStyleSheet(f"""
-            QFrame {{
-                background-color: {c['bg_surface']};
-                border: 1px solid {c['border']};
+            QFrame#assetCard {{
+                background-color: {t["card"]};
+                border: 1px solid {t["border"]};
                 border-radius: 8px;
             }}
-            QFrame:hover {{
-                background-color: {c['bg_elevated']};
-                border: 1px solid {c['accent']};
+            QFrame#assetCard:hover {{ border-color: {t["accent"]}; }}
+            QFrame#assetCard[selected="true"] {{
+                border: 2px solid {t["accent"]};
+                background-color: {t["card_hover"]};
             }}
         """)
-        self.lbl_name.setStyleSheet(f"font-size: 11px; color: {c['text_primary']}; border: none; background: transparent;")
+        self.type_lbl.setStyleSheet(f"""
+            QLabel {{
+                color: {t["accent"]}; background: {t["card_hover"]};
+                border: 1px solid {t["border"]}; border-radius: 5px;
+                padding: 1px 5px; font-size: 8px; font-weight: 700;
+            }}
+        """)
+        self.name_lbl.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {t['text']}; background: transparent;")
+        self.meta_lbl.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            self.cardSelected.emit(self.asset_data)
-            drag = QDrag(self)
-            mime = QMimeData()
-            mime.setText(str(self.index))
-            drag.setMimeData(mime)
-            drag.exec(Qt.MoveAction)
+            self._press_pos = event.position().toPoint()
+            self.selected.emit(self.asset)
         super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (event.buttons() & Qt.LeftButton) and self._press_pos is not None:
+            if (event.position().toPoint() - self._press_pos).manhattanLength() >= QApplication.startDragDistance():
+                self._press_pos = None
+                drag = QDrag(self)
+                mime = QMimeData()
+                mime.setText(self.path)
+                drag.setMimeData(mime)
+                drag.exec(Qt.MoveAction)
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._press_pos = None
+        super().mouseReleaseEvent(event)
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasText():
             event.acceptProposedAction()
 
     def dropEvent(self, event):
-        source_idx = int(event.mimeData().text())
-        target_idx = self.index
-        if source_idx != target_idx:
-            self.cardReordered.emit(source_idx, target_idx)
+        source = event.mimeData().text()
+        if source and source != self.path:
+            self.reordered.emit(source, self.path)
         event.acceptProposedAction()
+
+    def contextMenuEvent(self, event):
+        menu = QMenu(self)
+        reveal = menu.addAction("Reveal in folder")
+        remove = menu.addAction("Remove from project")
+        chosen = menu.exec(event.globalPos())
+        if chosen == reveal:
+            self.revealRequested.emit(self.path)
+        elif chosen == remove:
+            self.removeRequested.emit(self.path)
 
 
 class AssetBoardView(QWidget):
     assetsReordered = Signal()
+    assetsChanged = Signal()
 
     def __init__(self, project, theme="dark", parent=None):
         super().__init__(parent)
         self.project = project
         self.theme_name = theme
-        self.selected_asset = None
+        self.selected_path = None
+        self._folder_filter = None
+        self._type_filter = "all"
+        self._sort_mode = "order"
+        self._columns = 3
+        self._info_cache = {}
+        self.cards = []
+        self.setAcceptDrops(True)
         self.init_ui()
+        self.update_theme(theme)
 
+    # ------------------------------------------------------------------ UI
     def init_ui(self):
-        main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(0, 0, 0, 0)
-        main_layout.setSpacing(0)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(10)
 
-        splitter = QSplitter(Qt.Horizontal)
-        splitter.setHandleWidth(1)
+        toolbar = QHBoxLayout()
+        toolbar.setSpacing(8)
+        self.search = QLineEdit()
+        self.search.setObjectName("assetSearch")
+        self.search.setPlaceholderText("Search media...")
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(230)
+        self.search.textChanged.connect(self.populate_grid)
+        toolbar.addWidget(self.search)
 
-        # Left Column (250px): Folder Tree
-        self.left_pane = QWidget()
-        l_layout = QVBoxLayout(self.left_pane)
-        l_layout.setContentsMargins(12, 12, 12, 12)
-        l_layout.setSpacing(10)
+        self.type_combo = QComboBox()
+        self.type_combo.addItem("All types", "all")
+        self.type_combo.addItem("Video", "Video")
+        self.type_combo.addItem("Image", "Image")
+        self.type_combo.addItem("Audio", "Audio")
+        self.type_combo.currentIndexChanged.connect(self._type_changed)
+        self.type_combo.setFixedWidth(110)
+        toolbar.addWidget(self.type_combo)
 
-        self.lbl_tree_title = QLabel("Project Folders")
-        l_layout.addWidget(self.lbl_tree_title)
+        self.sort_combo = QComboBox()
+        self.sort_combo.addItem("File order", "order")
+        self.sort_combo.addItem("Name", "name")
+        self.sort_combo.addItem("Type", "type")
+        self.sort_combo.setFixedWidth(110)
+        self.sort_combo.currentIndexChanged.connect(self._sort_changed)
+        toolbar.addWidget(self.sort_combo)
 
+        self.count_lbl = QLabel("")
+        self.count_lbl.setObjectName("muted")
+        toolbar.addWidget(self.count_lbl)
+        toolbar.addStretch()
+
+        self.btn_add = QPushButton("  Add media")
+        self.btn_add.setObjectName("primaryBtn")
+        self.btn_add.setCursor(Qt.PointingHandCursor)
+        self.btn_add.setIcon(icon("plus", "#ffffff", 14))
+        self.btn_add.clicked.connect(self.import_media)
+        toolbar.addWidget(self.btn_add)
+
+        self.btn_refresh = QPushButton()
+        self.btn_refresh.setObjectName("iconBtn")
+        self.btn_refresh.setFixedSize(30, 30)
+        self.btn_refresh.setToolTip("Refresh metadata and thumbnails")
+        self.btn_refresh.clicked.connect(self.refresh)
+        toolbar.addWidget(self.btn_refresh)
+        root.addLayout(toolbar)
+
+        self.splitter = QSplitter(Qt.Horizontal)
+        self.splitter.setHandleWidth(1)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.splitterMoved.connect(lambda *_: QTimer.singleShot(0, self._relayout))
+
+        # Folder bins
+        left = QWidget()
+        left.setObjectName("assetTreePane")
+        left.setMinimumWidth(150)
+        left.setMaximumWidth(220)
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(12, 10, 10, 10)
+        ll.setSpacing(6)
+        tree_title = QLabel("Project media")
+        tree_title.setObjectName("sectionTitle")
+        ll.addWidget(tree_title)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
-        self.populate_tree()
-        l_layout.addWidget(self.tree)
-        splitter.addWidget(self.left_pane)
+        self.tree.itemClicked.connect(self._tree_clicked)
+        ll.addWidget(self.tree)
+        self.splitter.addWidget(left)
 
-        # Center Area: Thumbnail Grid
-        self.center_pane = QWidget()
-        c_layout = QVBoxLayout(self.center_pane)
-        c_layout.setContentsMargins(12, 12, 12, 12)
-        c_layout.setSpacing(10)
-
-        c_layout.addWidget(QLabel("<b>Asset Grid (Drag & Drop to Reorder Panels)</b>"))
-
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(True)
+        # Asset grid
+        center = QWidget()
+        center.setObjectName("assetCenterPane")
+        cl = QVBoxLayout(center)
+        cl.setContentsMargins(12, 6, 12, 10)
+        cl.setSpacing(6)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
         self.grid_container = QWidget()
         self.grid_layout = QGridLayout(self.grid_container)
-        self.grid_layout.setSpacing(16)
-        self.scroll_area.setWidget(self.grid_container)
-        c_layout.addWidget(self.scroll_area)
-        splitter.addWidget(self.center_pane)
+        self.grid_layout.setContentsMargins(2, 2, 2, 2)
+        self.grid_layout.setSpacing(12)
+        self.grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.scroll.setWidget(self.grid_container)
+        cl.addWidget(self.scroll, 1)
+        self.splitter.addWidget(center)
 
-        # Right Column (Inspector): Metadata
-        self.right_pane = QWidget()
-        r_layout = QVBoxLayout(self.right_pane)
-        r_layout.setContentsMargins(12, 12, 12, 12)
-        r_layout.setSpacing(10)
+        # Inspector
+        self.inspector = QFrame()
+        self.inspector.setObjectName("panelCard")
+        self.inspector.setFixedWidth(268)
+        il = QVBoxLayout(self.inspector)
+        il.setContentsMargins(14, 12, 14, 12)
+        il.setSpacing(8)
+        head = QHBoxLayout()
+        title = QLabel("Inspector")
+        title.setObjectName("sectionTitle")
+        head.addWidget(title)
+        head.addStretch()
+        self.btn_close_inspector = QPushButton("✕")
+        self.btn_close_inspector.setObjectName("iconBtn")
+        self.btn_close_inspector.setFixedSize(24, 24)
+        self.btn_close_inspector.setToolTip("Close inspector")
+        self.btn_close_inspector.clicked.connect(self.hide_inspector)
+        head.addWidget(self.btn_close_inspector)
+        il.addLayout(head)
 
-        self.lbl_insp_title = QLabel("Asset Inspector")
-        self.lbl_insp_title.setStyleSheet("font-size: 14px; font-weight: bold;")
-        r_layout.addWidget(self.lbl_insp_title)
+        self.preview = QLabel()
+        self.preview.setFixedSize(240, 135)
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setObjectName("previewBox")
+        il.addWidget(self.preview)
+        self.insp_name = QLabel("")
+        self.insp_name.setObjectName("projName")
+        self.insp_name.setWordWrap(True)
+        il.addWidget(self.insp_name)
+        self.insp_meta = QLabel("")
+        self.insp_meta.setObjectName("muted")
+        self.insp_meta.setWordWrap(True)
+        il.addWidget(self.insp_meta)
+        self.insp_path = QLabel("")
+        self.insp_path.setObjectName("fieldHint")
+        self.insp_path.setWordWrap(True)
+        self.insp_path.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        il.addWidget(self.insp_path)
+        il.addStretch()
+        actions = QHBoxLayout()
+        self.btn_reveal = QPushButton("Reveal")
+        self.btn_reveal.setObjectName("ghostBtn")
+        self.btn_reveal.clicked.connect(lambda: self.reveal(self.selected_path))
+        self.btn_remove = QPushButton("Remove")
+        self.btn_remove.setObjectName("dangerBtn")
+        self.btn_remove.clicked.connect(lambda: self.remove_asset(self.selected_path))
+        actions.addWidget(self.btn_reveal)
+        actions.addWidget(self.btn_remove)
+        il.addLayout(actions)
+        self.inspector.setVisible(False)
+        self.splitter.addWidget(self.inspector)
+        self.splitter.setSizes([180, 560, 0])
+        root.addWidget(self.splitter, 1)
 
-        self.lbl_meta = QLabel("Select an asset to inspect metadata.")
-        self.lbl_meta.setWordWrap(True)
-        r_layout.addWidget(self.lbl_meta)
-        r_layout.addStretch()
-
-        splitter.addWidget(self.right_pane)
-        splitter.setSizes([240, 720, 280])
-
-        main_layout.addWidget(splitter)
+        self._populate_tree()
         self.populate_grid()
-        self.update_theme(self.theme_name)
 
-    def populate_tree(self):
+    # ------------------------------------------------------------------ data
+    def _sources(self):
+        sources = []
+        for path in getattr(self.project, "source_files", []):
+            if os.path.isdir(path):
+                sources.extend(
+                    os.path.join(path, name) for name in sorted(os.listdir(path))
+                    if name.lower().endswith(VIDEO_EXT + AUDIO_EXT + IMAGE_EXT))
+            else:
+                sources.append(path)
+        return sources
+
+    def _visible_sources(self):
+        query = self.search.text().strip().lower() if hasattr(self, "search") else ""
+        sources = []
+        for path in self._sources():
+            kind = file_kind(path)
+            if self._type_filter != "all" and kind != self._type_filter:
+                continue
+            if self._folder_filter and os.path.dirname(path) != self._folder_filter:
+                continue
+            if query and query not in os.path.basename(path).lower():
+                continue
+            sources.append(path)
+        if self._sort_mode == "name":
+            sources.sort(key=lambda p: os.path.basename(p).lower())
+        elif self._sort_mode == "type":
+            sources.sort(key=lambda p: (file_kind(p), os.path.basename(p).lower()))
+        return sources
+
+    def _info(self, path):
+        try:
+            key = (path, os.path.getmtime(path) if os.path.exists(path) else 0, self.theme_name)
+        except OSError:
+            key = (path, 0, self.theme_name)
+        if key in self._info_cache:
+            return self._info_cache[key]
+
+        info = {
+            "path": path, "name": os.path.basename(path), "type": file_kind(path),
+            "width": None, "height": None, "duration": None, "fps": None,
+            "size": os.path.getsize(path) if os.path.isfile(path) else 0,
+            "thumb": self._placeholder(file_kind(path)),
+            "summary": "",
+        }
+        if not os.path.exists(path):
+            info["type"] = "Missing"
+            info["thumb"] = self._placeholder("Missing")
+            info["summary"] = "File not found"
+            self._info_cache[key] = info
+            return info
+        if os.path.isdir(path):
+            info["type"] = "Folder"
+            info["thumb"] = self._placeholder("Folder")
+            info["summary"] = "Folder"
+            self._info_cache[key] = info
+            return info
+
+        kind = info["type"]
+        if kind == "Image":
+            reader = QImageReader(path)
+            size = reader.size()
+            if size.isValid():
+                info["width"], info["height"] = size.width(), size.height()
+            src = QPixmap(path)
+            if not src.isNull():
+                info["thumb"] = self._fit_thumb(src)
+        elif kind == "Video":
+            try:
+                meta = probe(path)
+                info["width"], info["height"] = meta.get("width"), meta.get("height")
+                info["duration"], info["fps"] = meta.get("duration"), meta.get("fps")
+            except Exception:
+                pass
+            info["thumb"] = self._video_thumb(path)
+        elif kind == "Audio":
+            try:
+                meta = probe(path)
+                info["duration"] = meta.get("duration")
+            except Exception:
+                pass
+            info["thumb"] = self._placeholder("Audio")
+        else:
+            info["thumb"] = self._placeholder("File")
+
+        bits = [kind]
+        if info["width"] and info["height"]:
+            bits.append(f"{info['width']}×{info['height']}")
+        if info["duration"]:
+            bits.append(fmt_duration(info["duration"]))
+        info["summary"] = " · ".join(bits)
+        self._info_cache[key] = info
+        return info
+
+    def _fit_thumb(self, src):
+        target = QSize(152, 84)
+        canvas = QPixmap(target)
+        canvas.fill(QColor("#171722" if self.theme_name == "dark" else "#ececf4"))
+        p = QPainter(canvas)
+        p.setRenderHint(QPainter.Antialiasing)
+        clip = QPainterPath()
+        clip.addRoundedRect(0, 0, target.width(), target.height(), 8, 8)
+        p.setClipPath(clip)
+        scaled = src.scaled(target, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+        p.drawPixmap(0, 0, scaled.copy((scaled.width() - target.width()) // 2,
+                                       (scaled.height() - target.height()) // 2,
+                                       target.width(), target.height()))
+        p.end()
+        return canvas
+
+    def _video_thumb(self, path):
+        try:
+            import cv2
+            cap = cv2.VideoCapture(path)
+            if not cap.isOpened():
+                return self._placeholder("Video")
+            cap.set(cv2.CAP_PROP_POS_FRAMES, max(0, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) / 2)))
+            ok, frame = cap.read()
+            cap.release()
+            if ok:
+                frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                h, w, _ = frame.shape
+                image = QImage(frame.data, w, h, 3 * w, QImage.Format_RGB888).copy()
+                return self._fit_thumb(QPixmap.fromImage(image))
+        except Exception:
+            pass
+        return self._placeholder("Video")
+
+    def _placeholder(self, kind):
+        target = QSize(152, 84)
+        base = "#171722" if self.theme_name == "dark" else "#ececf4"
+        canvas = QPixmap(target)
+        canvas.fill(QColor(base))
+        p = QPainter(canvas)
+        p.setRenderHint(QPainter.Antialiasing)
+        name = {"Audio": "waveform", "Folder": "folder", "Missing": "file"}.get(kind, "play" if kind == "Video" else "image")
+        pix = icon_pixmap(name, TOKENS.get(self.theme_name, TOKENS["dark"])["accent"], 26)
+        p.drawPixmap((target.width() - 26) // 2, 28, pix)
+        p.end()
+        return canvas
+
+    # ------------------------------------------------------------------ render
+    def _populate_tree(self):
         if not hasattr(self, "tree"):
             return
         self.tree.clear()
-        root = QTreeWidgetItem(self.tree, ["Project Root"])
-        sources = getattr(self.project, "source_files", [])
-        if not sources:
-            QTreeWidgetItem(root, ["No source files"])
-        folders = {}
+        sources = self._sources()
+        root = QTreeWidgetItem(self.tree, [f"All media ({len(sources)})"])
+        root.setData(0, Qt.UserRole, None)
+        groups = {}
         for path in sources:
-            folder = os.path.basename(os.path.dirname(path)) or "Source"
-            if folder not in folders:
-                folders[folder] = QTreeWidgetItem(root, [folder])
-            QTreeWidgetItem(folders[folder], [os.path.basename(path)])
+            folder = os.path.dirname(path)
+            groups.setdefault(folder, []).append(path)
+        for folder, items in sorted(groups.items()):
+            label = os.path.basename(folder) or "Project root"
+            child = QTreeWidgetItem(root, [f"{label} ({len(items)})"])
+            child.setData(0, Qt.UserRole, folder)
         self.tree.expandAll()
+        if self._folder_filter:
+            for i in range(root.childCount()):
+                child = root.child(i)
+                if child.data(0, Qt.UserRole) == self._folder_filter:
+                    self.tree.setCurrentItem(child)
+                    break
+
+    def _tree_clicked(self, item, *args):
+        self._folder_filter = item.data(0, Qt.UserRole)
+        self.populate_grid()
+
+    def _type_changed(self):
+        self._type_filter = self.type_combo.currentData()
+        self.populate_grid()
+
+    def _sort_changed(self):
+        self._sort_mode = self.sort_combo.currentData()
+        self.populate_grid()
+
+    def _columns_for_width(self):
+        width = self.scroll.viewport().width() if hasattr(self, "scroll") else 0
+        if width <= 0:
+            return 3
+        return max(1, (width + 12) // 180)
 
     def populate_grid(self):
-        self.populate_tree()
+        self._populate_tree()
         while self.grid_layout.count():
             item = self.grid_layout.takeAt(0)
-            if item.widget():
-                item.widget().deleteLater()
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+        self.cards = []
+        self._columns = self._columns_for_width()
+        sources = self._visible_sources()
+        total = len(self._sources())
+        self.count_lbl.setText(f"{len(sources)} of {total} assets" if len(sources) != total else f"{total} assets")
 
-        sources = getattr(self.project, "source_files", [])
         if not sources:
-            empty = QLabel("No assets yet.\nImport media to populate the asset board.")
+            empty = QLabel(
+                "No media yet.\nAdd files or drop them here to build the asset board."
+                if total == 0 else "No assets match the current search and filters.")
             empty.setObjectName("muted")
             empty.setAlignment(Qt.AlignCenter)
-            self.grid_layout.addWidget(empty, 0, 0)
+            empty.setWordWrap(True)
+            self.grid_layout.addWidget(empty, 0, 0, 1, max(1, self._columns))
             return
 
-        for idx, src in enumerate(sources):
-            asset = {"path": src if os.path.exists(src) else ""}
-            card = DraggableThumbnailCard(asset, idx, theme=self.theme_name)
-            card.cardSelected.connect(self.on_asset_selected)
-            card.cardReordered.connect(self.reorder_assets)
+        self.grid_layout.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        for idx, path in enumerate(sources):
+            info = self._info(path)
+            card = AssetCard(info, idx, info["thumb"], self.theme_name)
+            card.selected.connect(self.on_asset_selected)
+            card.reordered.connect(self.reorder_assets)
+            card.removeRequested.connect(self.remove_asset)
+            card.revealRequested.connect(self.reveal)
+            card.set_selected(path == self.selected_path)
+            self.cards.append(card)
+            self.grid_layout.addWidget(card, idx // self._columns, idx % self._columns)
 
-            row = idx // 4
-            col = idx % 4
-            self.grid_layout.addWidget(card, row, col)
-
-    def on_asset_selected(self, asset_data):
-        self.selected_asset = asset_data
-        path = asset_data.get("path", "")
-        name = os.path.basename(path) if path else "Unavailable asset"
-        size = "unknown"
-        if path and os.path.isfile(path):
-            pixmap = QPixmap(path)
-            if not pixmap.isNull():
-                size = f"{pixmap.width()} x {pixmap.height()} px"
-        self.lbl_meta.setText(
-            f"<b>File:</b> {name}\n<b>Path:</b> {path or '—'}\n<b>Dimensions:</b> {size}")
-
-    def reorder_assets(self, source_idx, target_idx):
-        sources = getattr(self.project, "source_files", [])
-        if not sources:
+    def _relayout(self):
+        if not hasattr(self, "scroll"):
             return
+        columns = self._columns_for_width()
+        if columns != self._columns:
+            self.populate_grid()
 
-        item = sources.pop(source_idx)
-        sources.insert(target_idx, item)
-        self.project.source_files = sources
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "scroll"):
+            QTimer.singleShot(0, self._relayout)
+
+    # ------------------------------------------------------------------ selection
+    def on_asset_selected(self, asset):
+        self.selected_path = asset["path"]
+        for card in self.cards:
+            card.set_selected(card.path == self.selected_path)
+        info = self._info(self.selected_path)
+        self.preview.setPixmap(info["thumb"].scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.insp_name.setText(info["name"])
+        details = [info["type"]]
+        if info["width"] and info["height"]:
+            details.append(f"{info['width']} × {info['height']} px")
+        if info["duration"]:
+            details.append(f"Duration {fmt_duration(info['duration'])}")
+        if info["fps"]:
+            details.append(f"{info['fps']:.0f} fps")
+        details.append(fmt_size(info["size"]))
+        self.insp_meta.setText("  ·  ".join(details))
+        self.insp_path.setText(info["path"])
+        self.inspector.setVisible(True)
+        self.splitter.setSizes([180, max(200, self.splitter.width() - 448), 268])
+        QTimer.singleShot(0, self._relayout)
+
+    def hide_inspector(self):
+        self.inspector.setVisible(False)
+        self.selected_path = None
+        for card in self.cards:
+            card.set_selected(False)
+        QTimer.singleShot(0, self._relayout)
+
+    # ------------------------------------------------------------------ actions
+    def import_media(self):
+        files, _ = QFileDialog.getOpenFileNames(
+            self, "Add media to project", "",
+            "Media Files (*.mp4 *.avi *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp *.bmp)")
+        if files:
+            self.add_assets(files)
+
+    def add_assets(self, files):
+        current = self._sources()
+        added = [f for f in files if os.path.isfile(f) and f not in current]
+        if not added:
+            return
+        self.project.source_files = current + added
+        kinds = {file_kind(p) for p in self.project.source_files}
+        if kinds and kinds <= {"Image"}:
+            self.project.source_type = "comic"
+        elif "Video" in kinds:
+            self.project.source_type = "anime"
+        self._info_cache.clear()
+        self.assetsChanged.emit()
         self.populate_grid()
-        self.assetsReordered.emit()
+        self._populate_tree()
 
+    def remove_asset(self, path):
+        if not path:
+            return
+        choice = QMessageBox.question(
+            self, "Remove asset",
+            f"Remove '{os.path.basename(path)}' from the project?\n\nThe file will not be deleted from disk.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if choice != QMessageBox.Yes:
+            return
+        sources = [p for p in self._sources() if os.path.abspath(p) != os.path.abspath(path)]
+        self.project.source_files = sources
+        self.selected_path = None
+        self.inspector.setVisible(False)
+        self.assetsChanged.emit()
+        self.populate_grid()
+
+    def reorder_assets(self, source_path, target_path):
+        sources = self._sources()
+        if source_path not in sources or target_path not in sources:
+            return
+        src_idx = sources.index(source_path)
+        tgt_idx = sources.index(target_path)
+        sources.pop(src_idx)
+        sources.insert(tgt_idx, source_path)
+        self.project.source_files = sources
+        self.assetsReordered.emit()
+        self.populate_grid()
+
+    def reveal(self, path):
+        if not path:
+            return
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+        else:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(os.path.dirname(path)))
+
+    def refresh(self):
+        self._info_cache.clear()
+        self.populate_grid()
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        files = [u.toLocalFile() for u in event.mimeData().urls() if u.isLocalFile()]
+        if files:
+            self.add_assets(files)
+            event.acceptProposedAction()
+
+    # ------------------------------------------------------------------ theme
     def update_theme(self, theme: str):
         self.theme_name = theme
-        c = TOKENS["color"][theme]
-
-        self.setStyleSheet(f"background-color: {c['bg_base']};")
-        self.left_pane.setStyleSheet(f"background-color: {c['bg_elevated']}; border-right: 1px solid {c['border']};")
-        self.center_pane.setStyleSheet(f"background-color: {c['bg_base']};")
-        self.right_pane.setStyleSheet(f"background-color: {c['bg_surface']}; border-left: 1px solid {c['border']};")
-
-        self.scroll_area.setStyleSheet(f"QScrollArea {{ background-color: {c['bg_base']}; border: 1px solid {c['border']}; border-radius: 6px; }}")
-
-        self.lbl_tree_title.setStyleSheet(f"font-size: 13px; font-weight: bold; color: {c['text_primary']};")
-        self.lbl_insp_title.setStyleSheet(f"font-size: 14px; font-weight: bold; color: {c['text_primary']};")
-        self.lbl_meta.setStyleSheet(f"font-size: 12px; color: {c['text_secondary']}; line-height: 140%;")
-        self.tree.setStyleSheet(f"background-color: {c['bg_elevated']}; color: {c['text_primary']}; border: none;")
-
-        for i in range(self.grid_layout.count()):
-            w = self.grid_layout.itemAt(i).widget()
-            if isinstance(w, DraggableThumbnailCard):
-                w.update_theme(theme)
+        self._info_cache.clear()
+        t = TOKENS.get(theme, TOKENS["dark"])
+        self.setStyleSheet(f"""
+            QWidget#assetTreePane {{
+                background-color: {t["panel"]};
+                border-right: 1px solid {t["border"]};
+            }}
+            QWidget#assetCenterPane {{ background: transparent; }}
+            QLineEdit#assetSearch {{ max-width: 230px; }}
+            QTreeWidget {{
+                background: transparent; border: none; color: {t["text"]};
+            }}
+            QTreeWidget::item {{
+                padding: 5px 4px; border-radius: 5px; color: {t["muted"]};
+            }}
+            QTreeWidget::item:selected {{
+                background: {t["card_hover"]}; color: {t["accent"]};
+            }}
+            QTreeWidget::item:hover {{ background: {t["card"]}; }}
+        """)
+        self.search.setStyleSheet(f"""
+            QLineEdit {{
+                background: {t["card"]}; color: {t["text"]}; border: 1px solid {t["border"]};
+                border-radius: 7px; padding: 6px 9px;
+            }}
+            QLineEdit:focus {{ border-color: {t["accent"]}; }}
+        """)
+        self.btn_refresh.setIcon(icon("refresh", t["muted"], 15))
+        self.insp_name.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {t['text']}; background: transparent;")
+        self.insp_meta.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
+        self.insp_path.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")
+        self.preview.setStyleSheet(f"""
+            QLabel {{
+                background: {t["card"]}; border: 1px dashed {t["border"]};
+                border-radius: 7px; color: {t["muted"]};
+            }}
+        """)
+        self.btn_add.setIcon(icon("plus", "#ffffff", 14))
+        for card in self.cards:
+            card.update_theme(theme)
+        self.populate_grid()

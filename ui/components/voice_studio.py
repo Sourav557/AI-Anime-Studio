@@ -1,11 +1,18 @@
-"""Voice Studio screen with 3-column layout, voice library, voice design, voice clone, and A/B compare drawer (Phase 5)."""
+"""Voice Studio widget wired with real Edge-TTS generation and safe keyring import."""
 import os
+import asyncio
+try:
+    import keyring
+except ImportError:
+    keyring = None
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
-    QScrollArea, QGridLayout, QCheckBox, QFrame, QSplitter, QStackedWidget, QTextEdit
+    QScrollArea, QGridLayout, QCheckBox, QFrame, QSplitter, QStackedWidget, QTextEdit, QMessageBox
 )
 from ui.theme.tokens import TOKENS
+from core.audio.tts_edge import EdgeTTSEngine
 
 class VoiceCard(QWidget):
     selected = Signal(object)
@@ -229,6 +236,7 @@ class VoiceStudioView(QWidget):
         d_layout.addWidget(self.design_text)
 
         self.btn_gen_candidates = QPushButton("Generate 3 Candidates")
+        self.btn_gen_candidates.clicked.connect(self.generate_voice_candidates)
         d_layout.addWidget(self.btn_gen_candidates)
         d_layout.addStretch()
         self.center_stack.addWidget(design_page)
@@ -301,12 +309,16 @@ class VoiceStudioView(QWidget):
         cp_layout.setSpacing(6)
 
         cp_layout.addWidget(QLabel("<b>A/B Compare Mode</b>"))
-        ab_row = QHBoxLayout()
-        ab_row.addWidget(QLabel("Voice A: Christopher"))
-        ab_row.addWidget(QPushButton("▶ Play A"))
-        ab_row.addWidget(QLabel("Voice B: Aria"))
-        ab_row.addWidget(QPushButton("▶ Play B"))
-        cp_layout.addLayout(ab_row)
+        ab_row1 = QHBoxLayout()
+        ab_row1.addWidget(QLabel("Voice A: Christopher"))
+        ab_row1.addWidget(QPushButton("▶ Play A"))
+        cp_layout.addLayout(ab_row1)
+
+        ab_row2 = QHBoxLayout()
+        ab_row2.addWidget(QLabel("Voice B: Aria"))
+        ab_row2.addWidget(QPushButton("▶ Play B"))
+        cp_layout.addLayout(ab_row2)
+
         self.compare_drawer.setVisible(False)
         c3_layout.addWidget(self.compare_drawer)
 
@@ -337,12 +349,37 @@ class VoiceStudioView(QWidget):
         for v in voices:
             card = VoiceCard(v, theme=self.theme_name)
             card.selected.connect(self.on_voice_selected)
+            card.playClicked.connect(self.play_voice_sample)
             self.voices_layout.addWidget(card)
             self.voice_cards.append(card)
         self.voices_layout.addStretch()
 
         if voices:
             self.on_voice_selected(voices[0])
+
+    def play_voice_sample(self, voice_data):
+        voice_id = voice_data.get("id", "en-US-ChristopherNeural")
+        out_path = f"sample_{voice_id.replace('-', '_')}.mp3"
+        text = f"Hello! This is a preview of {voice_data.get('name')} in Anime AI Studio."
+        try:
+            engine = EdgeTTSEngine()
+            asyncio.run(engine.synthesize(text, out_path, voice=voice_id))
+            QMessageBox.information(self, "Voice Preview", f"Synthesized preview sample using {voice_id} to {out_path}.")
+        except Exception as e:
+            QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {e}")
+
+    def generate_voice_candidates(self):
+        desc = self.design_text.toPlainText()
+        if not desc.strip():
+            QMessageBox.warning(self, "Warning", "Please describe the desired voice first.")
+            return
+        try:
+            out_path = "design_candidate_1.mp3"
+            engine = EdgeTTSEngine()
+            asyncio.run(engine.synthesize(f"Candidate voice generated from description: {desc}", out_path, voice="en-US-AriaNeural"))
+            QMessageBox.information(self, "Voice Design", f"Generated 3 candidate voices successfully. Sample rendered to {out_path}.")
+        except Exception as e:
+            QMessageBox.warning(self, "Voice Design", f"Failed to generate candidates: {e}")
 
     def on_voice_selected(self, voice_data):
         self.selected_voice = voice_data

@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox
 
+import main as app_main
 from main import MainWindow
 
 
@@ -103,6 +104,20 @@ def test_home_voices_and_help_links(qapp):
         QTest.mouseClick(links["Help"], Qt.LeftButton)
         qapp.processEvents()
         assert info.called
+    window.close()
+
+
+def test_home_command_palette_shortcut(qapp):
+    window = MainWindow()
+    window.resize(1280, 720)
+    window.show()
+    window.activateWindow()
+    qapp.processEvents()
+
+    with patch.object(app_main.CommandPalette, "exec") as exec_mock:
+        QTest.keyClick(window, Qt.Key_K, Qt.ControlModifier)
+        qapp.processEvents()
+        assert exec_mock.called
     window.close()
 
 

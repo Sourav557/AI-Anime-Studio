@@ -149,6 +149,8 @@ class MainWindow(QMainWindow):
         self.home_view.newProjectClicked.connect(self.on_home_new_project)
         self.home_view.openProjectClicked.connect(self.on_home_open_project)
         self.home_view.settingsClicked.connect(self.on_home_settings)
+        self.home_view.voicesClicked.connect(self.on_home_voices)
+        self.home_view.helpClicked.connect(self.on_home_help)
         self.home_view.projectSelected.connect(self.on_home_project_selected)
         self.home_view.themeChanged.connect(self.on_home_theme_changed)
         self.home_view.filesDropped.connect(self.on_home_files_dropped)
@@ -203,6 +205,22 @@ class MainWindow(QMainWindow):
         self.transition_to_main_editor()
         self.switch_tab(6)
 
+    def on_home_voices(self):
+        self.transition_to_main_editor()
+        self.switch_tab(7)
+
+    def on_home_help(self):
+        QMessageBox.information(
+            self,
+            "Anime AI Studio - Help",
+            "Quick start\n\n"
+            "1. Pick Video recap, Comic recap, or Shorts.\n"
+            "2. Click New Project and import your source.\n"
+            "3. Use the left pipeline to generate script, voice, and render.\n\n"
+            "Ctrl+K opens the command palette. Settings and API keys configures "
+            "your LLM provider and voice.",
+        )
+
     def on_home_diagnostics(self):
         self.transition_to_main_editor()
         self.switch_tab(5)
@@ -243,6 +261,7 @@ class MainWindow(QMainWindow):
         self.init_main_editor()
 
     def init_main_editor(self):
+        self.statusbar = self.statusBar()
         root_widget = QWidget()
         root_layout = QVBoxLayout(root_widget)
         root_layout.setContentsMargins(0, 0, 0, 0)

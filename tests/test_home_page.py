@@ -1,8 +1,12 @@
 """Integration test for the redesigned launcher and light/dark switch."""
+import os
 import sys
+from unittest.mock import patch
 
 import pytest
-from PySide6.QtWidgets import QApplication, QFrame, QLabel
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFrame, QLabel, QMessageBox
 
 from main import MainWindow
 
@@ -53,3 +57,44 @@ def test_home_theme_switch_and_editor_transition(qapp):
     window.switch_tab(8)
     assert window.stack.currentIndex() == 8
     window.close()
+
+
+def test_home_voices_and_help_links(qapp):
+    window = MainWindow()
+    window.resize(1280, 720)
+    window.show()
+    qapp.processEvents()
+    links = {button.text(): button for button in window.home_view.links}
+
+    QTest.mouseClick(links["Voices"], Qt.LeftButton)
+    qapp.processEvents()
+    assert window.stack.currentIndex() == 7
+    window.close()
+
+    window = MainWindow()
+    window.resize(1280, 720)
+    window.show()
+    qapp.processEvents()
+    links = {button.text(): button for button in window.home_view.links}
+    with patch.object(QMessageBox, "information") as info:
+        QTest.mouseClick(links["Help"], Qt.LeftButton)
+        qapp.processEvents()
+        assert info.called
+    window.close()
+
+
+def test_home_drop_opens_editor(qapp):
+    dropped = os.path.abspath("samples/comic_pages/page_1.jpg")
+    with patch("main.save_project"):
+        window = MainWindow()
+        window.resize(1280, 720)
+        window.show()
+        qapp.processEvents()
+        window.home_view.filesDropped.emit([dropped])
+        qapp.processEvents()
+
+        assert window.stack.count() == 9
+        assert window.project.source_type == "comic"
+        assert dropped in window.sub_import_panel.media_items
+        assert window.statusbar is not None
+        window.close()

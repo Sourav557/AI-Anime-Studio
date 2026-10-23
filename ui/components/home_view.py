@@ -433,6 +433,8 @@ class HomeView(QWidget):
     newProjectClicked = Signal()
     openProjectClicked = Signal()
     settingsClicked = Signal()
+    voicesClicked = Signal()
+    helpClicked = Signal()
     projectSelected = Signal(str)
     themeChanged = Signal(str)
     filesDropped = Signal(list)
@@ -607,8 +609,8 @@ class HomeView(QWidget):
         links.setSpacing(24)
         self.links = []
         for name, label, sig in (("sliders", "Settings and API keys", self.settingsClicked),
-                                 ("mic", "Voices", self.settingsClicked),
-                                 ("help", "Help", None)):
+                                 ("mic", "Voices", self.voicesClicked),
+                                 ("help", "Help", self.helpClicked)):
             b = QPushButton(label)
             b.setObjectName("link")
             b.setCursor(Qt.PointingHandCursor)

@@ -165,6 +165,11 @@ class ImportPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
 
         lw = QListWidget()
+        lw.setAcceptDrops(True)
+        lw.setDragDropMode(QListWidget.DropOnly)
+        lw.dragEnterEvent = lambda e: e.acceptProposedAction() if e.mimeData().hasUrls() else e.ignore()
+        lw.dropEvent = self.dropEvent
+
         lw.setViewMode(QListWidget.IconMode if self.current_view_mode == "grid" else QListWidget.ListMode)
         lw.setResizeMode(QListWidget.Adjust)
         lw.setMovement(QListWidget.Static)

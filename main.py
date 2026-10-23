@@ -150,12 +150,6 @@ class MainWindow(QMainWindow):
         root_layout.addWidget(self.home_view)
         self.setCentralWidget(root_widget)
 
-        self.statusbar = QStatusBar()
-        self.statusbar.setFixedHeight(20)
-        self.statusbar.setStyleSheet("background-color: #0A0A0C; color: #555555; font-size: 11px; padding-left: 6px;")
-        self.setStatusBar(self.statusbar)
-        self.statusbar.showMessage("v1.0.0  •  Ready (Press Ctrl+K for Command Palette)")
-
     def on_home_new_project(self):
         self.project = Project()
         save_project(self.project, "project.json")

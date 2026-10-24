@@ -209,7 +209,9 @@ class ScriptStudioView(QWidget):
 
             beat = QTableWidgetItem(seg.analysis or "Not analyzed")
             beat.setFlags(Qt.ItemIsSelectable | Qt.ItemIsEnabled)
-            beat.setToolTip(seg.analysis or "Analyze the source to fill this beat.")
+            confidence = (f"\n\nConfidence: {seg.analysis_confidence:.0%}"
+                          if seg.analysis_confidence is not None else "")
+            beat.setToolTip((seg.analysis or "Analyze the source to fill this beat.") + confidence)
             self.table.setItem(row, 2, beat)
 
             narr = QTableWidgetItem(seg.narration or "")
@@ -246,7 +248,7 @@ class ScriptStudioView(QWidget):
         }.get(provider, provider.title())
         detector = ("Comic panels · OpenCV gutter detection"
                     if self.project.source_type == "comic"
-                    else "Video shots · PySceneDetect")
+                    else "Video shots · PySceneDetect · 3-frame sampling")
         self.engine_lbl.setText(f"Analysis engine: {vision}   ·   {detector}")
 
     def _paint_row(self, row, seg, narration):
@@ -266,6 +268,8 @@ class ScriptStudioView(QWidget):
             status, color = "Empty", danger
         elif words > budget * 1.2 or (duration and read > duration * 1.15):
             status, color = "Check", warning
+        elif seg.analysis_confidence is not None and seg.analysis_confidence < 0.4:
+            status, color = "Low conf", warning
         elif seg.user_edited:
             status, color = "Edited", QColor(t["accent"])
         else:

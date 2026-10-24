@@ -15,7 +15,19 @@
 
 The app does **not** currently use YOLO.
 
-Video ingestion takes one midpoint frame per detected scene. Comic/PDF ingestion slices the page into panels and sends each panel image to the vision provider.
+Video ingestion now samples **3 frames per detected scene** (start/middle/end region). Comic/PDF ingestion uses a confidence-scored OpenCV panel detector and sends each panel to the vision provider. The provider must return structured JSON: summary, characters, action, location, emotion, importance, and confidence.
+
+## Implemented foundation
+
+- `core/perception/schema.py` — validated `SceneAnalysis` JSON with confidence.
+- `core/ai/analysis.py` — multi-frame sampling and structured analysis.
+- `core/perception/panels.py` — `PanelDetector` interface, `PanelBox`, confidence-scored OpenCV backend, crop output.
+- `core/perception/evaluation.py` — panel IoU/F1, shot-boundary F1, analysis coverage metrics.
+- `Segment.analysis_data`, `analysis_confidence`, `panel_confidence`, and `panel_bbox` are persisted.
+- Low-confidence analysis or panel crops are flagged in Script Studio.
+- The Script Studio engine line reports the active model and detector.
+
+This is the foundation for a learned backend. It does not claim that YOLOX or SAM2 are trained or shipped.
 
 ## Is YOLO the right choice for comic panels?
 
@@ -63,27 +75,66 @@ YOLO is not the right tool for shot-boundary detection.
 
 The configured multimodal LLM is the right layer. For local/offline use, **Qwen2.5-VL-7B-Instruct** is Apache-2.0 and supports image/video understanding. API providers (Claude/GPT-4o) are still the highest-quality option for nuanced anime recaps.
 
+## Can we train our own models?
+
+Yes, but not by training one giant model on the whole app. We should fine-tune specialist components and keep the pipeline orchestration separate.
+
+| Component | Training approach | Data needed |
+|---|---|---|
+| Panel detector | Fine-tune YOLOX detector | Manga/comic pages with panel boxes; Manga109-Seg, eBDtheque, plus our own corrections |
+| Panel mask refinement | Fine-tune or prompt SAM 2.1 | Panel boxes and masks |
+| Shot detector | Fine-tune TransNetV2 | Anime episodes with shot-boundary timestamps |
+| OCR | Use/fine-tune manga-ocr or PaddleOCR | Manga pages with text transcriptions |
+| Character ID | Train embeddings/classifier on character crops | Labeled character faces/bodies |
+| Scene understanding | Structured prompting, then LoRA fine-tune Qwen2.5-VL | Frames + verified structured scene facts |
+| Narration | Prompt first; later LoRA on approved scripts | Source beat + approved narration pairs |
+
+What is required:
+
+1. **A golden dataset.** At least 20–50 episodes and 100–200 chapters, manually annotated for shots, panels, reading order, characters, OCR, and story facts.
+2. **A correction loop.** User corrections must be exportable as training labels.
+3. **GPU training.** YOLOX/SAM2/TransNetV2 can train on a single 12–24 GB GPU; Qwen2.5-VL LoRA needs a larger GPU or cloud.
+4. **Evaluation before shipping.** A model that is not better on the benchmark is not promoted.
+5. **License review.** YOLOX, SAM2, TransNetV2, and Qwen2.5-VL fit the permissive path; Ultralytics YOLO requires a commercial license.
+
+We should **not** train from scratch. Fine-tune pretrained models.
+
 ## Recommended roadmap
 
-### Phase 1 — keep the reliable baseline
+### Phase 1 — reliable foundation (done)
 
 - PySceneDetect for video cuts.
-- OpenCV gutters for webtoon/comic panels.
-- Claude/GPT-4o/Qwen-VL for understanding.
-- Validate every segment and let the user correct it in Script Studio.
+- Three-frame sampling per scene.
+- Structured, confidence-scored analysis.
+- OpenCV confidence-scored panel detector.
+- Benchmark metrics and low-confidence review flags.
+- Script Studio correction and approval workflow.
 
-### Phase 2 — learned comic layout (optional backend)
+### Phase 2 — data and benchmark
 
-- Add a pluggable `PanelDetector` interface.
-- Ship YOLOX (Apache-2.0) weights trained on licensed manga data.
+- Build a golden set of videos/chapters with ground truth.
+- Export human corrections into a training dataset.
+- Add baseline scores for shots, panels, OCR, and structured analysis.
+- Do this before adding YOLOX/SAM2; otherwise we cannot prove improvement.
+
+### Phase 3 — learned comic layout
+
+- Add YOLOX (Apache-2.0) weights trained on licensed manga data.
 - Add SAM 2.1 refinement for irregular panels.
 - Keep OpenCV as automatic fallback when the model is unavailable or low-confidence.
 
-### Phase 3 — stronger video analysis
+### Phase 4 — stronger video analysis
 
 - Optional TransNetV2 shot detector.
-- Multi-frame sampling per scene (beginning/middle/end) rather than one midpoint frame.
+- Begin/middle/end sampling is implemented; extend to event-aware keyframes.
+- Add ASR/subtitle and OCR context.
 - Local Qwen2.5-VL option for offline analysis.
+
+### Phase 5 — character and story graph
+
+- Character crop detection and DINOv2 embeddings.
+- Character tracking across scenes.
+- Structured story graph and factuality checks before narration.
 
 ### Do not do
 

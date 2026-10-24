@@ -34,6 +34,15 @@ def validate_script(project: Project) -> List[ScriptIssue]:
             issues.append(ScriptIssue(
                 seg.id, "warning", "missing_analysis",
                 f"Segment {seg.id} has no visual analysis; the narration may drift from the source."))
+        elif seg.analysis_confidence is not None and seg.analysis_confidence < 0.4:
+            issues.append(ScriptIssue(
+                seg.id, "warning", "low_confidence",
+                f"Segment {seg.id} has low analysis confidence "
+                f"({seg.analysis_confidence:.0%}); verify the beat."))
+        if seg.panel_confidence is not None and seg.panel_confidence < 0.4:
+            issues.append(ScriptIssue(
+                seg.id, "warning", "low_panel_confidence",
+                f"Segment {seg.id} used a low-confidence panel crop; verify the panel."))
         if not narration:
             issues.append(ScriptIssue(
                 seg.id, "error", "empty_narration", f"Segment {seg.id} has no narration."))

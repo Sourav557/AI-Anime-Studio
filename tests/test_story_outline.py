@@ -40,4 +40,8 @@ def test_analyze_segments_with_image():
         id=1, visual=Visual(type="image", file=panel, start=0.0, end=5.0),
         analysis="", word_budget=12))
     analyze_segments(project, MockLLMProvider())
-    assert project.segments[0].analysis == "Mocked image analysis."
+    segment = project.segments[0]
+    assert segment.analysis == "Mocked image analysis."
+    assert segment.analysis_data["location"] == "Arena"
+    assert segment.analysis_confidence == 0.8
+    assert segment.characters == ["Hero"]

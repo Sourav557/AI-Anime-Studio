@@ -19,8 +19,8 @@ def qapp():
 
 def test_write_narration_auto_prepares_long_video(qapp, monkeypatch):
     monkeypatch.setattr(
-        "core.ai.analysis._frame_for_segment",
-        lambda segment: "samples/comic_pages/page_1.jpg")
+        "core.ai.analysis._frames_for_segment",
+        lambda segment, frame_count=3: ["samples/comic_pages/page_1.jpg"])
     path = os.path.abspath("qa_worker_script.json")
     project = Project(name="worker-script")
     project.source_files = [os.path.abspath("samples/test.mp4")]
@@ -42,8 +42,8 @@ def test_write_narration_auto_prepares_long_video(qapp, monkeypatch):
 
 def test_analyze_long_video_auto_ingests(qapp, monkeypatch):
     monkeypatch.setattr(
-        "core.ai.analysis._frame_for_segment",
-        lambda segment: "samples/comic_pages/page_1.jpg")
+        "core.ai.analysis._frames_for_segment",
+        lambda segment, frame_count=3: ["samples/comic_pages/page_1.jpg"])
     path = os.path.abspath("qa_worker_analyze.json")
     project = Project(name="worker-analyze")
     project.source_files = [os.path.abspath("samples/test.mp4")]

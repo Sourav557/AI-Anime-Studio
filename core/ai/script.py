@@ -28,7 +28,10 @@ class MockLLMProvider(LLMProvider):
         return "The hero steps forward into the unknown arena, ready for intense battle."
 
     def generate_with_images(self, prompt: str, image_paths: List[str], system_prompt: Optional[str] = None) -> str:
-        return "Mocked image analysis."
+        return (
+            '{"summary": "Mocked image analysis.", "characters": ["Hero"], '
+            '"action": "The hero enters.", "location": "Arena", '
+            '"emotion": "Determined", "importance": 0.7, "confidence": 0.8}')
 
 def get_provider(provider_name: str, model: Optional[str] = None) -> LLMProvider:
     name = provider_name.lower()

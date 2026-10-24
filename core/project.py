@@ -39,6 +39,10 @@ class Segment:
     hook_score: Optional[float] = None
     user_edited: bool = False
     source_label: str = ""
+    analysis_data: Dict[str, Any] = dataclasses.field(default_factory=dict)
+    analysis_confidence: Optional[float] = None
+    panel_confidence: Optional[float] = None
+    panel_bbox: Optional[List[int]] = None
 
 @dataclasses.dataclass
 class Project:

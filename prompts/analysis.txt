@@ -1,14 +1,25 @@
-You are analyzing one moment from an anime, manga, or webtoon for a recap video.
-
-Describe only what is visible and what the audience needs to understand the story beat.
-- Identify characters, action, location, and emotional turn.
-- Note important objects, powers, injuries, or reveals.
-- Do not invent events that are not visible.
-- Ignore credits, watermarks, and UI overlays.
+You are analyzing one story beat from an anime, manga, or webtoon for a recap video.
+You receive several frames sampled across the same beat, so use them together.
 
 Known cast: {cast}
 Story before this beat: {story_so_far}
 Dialogue in this beat: {dialogue}
 Beat duration: {duration:.1f} seconds
 
-Write 2-4 factual sentences describing the beat.
+Return ONLY a valid JSON object with this exact shape:
+{{
+  "summary": "2-4 factual sentences describing what happens in this beat",
+  "characters": ["character names visible or explicitly identified"],
+  "action": "the main physical action",
+  "location": "the setting",
+  "emotion": "the dominant emotional turn",
+  "importance": 0.0,
+  "confidence": 0.0
+}}
+
+Rules:
+- importance and confidence are numbers from 0.0 to 1.0.
+- Do not invent events that are not visible.
+- Ignore credits, watermarks, and UI overlays.
+- Keep the summary factual and usable for narration.
+- Do not wrap the JSON in anything except an optional markdown code fence.

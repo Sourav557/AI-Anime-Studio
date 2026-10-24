@@ -3,7 +3,7 @@ import logging
 import os
 from typing import Callable, List, Optional
 
-from core.ingest_comic import slice_panels_from_image
+from core.ingest_comic import slice_panels_with_boxes
 from core.ingest_video import ingest_video
 from core.pdf_ingest import pdf_to_images
 from core.project import Audio, Dialogue, Project, Segment, Visual
@@ -71,9 +71,9 @@ def _comic_segments(
     chapter = os.path.basename(os.path.dirname(page)) or source_label
     out_dir = os.path.join(
         "samples", "panels", f"src{source_index:02d}_{chapter}_{stem}_p{page_index:03d}")
-    panels = slice_panels_from_image(page, out_dir)
+    panels, boxes = slice_panels_with_boxes(page, out_dir)
     segments = []
-    for index, panel in enumerate(panels, start=start_id):
+    for index, (panel, box) in enumerate(zip(panels, boxes), start=start_id):
         segments.append(Segment(
             id=index,
             visual=Visual(type="image", file=panel, start=0.0, end=5.0),
@@ -81,6 +81,8 @@ def _comic_segments(
             narration="",
             word_budget=15,
             source_label=f"{source_label} · page {page_index}",
+            panel_confidence=box.confidence,
+            panel_bbox=[box.x, box.y, box.width, box.height],
         ))
     return segments
 

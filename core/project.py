@@ -43,6 +43,7 @@ class Segment:
     analysis_confidence: Optional[float] = None
     panel_confidence: Optional[float] = None
     panel_bbox: Optional[List[int]] = None
+    ocr_text: str = ""
 
 @dataclasses.dataclass
 class Project:

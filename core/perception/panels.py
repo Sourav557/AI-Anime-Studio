@@ -9,6 +9,8 @@ from typing import List, Optional, Protocol, Tuple
 
 import cv2
 
+from core.perception.calibration import ConfidenceCalibrator
+
 logger = logging.getLogger(__name__)
 
 
@@ -93,19 +95,37 @@ class CommandPanelDetector:
             ) from exc
 
 
+class CalibratedPanelDetector:
+    def __init__(self, base: PanelDetector, calibrator: ConfidenceCalibrator):
+        self.base = base
+        self.calibrator = calibrator
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        boxes = self.base.detect(image_path, min_height=min_height)
+        for box in boxes:
+            box.confidence = self.calibrator.calibrate(box.confidence)
+        return boxes
+
+
 def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
     settings = settings or {}
     backend = str(settings.get("panel_backend", "opencv")).lower()
     if backend in ("", "opencv", "gutter"):
-        return OpenCVGutterDetector()
-    if backend in ("yolox", "sam2", "learned", "command"):
+        detector: PanelDetector = OpenCVGutterDetector()
+    elif backend in ("yolox", "sam2", "learned", "command"):
         command = settings.get("panel_command")
         if not command:
             raise ValueError(
                 f"panel_backend={backend} requires settings['panel_command'] "
                 "pointing to a local YOLOX/SAM2 JSON wrapper.")
-        return CommandPanelDetector(command)
-    raise ValueError(f"Unknown panel backend: {backend}")
+        detector = CommandPanelDetector(command)
+    else:
+        raise ValueError(f"Unknown panel backend: {backend}")
+    calibration_path = settings.get("panel_calibration")
+    if calibration_path and os.path.exists(calibration_path):
+        detector = CalibratedPanelDetector(
+            detector, ConfidenceCalibrator.load(calibration_path))
+    return detector
 
 
 def crop_panels(image_path: str, output_dir: str, boxes: List[PanelBox]) -> List[str]:

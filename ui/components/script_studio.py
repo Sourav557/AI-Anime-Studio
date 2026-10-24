@@ -247,12 +247,17 @@ class ScriptStudioView(QWidget):
 
     def _update_engine_label(self):
         provider = str(self.project.settings.get("llm", "anthropic")).lower()
-        vision = {
-            "anthropic": "Claude 3.5 Sonnet vision (Anthropic)",
-            "openai": "GPT-4o vision (OpenAI)",
-            "ollama": "Ollama vision model (local)",
-            "mock": "Mock provider (test only)",
-        }.get(provider, provider.title())
+        model = self.project.settings.get("model")
+        if provider == "anthropic":
+            vision = f"{model or 'claude-sonnet-5-5'} (Anthropic)"
+        elif provider == "openai":
+            vision = f"{model or 'gpt-4o'} (OpenAI)"
+        elif provider == "ollama":
+            vision = f"{model or 'qwen2.5vl:7b'} (Ollama)"
+        elif provider == "mock":
+            vision = "Mock provider (test only)"
+        else:
+            vision = provider.title()
         if self.project.source_type == "comic":
             panel_backend = str(self.project.settings.get("panel_backend", "opencv")).lower()
             detector = ("Comic panels · OpenCV gutter detection"

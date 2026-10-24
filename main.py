@@ -23,7 +23,7 @@ from core.ingest_video import ingest_video
 from core.transcribe import transcribe_project_segments
 from core.ai.analysis import analyze_segments
 from core.ai.script import (
-    generate_segment_narration, generate_story_outline, get_provider,
+    DEFAULT_MODELS, generate_segment_narration, generate_story_outline, get_provider,
     rewrite_segment_narration,
 )
 from core.ingest_sources import ingest_project_sources
@@ -48,6 +48,13 @@ from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
 from ui.components.script_studio import ScriptStudioView
 from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
+
+VISION_MODEL_CHOICES = {
+    "anthropic": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+    "openai": ["gpt-4o", "gpt-4.1", "gpt-5.4"],
+    "ollama": ["qwen2.5vl:7b", "llama3.2-vision:11b", "llava:latest", "gemma3:12b"],
+    "mock": ["mock"],
+}
 
 APP_ROOT = Path(__file__).resolve().parent
 APP_ICON_PATH = APP_ROOT / "ui" / "assets" / "app_icon.ico"
@@ -80,7 +87,7 @@ class WorkerThread(QThread):
                     transcribe_project_segments(self.project)
 
                 prog(40.0)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 if any(not seg.analysis.strip() for seg in self.project.segments):
                     analyze_segments(self.project, provider, prog)
                 if not self.project.settings.get("story_outline"):
@@ -118,7 +125,7 @@ class WorkerThread(QThread):
                 if not self.project.segments:
                     ingest_project_sources(self.project, prog)
                     save_project(self.project, self.project_path)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 analyze_segments(self.project, provider, prog)
                 self.project.settings["script_approved"] = False
                 save_project(self.project, self.project_path)
@@ -130,7 +137,7 @@ class WorkerThread(QThread):
                     ingest_project_sources(self.project, prog)
                     save_project(self.project, self.project_path)
                 prog(20.0)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 if any(not seg.analysis.strip() for seg in self.project.segments):
                     analyze_segments(self.project, provider, prog)
                 generate_story_outline(self.project, provider)
@@ -144,7 +151,7 @@ class WorkerThread(QThread):
                     ingest_project_sources(self.project, prog)
                     save_project(self.project, self.project_path)
                 prog(20.0)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 if any(not seg.analysis.strip() for seg in self.project.segments):
                     analyze_segments(self.project, provider, prog)
                 if not self.project.settings.get("story_outline"):
@@ -159,7 +166,7 @@ class WorkerThread(QThread):
             elif self.task_type == "rewrite":
                 if not isinstance(self.extra_arg, dict):
                     raise ValueError("Rewrite requires segment ids and feedback.")
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 count = rewrite_segment_narration(
                     self.project, provider,
                     self.extra_arg.get("ids", []),
@@ -174,7 +181,7 @@ class WorkerThread(QThread):
                 if not self.project.settings.get("script_approved"):
                     raise ValueError("Approve the script in Script Studio before generating voice.")
                 prog(30.0)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
                 save_project(self.project, self.project_path)
                 prog(100.0)
@@ -193,7 +200,7 @@ class WorkerThread(QThread):
             elif self.task_type == "shorts":
                 prog(20.0)
                 out_dir = self.extra_arg or "shorts_out"
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 render_shorts(self.project, mode="highlights", count=3, output_dir=out_dir, llm_provider=provider)
                 prog(100.0)
                 self.finished.emit(f"Shorts rendered to {out_dir}")
@@ -201,7 +208,7 @@ class WorkerThread(QThread):
             elif self.task_type == "thumbnails":
                 prog(20.0)
                 out_dir = self.extra_arg or "thumbs_out"
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 files = compose_thumbnails(self.project, output_dir=out_dir, llm_provider=provider)
                 rel_files = [os.path.relpath(f, os.getcwd()) for f in files]
                 self.project.thumbnails = rel_files
@@ -213,7 +220,7 @@ class WorkerThread(QThread):
 
             elif self.task_type == "seo":
                 prog(30.0)
-                provider = get_provider(self.project.settings.get("llm", "mock"))
+                provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"))
                 seo = generate_seo_metadata(self.project, provider)
                 self.project.settings["seo_title"] = seo.get("title", "")
                 self.project.settings["seo_description"] = seo.get("description", "")
@@ -314,6 +321,8 @@ class MainWindow(QMainWindow):
             return
         self.project = Project(name=config["name"], source_type=config["source_type"])
         self.project.settings.update(config["settings"])
+        self.project.settings.setdefault(
+            "model", DEFAULT_MODELS.get(self.project.settings.get("llm", "mock"), "mock"))
         self.project_path = config["path"]
         self._undo_stack.clear()
         self._redo_stack.clear()
@@ -772,6 +781,22 @@ class MainWindow(QMainWindow):
         self.combo_llm.addItems(["mock", "anthropic", "openai", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
         ac_layout.addWidget(self.combo_llm)
+        ac_layout.addWidget(QLabel("Vision model ID"))
+        self.combo_model = QComboBox()
+        self.combo_model.setEditable(True)
+        current_provider = self.project.settings.get("llm", "mock")
+        current_model = self.project.settings.get(
+            "model", DEFAULT_MODELS.get(current_provider, "mock"))
+        self.combo_model.addItems(VISION_MODEL_CHOICES.get(current_provider, [current_model]))
+        self.combo_model.setCurrentText(current_model)
+        self.combo_llm.currentTextChanged.connect(self._sync_model_choices)
+        ac_layout.addWidget(self.combo_model)
+        model_hint = QLabel(
+            "Use a vision-capable model. Ollama examples: qwen2.5vl:7b, "
+            "llama3.2-vision:11b.")
+        model_hint.setObjectName("muted")
+        model_hint.setWordWrap(True)
+        ac_layout.addWidget(model_hint)
         ac_layout.addWidget(QLabel("Narration language"))
         self.combo_language = QComboBox()
         for code, label in LANGUAGES:
@@ -1606,9 +1631,23 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.information(self, "API Keys Valid", "API keys format verified successfully.")
 
+    def _sync_model_choices(self, provider: str):
+        if not hasattr(self, "combo_model"):
+            return
+        current = self.combo_model.currentText()
+        choices = VISION_MODEL_CHOICES.get(provider, [])
+        self.combo_model.blockSignals(True)
+        self.combo_model.clear()
+        self.combo_model.addItems(choices)
+        selected = current if current in choices else DEFAULT_MODELS.get(provider, "mock")
+        self.combo_model.setCurrentText(selected)
+        self.combo_model.blockSignals(False)
+
     def save_settings(self):
         self._push_undo()
         self.project.settings["llm"] = self.combo_llm.currentText()
+        self.project.settings["model"] = self.combo_model.currentText().strip() or DEFAULT_MODELS.get(
+            self.combo_llm.currentText(), "mock")
         self.project.settings["voice"] = self.input_voice.text()
         self.project.settings["quality_preset"] = self.combo_preset.currentText()
         width, height, aspect = self.combo_resolution.currentData()

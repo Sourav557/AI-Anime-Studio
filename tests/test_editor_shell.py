@@ -95,6 +95,16 @@ def test_asset_board_focus_collapses_activity(editor, qapp):
     assert editor.activity_panel.isVisible()
 
 
+def test_model_selector_uses_vision_models(editor):
+    editor.switch_tab(6)
+    editor.combo_llm.setCurrentText("ollama")
+    assert "qwen2.5vl" in editor.combo_model.currentText()
+    editor.combo_model.setCurrentText("llama3.2-vision:11b")
+    with patch.object(app_main, "save_project"):
+        editor.save_settings()
+    assert editor.project.settings["model"] == "llama3.2-vision:11b"
+
+
 def test_theme_and_activity_actions(editor):
     assert editor.current_theme == "dark"
     editor.handle_menu_action("view.theme")

@@ -7,9 +7,10 @@
 | Video shot detection | `PySceneDetect` `ContentDetector` | Classical computer vision |
 | Comic/PDF panel slicing | OpenCV row-whitespace detection in `core/ingest_comic.py` | Classical computer vision |
 | Video/comic understanding | Configured multimodal LLM via `generate_with_images` | Vision-language model |
-| Anthropic default | `claude-3-5-sonnet-20241022` | API vision model |
-| OpenAI default | `gpt-4o` | API vision model |
-| Ollama | whatever vision model the user configures | Local vision model |
+| Anthropic default | `claude-sonnet-5-5` | API vision model |
+| OpenAI default | `gpt-4o` (selectable: `gpt-4.1`, `gpt-5.4`) | API vision model |
+| Ollama default | `qwen2.5vl:7b` (selectable) | Local vision model |
+| Model selector | Settings → AI provider → Vision model ID | Provider/model configuration |
 | Mock | `MockLLMProvider` | Test-only provider |
 | Speech transcription | `faster-whisper` small | Speech recognition |
 
@@ -27,7 +28,11 @@ Video ingestion now samples **3 frames per detected scene** (start/middle/end re
 - `core/perception/dataset.py` — JSONL export of structured analysis, corrections, panel boxes, and approvals.
 - `core/perception/shots.py` — PySceneDetect fallback plus optional TransNetV2 JSON-command backend.
 - `core/perception/panels.py` — OpenCV fallback plus optional YOLOX/SAM2 JSON-command backend.
-- `Segment.analysis_data`, `analysis_confidence`, `panel_confidence`, and `panel_bbox` are persisted.
+- `core/perception/ocr.py` — optional manga-OCR/PaddleOCR command backend; text is fused into analysis.
+- `core/perception/characters.py` — character-name continuity across analyzed beats.
+- `core/perception/calibration.py` — bin calibrator for panel confidence (requires calibration data).
+- ASR dialogue is already fused into the analysis prompt.
+- `Segment.analysis_data`, `analysis_confidence`, `panel_confidence`, `panel_bbox`, and `ocr_text` are persisted.
 - Low-confidence analysis or panel crops are flagged in Script Studio.
 - The Script Studio engine line reports the active model and detector.
 - **Export review data** in Script Studio writes a JSONL fine-tuning dataset.

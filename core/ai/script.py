@@ -7,6 +7,7 @@ from core.ai.base import LLMProvider
 from core.ai.anthropic_provider import AnthropicProvider
 from core.ai.openai_provider import OpenAIProvider
 from core.ai.ollama_provider import OllamaProvider
+from core.perception.characters import character_summary
 from core.project import Audio, Project
 
 logger = logging.getLogger(__name__)
@@ -33,16 +34,24 @@ class MockLLMProvider(LLMProvider):
             '"action": "The hero enters.", "location": "Arena", '
             '"emotion": "Determined", "importance": 0.7, "confidence": 0.8}')
 
+DEFAULT_MODELS = {
+    "anthropic": "claude-sonnet-5-5",
+    "openai": "gpt-4o",
+    "ollama": "qwen2.5vl:7b",
+    "mock": "mock",
+}
+
+
 def get_provider(provider_name: str, model: Optional[str] = None) -> LLMProvider:
     name = provider_name.lower()
     if name == "mock":
         return MockLLMProvider()
     elif name == "anthropic":
-        return AnthropicProvider(model=model or "claude-3-5-sonnet-20241022")
+        return AnthropicProvider(model=model or DEFAULT_MODELS["anthropic"])
     elif name == "openai":
-        return OpenAIProvider(model=model or "gpt-4o")
+        return OpenAIProvider(model=model or DEFAULT_MODELS["openai"])
     elif name == "ollama":
-        return OllamaProvider(model=model or "llama3")
+        return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])
     else:
         raise ValueError(f"Unknown LLM provider: {provider_name}")
 
@@ -70,7 +79,7 @@ def generate_story_outline(project: Project, provider: LLMProvider) -> str:
         audience=project.settings.get("audience", "General anime fans"),
         tone=project.settings.get("tone", "Energetic, cinematic recap"),
         target_minutes=max(1, round(target_seconds / 60)),
-        cast=project.cast or "Not specified",
+        cast=f"{project.cast or 'Not specified'} | {character_summary(project)}",
         beats=beats,
     )
     outline = provider.generate_text(
@@ -108,6 +117,7 @@ def generate_segment_narration(
             story_outline=project.settings.get("story_outline") or "No story brief generated yet.",
             story_so_far=story_so_far,
             cast=cast_str,
+            characters=", ".join(seg.characters) or "Not identified",
             analysis=seg.analysis or "Visual scene clip.",
             dialogue=dialogue_str
         )

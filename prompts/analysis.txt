@@ -3,7 +3,8 @@ You receive several frames sampled across the same beat, so use them together.
 
 Known cast: {cast}
 Story before this beat: {story_so_far}
-Dialogue in this beat: {dialogue}
+ASR/dialogue in this beat: {dialogue}
+OCR text from the image: {ocr_text}
 Beat duration: {duration:.1f} seconds
 
 Return ONLY a valid JSON object with this exact shape:

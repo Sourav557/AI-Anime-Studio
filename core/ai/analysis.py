@@ -5,6 +5,7 @@ from typing import Callable, List, Optional
 
 from core.ai.base import LLMProvider
 from core.ffmpeg_utils import run_ffmpeg
+from core.perception.ocr import get_ocr_backend
 from core.perception.schema import SceneAnalysis
 from core.project import Project
 
@@ -65,6 +66,7 @@ def analyze_segments(
         template = f.read()
 
     frame_count = int(project.settings.get("analysis_frames", DEFAULT_FRAME_COUNT))
+    ocr_backend = get_ocr_backend(project.settings)
     total = len(project.segments)
     for index, segment in enumerate(project.segments, start=1):
         if segment.analysis and segment.analysis_data and not force:
@@ -72,12 +74,19 @@ def analyze_segments(
                 on_progress(index / total * 100.0)
             continue
         frames = _frames_for_segment(segment, frame_count)
+        if ocr_backend is not None:
+            try:
+                segment.ocr_text = ocr_backend.read(frames[len(frames) // 2])
+            except Exception as exc:
+                raise RuntimeError(
+                    f"OCR failed for segment {segment.id}: {exc}") from exc
         dialogue = "\n".join(
             f"[{d.start:.1f}-{d.end:.1f}] {d.text}" for d in segment.dialogue) or "None"
         prompt = template.format(
             cast=project.cast or "Not specified",
             story_so_far=project.story_so_far or "Beginning of the story.",
             dialogue=dialogue,
+            ocr_text=segment.ocr_text or "None",
             duration=max(0.0, segment.visual.end - segment.visual.start),
         )
         try:

@@ -3,8 +3,12 @@ import os
 
 import pytest
 
+from core.ai.script import DEFAULT_MODELS
 from core.ingest_comic import slice_panels_from_image, slice_panels_with_boxes
 from core.perception.benchmark import evaluate_manifest, validate_manifest
+from core.perception.calibration import ConfidenceCalibrator
+from core.perception.characters import character_summary, character_timeline
+from core.perception.ocr import CommandOCRBackend
 from core.perception.dataset import export_project_dataset
 from core.perception.evaluation import box_iou, panel_detection_f1, shot_boundary_f1
 from core.perception.panels import CommandPanelDetector, get_panel_detector
@@ -109,6 +113,29 @@ def test_command_panel_detector_parses_json(monkeypatch):
     boxes = CommandPanelDetector("detector.exe").detect("page.png")
     assert boxes[0].width == 3
     assert boxes[0].confidence == 0.9
+
+
+def test_confidence_calibration_and_defaults():
+    calibrator = ConfidenceCalibrator.fit([0.2, 0.4, 0.8, 0.9], [False, False, True, True])
+    assert calibrator.calibrate(0.2) <= calibrator.calibrate(0.9)
+    assert 0.0 <= calibrator.calibrate(0.5) <= 1.0
+    assert DEFAULT_MODELS["anthropic"] == "claude-sonnet-5-5"
+    assert DEFAULT_MODELS["ollama"] == "qwen2.5vl:7b"
+
+
+def test_ocr_and_character_tracking(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(
+        "core.perception.ocr.subprocess.run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            a[0], 0, stdout='{"text": "THE HERO RISES"}', stderr=""))
+    assert CommandOCRBackend("ocr.exe").read("panel.png") == "THE HERO RISES"
+
+    project = Project(name="characters")
+    project.add_segment(Segment(id=1, characters=["Hero"], visual=Visual()))
+    project.add_segment(Segment(id=2, characters=["Hero", "Rival"], visual=Visual()))
+    assert character_timeline(project)["Hero"] == [1, 2]
+    assert "Hero (2)" in character_summary(project)
 
 
 def test_low_confidence_is_flagged():

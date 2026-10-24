@@ -12,6 +12,7 @@ Context:
 {story_outline}
 - Story so far: {story_so_far}
 - Cast: {cast}
+- Characters in this beat: {characters}
 - Scene analysis: {analysis}
 - Dialogue in scene: {dialogue}
 

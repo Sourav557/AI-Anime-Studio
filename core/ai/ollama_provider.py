@@ -5,7 +5,7 @@ import ollama
 from core.ai.base import LLMProvider
 
 class OllamaProvider(LLMProvider):
-    def __init__(self, model: str = "llama3"):
+    def __init__(self, model: str = "qwen2.5vl:7b"):
         self.model = model
 
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:

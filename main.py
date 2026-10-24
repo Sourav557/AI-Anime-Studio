@@ -813,6 +813,7 @@ class MainWindow(QMainWindow):
         key_hint.setWordWrap(True)
         ac_layout.addWidget(key_hint)
         ac_layout.addWidget(QLabel("Narration language"))
+
         self.combo_language = QComboBox()
         for code, label in LANGUAGES:
             self.combo_language.addItem(label, code)
@@ -821,6 +822,42 @@ class MainWindow(QMainWindow):
             self.combo_language.setCurrentIndex(lang_index)
         ac_layout.addWidget(self.combo_language)
         sb_layout.addWidget(ai_card)
+
+        panel_card = QFrame()
+        panel_card.setObjectName("panelCard")
+        pc_layout = QVBoxLayout(panel_card)
+        pc_layout.setContentsMargins(18, 16, 18, 16)
+        pc_layout.setSpacing(8)
+        pc_title = QLabel("Comic panel detection")
+        pc_title.setObjectName("sectionTitle")
+        pc_layout.addWidget(pc_title)
+        pc_layout.addWidget(QLabel("Panel backend"))
+        self.combo_panel_backend = QComboBox()
+        self.combo_panel_backend.addItem("OpenCV gutter (fallback)", "opencv")
+        self.combo_panel_backend.addItem("YOLOX ONNX (learned)", "yolox")
+        self.combo_panel_backend.addItem("Command wrapper", "command")
+        panel_index = self.combo_panel_backend.findData(
+            self.project.settings.get("panel_backend", "opencv"))
+        if panel_index >= 0:
+            self.combo_panel_backend.setCurrentIndex(panel_index)
+        pc_layout.addWidget(self.combo_panel_backend)
+        pc_layout.addWidget(QLabel("YOLOX ONNX model path"))
+        self.input_panel_model = QLineEdit(
+            self.project.settings.get("panel_model_path", ""))
+        self.input_panel_model.setPlaceholderText("models/panel_yolox_tiny.onnx")
+        pc_layout.addWidget(self.input_panel_model)
+        pc_layout.addWidget(QLabel("Command wrapper (optional)"))
+        self.input_panel_command = QLineEdit(
+            self.project.settings.get("panel_command", ""))
+        self.input_panel_command.setPlaceholderText("python tools/panel_detector.py")
+        pc_layout.addWidget(self.input_panel_command)
+        panel_hint = QLabel(
+            "YOLOX ONNX must be exported with decode_in_inference=True. "
+            "OpenCV remains the no-model fallback.")
+        panel_hint.setObjectName("muted")
+        panel_hint.setWordWrap(True)
+        pc_layout.addWidget(panel_hint)
+        sb_layout.addWidget(panel_card)
 
         voice_card = QFrame()
         voice_card.setObjectName("panelCard")
@@ -1667,6 +1704,9 @@ class MainWindow(QMainWindow):
         self.project.settings["model"] = self.combo_model.currentText().strip() or DEFAULT_MODELS.get(
             self.combo_llm.currentText(), "mock")
         self.project.settings["api_base_url"] = self.input_base_url.text().strip()
+        self.project.settings["panel_backend"] = self.combo_panel_backend.currentData()
+        self.project.settings["panel_model_path"] = self.input_panel_model.text().strip()
+        self.project.settings["panel_command"] = self.input_panel_command.text().strip()
         self.project.settings["voice"] = self.input_voice.text()
         self.project.settings["quality_preset"] = self.combo_preset.currentText()
         width, height, aspect = self.combo_resolution.currentData()

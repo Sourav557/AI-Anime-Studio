@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Protocol, Tuple
 
 import cv2
+import numpy as np
 
 from core.perception.calibration import ConfidenceCalibrator
 
@@ -95,6 +96,103 @@ class CommandPanelDetector:
             ) from exc
 
 
+class YOLOXOnnxDetector:
+    """YOLOX ONNX panel detector.
+
+    Expected model output is a decoded (1, N, 5 + classes) tensor with
+    xywh, objectness, and class scores. Export YOLOX with decode_in_inference=True.
+    """
+
+    def __init__(
+        self,
+        model_path: str,
+        input_size: int = 640,
+        score_threshold: float = 0.3,
+        nms_threshold: float = 0.45,
+    ):
+        if not os.path.exists(model_path):
+            raise FileNotFoundError(f"YOLOX ONNX model not found: {model_path}")
+        import onnxruntime as ort
+        providers = ["CPUExecutionProvider"]
+        if "CUDAExecutionProvider" in ort.get_available_providers():
+            providers.insert(0, "CUDAExecutionProvider")
+        self.session = ort.InferenceSession(model_path, providers=providers)
+        self.input_name = self.session.get_inputs()[0].name
+        self.input_size = input_size
+        self.score_threshold = score_threshold
+        self.nms_threshold = nms_threshold
+
+    @staticmethod
+    def _letterbox(image, size):
+        height, width = image.shape[:2]
+        ratio = min(size / height, size / width)
+        new_w, new_h = int(round(width * ratio)), int(round(height * ratio))
+        resized = cv2.resize(image, (new_w, new_h), interpolation=cv2.INTER_LINEAR)
+        canvas = np.full((size, size, 3), 114, dtype=np.uint8)
+        dx, dy = (size - new_w) // 2, (size - new_h) // 2
+        canvas[dy:dy + new_h, dx:dx + new_w] = resized
+        return canvas, ratio, dx, dy
+
+    @staticmethod
+    def _nms(boxes, scores, threshold):
+        order = scores.argsort()[::-1]
+        keep = []
+        while order.size:
+            index = order[0]
+            keep.append(index)
+            if order.size == 1:
+                break
+            rest = order[1:]
+            xx1 = np.maximum(boxes[index, 0], boxes[rest, 0])
+            yy1 = np.maximum(boxes[index, 1], boxes[rest, 1])
+            xx2 = np.minimum(boxes[index, 2], boxes[rest, 2])
+            yy2 = np.minimum(boxes[index, 3], boxes[rest, 3])
+            inter = np.maximum(0, xx2 - xx1) * np.maximum(0, yy2 - yy1)
+            area1 = (boxes[index, 2] - boxes[index, 0]) * (boxes[index, 3] - boxes[index, 1])
+            area2 = (boxes[rest, 2] - boxes[rest, 0]) * (boxes[rest, 3] - boxes[rest, 1])
+            iou = inter / np.maximum(area1 + area2 - inter, 1e-9)
+            order = rest[iou <= threshold]
+        return np.array(keep, dtype=np.int64)
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Failed to read image {image_path}")
+        canvas, ratio, dx, dy = self._letterbox(image, self.input_size)
+        tensor = np.transpose(canvas, (2, 0, 1)).astype(np.float32)[None]
+        prediction = self.session.run(None, {self.input_name: tensor})[0]
+        if prediction.ndim == 3:
+            prediction = prediction[0]
+        if prediction.ndim != 2 or prediction.shape[1] < 6:
+            raise RuntimeError(
+                "Unexpected YOLOX output shape. Export with decode_in_inference=True.")
+        boxes = prediction[:, :4]
+        scores = prediction[:, 4] * prediction[:, 5:].max(axis=1)
+        mask = scores >= self.score_threshold
+        boxes, scores = boxes[mask], scores[mask]
+        if not len(boxes):
+            return []
+        # Decoded YOLOX boxes are xywh in letterbox coordinates.
+        xyxy = np.empty_like(boxes)
+        xyxy[:, 0] = boxes[:, 0] - boxes[:, 2] / 2
+        xyxy[:, 1] = boxes[:, 1] - boxes[:, 3] / 2
+        xyxy[:, 2] = boxes[:, 0] + boxes[:, 2] / 2
+        xyxy[:, 3] = boxes[:, 1] + boxes[:, 3] / 2
+        keep = self._nms(xyxy, scores, self.nms_threshold)
+        result = []
+        image_h, image_w = image.shape[:2]
+        for index in keep:
+            x1 = (xyxy[index, 0] - dx) / ratio
+            y1 = (xyxy[index, 1] - dy) / ratio
+            x2 = (xyxy[index, 2] - dx) / ratio
+            y2 = (xyxy[index, 3] - dy) / ratio
+            x1, y1 = max(0, int(x1)), max(0, int(y1))
+            x2, y2 = min(image_w, int(x2)), min(image_h, int(y2))
+            if y2 - y1 >= min_height and x2 > x1:
+                result.append(PanelBox(x1, y1, x2 - x1, y2 - y1, float(scores[index])))
+        return result
+
+
 class CalibratedPanelDetector:
     def __init__(self, base: PanelDetector, calibrator: ConfidenceCalibrator):
         self.base = base
@@ -113,12 +211,21 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
     if backend in ("", "opencv", "gutter"):
         detector: PanelDetector = OpenCVGutterDetector()
     elif backend in ("yolox", "sam2", "learned", "command"):
+        model_path = settings.get("panel_model_path")
         command = settings.get("panel_command")
-        if not command:
+        if backend == "yolox" and model_path and os.path.exists(model_path):
+            detector = YOLOXOnnxDetector(
+                model_path,
+                input_size=int(settings.get("panel_input_size", 640)),
+                score_threshold=float(settings.get("panel_score_threshold", 0.3)),
+                nms_threshold=float(settings.get("panel_nms_threshold", 0.45)),
+            )
+        elif command:
+            detector = CommandPanelDetector(command)
+        else:
             raise ValueError(
-                f"panel_backend={backend} requires settings['panel_command'] "
-                "pointing to a local YOLOX/SAM2 JSON wrapper.")
-        detector = CommandPanelDetector(command)
+                f"panel_backend={backend} requires settings['panel_model_path'] "
+                "for YOLOX ONNX, or settings['panel_command'] for a local JSON wrapper.")
     else:
         raise ValueError(f"Unknown panel backend: {backend}")
     calibration_path = settings.get("panel_calibration")

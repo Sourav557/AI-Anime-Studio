@@ -1,0 +1,109 @@
+"""Tests for panel dataset conversion and YOLOX ONNX inference."""
+import json
+import os
+
+import cv2
+import numpy as np
+
+from core.perception.panel_dataset import convert_coco, load_coco, split_images
+from core.perception.panels import YOLOXOnnxDetector, get_panel_detector
+
+
+def _write_page(path, width=200, height=300):
+    image = np.full((height, width, 3), 255, dtype=np.uint8)
+    cv2.rectangle(image, (10, 10), (190, 140), (0, 0, 0), -1)
+    cv2.imwrite(str(path), image)
+
+
+def test_convert_coco_to_yolo(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    for index in range(4):
+        _write_page(images / f"vol{index // 2}_page{index}.jpg")
+    payload = {
+        "images": [
+            {"id": index, "file_name": f"vol{index // 2}_page{index}.jpg",
+             "width": 200, "height": 300}
+            for index in range(4)
+        ],
+        "annotations": [
+            {"id": index, "image_id": index, "category_id": 1,
+             "bbox": [10, 10, 180, 130]}
+            for index in range(4)
+        ],
+        "categories": [{"id": 1, "name": "panel"}],
+    }
+    coco = tmp_path / "annotations.json"
+    coco.write_text(json.dumps(payload), encoding="utf-8")
+    out = tmp_path / "dataset"
+    counts = convert_coco(
+        str(images), str(coco), str(out), category_names=["panel"],
+        group_regex=r"^(vol\d+)", val_ratio=0.0, test_ratio=0.0, seed=1)
+    assert counts["train"] == 4
+    labels = list((out / "labels" / "train").glob("*.txt"))
+    assert len(labels) == 4
+    values = labels[0].read_text(encoding="utf-8").strip().split()
+    assert values[0] == "0"
+    assert abs(float(values[3]) - 0.9) < 1e-6
+    assert (out / "dataset.yaml").exists()
+
+
+def test_grouped_split_has_no_leakage(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    for index in range(6):
+        _write_page(images / f"book{index // 2}_p{index}.jpg")
+    payload = {
+        "images": [
+            {"id": index, "file_name": f"book{index // 2}_p{index}.jpg",
+             "width": 200, "height": 300}
+            for index in range(6)
+        ],
+        "annotations": [
+            {"id": index, "image_id": index, "category_id": 1,
+             "bbox": [10, 10, 100, 100]}
+            for index in range(6)
+        ],
+        "categories": [{"id": 1, "name": "panel"}],
+    }
+    coco = tmp_path / "annotations.json"
+    coco.write_text(json.dumps(payload), encoding="utf-8")
+    records = load_coco(str(coco), ["panel"], group_regex=r"^(book\d+)")
+    split = split_images(records, val_ratio=0.34, test_ratio=0.34, seed=2)
+    groups = {name: {row.group for row in rows} for name, rows in split.items()}
+    assert groups["train"].isdisjoint(groups["val"])
+    assert groups["train"].isdisjoint(groups["test"])
+    assert groups["val"].isdisjoint(groups["test"])
+
+
+def test_yolox_onnx_detector_with_fake_session(tmp_path, monkeypatch):
+    import onnxruntime
+    model = tmp_path / "panel.onnx"
+    model.write_bytes(b"not-a-real-model")
+    image = tmp_path / "page.jpg"
+    _write_page(image, width=640, height=480)
+
+    class FakeSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_inputs(self):
+            return [type("Input", (), {"name": "images"})()]
+
+        def run(self, output_names, feed):
+            return [np.array([[[320, 240, 200, 200, 0.9, 0.9]]], dtype=np.float32)]
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", FakeSession)
+    detector = YOLOXOnnxDetector(str(model), input_size=640, score_threshold=0.3)
+    boxes = detector.detect(str(image), min_height=50)
+    assert len(boxes) == 1
+    assert boxes[0].confidence > 0.8
+
+
+def test_yolox_backend_requires_model(tmp_path):
+    try:
+        get_panel_detector({"panel_backend": "yolox"})
+    except ValueError as exc:
+        assert "panel_model_path" in str(exc)
+    else:
+        raise AssertionError("Expected a ValueError")

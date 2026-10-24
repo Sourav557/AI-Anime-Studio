@@ -1,0 +1,106 @@
+# Comic Panel Detection Training
+
+This pipeline trains a one-class YOLOX detector for comic panels and loads its
+ONNX export in the desktop app. It does not include trained weights.
+
+## Data
+
+Recommended starting set:
+
+- **Manga109-s / MangaSeg** for manga panels and masks
+- **comix_books_v0** for diverse Western comic page layouts
+- **eBDtheque** as a small reading-order test set
+
+Use only data whose licence covers commercial training and derivative model
+weights. Keep the test volumes out of training.
+
+Start with 2,000–5,000 pages. A full 100k-page dump is not needed for the first
+model and will not fit comfortably in 100GB.
+
+## Convert annotations
+
+The converter accepts COCO JSON with `bbox` or polygon `segmentation` fields.
+
+```powershell
+venv\Scripts\python.exe tools\prepare_panel_dataset.py `
+  --images E:\datasets\manga109\pages `
+  --coco E:\datasets\manga109\panels_coco.json `
+  --output E:\datasets\panel_yolo `
+  --categories panel `
+  --group-regex "^(.*?)_page" `
+  --val-ratio 0.15 `
+  --test-ratio 0.15
+```
+
+Group by volume/book so pages from a test book never appear in training.
+
+Output:
+
+```
+panel_yolo/
+  images/train, val, test
+  labels/train, val, test
+  train.txt, val.txt, test.txt
+  dataset.yaml
+```
+
+Inspect the labels before training. Mask-only datasets must be converted to
+boxes; SAM2 or a segmentation model is required for true masks.
+
+## Train YOLOX on Kaggle/cloud
+
+YOLOX is Apache-2.0. Do not substitute Ultralytics YOLO without a commercial
+licence.
+
+1. Clone YOLOX and install its requirements in the GPU notebook.
+2. Upload the `panel_yolo` dataset.
+3. Create a custom experiment with:
+   - `num_classes = 1`
+   - `depth = 0.33`, `width = 0.375` for YOLOX-Tiny
+   - input size 640
+   - dataset paths from `dataset.yaml`
+4. Start from the public YOLOX-Tiny checkpoint; do not train from scratch.
+5. Train with mixed precision and a batch size that fits the GPU.
+6. Evaluate on the held-out split using IoU and panel F1.
+7. Export ONNX with `decode_in_inference=True`.
+
+Typical training command shape:
+
+```bash
+python tools/train.py -f exps/example/custom/yolox_tiny_panel.py \
+  -d 1 -b 8 --fp16 -o -c weights/yolox_tiny.pth
+```
+
+Exact paths depend on the YOLOX checkout and dataset layout.
+
+## Load in the app
+
+Settings → **Comic panel detection**:
+
+- Backend: **YOLOX ONNX (learned)**
+- Model path: `models/panel_yolox_tiny.onnx`
+
+Or in `project.json`:
+
+```json
+{
+  "panel_backend": "yolox",
+  "panel_model_path": "models/panel_yolox_tiny.onnx",
+  "panel_input_size": 640,
+  "panel_score_threshold": 0.3,
+  "panel_nms_threshold": 0.45
+}
+```
+
+OpenCV remains the fallback when no model is configured.
+
+## Evaluate
+
+Use the same held-out comics for every candidate model. Report:
+
+- panel precision, recall, F1 at IoU 0.5
+- page-level detection coverage
+- reading-order accuracy
+- inference time per page
+
+Do not promote a model based on training loss alone.

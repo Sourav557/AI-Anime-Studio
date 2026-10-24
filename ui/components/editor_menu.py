@@ -67,6 +67,7 @@ class EditorMenuBar(QMenuBar):
         self._action(view_menu, "view.diag", "Diagnostics")
         self._action(view_menu, "view.settings", "Settings")
         view_menu.addSeparator()
+        self._pipeline = self._action(view_menu, "view.pipeline", "Pipeline Panel", checkable=True, checked=True)
         self._activity = self._action(view_menu, "view.activity", "Activity Panel", checkable=True, checked=True)
         self._theme = self._action(view_menu, "view.theme", "Switch to Light Theme")
         self._action(view_menu, "view.command", "Command Palette")
@@ -136,6 +137,9 @@ class EditorMenuBar(QMenuBar):
 
     def set_activity_checked(self, visible: bool):
         self._activity.setChecked(visible)
+
+    def set_pipeline_checked(self, visible: bool):
+        self._pipeline.setChecked(visible)
 
     def set_theme_label(self, theme: str):
         self._theme.setText("Switch to Dark Theme" if theme == "light" else "Switch to Light Theme")

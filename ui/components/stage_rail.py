@@ -1,7 +1,7 @@
 """Left workspace rail: pipeline stages, tools and project summary."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar,
-                               QFrame, QSizePolicy)
+                               QFrame, QSizePolicy, QPushButton)
 from ui.theme.tokens import TOKENS
 
 PIPELINE_ITEMS = [
@@ -149,6 +149,8 @@ class StageRailItem(QWidget):
 
 
 class StageRail(QWidget):
+    collapseRequested = Signal()
+
     def __init__(self, on_navigate, theme="dark", parent=None):
         super().__init__(parent)
         self.on_navigate = on_navigate
@@ -161,8 +163,20 @@ class StageRail(QWidget):
         self.main_layout.setContentsMargins(10, 14, 10, 12)
         self.main_layout.setSpacing(3)
 
+        pipe_row = QHBoxLayout()
+        pipe_row.setContentsMargins(0, 0, 0, 0)
+        pipe_row.setSpacing(2)
         self.pipe_lbl = QLabel("PIPELINE")
-        self.main_layout.addWidget(self.pipe_lbl)
+        pipe_row.addWidget(self.pipe_lbl)
+        pipe_row.addStretch()
+        self.btn_collapse = QPushButton("‹")
+        self.btn_collapse.setObjectName("panelCollapse")
+        self.btn_collapse.setFixedSize(22, 22)
+        self.btn_collapse.setCursor(Qt.PointingHandCursor)
+        self.btn_collapse.setToolTip("Hide pipeline panel")
+        self.btn_collapse.clicked.connect(self.collapseRequested)
+        pipe_row.addWidget(self.btn_collapse)
+        self.main_layout.addLayout(pipe_row)
 
         for label, subtitle, tab_index in PIPELINE_ITEMS:
             item = StageRailItem(label, subtitle, tab_index, show_progress=True, theme=theme)
@@ -208,6 +222,13 @@ class StageRail(QWidget):
         """)
         self.pipe_lbl.setStyleSheet(
             f"font-size: 9px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.4px; margin-top: 4px; padding-left: 4px; background: transparent;")
+        self.btn_collapse.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent; border: none; color: {t["muted"]};
+                font-size: 15px; padding: 0; border-radius: 4px;
+            }}
+            QPushButton:hover {{ color: {t["accent"]}; background: {t["card_hover"]}; }}
+        """)
         self.tools_lbl.setStyleSheet(
             f"font-size: 9px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.4px; margin-top: 4px; padding-left: 4px; background: transparent;")
         self.project_card.setStyleSheet(f"""

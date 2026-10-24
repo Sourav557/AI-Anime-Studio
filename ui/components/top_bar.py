@@ -18,6 +18,7 @@ class TopBar(QWidget):
     homeClicked = Signal()
     searchRequested = Signal()
     themeToggled = Signal()
+    pipelineToggled = Signal()
     activityToggled = Signal()
 
     def __init__(self, project_name: str, theme="dark", parent=None):
@@ -92,6 +93,16 @@ class TopBar(QWidget):
         self.btn_theme.clicked.connect(self.themeToggled)
         layout.addWidget(self.btn_theme)
 
+        self.btn_pipeline = QPushButton()
+        self.btn_pipeline.setObjectName("iconBtn")
+        self.btn_pipeline.setFixedSize(32, 32)
+        self.btn_pipeline.setCheckable(True)
+        self.btn_pipeline.setChecked(True)
+        self.btn_pipeline.setCursor(Qt.PointingHandCursor)
+        self.btn_pipeline.setToolTip("Show / hide pipeline panel")
+        self.btn_pipeline.clicked.connect(self.pipelineToggled)
+        layout.addWidget(self.btn_pipeline)
+
         self.btn_activity = QPushButton()
         self.btn_activity.setObjectName("iconBtn")
         self.btn_activity.setFixedSize(32, 32)
@@ -128,6 +139,9 @@ class TopBar(QWidget):
     def set_activity_checked(self, checked: bool):
         self.btn_activity.setChecked(checked)
 
+    def set_pipeline_checked(self, checked: bool):
+        self.btn_pipeline.setChecked(checked)
+
     def update_theme(self, theme: str):
         self.theme_name = theme
         t = TOKENS.get(theme, TOKENS["dark"])
@@ -139,7 +153,8 @@ class TopBar(QWidget):
         self.btn_home.setIcon(icon("home", t["muted"], 16))
         self.btn_search.setIcon(icon("search", t["muted"], 15))
         self.btn_theme.setIcon(icon("moon" if theme == "dark" else "sun", t["muted"], 16))
-        self.btn_activity.setIcon(icon("panel", t["muted"], 16))
+        self.btn_pipeline.setIcon(icon("menu", t["muted"], 16))
+        self.btn_activity.setIcon(icon("activity", t["muted"], 16))
 
         self.setStyleSheet(f"""
             QWidget#topBar {{

@@ -62,6 +62,7 @@ def test_rows_metrics_and_inline_edit(qapp):
 def test_source_column_and_analyze_without_segments(qapp):
     view = make_view(qapp)
     assert "test.mp4" in view.table.item(0, 1).text()
+    assert "PySceneDetect" in view.engine_lbl.text()
     assert view.btn_analyze.isEnabled()
 
     empty = Project(name="empty")

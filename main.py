@@ -235,6 +235,7 @@ class MainWindow(QMainWindow):
         self._undo_stack = []
         self._redo_stack = []
         self._activity_visible = True
+        self._pipeline_visible = True
         self._asset_focus_active = False
         self._script_focus_active = False
 
@@ -431,6 +432,7 @@ class MainWindow(QMainWindow):
         self.top_bar.homeClicked.connect(self.go_home)
         self.top_bar.searchRequested.connect(self.open_command_palette)
         self.top_bar.themeToggled.connect(self.toggle_theme)
+        self.top_bar.pipelineToggled.connect(self._toggle_pipeline_from_bar)
         self.top_bar.activityToggled.connect(self._toggle_activity_from_bar)
         root_layout.addWidget(self.top_bar)
 
@@ -442,7 +444,17 @@ class MainWindow(QMainWindow):
 
         # 2. Stage Rail Sidebar
         self.stage_rail = StageRail(on_navigate=self.switch_tab, theme=self.current_theme)
+        self.stage_rail.collapseRequested.connect(lambda: self._set_pipeline_visible(False))
         body_layout.addWidget(self.stage_rail)
+        self.pipeline_handle = QPushButton("›")
+        self.pipeline_handle.setObjectName("panelHandle")
+        self.pipeline_handle.setFixedWidth(20)
+        self.pipeline_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        self.pipeline_handle.setCursor(Qt.PointingHandCursor)
+        self.pipeline_handle.setToolTip("Show pipeline panel")
+        self.pipeline_handle.clicked.connect(lambda: self._set_pipeline_visible(True))
+        self.pipeline_handle.setVisible(False)
+        body_layout.addWidget(self.pipeline_handle)
 
         # 3. Central Stack (Screens)
         self.stack = QStackedWidget()
@@ -842,10 +854,20 @@ class MainWindow(QMainWindow):
         timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
 
-        body_layout.addWidget(self.stack)
+        body_layout.addWidget(self.stack, 1)
+        self.activity_handle = QPushButton("‹")
+        self.activity_handle.setObjectName("panelHandle")
+        self.activity_handle.setFixedWidth(20)
+        self.activity_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
+        self.activity_handle.setCursor(Qt.PointingHandCursor)
+        self.activity_handle.setToolTip("Show activity panel")
+        self.activity_handle.clicked.connect(lambda: self._set_activity_visible(True))
+        self.activity_handle.setVisible(False)
+        body_layout.addWidget(self.activity_handle)
 
         # 4. Activity Panel
         self.activity_panel = ActivityPanel(theme=self.current_theme)
+        self.activity_panel.collapseRequested.connect(lambda: self._set_activity_visible(False))
         body_layout.addWidget(self.activity_panel)
 
         root_layout.addWidget(body_widget)
@@ -990,6 +1012,26 @@ class MainWindow(QMainWindow):
         self._refresh_seo_fields()
         self._update_title()
 
+    def _set_pipeline_visible(self, visible: bool):
+        self._pipeline_visible = visible
+        if hasattr(self, "stage_rail"):
+            self.stage_rail.setVisible(visible)
+        if hasattr(self, "pipeline_handle"):
+            self.pipeline_handle.setVisible(not visible)
+        if hasattr(self, "top_bar"):
+            self.top_bar.set_pipeline_checked(visible)
+        if hasattr(self, "menu_bar"):
+            self.menu_bar.set_pipeline_checked(visible)
+        if hasattr(self, "statusbar"):
+            self.statusbar.showMessage(
+                "Pipeline panel shown" if visible else "Pipeline panel hidden")
+
+    def _toggle_pipeline_from_bar(self):
+        self._set_pipeline_visible(self.top_bar.btn_pipeline.isChecked())
+
+    def toggle_pipeline(self):
+        self._set_pipeline_visible(not self._pipeline_visible)
+
     def _set_activity_visible(self, visible: bool):
         self._activity_visible = visible
         if visible:
@@ -997,6 +1039,8 @@ class MainWindow(QMainWindow):
             self._script_focus_active = False
         if hasattr(self, "activity_panel"):
             self.activity_panel.setVisible(visible)
+        if hasattr(self, "activity_handle"):
+            self.activity_handle.setVisible(not visible)
         if hasattr(self, "top_bar"):
             self.top_bar.set_activity_checked(visible)
         if hasattr(self, "menu_bar"):
@@ -1107,6 +1151,8 @@ class MainWindow(QMainWindow):
                 self.statusbar.showMessage("Delete is available on the Script page")
         elif key == "view.home":
             self.go_home()
+        elif key == "view.pipeline":
+            self.toggle_pipeline()
         elif key == "view.activity":
             self.toggle_activity()
         elif key == "view.theme":

@@ -95,6 +95,20 @@ QPushButton#iconBtn {{
     border-radius: 7px; min-height: 28px;
 }}
 QPushButton#iconBtn:hover {{ background: {t["card_hover"]}; border-color: {t["border"]}; }}
+QPushButton#panelHandle {{
+    background-color: {t["panel"]};
+    color: {t["muted"]};
+    border: none;
+    border-right: 1px solid {t["border"]};
+    border-left: 1px solid {t["border"]};
+    border-radius: 0;
+    font-size: 15px;
+    padding: 0;
+}}
+QPushButton#panelHandle:hover {{
+    background-color: {t["card_hover"]};
+    color: {t["accent"]};
+}}
 QPushButton#segBtn {{
     background: transparent; border: 1px solid transparent; color: {t["muted"]};
     padding: 6px 14px; border-radius: 6px; font-weight: 600;

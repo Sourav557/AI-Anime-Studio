@@ -80,6 +80,11 @@ class ScriptStudioView(QWidget):
         actions.addWidget(self.btn_approve)
         root.addLayout(actions)
 
+        self.engine_lbl = QLabel("")
+        self.engine_lbl.setObjectName("fieldHint")
+        self.engine_lbl.setWordWrap(True)
+        root.addWidget(self.engine_lbl)
+
         self.splitter = QSplitter(Qt.Horizontal)
         self.splitter.setChildrenCollapsible(False)
 
@@ -229,6 +234,20 @@ class ScriptStudioView(QWidget):
         self._update_summary()
         self._refresh_issues()
         self._update_actions()
+        self._update_engine_label()
+
+    def _update_engine_label(self):
+        provider = str(self.project.settings.get("llm", "anthropic")).lower()
+        vision = {
+            "anthropic": "Claude 3.5 Sonnet vision (Anthropic)",
+            "openai": "GPT-4o vision (OpenAI)",
+            "ollama": "Ollama vision model (local)",
+            "mock": "Mock provider (test only)",
+        }.get(provider, provider.title())
+        detector = ("Comic panels · OpenCV gutter detection"
+                    if self.project.source_type == "comic"
+                    else "Video shots · PySceneDetect")
+        self.engine_lbl.setText(f"Analysis engine: {vision}   ·   {detector}")
 
     def _paint_row(self, row, seg, narration):
         words = words_in(narration)
@@ -301,8 +320,10 @@ class ScriptStudioView(QWidget):
                 item.setToolTip(issue.message)
                 self.issues.addItem(item)
         errors = len(blocking_issues(issues))
+        checks = len(issues)
         self.metric_issues.value_label.setText(
-            f"{errors} blocking" if errors else f"{len(issues)} checks")
+            f"{errors} blocking" if errors
+            else f"{checks} check" + ("" if checks == 1 else "s"))
         self.metric_issues.value_label.setStyleSheet(
             f"color: {TOKENS.get(self.theme_name, TOKENS['dark'])['danger' if errors else 'success']};")
 

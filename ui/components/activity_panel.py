@@ -76,6 +76,8 @@ class ActivityItem(QFrame):
 
 
 class ActivityPanel(QWidget):
+    collapseRequested = Signal()
+
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
         self.theme_name = theme
@@ -94,6 +96,13 @@ class ActivityPanel(QWidget):
         header_layout.addWidget(self.title_lbl)
         header_layout.addWidget(self.count_lbl)
         header_layout.addStretch()
+        self.btn_collapse = QPushButton("›")
+        self.btn_collapse.setObjectName("panelCollapse")
+        self.btn_collapse.setFixedSize(22, 22)
+        self.btn_collapse.setCursor(Qt.PointingHandCursor)
+        self.btn_collapse.setToolTip("Hide activity panel")
+        self.btn_collapse.clicked.connect(self.collapseRequested)
+        header_layout.addWidget(self.btn_collapse)
         self.btn_clear = QPushButton("Clear")
         self.btn_clear.setObjectName("ghostBtn")
         self.btn_clear.clicked.connect(self.clear_feed)
@@ -140,6 +149,13 @@ class ActivityPanel(QWidget):
         self.btn_clear.setStyleSheet(f"""
             QPushButton {{ background: transparent; border: none; color: {t["muted"]}; font-size: 11px; padding: 2px 4px; }}
             QPushButton:hover {{ color: {t["accent"]}; }}
+        """)
+        self.btn_collapse.setStyleSheet(f"""
+            QPushButton {{
+                background: transparent; border: none; color: {t["muted"]};
+                font-size: 15px; padding: 0; border-radius: 4px;
+            }}
+            QPushButton:hover {{ color: {t["accent"]}; background: {t["card_hover"]}; }}
         """)
         self.scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
         self.container.setStyleSheet("background: transparent;")

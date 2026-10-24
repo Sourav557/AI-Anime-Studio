@@ -48,6 +48,40 @@ def test_workspace_navigation(editor):
         assert editor.stage_rail.items[index].selected is True
 
 
+def test_pipeline_and_activity_can_be_hidden_and_restored(editor, qapp):
+    assert editor.stage_rail.isVisible()
+    editor.stage_rail.btn_collapse.click()
+    qapp.processEvents()
+    assert not editor.stage_rail.isVisible()
+    assert editor.pipeline_handle.isVisible()
+
+    editor.pipeline_handle.click()
+    qapp.processEvents()
+    assert editor.stage_rail.isVisible()
+    assert not editor.pipeline_handle.isVisible()
+
+    assert editor.activity_panel.isVisible()
+    editor.activity_panel.btn_collapse.click()
+    qapp.processEvents()
+    assert not editor.activity_panel.isVisible()
+    assert editor.activity_handle.isVisible()
+
+    editor.activity_handle.click()
+    qapp.processEvents()
+    assert editor.activity_panel.isVisible()
+    assert not editor.activity_handle.isVisible()
+
+    editor.handle_menu_action("view.pipeline")
+    assert not editor.stage_rail.isVisible()
+    editor.handle_menu_action("view.pipeline")
+    assert editor.stage_rail.isVisible()
+
+    editor.top_bar.btn_pipeline.click()
+    assert not editor.stage_rail.isVisible()
+    editor.top_bar.btn_pipeline.click()
+    assert editor.stage_rail.isVisible()
+
+
 def test_asset_board_focus_collapses_activity(editor, qapp):
     editor.switch_tab(0)
     editor.switch_ingest_subview(1)

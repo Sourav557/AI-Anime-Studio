@@ -13,20 +13,38 @@ Provide one:
 
 ### OmniRoute
 
-OmniRoute is supported as an OpenAI-compatible provider. Start the router, then set:
+OmniRoute is supported as an OpenAI-compatible provider. The dashboard is
+`http://localhost:20128/home`; the API base URL is
+`http://localhost:20128/v1`.
+
+Create a key in the OmniRoute dashboard, then store it **outside the repository**:
 
 ```powershell
-$env:OMNIROUTE_API_KEY = "your-omniroute-key"
-$env:OMNIROUTE_BASE_URL = "http://localhost:20128/v1"
+New-Item -ItemType Directory -Force "$HOME\.omniroute" | Out-Null
+Set-Content -Path "$HOME\.omniroute\api_key" -Value "PASTE_KEY" -NoNewline -Encoding ascii
 ```
 
-In Settings choose **omniroute**, paste the same base URL, and select a vision-capable model
-ID exposed by your router. Discover IDs with:
+The app reads `~/.omniroute/api_key` automatically. Alternatively use:
 
 ```powershell
-$headers = @{ Authorization = "Bearer $env:OMNIROUTE_API_KEY" }
-Invoke-RestMethod -Uri "$env:OMNIROUTE_BASE_URL/models" -Headers $headers
+setx OMNIROUTE_API_KEY "your-omniroute-key"
+setx OMNIROUTE_BASE_URL "http://localhost:20128/v1"
 ```
+
+Then restart the app/terminal.
+
+In Settings choose **omniroute**, set the base URL to
+`http://localhost:20128/v1`, and select a vision-capable model ID exposed by
+your router.
+
+Test and list model IDs:
+
+```powershell
+venv\Scripts\python.exe tools\test_omniroute.py --base-url http://localhost:20128/v1
+venv\Scripts\python.exe tools\test_omniroute.py --base-url http://localhost:20128/v1 --model YOUR_MODEL_ID
+```
+
+The probe does not print the API key.
 
 Set keys as environment variables, not in chat and not in the repository:
 

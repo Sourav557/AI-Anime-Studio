@@ -132,6 +132,21 @@ def test_omniroute_provider(monkeypatch):
     assert "20128" in str(provider.client.base_url)
 
 
+def test_omniroute_key_file(monkeypatch):
+    from core.ai.openai_provider import OpenAIProvider
+    key_path = os.path.abspath("qa_omni_key_file")
+    with open(key_path, "w", encoding="utf-8") as handle:
+        handle.write("file-key")
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    monkeypatch.delenv("OMNIROUTE_API_KEY", raising=False)
+    monkeypatch.setenv("OMNIROUTE_KEY_FILE", key_path)
+    try:
+        provider = OpenAIProvider(model="x", base_url="http://localhost:20128/v1")
+        assert provider.api_key == "file-key"
+    finally:
+        os.remove(key_path)
+
+
 def test_ocr_and_character_tracking(monkeypatch):
     import subprocess
     monkeypatch.setattr(

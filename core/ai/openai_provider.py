@@ -3,6 +3,7 @@ import os
 from typing import List, Optional
 import openai
 from core.ai.base import LLMProvider
+from core.ai.secrets import omniroute_key_file, read_secret
 
 class OpenAIProvider(LLMProvider):
     def __init__(
@@ -11,10 +12,9 @@ class OpenAIProvider(LLMProvider):
         model: str = "gpt-4o",
         base_url: Optional[str] = None,
     ):
-        self.api_key = (
-            api_key
-            or os.environ.get("OPENAI_API_KEY")
-            or os.environ.get("OMNIROUTE_API_KEY")
+        self.api_key = api_key or read_secret(
+            ("OPENAI_API_KEY", "OMNIROUTE_API_KEY"),
+            omniroute_key_file(),
         )
         resolved_base = (
             base_url

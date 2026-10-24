@@ -112,6 +112,57 @@ def yolo_label(image: PanelImage) -> str:
     return "\n".join(lines)
 
 
+def _write_coco_split(
+    rows: Sequence[PanelImage],
+    images_dir: str,
+    output_dir: Path,
+    split_name: str,
+) -> None:
+    image_dir = output_dir / f"{split_name}2017"
+    image_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "info": {"description": "Anime AI Studio panel dataset"},
+        "licenses": [],
+        "images": [],
+        "annotations": [],
+        "categories": [{"id": 1, "name": "panel", "supercategory": "panel"}],
+    }
+    annotation_id = 1
+    for image_id, row in enumerate(rows, start=1):
+        source = Path(images_dir) / row.file_name
+        if not source.exists():
+            raise FileNotFoundError(f"Image missing: {source}")
+        target = image_dir / source.name
+        if not target.exists():
+            shutil.copy2(source, target)
+        payload["images"].append({
+            "id": image_id,
+            "file_name": source.name,
+            "width": row.width,
+            "height": row.height,
+        })
+        for x, y, width, height in row.boxes:
+            x = max(0.0, x)
+            y = max(0.0, y)
+            width = min(width, row.width - x)
+            height = min(height, row.height - y)
+            if width <= 0 or height <= 0:
+                continue
+            payload["annotations"].append({
+                "id": annotation_id,
+                "image_id": image_id,
+                "category_id": 1,
+                "bbox": [x, y, width, height],
+                "area": width * height,
+                "iscrowd": 0,
+            })
+            annotation_id += 1
+    annotation_dir = output_dir / "annotations"
+    annotation_dir.mkdir(parents=True, exist_ok=True)
+    (annotation_dir / f"instances_{split_name}2017.json").write_text(
+        json.dumps(payload, indent=2), encoding="utf-8")
+
+
 def convert_coco(
     images_dir: str,
     coco_path: str,
@@ -122,6 +173,7 @@ def convert_coco(
     test_ratio: float = 0.15,
     seed: int = 42,
     copy_images: bool = True,
+    format: str = "yolo",
 ) -> Dict[str, int]:
     images = load_coco(coco_path, category_names, group_regex)
     if not images:
@@ -129,6 +181,13 @@ def convert_coco(
     split = split_images(images, val_ratio, test_ratio, seed)
     out = Path(output_dir)
     counts = {}
+    if format == "coco":
+        for split_name, rows in split.items():
+            _write_coco_split(rows, images_dir, out, split_name)
+            counts[split_name] = len(rows)
+        return counts
+    if format != "yolo":
+        raise ValueError(f"Unknown dataset format: {format}")
     for split_name, rows in split.items():
         image_out = out / "images" / split_name
         label_out = out / "labels" / split_name

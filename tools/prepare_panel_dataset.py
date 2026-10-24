@@ -21,6 +21,9 @@ def main() -> int:
     parser.add_argument("--test-ratio", type=float, default=0.15)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--no-copy-images", action="store_true")
+    parser.add_argument(
+        "--format", choices=["yolo", "coco"], default="yolo",
+        help="yolo for generic inspection; coco for YOLOX training")
     args = parser.parse_args()
     categories = [item.strip() for item in args.categories.split(",") if item.strip()]
     counts = convert_coco(
@@ -33,10 +36,18 @@ def main() -> int:
         test_ratio=args.test_ratio,
         seed=args.seed,
         copy_images=not args.no_copy_images,
+        format=args.format,
     )
-    print(f"Dataset written to {args.output}")
+    if args.format == "coco":
+        print(f"COCO dataset written to {args.output}")
+        print("For YOLOX, upload this folder and use annotations/instances_*.json.")
+    else:
+        print(f"Dataset written to {args.output}")
     print(f"train={counts['train']} val={counts['val']} test={counts['test']}")
-    print("Review dataset.yaml and labels before training.")
+    if args.format == "coco":
+        print("Review the COCO annotations before uploading to Kaggle.")
+    else:
+        print("Review dataset.yaml and labels before training.")
     return 0
 
 

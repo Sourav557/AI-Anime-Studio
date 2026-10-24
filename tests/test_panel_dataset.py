@@ -48,6 +48,29 @@ def test_convert_coco_to_yolo(tmp_path):
     assert (out / "dataset.yaml").exists()
 
 
+def test_convert_coco_for_yolox(tmp_path):
+    images = tmp_path / "images"
+    images.mkdir()
+    _write_page(images / "book1_page1.jpg")
+    payload = {
+        "images": [{"id": 1, "file_name": "book1_page1.jpg", "width": 200, "height": 300}],
+        "annotations": [{"id": 1, "image_id": 1, "category_id": 1,
+                         "bbox": [10, 10, 100, 100]}],
+        "categories": [{"id": 1, "name": "panel"}],
+    }
+    coco = tmp_path / "annotations.json"
+    coco.write_text(json.dumps(payload), encoding="utf-8")
+    out = tmp_path / "coco_dataset"
+    counts = convert_coco(
+        str(images), str(coco), str(out), category_names=["panel"],
+        val_ratio=0.0, test_ratio=0.0, format="coco")
+    assert counts["train"] == 1
+    annotation = json.loads(
+        (out / "annotations" / "instances_train2017.json").read_text(encoding="utf-8"))
+    assert annotation["images"][0]["file_name"] == "book1_page1.jpg"
+    assert annotation["annotations"][0]["bbox"] == [10.0, 10.0, 100.0, 100.0]
+
+
 def test_grouped_split_has_no_leakage(tmp_path):
     images = tmp_path / "images"
     images.mkdir()

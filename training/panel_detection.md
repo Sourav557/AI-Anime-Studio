@@ -20,32 +20,41 @@ model and will not fit comfortably in 100GB.
 ## Convert annotations
 
 The converter accepts COCO JSON with `bbox` or polygon `segmentation` fields.
+Use `--format coco` for YOLOX training; use `yolo` only for inspection.
 
 ```powershell
 venv\Scripts\python.exe tools\prepare_panel_dataset.py `
   --images E:\datasets\manga109\pages `
   --coco E:\datasets\manga109\panels_coco.json `
-  --output E:\datasets\panel_yolo `
+  --output E:\datasets\panel_coco `
   --categories panel `
   --group-regex "^(.*?)_page" `
   --val-ratio 0.15 `
-  --test-ratio 0.15
+  --test-ratio 0.15 `
+  --format coco
 ```
 
 Group by volume/book so pages from a test book never appear in training.
 
-Output:
+YOLOX output:
 
 ```
-panel_yolo/
-  images/train, val, test
-  labels/train, val, test
-  train.txt, val.txt, test.txt
-  dataset.yaml
+panel_coco/
+  train2017/
+  val2017/
+  test2017/
+  annotations/instances_train2017.json
+  annotations/instances_val2017.json
+  annotations/instances_test2017.json
 ```
+
+The `yolo` format writes `images/`, `labels/`, and `dataset.yaml` for
+inspection or another trainer.
 
 Inspect the labels before training. Mask-only datasets must be converted to
 boxes; SAM2 or a segmentation model is required for true masks.
+
+See [kaggle_setup.md](kaggle_setup.md) for the GPU notebook steps.
 
 ## Train YOLOX on Kaggle/cloud
 

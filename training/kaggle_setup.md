@@ -22,15 +22,23 @@ Kaggle may ask for phone verification before enabling GPU and internet.
 `venv\Scripts\python.exe`; pasting a PowerShell command there causes a
 `SyntaxError`.
 
-Run the converter with COCO output:
+For native Manga109 XML, convert frames first:
+
+```powershell
+venv\Scripts\python.exe tools\prepare_manga109.py `
+  --root E:\datasets\Manga109 `
+  --output E:\datasets\manga109_coco.json
+```
+
+Then run the dataset converter:
 
 ```powershell
 venv\Scripts\python.exe tools\prepare_panel_dataset.py `
-  --images E:\datasets\manga109\pages `
-  --coco E:\datasets\manga109\panels_coco.json `
+  --images E:\datasets\Manga109\images `
+  --coco E:\datasets\manga109_coco.json `
   --output E:\datasets\panel_coco `
   --categories panel `
-  --group-regex "^(.*?)_page" `
+  --group-regex "^([^/]+)/" `
   --val-ratio 0.15 `
   --test-ratio 0.15 `
   --format coco

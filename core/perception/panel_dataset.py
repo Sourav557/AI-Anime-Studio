@@ -30,6 +30,10 @@ def _annotation_box(annotation: dict) -> Optional[Tuple[float, float, float, flo
     return None
 
 
+def _safe_image_name(file_name: str) -> str:
+    return Path(file_name).as_posix().replace("/", "__")
+
+
 def _group_key(file_name: str, pattern: Optional[str]) -> str:
     if pattern:
         match = re.search(pattern, Path(file_name).name)
@@ -132,12 +136,12 @@ def _write_coco_split(
         source = Path(images_dir) / row.file_name
         if not source.exists():
             raise FileNotFoundError(f"Image missing: {source}")
-        target = image_dir / source.name
+        target = image_dir / _safe_image_name(row.file_name)
         if not target.exists():
             shutil.copy2(source, target)
         payload["images"].append({
             "id": image_id,
-            "file_name": source.name,
+            "file_name": target.name,
             "width": row.width,
             "height": row.height,
         })
@@ -198,14 +202,16 @@ def convert_coco(
             source = Path(images_dir) / row.file_name
             if not source.exists():
                 raise FileNotFoundError(f"Image missing: {source}")
-            target = image_out / source.name
+            safe_name = _safe_image_name(row.file_name)
+            target = image_out / safe_name
             if copy_images:
                 if not target.exists():
                     shutil.copy2(source, target)
             else:
                 target = source.resolve()
             path_lines.append(str(target))
-            (label_out / f"{source.stem}.txt").write_text(yolo_label(row), encoding="utf-8")
+            (label_out / f"{Path(safe_name).stem}.txt").write_text(
+                yolo_label(row), encoding="utf-8")
         (out / f"{split_name}.txt").write_text("\n".join(path_lines) + "\n", encoding="utf-8")
         counts[split_name] = len(rows)
     (out / "dataset.yaml").write_text(

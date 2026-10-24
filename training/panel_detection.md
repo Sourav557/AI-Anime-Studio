@@ -19,8 +19,37 @@ model and will not fit comfortably in 100GB.
 
 ## Convert annotations
 
-The converter accepts COCO JSON with `bbox` or polygon `segmentation` fields.
-Use `--format coco` for YOLOX training; use `yolo` only for inspection.
+### Manga109 native XML
+
+Manga109 ships XML frame annotations. Convert them directly:
+
+```powershell
+venv\Scripts\python.exe tools\prepare_manga109.py `
+  --root E:\datasets\Manga109 `
+  --output E:\datasets\manga109_coco.json
+```
+
+Then convert to the YOLOX COCO layout. Note `--images` points to the
+Manga109 `images` subfolder, because annotation file names include the book:
+
+```powershell
+venv\Scripts\python.exe tools\prepare_panel_dataset.py `
+  --images E:\datasets\Manga109\images `
+  --coco E:\datasets\manga109_coco.json `
+  --output E:\datasets\panel_coco `
+  --categories panel `
+  --group-regex "^([^/]+)/" `
+  --val-ratio 0.15 `
+  --test-ratio 0.15 `
+  --format coco
+```
+
+The grouping regex keeps every volume in one split.
+
+### COCO input
+
+The generic converter accepts COCO JSON with `bbox` or polygon `segmentation`
+fields. Use `--format coco` for YOLOX training; use `yolo` only for inspection.
 
 ```powershell
 venv\Scripts\python.exe tools\prepare_panel_dataset.py `

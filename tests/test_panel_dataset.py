@@ -5,6 +5,7 @@ import os
 import cv2
 import numpy as np
 
+from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
 from core.perception.panels import YOLOXOnnxDetector, get_panel_detector
 
@@ -97,6 +98,58 @@ def test_grouped_split_has_no_leakage(tmp_path):
     assert groups["train"].isdisjoint(groups["val"])
     assert groups["train"].isdisjoint(groups["test"])
     assert groups["val"].isdisjoint(groups["test"])
+
+
+def test_manga109_xml_conversion(tmp_path):
+    root = tmp_path / "Manga109"
+    for book in ("BookA", "BookB"):
+        image_dir = root / "images" / book
+        image_dir.mkdir(parents=True)
+        _write_page(image_dir / "000.jpg")
+        annotation_dir = root / "annotations"
+        annotation_dir.mkdir(parents=True, exist_ok=True)
+        (annotation_dir / f"{book}.xml").write_text(
+            f'<book title="{book}"><pages>'
+            '<page index="0" width="200" height="300">'
+            '<frame id="1" xmin="10" ymin="10" xmax="190" ymax="140"/>'
+            '</page></pages></book>',
+            encoding="utf-8",
+        )
+    coco = tmp_path / "manga109.json"
+    stats = convert_manga109(str(root), str(coco))
+    assert stats == {"books": 2, "pages": 2, "panels": 2}
+    payload = json.loads(coco.read_text(encoding="utf-8"))
+    assert {row["file_name"] for row in payload["images"]} == {
+        "BookA/000.jpg", "BookB/000.jpg"}
+    assert payload["annotations"][0]["bbox"] == [10, 10, 180, 130]
+
+
+def test_nested_images_do_not_collide(tmp_path):
+    images = tmp_path / "images"
+    for book in ("BookA", "BookB"):
+        directory = images / book
+        directory.mkdir(parents=True)
+        _write_page(directory / "001.jpg")
+    payload = {
+        "images": [
+            {"id": 1, "file_name": "BookA/001.jpg", "width": 200, "height": 300},
+            {"id": 2, "file_name": "BookB/001.jpg", "width": 200, "height": 300},
+        ],
+        "annotations": [
+            {"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 10, 100, 100]},
+            {"id": 2, "image_id": 2, "category_id": 1, "bbox": [10, 10, 100, 100]},
+        ],
+        "categories": [{"id": 1, "name": "panel"}],
+    }
+    coco = tmp_path / "annotations.json"
+    coco.write_text(json.dumps(payload), encoding="utf-8")
+    out = tmp_path / "out"
+    convert_coco(str(images), str(coco), str(out), category_names=["panel"],
+                 group_regex=r"^(Book[AB])", val_ratio=0.0, test_ratio=0.0,
+                 format="coco")
+    names = list((out / "train2017").glob("*.jpg"))
+    assert len(names) == 2
+    assert len({name.name for name in names}) == 2
 
 
 def test_yolox_onnx_detector_with_fake_session(tmp_path, monkeypatch):

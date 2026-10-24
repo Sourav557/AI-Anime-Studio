@@ -13,7 +13,11 @@ limited.
 
 Kaggle may ask for phone verification before enabling GPU and internet.
 
-## 2. Prepare the dataset locally
+## 2. Prepare the dataset on Windows — NOT in Kaggle
+
+**Run this in PowerShell on your PC.** Kaggle notebooks are Linux and cannot run
+`venv\Scripts\python.exe`; pasting a PowerShell command there causes a
+`SyntaxError`.
 
 Run the converter with COCO output:
 
@@ -67,9 +71,13 @@ kaggle datasets create -p E:\datasets\panel_coco
 
 Do not commit `kaggle.json`.
 
-## 4. Notebook setup
+## 4. Notebook setup — run these in Kaggle
+
+Do not paste the `venv\Scripts\python.exe` command here. These cells run Linux
+shell commands with `!`.
 
 ```python
+!nvidia-smi
 !git clone https://github.com/Megvii-BaseDetection/YOLOX.git
 %cd YOLOX
 !pip install -q -r requirements.txt
@@ -108,11 +116,26 @@ class Exp(MyExp):
         self.data_num_workers = 2
 ```
 
-Copy the attached dataset into writable storage:
+Copy the attached dataset into writable storage. If you uploaded the zip:
+
+```python
+!mkdir -p /kaggle/working/panel_coco
+!unzip -q /kaggle/input/anime-panel-coco/panel_coco.zip -d /kaggle/working/panel_coco
+!find /kaggle/working/panel_coco -maxdepth 2 -type d
+```
+
+If the dataset was already extracted, use:
 
 ```python
 !mkdir -p /kaggle/working/panel_coco
 !cp -r /kaggle/input/anime-panel-coco/* /kaggle/working/panel_coco/
+```
+
+Check that these paths exist before training:
+
+```python
+!ls /kaggle/working/panel_coco/train2017 | head
+!ls /kaggle/working/panel_coco/annotations
 ```
 
 ## 6. Train

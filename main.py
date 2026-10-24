@@ -52,7 +52,8 @@ from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
 VISION_MODEL_CHOICES = {
     "anthropic": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
     "openai": ["gpt-4o", "gpt-4.1", "gpt-5.4"],
-    "omniroute": ["claude-sonnet-5-5", "claude-opus-5-5", "gemini-2.5-pro", "gpt-5.4"],
+    "omniroute": ["auto/vision", "auto/best-vision", "auto/claude-sonnet",
+                  "auto/gemini", "auto/gpt"],
     "ollama": ["qwen2.5vl:7b", "llama3.2-vision:11b", "llava:latest", "gemma3:12b"],
     "mock": ["mock"],
 }

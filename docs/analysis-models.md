@@ -10,6 +10,7 @@
 | Anthropic default | `claude-sonnet-5-5` | API vision model |
 | OpenAI default | `gpt-4o` (selectable: `gpt-4.1`, `gpt-5.4`) | API vision model |
 | Ollama default | `qwen2.5vl:7b` (selectable) | Local vision model |
+| OmniRoute default | `auto/vision` (selectable; 577 models available) | OpenAI-compatible router |
 | Model selector | Settings → AI provider → Vision model ID | Provider/model configuration |
 | Mock | `MockLLMProvider` | Test-only provider |
 | Speech transcription | `faster-whisper` small | Speech recognition |

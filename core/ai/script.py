@@ -37,7 +37,7 @@ class MockLLMProvider(LLMProvider):
 DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-4o",
-    "omniroute": "claude-sonnet-5-5",
+    "omniroute": "auto/vision",
     "ollama": "qwen2.5vl:7b",
     "mock": "mock",
 }

@@ -35,7 +35,8 @@ Then restart the app/terminal.
 
 In Settings choose **omniroute**, set the base URL to
 `http://localhost:20128/v1`, and select a vision-capable model ID exposed by
-your router.
+your router. The tested default is `auto/vision`; `auto/best-vision` may route
+to a browser-backed provider and fail with a 502 on some OmniRoute installs.
 
 Test and list model IDs:
 

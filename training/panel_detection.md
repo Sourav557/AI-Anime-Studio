@@ -54,7 +54,8 @@ inspection or another trainer.
 Inspect the labels before training. Mask-only datasets must be converted to
 boxes; SAM2 or a segmentation model is required for true masks.
 
-See [kaggle_setup.md](kaggle_setup.md) for the GPU notebook steps.
+See [kaggle_setup.md](kaggle_setup.md) for the GPU notebook steps, or import
+[panel_yolox_kaggle.ipynb](panel_yolox_kaggle.ipynb) directly into Kaggle.
 
 ## Train YOLOX on Kaggle/cloud
 

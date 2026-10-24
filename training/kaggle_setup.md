@@ -3,6 +3,9 @@
 You need a verified Kaggle account. A GPU is available for free, but sessions are
 limited.
 
+Ready-to-import notebook: [panel_yolox_kaggle.ipynb](panel_yolox_kaggle.ipynb).
+Import it in Kaggle with **File → Import Notebook**.
+
 ## 1. Enable GPU
 
 1. Open **kaggle.com → Code → New Notebook**.

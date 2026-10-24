@@ -13,3 +13,9 @@ samples/*.mp4
 samples/*.wav
 samples/*.ass
 .anime_ai_studio/
+.env
+.env.*
+models/
+benchmarks/media/
+logs/training/
+

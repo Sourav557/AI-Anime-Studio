@@ -1,0 +1,20 @@
+{
+  "name": "starter-smoke",
+  "cases": [
+    {
+      "id": "sample-test-video",
+      "kind": "video",
+      "media": "samples/test.mp4",
+      "shots": [0.0]
+    },
+    {
+      "id": "sample-comic-page",
+      "kind": "comic",
+      "media": "samples/comic_pages/page_1.jpg",
+      "panels": [
+        [50, 50, 300, 250],
+        [50, 350, 300, 300]
+      ]
+    }
+  ]
+}

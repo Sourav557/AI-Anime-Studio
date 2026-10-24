@@ -3,7 +3,7 @@ import logging
 import os
 from typing import Any, Dict, List
 
-from core.perception.panels import PanelBox, detect_and_crop
+from core.perception.panels import PanelBox, detect_and_crop, get_panel_detector
 
 logger = logging.getLogger(__name__)
 
@@ -12,10 +12,13 @@ def slice_panels_with_boxes(
     image_path: str,
     output_dir: str,
     min_height: int = 100,
+    settings: dict | None = None,
 ) -> tuple[List[str], List[PanelBox]]:
     if not os.path.exists(image_path):
         raise FileNotFoundError(f"Comic image not found: {image_path}")
-    paths, boxes = detect_and_crop(image_path, output_dir, min_height=min_height)
+    detector = get_panel_detector(settings)
+    paths, boxes = detect_and_crop(
+        image_path, output_dir, min_height=min_height, detector=detector)
     logger.info("Sliced %d panels from %s", len(paths), image_path)
     return paths, boxes
 

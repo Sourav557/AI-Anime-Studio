@@ -40,8 +40,13 @@ def expand_sources(paths: List[str]) -> List[str]:
     return [p for p in sources if not (p in seen or seen.add(p))]
 
 
-def _video_segments(path: str, start_id: int, on_progress: Optional[Callable[[float], None]]) -> List[Segment]:
-    raw = ingest_video(path, on_progress=on_progress)
+def _video_segments(
+    path: str,
+    start_id: int,
+    on_progress: Optional[Callable[[float], None]],
+    settings: Optional[dict] = None,
+) -> List[Segment]:
+    raw = ingest_video(path, on_progress=on_progress, settings=settings)
     segments = []
     for index, data in enumerate(raw, start=start_id):
         segments.append(Segment(
@@ -66,12 +71,13 @@ def _comic_segments(
     page_index: int,
     start_id: int,
     source_label: str,
+    settings: Optional[dict] = None,
 ) -> List[Segment]:
     stem = os.path.splitext(os.path.basename(page))[0]
     chapter = os.path.basename(os.path.dirname(page)) or source_label
     out_dir = os.path.join(
         "samples", "panels", f"src{source_index:02d}_{chapter}_{stem}_p{page_index:03d}")
-    panels, boxes = slice_panels_with_boxes(page, out_dir)
+    panels, boxes = slice_panels_with_boxes(page, out_dir, settings=settings)
     segments = []
     for index, (panel, box) in enumerate(zip(panels, boxes), start=start_id):
         segments.append(Segment(
@@ -112,7 +118,8 @@ def ingest_project_sources(
             def local_progress(value, idx=source_index):
                 if on_progress:
                     on_progress(((idx - 1) + value / 100.0) / total * 100.0)
-            new_segments = _video_segments(source, next_id, local_progress)
+            new_segments = _video_segments(
+                source, next_id, local_progress, settings=project.settings)
         else:
             pages = pdf_to_images(source) if kind == "pdf" else [source]
             new_segments = []
@@ -120,7 +127,8 @@ def ingest_project_sources(
                 new_segments.extend(
                     _comic_segments(
                         page, source_index, page_index,
-                        next_id + len(new_segments), os.path.basename(source)))
+                        next_id + len(new_segments), os.path.basename(source),
+                        settings=project.settings))
         segments.extend(new_segments)
         next_id += len(new_segments)
         if on_progress:

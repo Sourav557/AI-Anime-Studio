@@ -1,8 +1,11 @@
 """Panel detection interface and confidence-scored OpenCV gutter detector."""
+import json
 import logging
 import os
+import shlex
+import subprocess
 from dataclasses import dataclass
-from typing import List, Protocol, Tuple
+from typing import List, Optional, Protocol, Tuple
 
 import cv2
 
@@ -62,6 +65,49 @@ class OpenCVGutterDetector:
         return boxes
 
 
+class CommandPanelDetector:
+    """Run a local YOLOX/SAM2 wrapper that emits JSON panel boxes."""
+
+    def __init__(self, command: str):
+        self.command = command
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        argv = shlex.split(self.command) + [image_path]
+        try:
+            result = subprocess.run(argv, capture_output=True, text=True, check=False)
+        except OSError as exc:
+            raise RuntimeError(f"Could not run panel detector: {exc}") from exc
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Panel detector failed ({result.returncode}): {result.stderr.strip()}")
+        try:
+            payload = json.loads(result.stdout)
+            return [PanelBox(
+                int(row["x"]), int(row["y"]), int(row["width"]),
+                int(row["height"]), float(row.get("confidence", 0.5)))
+                for row in payload["panels"]]
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
+            raise RuntimeError(
+                "Panel detector must print JSON like "
+                '{"panels":[{"x":0,"y":0,"width":100,"height":200,"confidence":0.9}]}'
+            ) from exc
+
+
+def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
+    settings = settings or {}
+    backend = str(settings.get("panel_backend", "opencv")).lower()
+    if backend in ("", "opencv", "gutter"):
+        return OpenCVGutterDetector()
+    if backend in ("yolox", "sam2", "learned", "command"):
+        command = settings.get("panel_command")
+        if not command:
+            raise ValueError(
+                f"panel_backend={backend} requires settings['panel_command'] "
+                "pointing to a local YOLOX/SAM2 JSON wrapper.")
+        return CommandPanelDetector(command)
+    raise ValueError(f"Unknown panel backend: {backend}")
+
+
 def crop_panels(image_path: str, output_dir: str, boxes: List[PanelBox]) -> List[str]:
     img = cv2.imread(image_path)
     if img is None:
@@ -81,6 +127,7 @@ def detect_and_crop(
     image_path: str,
     output_dir: str,
     min_height: int = 100,
+    detector: Optional[PanelDetector] = None,
 ) -> Tuple[List[str], List[PanelBox]]:
-    boxes = OpenCVGutterDetector().detect(image_path, min_height=min_height)
+    boxes = (detector or OpenCVGutterDetector()).detect(image_path, min_height=min_height)
     return crop_panels(image_path, output_dir, boxes), boxes

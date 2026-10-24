@@ -27,6 +27,7 @@ from core.ai.script import (
     rewrite_segment_narration,
 )
 from core.ingest_sources import ingest_project_sources
+from core.perception.dataset import default_dataset_path, export_project_dataset
 from core.audio.mixer import process_segment_audio_and_timing
 from core.render.long_video import render_long_video
 from core.render.shorts import render_shorts
@@ -530,6 +531,7 @@ class MainWindow(QMainWindow):
             lambda ids, feedback: self.start_pipeline(
                 "rewrite", {"ids": ids, "feedback": feedback}, stage_idx=1))
         self.script_view.saveRequested.connect(self.save_script_project)
+        self.script_view.exportRequested.connect(self.export_script_dataset)
         self.script_view.approved.connect(self.on_script_approved)
         s_layout.addWidget(self.script_view, 1)
         self.stack.addWidget(self.page_segments)
@@ -1503,6 +1505,23 @@ class MainWindow(QMainWindow):
         self._refresh_project_summary()
         self.top_bar.set_status("Saved")
         self.statusbar.showMessage("Script edits saved")
+
+    def export_script_dataset(self):
+        if not self.project.segments:
+            QMessageBox.information(self, "Export review data", "No segments to export.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export review data", default_dataset_path(self.project),
+            "JSON Lines (*.jsonl)")
+        if not path:
+            return
+        try:
+            export_project_dataset(self.project, path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Export failed", str(exc))
+            return
+        self.statusbar.showMessage(f"Exported review data to {path}")
+        self.top_bar.set_status("Saved")
 
     def on_script_approved(self):
         save_project(self.project, self.project_path)

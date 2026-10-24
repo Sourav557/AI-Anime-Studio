@@ -25,6 +25,7 @@ class ScriptStudioView(QWidget):
     scriptRequested = Signal()
     rewriteRequested = Signal(list, str)
     saveRequested = Signal()
+    exportRequested = Signal()
     approved = Signal()
 
     def __init__(self, project, theme="dark", parent=None):
@@ -166,6 +167,12 @@ class ScriptStudioView(QWidget):
         self.issues = QListWidget()
         self.issues.setAlternatingRowColors(False)
         sl.addWidget(self.issues, 1)
+        self.btn_export = QPushButton("Export review data")
+        self.btn_export.setObjectName("ghostBtn")
+        self.btn_export.setToolTip(
+            "Export structured analysis and corrections as JSONL training data")
+        self.btn_export.clicked.connect(self.exportRequested)
+        sl.addWidget(self.btn_export)
         self.splitter.addWidget(side)
         self.splitter.setSizes([700, 300])
         root.addWidget(self.splitter, 1)
@@ -246,9 +253,16 @@ class ScriptStudioView(QWidget):
             "ollama": "Ollama vision model (local)",
             "mock": "Mock provider (test only)",
         }.get(provider, provider.title())
-        detector = ("Comic panels · OpenCV gutter detection"
-                    if self.project.source_type == "comic"
-                    else "Video shots · PySceneDetect · 3-frame sampling")
+        if self.project.source_type == "comic":
+            panel_backend = str(self.project.settings.get("panel_backend", "opencv")).lower()
+            detector = ("Comic panels · OpenCV gutter detection"
+                        if panel_backend in ("", "opencv", "gutter")
+                        else f"Comic panels · {panel_backend.upper()} backend")
+        else:
+            shot_backend = str(self.project.settings.get("shot_backend", "pyscenedetect")).lower()
+            shot = "PySceneDetect" if shot_backend in ("", "pyscenedetect", "scene") else "TransNetV2"
+            frames = int(self.project.settings.get("analysis_frames", 3))
+            detector = f"Video shots · {shot} · {frames}-frame sampling"
         self.engine_lbl.setText(f"Analysis engine: {vision}   ·   {detector}")
 
     def _paint_row(self, row, seg, narration):
@@ -349,6 +363,7 @@ class ScriptStudioView(QWidget):
         self.btn_merge.setEnabled(has_segments)
         self.btn_select_all.setEnabled(has_segments)
         self.btn_delete.setEnabled(has_segments)
+        self.btn_export.setEnabled(has_segments)
         if not has_segments:
             self.hint.setText("No segments yet. Import sources, then click Ingest & analyze source.")
         else:

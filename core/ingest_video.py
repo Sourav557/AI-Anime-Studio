@@ -3,9 +3,8 @@ import logging
 import os
 from typing import Any, Callable, Dict, List, Optional
 
-from scenedetect import detect, ContentDetector
-
 from core.ffmpeg_utils import probe, FFmpegError
+from core.perception.shots import get_shot_detector
 from core.project import Project, Segment, Visual
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
@@ -15,7 +14,8 @@ def ingest_video(
     video_path: str,
     threshold: float = 27.0,
     min_scene_len: float = 1.5,
-    on_progress: Optional[Callable[[float], None]] = None
+    on_progress: Optional[Callable[[float], None]] = None,
+    settings: Optional[Dict[str, Any]] = None,
 ) -> List[Dict[str, Any]]:
     """Detect scenes in video, merge short scenes (< 1.5s), and return segment dicts."""
     if not os.path.exists(video_path):
@@ -23,21 +23,19 @@ def ingest_video(
 
     info = probe(video_path)
     duration = info["duration"]
+    effective_settings = dict(settings or {})
+    effective_settings.setdefault("scene_threshold", threshold)
 
-    logger.info(f"Running PySceneDetect on {video_path} with threshold {threshold}")
+    logger.info("Running shot detector on %s", video_path)
     try:
-        scene_list = detect(video_path, ContentDetector(threshold=threshold))
+        shots = get_shot_detector(effective_settings).detect(video_path)
     except Exception as e:
-        raise RuntimeError(f"PySceneDetect failed on {video_path}: {e}")
+        raise RuntimeError(f"Shot detection failed on {video_path}: {e}") from e
 
     if on_progress:
         on_progress(50.0)
 
-    raw_segments = []
-    for scene in scene_list:
-        start_sec = scene[0].get_seconds()
-        end_sec = scene[1].get_seconds()
-        raw_segments.append({"start": start_sec, "end": end_sec})
+    raw_segments = [{"start": shot.start, "end": shot.end} for shot in shots]
 
     if not raw_segments:
         raw_segments = [{"start": 0.0, "end": duration}]

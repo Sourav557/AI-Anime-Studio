@@ -23,11 +23,40 @@ Video ingestion now samples **3 frames per detected scene** (start/middle/end re
 - `core/ai/analysis.py` — multi-frame sampling and structured analysis.
 - `core/perception/panels.py` — `PanelDetector` interface, `PanelBox`, confidence-scored OpenCV backend, crop output.
 - `core/perception/evaluation.py` — panel IoU/F1, shot-boundary F1, analysis coverage metrics.
+- `core/perception/benchmark.py` — manifest validation and benchmark scoring CLI.
+- `core/perception/dataset.py` — JSONL export of structured analysis, corrections, panel boxes, and approvals.
+- `core/perception/shots.py` — PySceneDetect fallback plus optional TransNetV2 JSON-command backend.
+- `core/perception/panels.py` — OpenCV fallback plus optional YOLOX/SAM2 JSON-command backend.
 - `Segment.analysis_data`, `analysis_confidence`, `panel_confidence`, and `panel_bbox` are persisted.
 - Low-confidence analysis or panel crops are flagged in Script Studio.
 - The Script Studio engine line reports the active model and detector.
+- **Export review data** in Script Studio writes a JSONL fine-tuning dataset.
 
 This is the foundation for a learned backend. It does not claim that YOLOX or SAM2 are trained or shipped.
+
+### Enabling a learned backend
+
+The model runtime stays outside the core app until validated:
+
+```python
+project.settings["shot_backend"] = "transnetv2"
+project.settings["transnetv2_command"] = "python tools/transnetv2_wrapper.py"
+
+project.settings["panel_backend"] = "yolox"
+project.settings["panel_command"] = "python tools/panel_wrapper.py"
+```
+
+Each wrapper receives the media path and prints JSON:
+
+```json
+{"shots": [{"start": 0.0, "end": 3.4}]}
+```
+
+```json
+{"panels": [{"x": 0, "y": 0, "width": 800, "height": 600, "confidence": 0.93}]}
+```
+
+The OpenCV/PySceneDetect paths remain the automatic fallback while no validated weights exist.
 
 ## Is YOLO the right choice for comic panels?
 
@@ -74,6 +103,31 @@ YOLO is not the right tool for shot-boundary detection.
 ### Story/visual understanding
 
 The configured multimodal LLM is the right layer. For local/offline use, **Qwen2.5-VL-7B-Instruct** is Apache-2.0 and supports image/video understanding. API providers (Claude/GPT-4o) are still the highest-quality option for nuanced anime recaps.
+
+## Benchmark and training data
+
+Validate a benchmark manifest:
+
+```powershell
+venv\Scripts\python.exe -m core.perception.benchmark benchmarks\manifest.json
+```
+
+Score predictions:
+
+```powershell
+venv\Scripts\python.exe -m core.perception.benchmark benchmarks\manifest.json --predictions benchmarks\predictions.json
+```
+
+The Script Studio **Export review data** button writes one JSONL record per segment, including:
+
+- source and time range
+- structured analysis and confidence
+- panel box and panel confidence
+- current narration
+- whether the user edited it
+- whether the script was approved
+
+No copyrighted media is copied into the JSONL.
 
 ## Can we train our own models?
 

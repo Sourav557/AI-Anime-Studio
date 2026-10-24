@@ -4,8 +4,12 @@ import os
 import pytest
 
 from core.ingest_comic import slice_panels_from_image, slice_panels_with_boxes
+from core.perception.benchmark import evaluate_manifest, validate_manifest
+from core.perception.dataset import export_project_dataset
 from core.perception.evaluation import box_iou, panel_detection_f1, shot_boundary_f1
+from core.perception.panels import CommandPanelDetector, get_panel_detector
 from core.perception.schema import SceneAnalysis
+from core.perception.shots import PySceneDetectShotDetector, get_shot_detector
 from core.project import Project, Segment, Visual
 
 
@@ -50,6 +54,61 @@ def test_detection_metrics():
     assert panel["f1"] == 1.0
     shots = shot_boundary_f1([10.0, 20.0], [10.2, 20.4], tolerance=0.5)
     assert shots["f1"] == 1.0
+
+
+def test_dataset_export_contains_structured_labels():
+    path = os.path.abspath("qa_review_export.jsonl")
+    project = Project(name="export-test")
+    project.settings["script_approved"] = True
+    project.add_segment(Segment(
+        id=1, visual=Visual(file="samples/test.mp4", start=0.0, end=5.0),
+        analysis="A hero enters.", analysis_data={"summary": "A hero enters.", "confidence": 0.8},
+        analysis_confidence=0.8, narration="The hero enters.", user_edited=True,
+        panel_bbox=[0, 0, 10, 10], panel_confidence=0.9))
+    try:
+        export_project_dataset(project, path)
+        import json
+        with open(path, "r", encoding="utf-8") as handle:
+            row = json.loads(handle.readline())
+        assert row["analysis"]["summary"] == "A hero enters."
+        assert row["user_edited"] is True
+        assert row["panel_bbox"] == [0, 0, 10, 10]
+    finally:
+        if os.path.exists(path):
+            os.remove(path)
+
+
+def test_benchmark_validation_and_scoring():
+    manifest = {
+        "name": "qa",
+        "cases": [{
+            "id": "clip", "kind": "video", "media": "samples/test.mp4",
+            "shots": [0.0, 2.0],
+        }],
+    }
+    assert validate_manifest(manifest) == []
+    result = evaluate_manifest(manifest, {"clip": {"shots": [0.0, 2.1]}})
+    assert result["shots"]["f1"] == 1.0
+
+
+def test_backend_fallbacks_and_missing_config():
+    assert isinstance(get_shot_detector({}), PySceneDetectShotDetector)
+    assert get_panel_detector({}).__class__.__name__ == "OpenCVGutterDetector"
+    with pytest.raises(ValueError):
+        get_shot_detector({"shot_backend": "transnetv2"})
+    with pytest.raises(ValueError):
+        get_panel_detector({"panel_backend": "yolox"})
+
+
+def test_command_panel_detector_parses_json(monkeypatch):
+    import subprocess
+    monkeypatch.setattr(
+        "core.perception.panels.subprocess.run",
+        lambda *a, **k: subprocess.CompletedProcess(
+            a[0], 0, stdout='{"panels":[{"x":1,"y":2,"width":3,"height":4,"confidence":0.9}]}', stderr=""))
+    boxes = CommandPanelDetector("detector.exe").detect("page.png")
+    assert boxes[0].width == 3
+    assert boxes[0].confidence == 0.9
 
 
 def test_low_confidence_is_flagged():

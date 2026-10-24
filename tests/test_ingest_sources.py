@@ -16,7 +16,7 @@ def test_multiple_videos_are_all_ingested(monkeypatch):
     shutil.copyfile("samples/test.mp4", first)
     shutil.copyfile("samples/test.mp4", second)
     try:
-        def fake_ingest(path, on_progress=None):
+        def fake_ingest(path, on_progress=None, settings=None):
             return [{
                 "id": 1,
                 "visual": {"type": "clip", "file": path, "start": 0.0, "end": 1.0, "crop": None},

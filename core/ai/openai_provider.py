@@ -5,11 +5,32 @@ import openai
 from core.ai.base import LLMProvider
 
 class OpenAIProvider(LLMProvider):
-    def __init__(self, api_key: Optional[str] = None, model: str = "gpt-4o"):
-        self.api_key = api_key or os.environ.get("OPENAI_API_KEY")
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        model: str = "gpt-4o",
+        base_url: Optional[str] = None,
+    ):
+        self.api_key = (
+            api_key
+            or os.environ.get("OPENAI_API_KEY")
+            or os.environ.get("OMNIROUTE_API_KEY")
+        )
+        resolved_base = (
+            base_url
+            or os.environ.get("OMNIROUTE_BASE_URL")
+            or os.environ.get("OPENAI_BASE_URL")
+        )
         if not self.api_key:
-            raise ValueError("OPENAI_API_KEY environment variable or api_key parameter is required.")
-        self.client = openai.OpenAI(api_key=self.api_key)
+            if not resolved_base:
+                raise ValueError(
+                    "OPENAI_API_KEY / OMNIROUTE_API_KEY is required, "
+                    "or configure an OpenAI-compatible base URL.")
+            self.api_key = "local"
+        kwargs = {"api_key": self.api_key}
+        if resolved_base:
+            kwargs["base_url"] = resolved_base
+        self.client = openai.OpenAI(**kwargs)
         self.model = model
 
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:

@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from core.ai.script import DEFAULT_MODELS
+from core.ai.script import DEFAULT_MODELS, get_provider
 from core.ingest_comic import slice_panels_from_image, slice_panels_with_boxes
 from core.perception.benchmark import evaluate_manifest, validate_manifest
 from core.perception.calibration import ConfidenceCalibrator
@@ -121,6 +121,15 @@ def test_confidence_calibration_and_defaults():
     assert 0.0 <= calibrator.calibrate(0.5) <= 1.0
     assert DEFAULT_MODELS["anthropic"] == "claude-sonnet-5-5"
     assert DEFAULT_MODELS["ollama"] == "qwen2.5vl:7b"
+
+
+def test_omniroute_provider(monkeypatch):
+    monkeypatch.setenv("OMNIROUTE_API_KEY", "test-key")
+    provider = get_provider(
+        "omniroute", model="claude-sonnet-5-5",
+        base_url="http://localhost:20128/v1")
+    assert provider.model == "claude-sonnet-5-5"
+    assert "20128" in str(provider.client.base_url)
 
 
 def test_ocr_and_character_tracking(monkeypatch):

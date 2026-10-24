@@ -252,6 +252,8 @@ class ScriptStudioView(QWidget):
             vision = f"{model or 'claude-sonnet-5-5'} (Anthropic)"
         elif provider == "openai":
             vision = f"{model or 'gpt-4o'} (OpenAI)"
+        elif provider in ("omniroute", "openai-compatible", "openai_compatible"):
+            vision = f"{model or 'claude-sonnet-5-5'} (OmniRoute)"
         elif provider == "ollama":
             vision = f"{model or 'qwen2.5vl:7b'} (Ollama)"
         elif provider == "mock":

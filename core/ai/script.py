@@ -37,19 +37,29 @@ class MockLLMProvider(LLMProvider):
 DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-4o",
+    "omniroute": "claude-sonnet-5-5",
     "ollama": "qwen2.5vl:7b",
     "mock": "mock",
 }
 
 
-def get_provider(provider_name: str, model: Optional[str] = None) -> LLMProvider:
+def get_provider(
+    provider_name: str,
+    model: Optional[str] = None,
+    base_url: Optional[str] = None,
+) -> LLMProvider:
     name = provider_name.lower()
     if name == "mock":
         return MockLLMProvider()
     elif name == "anthropic":
         return AnthropicProvider(model=model or DEFAULT_MODELS["anthropic"])
     elif name == "openai":
-        return OpenAIProvider(model=model or DEFAULT_MODELS["openai"])
+        return OpenAIProvider(model=model or DEFAULT_MODELS["openai"], base_url=base_url)
+    elif name in ("omniroute", "openai-compatible", "openai_compatible"):
+        return OpenAIProvider(
+            model=model or DEFAULT_MODELS["omniroute"],
+            base_url=base_url or "http://localhost:20128/v1",
+        )
     elif name == "ollama":
         return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])
     else:

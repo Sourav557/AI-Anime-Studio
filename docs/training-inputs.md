@@ -8,7 +8,25 @@ Provide one:
 
 - `ANTHROPIC_API_KEY` with access to `claude-sonnet-5-5`
 - `OPENAI_API_KEY` with access to `gpt-4o`, `gpt-4.1`, or `gpt-5.4`
+- An OmniRoute endpoint and key (OpenAI-compatible)
 - A working local Ollama vision model: `ollama pull qwen2.5vl:7b`
+
+### OmniRoute
+
+OmniRoute is supported as an OpenAI-compatible provider. Start the router, then set:
+
+```powershell
+$env:OMNIROUTE_API_KEY = "your-omniroute-key"
+$env:OMNIROUTE_BASE_URL = "http://localhost:20128/v1"
+```
+
+In Settings choose **omniroute**, paste the same base URL, and select a vision-capable model
+ID exposed by your router. Discover IDs with:
+
+```powershell
+$headers = @{ Authorization = "Bearer $env:OMNIROUTE_API_KEY" }
+Invoke-RestMethod -Uri "$env:OMNIROUTE_BASE_URL/models" -Headers $headers
+```
 
 Set keys as environment variables, not in chat and not in the repository:
 

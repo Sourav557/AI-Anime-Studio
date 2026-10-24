@@ -34,6 +34,7 @@ PROVIDERS = [
     ("mock", "Mock provider (no key)"),
     ("anthropic", "Anthropic"),
     ("openai", "OpenAI"),
+    ("omniroute", "OmniRoute (OpenAI-compatible)"),
     ("ollama", "Ollama (local)"),
 ]
 

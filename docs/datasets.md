@@ -7,6 +7,7 @@ The goal is not “collect anime images.” Each model needs a different label t
 | Dataset | Labels | Use for | License / caution |
 |---|---|---|---|
 | **comix_books_v0** (Hugging Face) | panels, characters, captions, SAM2 masks, train/val/test splits | YOLOX panel detector, SAM2 refinement, OCR, character detection | Dataset card says CC0-1.0; gated access. Verify provenance before commercial use. |
+| **comix-v0_1-pages-tiny** (Hugging Face) | 3,521 public-domain pages, FasterRCNN panel boxes, SAM2 masks, official splits | immediate YOLOX pretraining and benchmark | Public CC0, no gate; detections are model-generated and known to be imperfect. |
 | **Manga109 / Manga109-s** | frames, text, faces, bodies; 109 volumes | manga panel/character/OCR domain; Manga109-s has an industrial-use subset | Academic terms; industrial subset requires agreement. Do not assume commercial rights. |
 | **eBDtheque** | panels, speech balloons, text lines, reading order (100 pages) | evaluation and reading-order logic | Research-oriented; small. |
 | **ComicScene154** | public-domain comics with panel/scene boundaries | scene segmentation evaluation | Public-domain Golden Age comics; not modern manga. |

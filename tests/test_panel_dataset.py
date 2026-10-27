@@ -1,10 +1,13 @@
 """Tests for panel dataset conversion and YOLOX ONNX inference."""
+import io
 import json
 import os
+import tarfile
 
 import cv2
 import numpy as np
 
+from core.perception.comix import convert_comix
 from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
 from core.perception.panels import YOLOXOnnxDetector, get_panel_detector
@@ -150,6 +153,35 @@ def test_nested_images_do_not_collide(tmp_path):
     names = list((out / "train2017").glob("*.jpg"))
     assert len(names) == 2
     assert len({name.name for name in names}) == 2
+
+
+def test_comix_tar_conversion(tmp_path):
+    tar_path = tmp_path / "pages-train-00000.tar"
+    image = np.full((300, 200, 3), 255, dtype=np.uint8)
+    cv2.rectangle(image, (10, 10), (190, 140), (0, 0, 0), -1)
+    ok, encoded = cv2.imencode(".jpg", image)
+    assert ok
+    payload = {
+        "page_id": "c00001_p000",
+        "book_id": "c00001",
+        "split": "train",
+        "image": {"file": "c00001_p000.jpg", "width": 200, "height": 300},
+        "detections": {"fasterrcnn": {"panels": [{"bbox": [10, 10, 190, 140]}]}},
+    }
+    with tarfile.open(tar_path, "w") as archive:
+        for name, data in (
+            ("c00001_p000.json", json.dumps(payload).encode()),
+            ("c00001_p000.jpg", encoded.tobytes()),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    out = tmp_path / "comix"
+    counts = convert_comix(str(tmp_path), str(out))
+    assert counts == {"train": 1}
+    coco = json.loads((out / "annotations" / "instances_train2017.json").read_text())
+    assert coco["images"][0]["file_name"] == "c00001_p000.jpg"
+    assert coco["annotations"][0]["bbox"] == [10.0, 10.0, 180.0, 130.0]
 
 
 def test_yolox_onnx_detector_with_fake_session(tmp_path, monkeypatch):

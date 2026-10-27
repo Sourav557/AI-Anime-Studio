@@ -46,6 +46,21 @@ venv\Scripts\python.exe tools\prepare_panel_dataset.py `
 
 The grouping regex keeps every volume in one split.
 
+### comix-v0.1 public shards
+
+`comix-v0_1-pages-tiny` is public CC0 and already has YOLOX-compatible splits:
+
+```powershell
+venv\Scripts\python.exe tools\prepare_comix.py `
+  --tars E:\datasets\comix_tiny `
+  --output E:\datasets\comix_coco `
+  --source fasterrcnn
+```
+
+This writes `train2017/`, `val2017/`, `test2017/`, and matching
+`annotations/instances_*.json`. The panel boxes are model-generated, not human
+gold; use the test split to measure the real result before trusting it.
+
 ### COCO input
 
 The generic converter accepts COCO JSON with `bbox` or polygon `segmentation`

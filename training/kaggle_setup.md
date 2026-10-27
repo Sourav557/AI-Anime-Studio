@@ -22,6 +22,15 @@ Kaggle may ask for phone verification before enabling GPU and internet.
 `venv\Scripts\python.exe`; pasting a PowerShell command there causes a
 `SyntaxError`.
 
+The public `comix-v0_1-pages-tiny` shards are the quickest labelled start:
+
+```powershell
+venv\Scripts\python.exe tools\prepare_comix.py `
+  --tars E:\datasets\comix_tiny `
+  --output E:\datasets\comix_coco `
+  --source fasterrcnn
+```
+
 For native Manga109 XML, convert frames first:
 
 ```powershell

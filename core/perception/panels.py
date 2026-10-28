@@ -109,6 +109,9 @@ class YOLOXOnnxDetector:
         input_size: int = 640,
         score_threshold: float = 0.3,
         nms_threshold: float = 0.45,
+        tile_height: int = 1280,
+        tile_overlap: int = 160,
+        tile_aspect_ratio: float = 3.0,
     ):
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"YOLOX ONNX model not found: {model_path}")
@@ -121,6 +124,9 @@ class YOLOXOnnxDetector:
         self.input_size = input_size
         self.score_threshold = score_threshold
         self.nms_threshold = nms_threshold
+        self.tile_height = tile_height
+        self.tile_overlap = tile_overlap
+        self.tile_aspect_ratio = tile_aspect_ratio
 
     @staticmethod
     def _letterbox(image, size):
@@ -158,6 +164,35 @@ class YOLOXOnnxDetector:
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError(f"Failed to read image {image_path}")
+        height, width = image.shape[:2]
+        is_tall_strip = width > 0 and height / width > self.tile_aspect_ratio
+        if (self.tile_height <= 0 or height <= self.tile_height * 1.2
+                or not is_tall_strip):
+            return self._detect_image(image, min_height=min_height)
+        step = max(1, self.tile_height - self.tile_overlap)
+        collected: List[PanelBox] = []
+        for top in range(0, height, step):
+            bottom = min(height, top + self.tile_height)
+            tile = image[top:bottom]
+            for box in self._detect_image(tile, min_height=min_height):
+                box.y += top
+                collected.append(box)
+            if bottom >= height:
+                break
+        return self._merge_boxes(collected)
+
+    def _merge_boxes(self, boxes: List[PanelBox]) -> List[PanelBox]:
+        if len(boxes) < 2:
+            return boxes
+        xyxy = np.array([
+            [box.x, box.y, box.x + box.width, box.y + box.height]
+            for box in boxes
+        ], dtype=np.float32)
+        scores = np.array([box.confidence for box in boxes], dtype=np.float32)
+        keep = self._nms(xyxy, scores, self.nms_threshold)
+        return [boxes[index] for index in keep]
+
+    def _detect_image(self, image, min_height: int = 100) -> List[PanelBox]:
         canvas, ratio, dx, dy = self._letterbox(image, self.input_size)
         tensor = np.transpose(canvas, (2, 0, 1)).astype(np.float32)[None]
         prediction = self.session.run(None, {self.input_name: tensor})[0]
@@ -219,6 +254,9 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                 input_size=int(settings.get("panel_input_size", 640)),
                 score_threshold=float(settings.get("panel_score_threshold", 0.3)),
                 nms_threshold=float(settings.get("panel_nms_threshold", 0.45)),
+                tile_height=int(settings.get("panel_tile_height", 1280)),
+                tile_overlap=int(settings.get("panel_tile_overlap", 160)),
+                tile_aspect_ratio=float(settings.get("panel_tile_aspect_ratio", 3.0)),
             )
         elif command:
             detector = CommandPanelDetector(command)

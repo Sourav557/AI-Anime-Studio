@@ -142,9 +142,18 @@ Or in `project.json`:
   "panel_model_path": "models/panel_yolox_tiny.onnx",
   "panel_input_size": 640,
   "panel_score_threshold": 0.3,
-  "panel_nms_threshold": 0.45
+  "panel_nms_threshold": 0.45,
+  "panel_tile_height": 1280,
+  "panel_tile_overlap": 160,
+  "panel_tile_aspect_ratio": 3.0
 }
 ```
+
+Tall strips with `height / width > 3` are split into overlapping 1280px tiles.
+This preserves page-like scale, but it does not fix the manga/webtoon domain gap
+by itself. The comix-trained model still produces full-width bands on some
+vertical strips; fine-tuning on annotated webtoon pages is required for reliable
+panel boundaries.
 
 OpenCV remains the fallback when no model is configured.
 

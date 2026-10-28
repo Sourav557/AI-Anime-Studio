@@ -184,6 +184,32 @@ def test_comix_tar_conversion(tmp_path):
     assert coco["annotations"][0]["bbox"] == [10.0, 10.0, 180.0, 130.0]
 
 
+def test_yolox_tiling_offsets_tall_strips(tmp_path, monkeypatch):
+    import onnxruntime
+    model = tmp_path / "panel.onnx"
+    model.write_bytes(b"not-a-real-model")
+    image = tmp_path / "strip.jpg"
+    _write_page(image, width=200, height=1000)
+
+    class FakeSession:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_inputs(self):
+            return [type("Input", (), {"name": "images"})()]
+
+        def run(self, output_names, feed):
+            return [np.array([[[100, 100, 50, 100, 0.9, 0.9]]], dtype=np.float32)]
+
+    monkeypatch.setattr(onnxruntime, "InferenceSession", FakeSession)
+    detector = YOLOXOnnxDetector(
+        str(model), input_size=640, score_threshold=0.3,
+        tile_height=200, tile_overlap=40, tile_aspect_ratio=3.0)
+    boxes = detector.detect(str(image), min_height=20)
+    assert len(boxes) >= 3
+    assert len({box.y for box in boxes}) > 1
+
+
 def test_yolox_onnx_detector_with_fake_session(tmp_path, monkeypatch):
     import onnxruntime
     model = tmp_path / "panel.onnx"

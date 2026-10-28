@@ -13,7 +13,10 @@
     "api_base_url": "http://localhost:20128/v1",
     "panel_backend": "yolox",
     "panel_model_path": "models/panel_yolox_tiny.onnx",
-    "panel_score_threshold": 0.3
+    "panel_score_threshold": 0.3,
+    "panel_tile_height": 1280,
+    "panel_tile_overlap": 160,
+    "panel_tile_aspect_ratio": 3.0
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",

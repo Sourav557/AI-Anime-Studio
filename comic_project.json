@@ -8,7 +8,12 @@
   "settings": {
     "language": "en",
     "voice": "en-US-ChristopherNeural",
-    "llm": "anthropic"
+    "llm": "omniroute",
+    "model": "auto/vision",
+    "api_base_url": "http://localhost:20128/v1",
+    "panel_backend": "yolox",
+    "panel_model_path": "models/panel_yolox_tiny.onnx",
+    "panel_score_threshold": 0.3
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",
@@ -32,7 +37,13 @@
       },
       "characters": [],
       "hook_score": null,
-      "user_edited": false
+      "user_edited": false,
+      "source_label": "",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": null,
+      "panel_bbox": null,
+      "ocr_text": ""
     },
     {
       "id": 2,
@@ -53,7 +64,15 @@
       },
       "characters": [],
       "hook_score": null,
-      "user_edited": false
+      "user_edited": false,
+      "source_label": "",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": null,
+      "panel_bbox": null,
+      "ocr_text": ""
     }
-  ]
+  ],
+  "thumbnails": [],
+  "selected_thumbnail": null
 }

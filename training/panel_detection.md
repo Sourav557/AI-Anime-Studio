@@ -148,6 +148,32 @@ Or in `project.json`:
 
 OpenCV remains the fallback when no model is configured.
 
+## Trained model from comix-v0.1
+
+A YOLOX-Tiny model was trained on the public comix-v0.1 pages:
+
+- train: 3,132 pages / 19,456 boxes
+- validation: 82 pages / 491 boxes
+- test: 138 pages / 910 boxes
+- 100 epochs on a Kaggle T4
+- validation AP: 93.32
+- held-out test: panel F1 0.9419, precision 0.9525, recall 0.9393
+- CPU inference: about 77ms/page
+- ONNX size: 19.3MB
+
+These metrics are measured against the dataset's **model-generated** panel boxes,
+not human ground truth. Treat them as a baseline, not production accuracy.
+
+The model is loaded through:
+
+```json
+{
+  "panel_backend": "yolox",
+  "panel_model_path": "models/panel_yolox_tiny.onnx",
+  "panel_score_threshold": 0.3
+}
+```
+
 ## Evaluate
 
 Use the same held-out comics for every candidate model. Report:

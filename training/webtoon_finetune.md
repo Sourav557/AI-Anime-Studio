@@ -68,6 +68,26 @@ webtoon panels:
 Do not compare only on the candidate boxes; that would repeat the model's
 mistakes.
 
+## Pseudo-label experiment (failed)
+
+A 30-epoch fine-tune from `best_ckpt.pth` was run using the uncorrected
+candidate boxes:
+
+- train: 143 pages / 294 boxes
+- validation: 30 Dragonslayer pages / 748 boxes
+- best validation AP: **17.97**
+
+The exported `panel_yolox_webtoon.onnx` was worse in practice:
+
+- A Man's Man page: 4 boxes vs 2 for the original, but lower confidence
+- Dragonslayer strip: 94 boxes, heavily over-detected
+
+This model is **not integrated** into the app. It is kept only as a failed
+experiment. The original comix model remains active.
+
+The failure confirms that pseudo-label self-training on bad webtoon boxes
+reinforces the wrong layout. Human correction is required before fine-tuning.
+
 ## Current status
 
 The comix-trained model detects normal comic pages reasonably but produces

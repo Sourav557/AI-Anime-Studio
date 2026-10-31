@@ -1,5 +1,6 @@
 """Visual review of detected panels, shots, analysis and narration."""
 import os
+from pathlib import Path
 
 import cv2
 from PySide6.QtCore import Qt, QRectF, Signal, QUrl
@@ -14,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from core.project import Project, Segment
+from core.project import Project, Segment, Visual
 from ui.theme.tokens import TOKENS
 
 
@@ -232,6 +233,12 @@ class DetectionReviewDialog(QDialog):
         self.btn_box = QPushButton("Edit box")
         self.btn_box.clicked.connect(self._edit_box)
         header.addWidget(self.btn_box)
+        self.btn_merge = QPushButton("Merge next")
+        self.btn_merge.clicked.connect(self._merge_next)
+        header.addWidget(self.btn_merge)
+        self.btn_split = QPushButton("Split panel")
+        self.btn_split.clicked.connect(self._split_current)
+        header.addWidget(self.btn_split)
         self.btn_fit = QPushButton("Fit")
         self.btn_fit.clicked.connect(self._fit)
         header.addWidget(self.btn_fit)
@@ -444,6 +451,86 @@ class DetectionReviewDialog(QDialog):
         self._show(self.entries[self.current_index])
         self.position.setText("Panel corrected · save project to keep")
 
+    def _merge_next(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        group = self.groups.get(self._source_group(segment), [])
+        if segment not in group:
+            return
+        position = group.index(segment)
+        if position >= len(group) - 1:
+            return
+        following = group[position + 1]
+        if (following.source_path or following.visual.file) != (
+                segment.source_path or segment.visual.file):
+            return
+        if not segment.panel_bbox or not following.panel_bbox:
+            return
+        b1, b2 = segment.panel_bbox, following.panel_bbox
+        x1, y1 = min(b1[0], b2[0]), min(b1[1], b2[1])
+        x2 = max(b1[0] + b1[2], b2[0] + b2[2])
+        y2 = max(b1[1] + b1[3], b2[1] + b2[3])
+        segment.panel_bbox = [x1, y1, x2 - x1, y2 - y1]
+        segment.narration = " ".join(
+            text for text in (segment.narration, following.narration) if text)
+        segment.analysis = " ".join(
+            text for text in (segment.analysis, following.analysis) if text)
+        segment.user_edited = True
+        self._crop_to_bbox(segment)
+        self.project.segments.remove(following)
+        self.changed = True
+        self.groups = {}
+        self._build_groups()
+        self._populate_list()
+        self._select_index(self.project.segments.index(segment))
+
+    def _split_current(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        bbox, source = segment.panel_bbox, segment.source_path
+        if not bbox or not source:
+            return
+        x, y, w, h = bbox
+        if h < 40:
+            return
+        top_h = h // 2
+        frame = cv2.imread(source)
+        if frame is None:
+            return
+        segment.panel_bbox = [x, y, w, top_h]
+        self._crop_to_bbox(segment)
+        new_id = max((item.id for item in self.project.segments), default=0) + 1
+        if segment.visual.file:
+            target = Path(segment.visual.file).with_name(
+                Path(segment.visual.file).stem + "_split.jpg")
+        else:
+            target = Path("samples/panels") / f"split_{new_id}.jpg"
+        bottom = frame[y + top_h:y + h, x:x + w]
+        if bottom.size:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            cv2.imwrite(str(target), bottom)
+        new_segment = Segment(
+            id=new_id,
+            visual=Visual(type="image", file=str(target)),
+            analysis="Split from segment " + str(segment.id),
+            narration="",
+            word_budget=segment.word_budget,
+            source_label=segment.source_label,
+            source_path=source,
+            panel_bbox=[x, y + top_h, w, h - top_h],
+            panel_confidence=segment.panel_confidence,
+            user_edited=True,
+        )
+        self.project.segments.insert(
+            self.project.segments.index(segment) + 1, new_segment)
+        self.changed = True
+        self.groups = {}
+        self._build_groups()
+        self._populate_list()
+        self._select_index(self.project.segments.index(segment))
+
     def _crop_to_bbox(self, segment):
         source = segment.source_path
         if not source or not segment.panel_bbox or not segment.visual.file:
@@ -562,6 +649,12 @@ class DetectionReviewDialog(QDialog):
         self.btn_box.setEnabled(
             segment.visual.type == "image" and bool(segment.panel_bbox)
             and bool(segment.source_path))
+        self.btn_split.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path) and segment.panel_bbox[3] >= 40)
+        self.btn_merge.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and position < len(group) - 1)
 
     def _open_source(self):
         segment = self.entries[self.current_index][0] if self.entries else None

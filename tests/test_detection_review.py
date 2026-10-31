@@ -81,6 +81,29 @@ def test_panel_box_can_be_dragged(qapp):
     dialog.close()
 
 
+def test_merge_and_split_panels(qapp, tmp_path):
+    import shutil
+    source = str(tmp_path / "page.jpg")
+    shutil.copyfile(os.path.abspath("samples/comic_pages/page_1.jpg"), source)
+    project = Project(name="merge-split")
+    project.source_files = [source]
+    project.segments = [
+        Segment(id=1, visual=Visual(type="image", file=source), source_path=source,
+                source_label="page.jpg", panel_bbox=[0, 0, 200, 200]),
+        Segment(id=2, visual=Visual(type="image", file=source), source_path=source,
+                source_label="page.jpg", panel_bbox=[0, 200, 200, 200]),
+    ]
+    dialog = DetectionReviewDialog(project)
+    dialog._select_index(0)
+    dialog._merge_next()
+    assert len(project.segments) == 1
+    assert project.segments[0].panel_bbox[3] == 400
+    dialog._split_current()
+    assert len(project.segments) == 2
+    assert sum(seg.panel_bbox[3] for seg in project.segments) == 400
+    dialog.close()
+
+
 def test_box_editor_clamps_to_source(qapp):
     dialog = BoxEditDialog([10, 10, 500, 500], 300, 300)
     dialog.x.setValue(250)

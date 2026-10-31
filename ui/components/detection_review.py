@@ -2,27 +2,67 @@
 import os
 
 import cv2
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import Qt, QRectF, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QImage, QPainter, QPen, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QDialog, QFrame, QGraphicsScene, QGraphicsView, QGraphicsPixmapItem,
-    QGraphicsRectItem, QGraphicsSimpleTextItem, QHBoxLayout, QLabel,
-    QListWidget, QListWidgetItem, QPushButton, QSplitter, QTextEdit,
+    QDialog, QDialogButtonBox, QFormLayout, QFrame, QGraphicsScene,
+    QGraphicsView, QGraphicsPixmapItem, QGraphicsRectItem,
+    QGraphicsSimpleTextItem, QHBoxLayout, QLabel, QListWidget,
+    QListWidgetItem, QPushButton, QSlider, QSpinBox, QSplitter, QTextEdit,
     QVBoxLayout, QWidget,
 )
-from PySide6.QtCore import QUrl
 
 from core.project import Project, Segment
 from ui.theme.tokens import TOKENS
 
 
 class ZoomView(QGraphicsView):
+    stepRequested = Signal(int)
+
     def wheelEvent(self, event):
-        factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
-        self.scale(factor, factor)
+        if event.modifiers() & Qt.ControlModifier:
+            factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
+            self.scale(factor, factor)
+        else:
+            self.stepRequested.emit(1 if event.angleDelta().y() < 0 else -1)
         event.accept()
+
+
+class BoxEditDialog(QDialog):
+    def __init__(self, bbox, width, height, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Correct panel box")
+        self.width_limit = max(1, width)
+        self.height_limit = max(1, height)
+        form = QFormLayout(self)
+        self.x = QSpinBox()
+        self.y = QSpinBox()
+        self.w = QSpinBox()
+        self.h = QSpinBox()
+        for spin, maximum in ((self.x, width), (self.w, width),
+                              (self.y, height), (self.h, height)):
+            spin.setRange(0, maximum)
+        x, y, w, h = bbox
+        self.x.setValue(x)
+        self.y.setValue(y)
+        self.w.setValue(w)
+        self.h.setValue(h)
+        form.addRow("X", self.x)
+        form.addRow("Y", self.y)
+        form.addRow("Width", self.w)
+        form.addRow("Height", self.h)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def value(self):
+        x, y = self.x.value(), self.y.value()
+        w = max(1, min(self.w.value(), self.width_limit - x))
+        h = max(1, min(self.h.value(), self.height_limit - y))
+        return [x, y, w, h]
 
 
 class DetectionReviewDialog(QDialog):
@@ -35,6 +75,7 @@ class DetectionReviewDialog(QDialog):
         self.groups = {}
         self.entries = []
         self.current_index = 0
+        self.changed = False
         self.setWindowTitle("Detection Review")
         self.resize(1380, 840)
         self._build_groups()
@@ -44,15 +85,15 @@ class DetectionReviewDialog(QDialog):
         if self.entries:
             self._select_index(0)
 
+    def _source_group(self, segment):
+        source = segment.source_path or segment.visual.file or segment.source_label
+        if segment.visual.type == "image":
+            return os.path.dirname(source) or source
+        return source
+
     def _build_groups(self):
         for segment in self.project.segments:
-            source = segment.source_path or segment.visual.file or segment.source_label
-            if segment.visual.type == "image":
-                # Pages in one chapter belong to one source group.
-                key = os.path.dirname(source) or source
-            else:
-                key = source
-            self.groups.setdefault(key, []).append(segment)
+            self.groups.setdefault(self._source_group(segment), []).append(segment)
 
     def _build_ui(self):
         root = QVBoxLayout(self)
@@ -73,6 +114,15 @@ class DetectionReviewDialog(QDialog):
         self.btn_next = QPushButton("Next")
         self.btn_next.clicked.connect(lambda: self._step(1))
         header.addWidget(self.btn_next)
+        self.btn_earlier = QPushButton("Move earlier")
+        self.btn_earlier.clicked.connect(lambda: self._move_current(-1))
+        header.addWidget(self.btn_earlier)
+        self.btn_later = QPushButton("Move later")
+        self.btn_later.clicked.connect(lambda: self._move_current(1))
+        header.addWidget(self.btn_later)
+        self.btn_box = QPushButton("Edit box")
+        self.btn_box.clicked.connect(self._edit_box)
+        header.addWidget(self.btn_box)
         self.btn_fit = QPushButton("Fit")
         self.btn_fit.clicked.connect(self._fit)
         header.addWidget(self.btn_fit)
@@ -103,8 +153,19 @@ class DetectionReviewDialog(QDialog):
         self.view.setDragMode(QGraphicsView.ScrollHandDrag)
         self.view.setScene(QGraphicsScene(self))
         self.view.setMinimumWidth(560)
+        self.view.stepRequested.connect(self._step)
         cl.addWidget(self.view, 1)
-        self.zoom_hint = QLabel("Scroll to zoom · drag to pan · numbered boxes show detected panels")
+        scroll_row = QHBoxLayout()
+        self.scroll = QSlider(Qt.Horizontal)
+        self.scroll.setRange(0, 0)
+        self.scroll.valueChanged.connect(self._scroll_changed)
+        scroll_row.addWidget(self.scroll, 1)
+        self.position = QLabel("0 / 0")
+        self.position.setObjectName("fieldHint")
+        scroll_row.addWidget(self.position)
+        cl.addLayout(scroll_row)
+        self.zoom_hint = QLabel(
+            "Scroll to move through panels · Ctrl+scroll to zoom · drag to pan · numbered boxes show detected panels")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)
@@ -198,6 +259,11 @@ class DetectionReviewDialog(QDialog):
             return
         index = max(0, min(index, len(self.entries) - 1))
         self.current_index = index
+        self.scroll.blockSignals(True)
+        self.scroll.setRange(0, len(self.entries) - 1)
+        self.scroll.setValue(index)
+        self.scroll.blockSignals(False)
+        self.position.setText(f"{index + 1} / {len(self.entries)}")
         # Rows include source headers; find the item holding this segment.
         for item_index in range(self.list.count()):
             item = self.list.item(item_index)
@@ -221,6 +287,60 @@ class DetectionReviewDialog(QDialog):
     def _step(self, delta):
         if self.entries:
             self._select_index(self.current_index + delta)
+
+    def _scroll_changed(self, value):
+        if self.entries and value != self.current_index:
+            self._select_index(value)
+
+    def _move_current(self, delta):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        group = self.groups.get(self._source_group(segment), [])
+        if segment not in group:
+            return
+        position = group.index(segment)
+        target = position + delta
+        if target < 0 or target >= len(group):
+            return
+        source_index = self.project.segments.index(segment)
+        other = group[target]
+        target_index = self.project.segments.index(other)
+        self.project.segments.pop(source_index)
+        self.project.segments.insert(target_index, segment)
+        self.changed = True
+        self.groups = {}
+        self._build_groups()
+        self._populate_list()
+        self._select_index(self.project.segments.index(segment))
+
+    def _edit_box(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        if not segment.panel_bbox or not segment.source_path:
+            return
+        source = segment.source_path
+        image = QImage(source)
+        if image.isNull():
+            return
+        dialog = BoxEditDialog(
+            segment.panel_bbox, image.width(), image.height(), self)
+        if dialog.exec() != dialog.Accepted:
+            return
+        bbox = dialog.value()
+        segment.panel_bbox = bbox
+        import cv2
+        frame = cv2.imread(source)
+        if frame is not None:
+            x, y, w, h = bbox
+            crop = frame[y:y + h, x:x + w]
+            if crop.size and os.path.abspath(segment.visual.file) != os.path.abspath(source):
+                cv2.imwrite(segment.visual.file, crop)
+        self.changed = True
+        self._show(self.entries[self.current_index])
+        self.position.setText("Panel corrected · save project to keep")
+
 
     def _fit(self):
         if self.view.scene().items():
@@ -311,6 +431,13 @@ class DetectionReviewDialog(QDialog):
         self.narration.setPlainText(segment.narration or "No narration yet.")
         self.btn_prev.setEnabled(self.current_index > 0)
         self.btn_next.setEnabled(self.current_index < len(self.entries) - 1)
+        group = self.groups.get(self._source_group(segment), [])
+        position = group.index(segment) if segment in group else 0
+        self.btn_earlier.setEnabled(position > 0)
+        self.btn_later.setEnabled(position < len(group) - 1)
+        self.btn_box.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path))
 
     def _open_source(self):
         segment = self.entries[self.current_index][0] if self.entries else None

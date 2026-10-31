@@ -6,7 +6,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from core.project import Project, Segment, Visual
-from ui.components.detection_review import DetectionReviewDialog
+from ui.components.detection_review import BoxEditDialog, DetectionReviewDialog
 
 
 @pytest.fixture(scope="session")
@@ -42,6 +42,23 @@ def test_review_shows_numbered_panels(qapp):
     assert "Panel 2/2" in dialog.meta.text()
     assert dialog.analysis.toPlainText() == "Second panel"
     assert len(dialog.view.scene().items()) >= 3
+    assert dialog.scroll.maximum() == 1
+    dialog.scroll.setValue(1)
+    qapp.processEvents()
+    assert dialog.current_index == 1
+    dialog._move_current(-1)
+    assert project.segments[0].id == 2
+    assert dialog.changed is True
+    dialog.close()
+
+
+def test_box_editor_clamps_to_source(qapp):
+    dialog = BoxEditDialog([10, 10, 500, 500], 300, 300)
+    dialog.x.setValue(250)
+    dialog.y.setValue(250)
+    dialog.w.setValue(400)
+    dialog.h.setValue(400)
+    assert dialog.value() == [250, 250, 50, 50]
     dialog.close()
 
 

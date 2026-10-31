@@ -1547,6 +1547,13 @@ class MainWindow(QMainWindow):
         dialog = DetectionReviewDialog(
             self.project, theme=self.current_theme, parent=self)
         dialog.exec()
+        if dialog.changed:
+            save_project(self.project, self.project_path)
+            if hasattr(self, "page_asset_board"):
+                self.page_asset_board.project = self.project
+                self.page_asset_board.refresh()
+            self.script_view.refresh()
+            self.statusbar.showMessage("Detection corrections saved.")
 
     def on_media_reordered(self, files):
         if not files:

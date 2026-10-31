@@ -194,3 +194,35 @@ Not trained yet:
 - Kaggle GPU execution
 
 No model accuracy is claimed until the licensed data and training run exist.
+
+
+## CoMix local run
+
+Downloaded one CoMix shard (688 pages) and extracted 228 pages with SAMv2 panel masks.
+
+Training:
+
+```text
+U-Net, 128x128
+152 train / 38 val / 38 test CoMix pages
+3 epochs, CPU
+```
+
+Result:
+
+```text
+best validation IoU: 0.8891
+test IoU:            0.8854
+```
+
+Exported:
+
+```text
+models/panel_unet_comix_v2.onnx
+```
+
+Real webtoon test remained inconsistent (1-10 panels on Dragonslayer pages). This is
+still a domain-gap baseline, not a production model.
+
+The Kaggle private dataset upload and private GPU kernel were prepared, but the
+kernel remained QUEUED. The local run above is the completed result.

@@ -145,15 +145,19 @@ Or in `project.json`:
   "panel_nms_threshold": 0.45,
   "panel_tile_height": 1280,
   "panel_tile_overlap": 160,
-  "panel_tile_aspect_ratio": 3.0
+  "panel_tile_aspect_ratio": 3.0,
+  "panel_webtoon_splitter": true,
+  "panel_webtoon_aspect_ratio": 3.0
 }
 ```
 
-Tall strips with `height / width > 3` are split into overlapping 1280px tiles.
-This preserves page-like scale, but it does not fix the manga/webtoon domain gap
-by itself. The comix-trained model still produces full-width bands on some
-vertical strips; fine-tuning on annotated webtoon pages is required for reliable
-panel boundaries.
+Tall strips with `height / width > 3` use the **webtoon strip splitter**:
+row/column whitespace segmentation, with YOLOX fallback only when the splitter
+finds fewer than two panels. Page-shaped comics still use YOLOX.
+
+`clean_panel_boxes` removes thin strip artifacts and clamps boxes to the page.
+This is a deterministic improvement, not a substitute for human-corrected
+webtoon labels or a segmentation model.
 
 OpenCV remains the fallback when no model is configured.
 

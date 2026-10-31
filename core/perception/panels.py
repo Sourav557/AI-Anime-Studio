@@ -228,6 +228,109 @@ class YOLOXOnnxDetector:
         return result
 
 
+class WebtoonStripDetector:
+    """Whitespace-based panel splitter for tall vertical webtoon strips."""
+
+    def __init__(
+        self,
+        white_threshold: int = 245,
+        min_gap: int = 12,
+        min_height: int = 40,
+        min_width: int = 40,
+        content_ratio: float = 0.008,
+    ):
+        self.white_threshold = white_threshold
+        self.min_gap = min_gap
+        self.min_height = min_height
+        self.min_width = min_width
+        self.content_ratio = content_ratio
+
+    @staticmethod
+    def _runs(mask, min_gap: int):
+        indices = np.flatnonzero(mask)
+        if not len(indices):
+            return []
+        runs = []
+        start = previous = int(indices[0])
+        for value in indices[1:]:
+            value = int(value)
+            if value - previous - 1 >= min_gap:
+                runs.append((start, previous + 1))
+                start = value
+            previous = value
+        runs.append((start, previous + 1))
+        return runs
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Failed to read image {image_path}")
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        height, width = gray.shape
+        content = gray < self.white_threshold
+        row_has_content = content.mean(axis=1) > self.content_ratio
+        bands = self._runs(row_has_content, self.min_gap)
+        boxes: List[PanelBox] = []
+        for top, bottom in bands:
+            if bottom - top < max(self.min_height, min_height):
+                continue
+            band = content[top:bottom]
+            columns = self._runs(band.mean(axis=0) > self.content_ratio, self.min_gap)
+            if len(columns) <= 1:
+                boxes.append(PanelBox(0, top, width, bottom - top, 0.55))
+                continue
+            for left, right in columns:
+                if right - left >= self.min_width:
+                    boxes.append(PanelBox(left, top, right - left, bottom - top, 0.5))
+        return boxes
+
+
+class HybridPanelDetector:
+    """Use strip segmentation for tall webtoons and YOLOX for page-shaped comics."""
+
+    def __init__(
+        self,
+        base: PanelDetector,
+        strip: Optional[WebtoonStripDetector] = None,
+        aspect_ratio: float = 3.0,
+        min_strip_boxes: int = 2,
+    ):
+        self.base = base
+        self.strip = strip or WebtoonStripDetector()
+        self.aspect_ratio = aspect_ratio
+        self.min_strip_boxes = min_strip_boxes
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Failed to read image {image_path}")
+        height, width = image.shape[:2]
+        boxes: List[PanelBox]
+        if width > 0 and height / width > self.aspect_ratio:
+            strip_boxes = self.strip.detect(image_path, min_height=min_height)
+            boxes = strip_boxes if len(strip_boxes) >= self.min_strip_boxes \
+                else self.base.detect(image_path, min_height=min_height)
+        else:
+            boxes = self.base.detect(image_path, min_height=min_height)
+        return clean_panel_boxes(boxes, width, height)
+
+
+def clean_panel_boxes(boxes: List[PanelBox], width: int, height: int) -> List[PanelBox]:
+    """Remove thin/strip artifacts and clamp boxes to the page."""
+    result = []
+    min_h = max(20, int(height * 0.012))
+    min_w = max(20, int(width * 0.02))
+    for box in boxes:
+        x, y = max(0, box.x), max(0, box.y)
+        w, h = min(box.width, width - x), min(box.height, height - y)
+        if w < min_w or h < min_h:
+            continue
+        if w / width > 0.98 and h / height < 0.03:
+            continue
+        result.append(PanelBox(x, y, w, h, box.confidence))
+    return result
+
+
 class CalibratedPanelDetector:
     def __init__(self, base: PanelDetector, calibrator: ConfidenceCalibrator):
         self.base = base
@@ -258,6 +361,11 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                 tile_overlap=int(settings.get("panel_tile_overlap", 160)),
                 tile_aspect_ratio=float(settings.get("panel_tile_aspect_ratio", 3.0)),
             )
+            if settings.get("panel_webtoon_splitter", True):
+                detector = HybridPanelDetector(
+                    detector,
+                    aspect_ratio=float(settings.get("panel_webtoon_aspect_ratio", 3.0)),
+                )
         elif command:
             detector = CommandPanelDetector(command)
         else:

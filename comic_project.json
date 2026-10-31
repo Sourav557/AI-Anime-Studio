@@ -16,7 +16,9 @@
     "panel_score_threshold": 0.3,
     "panel_tile_height": 1280,
     "panel_tile_overlap": 160,
-    "panel_tile_aspect_ratio": 3.0
+    "panel_tile_aspect_ratio": 3.0,
+    "panel_webtoon_splitter": true,
+    "panel_webtoon_aspect_ratio": 3.0
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",

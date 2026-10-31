@@ -10,7 +10,10 @@ import numpy as np
 from core.perception.comix import convert_comix
 from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
-from core.perception.panels import YOLOXOnnxDetector, get_panel_detector
+from core.perception.panels import (
+    HybridPanelDetector, PanelBox, WebtoonStripDetector,
+    YOLOXOnnxDetector, clean_panel_boxes, get_panel_detector,
+)
 
 
 def _write_page(path, width=200, height=300):
@@ -182,6 +185,43 @@ def test_comix_tar_conversion(tmp_path):
     coco = json.loads((out / "annotations" / "instances_train2017.json").read_text())
     assert coco["images"][0]["file_name"] == "c00001_p000.jpg"
     assert coco["annotations"][0]["bbox"] == [10.0, 10.0, 180.0, 130.0]
+
+
+def test_webtoon_strip_splitter(tmp_path):
+    image = np.full((1000, 200, 3), 255, dtype=np.uint8)
+    for top, bottom in ((100, 300), (400, 600), (700, 900)):
+        cv2.rectangle(image, (0, top), (199, bottom), (0, 0, 0), -1)
+    path = tmp_path / "strip.jpg"
+    cv2.imwrite(str(path), image)
+    boxes = WebtoonStripDetector(min_gap=10).detect(str(path), min_height=20)
+    assert len(boxes) == 3
+
+
+def test_clean_panel_boxes_removes_strip_artifacts():
+    boxes = [
+        PanelBox(0, 0, 1000, 5, 0.9),
+        PanelBox(10, 10, 200, 200, 0.8),
+        PanelBox(0, 300, 1000, 10, 0.7),
+    ]
+    cleaned = clean_panel_boxes(boxes, 1000, 1000)
+    assert len(cleaned) == 1
+    assert cleaned[0].width == 200
+
+
+class _FailBase:
+    def detect(self, image_path, min_height=100):
+        raise AssertionError("Strip detector should be used for tall images")
+
+
+def test_hybrid_uses_strip_for_tall(tmp_path):
+    image = np.full((1000, 200, 3), 255, dtype=np.uint8)
+    for top, bottom in ((100, 300), (400, 600), (700, 900)):
+        cv2.rectangle(image, (0, top), (199, bottom), (0, 0, 0), -1)
+    path = tmp_path / "strip.jpg"
+    cv2.imwrite(str(path), image)
+    detector = HybridPanelDetector(_FailBase(), aspect_ratio=3.0)
+    boxes = detector.detect(str(path), min_height=20)
+    assert len(boxes) == 3
 
 
 def test_yolox_tiling_offsets_tall_strips(tmp_path, monkeypatch):

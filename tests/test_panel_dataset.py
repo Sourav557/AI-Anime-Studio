@@ -12,7 +12,7 @@ from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
 from core.perception.panels import (
     HybridPanelDetector, PagePanelSplitter, PanelBox, WebtoonStripDetector,
-    YOLOXOnnxDetector, clean_panel_boxes, get_panel_detector,
+    YOLOXOnnxDetector, clean_panel_boxes, get_panel_detector, looks_like_text_box,
 )
 
 
@@ -219,6 +219,17 @@ def test_blank_box_filter():
     cleaned = clean_panel_boxes(boxes, 300, 300, gray=gray)
     assert len(cleaned) == 1
     assert cleaned[0].y == 100
+
+
+def test_text_box_filter():
+    gray = np.full((200, 200), 255, dtype=np.uint8)
+    for y in range(30, 170, 20):
+        cv2.line(gray, (20, y), (180, y), 0, 3)
+    color = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    assert looks_like_text_box(gray, color, page_area=300000) is True
+    colored = np.full((200, 200, 3), (40, 120, 180), dtype=np.uint8)
+    assert looks_like_text_box(cv2.cvtColor(colored, cv2.COLOR_BGR2GRAY), colored,
+                               page_area=300000) is False
 
 
 def test_clean_panel_boxes_removes_strip_artifacts():

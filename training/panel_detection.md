@@ -148,7 +148,8 @@ Or in `project.json`:
   "panel_tile_aspect_ratio": 3.0,
   "panel_webtoon_splitter": true,
   "panel_webtoon_aspect_ratio": 3.0,
-  "panel_page_splitter": true
+  "panel_page_splitter": true,
+  "panel_drop_text_boxes": true
 }
 ```
 

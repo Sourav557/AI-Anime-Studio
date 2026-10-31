@@ -380,6 +380,7 @@ class HybridPanelDetector:
         aspect_ratio: float = 3.0,
         min_strip_boxes: int = 2,
         page_splitter: bool = True,
+        drop_text_boxes: bool = True,
     ):
         self.base = base
         self.strip = strip or WebtoonStripDetector()
@@ -387,6 +388,7 @@ class HybridPanelDetector:
         self.aspect_ratio = aspect_ratio
         self.min_strip_boxes = min_strip_boxes
         self.page_splitter = page_splitter
+        self.drop_text_boxes = drop_text_boxes
 
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
@@ -405,7 +407,33 @@ class HybridPanelDetector:
             boxes = fuse_panel_candidates(page_boxes, detector_boxes)
         else:
             boxes = self.base.detect(image_path, min_height=min_height)
-        return clean_panel_boxes(boxes, width, height, gray=gray)
+        return clean_panel_boxes(
+            boxes, width, height, gray=gray, image=image,
+            drop_text_boxes=self.drop_text_boxes)
+
+
+def looks_like_text_box(
+    crop_gray,
+    crop_color=None,
+    page_area: int = 1,
+) -> bool:
+    """Conservative standalone text/bubble test for small, pale, low-color boxes."""
+    if crop_gray is None or crop_gray.size == 0:
+        return False
+    area_ratio = crop_gray.size / page_area if page_area else 1.0
+    if area_ratio > 0.20:
+        return False
+    edges = cv2.Canny(crop_gray, 40, 120)
+    edge_density = float(np.count_nonzero(edges)) / crop_gray.size
+    white_fraction = float((crop_gray > 238).mean())
+    saturation = 0.0
+    if crop_color is not None and crop_color.size:
+        saturation = float(cv2.cvtColor(crop_color, cv2.COLOR_BGR2HSV)[:, :, 1].mean())
+    return (
+        edge_density > 0.012
+        and white_fraction > 0.55
+        and saturation < 22.0
+    )
 
 
 def clean_panel_boxes(
@@ -413,11 +441,14 @@ def clean_panel_boxes(
     width: int,
     height: int,
     gray=None,
+    image=None,
+    drop_text_boxes: bool = True,
 ) -> List[PanelBox]:
-    """Remove thin, blank, and strip artifacts and clamp boxes to the page."""
+    """Remove thin, blank, and standalone text artifacts and clamp boxes."""
     result = []
     min_h = max(20, int(height * 0.012))
     min_w = max(20, int(width * 0.02))
+    page_area = max(1, width * height)
     for box in boxes:
         x, y = max(0, box.x), max(0, box.y)
         w, h = min(box.width, width - x), min(box.height, height - y)
@@ -432,6 +463,9 @@ def clean_panel_boxes(
                 edges = cv2.Canny(crop, 40, 120)
                 edge_density = float(np.count_nonzero(edges)) / crop.size
                 if edge_density < 0.001 or std < 3.0 or (std < 12.0 and edge_density < 0.003):
+                    continue
+                color_crop = image[y:y + h, x:x + w] if image is not None else None
+                if drop_text_boxes and looks_like_text_box(crop, color_crop, page_area):
                     continue
         result.append(PanelBox(x, y, w, h, box.confidence))
     return result
@@ -472,6 +506,7 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                     detector,
                     aspect_ratio=float(settings.get("panel_webtoon_aspect_ratio", 3.0)),
                     page_splitter=bool(settings.get("panel_page_splitter", True)),
+                    drop_text_boxes=bool(settings.get("panel_drop_text_boxes", True)),
                 )
         elif command:
             detector = CommandPanelDetector(command)

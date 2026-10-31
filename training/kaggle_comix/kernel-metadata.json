@@ -1,0 +1,15 @@
+{
+  "id": "souravrajbanshi/comix-panel-segformer",
+  "title": "CoMix Panel SegFormer",
+  "code_file": "panel_segformer_kaggle.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "dataset_sources": [
+    "souravrajbanshi/comix-panel-masks-228"
+  ],
+  "competition_sources": [],
+  "kernel_sources": []
+}

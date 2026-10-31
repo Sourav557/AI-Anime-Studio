@@ -502,8 +502,12 @@ class MainWindow(QMainWindow):
         self.btn_sub_board.setObjectName("segBtn")
         self.btn_sub_board.setCheckable(True)
         self.btn_sub_board.clicked.connect(lambda: self.switch_ingest_subview(1))
+        self.btn_review_detection = QPushButton("Review detection")
+        self.btn_review_detection.setObjectName("secondaryBtn")
+        self.btn_review_detection.clicked.connect(self.open_detection_review)
         media_header.add_action(self.btn_sub_import)
         media_header.add_action(self.btn_sub_board)
+        media_header.add_action(self.btn_review_detection)
         media_layout.addWidget(media_header)
 
         self.ingest_stack = QStackedWidget()
@@ -554,6 +558,7 @@ class MainWindow(QMainWindow):
         self.script_view.rewriteRequested.connect(
             lambda ids, feedback: self.start_pipeline(
                 "rewrite", {"ids": ids, "feedback": feedback}, stage_idx=1))
+        self.script_view.importScriptRequested.connect(self.import_script)
         self.script_view.saveRequested.connect(self.save_script_project)
         self.script_view.exportRequested.connect(self.export_script_dataset)
         self.script_view.approved.connect(self.on_script_approved)
@@ -1501,6 +1506,47 @@ class MainWindow(QMainWindow):
 
     def on_media_selected(self, path):
         self.statusbar.showMessage(f"Selected media: {path}")
+
+    def import_script(self):
+        if not self.project.segments:
+            QMessageBox.information(
+                self, "No segments", "Ingest the source before importing a script.")
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import narration script", "",
+            "Script files (*.txt *.srt *.md);;All files (*)")
+        if not path:
+            return
+        try:
+            from core.script_import import apply_script, parse_script
+            blocks = parse_script(path)
+        except Exception as exc:
+            QMessageBox.critical(self, "Script import failed", str(exc))
+            return
+        if not blocks:
+            QMessageBox.warning(self, "Empty script", "No script text was found in this file.")
+            return
+        from ui.dialogs.script_import import ScriptImportDialog
+        dialog = ScriptImportDialog(
+            self.project, blocks, theme=self.current_theme, parent=self)
+        if dialog.exec() != dialog.Accepted:
+            return
+        applied = apply_script(self.project, blocks, dialog.values())
+        save_project(self.project, self.project_path)
+        self.script_view.refresh()
+        self.statusbar.showMessage(
+            f"Imported script into {applied} segment(s). Review the mapping and edit as needed.")
+
+    def open_detection_review(self):
+        if not self.project.segments:
+            QMessageBox.information(
+                self, "No detections yet",
+                "Ingest the source first. Detection Review needs panel or shot segments.")
+            return
+        from ui.components.detection_review import DetectionReviewDialog
+        dialog = DetectionReviewDialog(
+            self.project, theme=self.current_theme, parent=self)
+        dialog.exec()
 
     def on_media_reordered(self, files):
         if not files:

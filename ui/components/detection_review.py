@@ -1,0 +1,321 @@
+"""Visual review of detected panels, shots, analysis and narration."""
+import os
+
+import cv2
+from PySide6.QtCore import Qt, QRectF
+from PySide6.QtGui import (
+    QColor, QDesktopServices, QFont, QImage, QPainter, QPen, QPixmap,
+)
+from PySide6.QtWidgets import (
+    QDialog, QFrame, QGraphicsScene, QGraphicsView, QGraphicsPixmapItem,
+    QGraphicsRectItem, QGraphicsSimpleTextItem, QHBoxLayout, QLabel,
+    QListWidget, QListWidgetItem, QPushButton, QSplitter, QTextEdit,
+    QVBoxLayout, QWidget,
+)
+from PySide6.QtCore import QUrl
+
+from core.project import Project, Segment
+from ui.theme.tokens import TOKENS
+
+
+class ZoomView(QGraphicsView):
+    def wheelEvent(self, event):
+        factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
+        self.scale(factor, factor)
+        event.accept()
+
+
+class DetectionReviewDialog(QDialog):
+    """Show every detected panel/shot on its original page or video frame."""
+
+    def __init__(self, project: Project, theme="dark", parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.theme_name = theme
+        self.groups = {}
+        self.entries = []
+        self.current_index = 0
+        self.setWindowTitle("Detection Review")
+        self.resize(1380, 840)
+        self._build_groups()
+        self._build_ui()
+        self._apply_theme()
+        self._populate_list()
+        if self.entries:
+            self._select_index(0)
+
+    def _build_groups(self):
+        for segment in self.project.segments:
+            source = segment.source_path or segment.visual.file or segment.source_label
+            if segment.visual.type == "image":
+                # Pages in one chapter belong to one source group.
+                key = os.path.dirname(source) or source
+            else:
+                key = source
+            self.groups.setdefault(key, []).append(segment)
+
+    def _build_ui(self):
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 12)
+        root.setSpacing(10)
+        header = QHBoxLayout()
+        title = QLabel("Detection Review")
+        title.setObjectName("sectionTitle")
+        header.addWidget(title)
+        subtitle = QLabel(
+            f"{len(self.project.segments)} segments · {len(self.groups)} source(s)")
+        subtitle.setObjectName("pageSubtitle")
+        header.addWidget(subtitle)
+        header.addStretch()
+        self.btn_prev = QPushButton("Previous")
+        self.btn_prev.clicked.connect(lambda: self._step(-1))
+        header.addWidget(self.btn_prev)
+        self.btn_next = QPushButton("Next")
+        self.btn_next.clicked.connect(lambda: self._step(1))
+        header.addWidget(self.btn_next)
+        self.btn_fit = QPushButton("Fit")
+        self.btn_fit.clicked.connect(self._fit)
+        header.addWidget(self.btn_fit)
+        root.addLayout(header)
+
+        splitter = QSplitter(Qt.Horizontal)
+        splitter.setChildrenCollapsible(False)
+
+        left = QWidget()
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(0, 0, 0, 0)
+        ll.setSpacing(6)
+        label = QLabel("Detected segments")
+        label.setObjectName("sectionTitle")
+        ll.addWidget(label)
+        self.list = QListWidget()
+        self.list.currentItemChanged.connect(self._list_changed)
+        ll.addWidget(self.list, 1)
+        splitter.addWidget(left)
+
+        center = QFrame()
+        center.setObjectName("panelCard")
+        cl = QVBoxLayout(center)
+        cl.setContentsMargins(8, 8, 8, 8)
+        cl.setSpacing(8)
+        self.view = ZoomView()
+        self.view.setRenderHint(QPainter.Antialiasing)
+        self.view.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.view.setScene(QGraphicsScene(self))
+        self.view.setMinimumWidth(560)
+        cl.addWidget(self.view, 1)
+        self.zoom_hint = QLabel("Scroll to zoom · drag to pan · numbered boxes show detected panels")
+        self.zoom_hint.setObjectName("fieldHint")
+        cl.addWidget(self.zoom_hint)
+        splitter.addWidget(center)
+
+        right = QFrame()
+        right.setObjectName("panelCard")
+        right.setMinimumWidth(300)
+        right.setMaximumWidth(380)
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(14, 12, 14, 12)
+        rl.setSpacing(8)
+        self.title = QLabel("No segment")
+        self.title.setObjectName("projName")
+        self.title.setWordWrap(True)
+        rl.addWidget(self.title)
+        self.meta = QLabel("")
+        self.meta.setObjectName("muted")
+        self.meta.setWordWrap(True)
+        rl.addWidget(self.meta)
+        rl.addWidget(QLabel("Visual analysis"))
+        self.analysis = QTextEdit()
+        self.analysis.setReadOnly(True)
+        self.analysis.setMinimumHeight(130)
+        rl.addWidget(self.analysis)
+        rl.addWidget(QLabel("Narration"))
+        self.narration = QTextEdit()
+        self.narration.setReadOnly(True)
+        self.narration.setMinimumHeight(100)
+        rl.addWidget(self.narration)
+        rl.addStretch()
+        self.btn_source = QPushButton("Open source")
+        self.btn_source.clicked.connect(self._open_source)
+        rl.addWidget(self.btn_source)
+        splitter.addWidget(right)
+        splitter.setSizes([300, 760, 320])
+        root.addWidget(splitter, 1)
+
+    def _apply_theme(self):
+        t = TOKENS.get(self.theme_name, TOKENS["dark"])
+        self.setStyleSheet(f"""
+            QDialog {{ background: {t['background']}; color: {t['text']}; }}
+            QLabel {{ color: {t['text']}; background: transparent; }}
+            QLabel#sectionTitle, QLabel#projName {{ color: {t['text']}; }}
+            QLabel#muted, QLabel#fieldHint, QLabel#pageSubtitle {{ color: {t['muted']}; }}
+            QListWidget, QTextEdit {{
+                background: {t['card']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 6px;
+            }}
+            QListWidget::item {{ padding: 6px; }}
+            QListWidget::item:selected {{ background: {t['card_hover']}; color: {t['accent']}; }}
+            QFrame#panelCard {{ background: {t['panel']}; border: 1px solid {t['border']}; border-radius: 8px; }}
+            QPushButton {{
+                background: {t['card']}; color: {t['text']};
+                border: 1px solid {t['border']}; border-radius: 6px; padding: 6px 12px;
+            }}
+            QPushButton:hover {{ border-color: {t['accent']}; }}
+            QPushButton:disabled {{ color: {t['muted']}; }}
+        """)
+
+    def _populate_list(self):
+        self.list.blockSignals(True)
+        self.list.clear()
+        self.entries = []
+        for source, segments in self.groups.items():
+            name = os.path.basename(source) if source else "Source"
+            unit = "shot" if segments[0].visual.type == "clip" else "panel"
+            header = QListWidgetItem(f"{name} · {len(segments)} {unit}(s)")
+            header.setFlags(Qt.NoItemFlags)
+            font = header.font()
+            font.setBold(True)
+            header.setFont(font)
+            self.list.addItem(header)
+            for number, segment in enumerate(segments, start=1):
+                is_video = segment.visual.type == "clip"
+                prefix = f"Shot {number}" if is_video else f"Panel {number}"
+                if is_video:
+                    text = (f"{prefix}  ·  {segment.visual.start:.1f}–"
+                            f"{segment.visual.end:.1f}s  ·  {name}")
+                else:
+                    page = os.path.basename(segment.source_path or segment.visual.file or "")
+                    text = f"{prefix}/{len(segments)}  ·  {page}  ·  {name}"
+                item = QListWidgetItem(text)
+                item.setData(Qt.UserRole, segment)
+                item.setToolTip(segment.analysis or text)
+                self.list.addItem(item)
+                self.entries.append((segment, number, len(segments)))
+        self.list.blockSignals(False)
+
+    def _select_index(self, index):
+        if not self.entries:
+            return
+        index = max(0, min(index, len(self.entries) - 1))
+        self.current_index = index
+        # Rows include source headers; find the item holding this segment.
+        for item_index in range(self.list.count()):
+            item = self.list.item(item_index)
+            if item.data(Qt.UserRole) is self.entries[index][0]:
+                self.list.setCurrentItem(item)
+                break
+        self._show(self.entries[index])
+
+    def _list_changed(self, current, previous):
+        if current is None:
+            return
+        segment = current.data(Qt.UserRole)
+        if segment is None:
+            return
+        for index, entry in enumerate(self.entries):
+            if entry[0] is segment:
+                self.current_index = index
+                self._show(entry)
+                return
+
+    def _step(self, delta):
+        if self.entries:
+            self._select_index(self.current_index + delta)
+
+    def _fit(self):
+        if self.view.scene().items():
+            self.view.fitInView(
+                self.view.scene().itemsBoundingRect(), Qt.KeepAspectRatio)
+
+    def _frame_for(self, segment):
+        source = segment.source_path or segment.visual.file
+        if not source or not os.path.exists(source):
+            return None, "Missing source"
+        ext = os.path.splitext(source)[1].lower()
+        if ext in (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v"):
+            cap = cv2.VideoCapture(source)
+            if not cap.isOpened():
+                return None, "Cannot open video"
+            midpoint = max(0.0, (segment.visual.start + segment.visual.end) / 2)
+            cap.set(cv2.CAP_PROP_POS_MSEC, midpoint * 1000)
+            ok, frame = cap.read()
+            cap.release()
+            if not ok:
+                return None, "Cannot decode video frame"
+            frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            h, w, _ = frame.shape
+            image = QImage(frame.data, w, h, 3 * w, QImage.Format_RGB888).copy()
+            return QPixmap.fromImage(image), f"Video frame at {midpoint:.1f}s"
+        pixmap = QPixmap(source)
+        if pixmap.isNull():
+            return None, "Cannot load image"
+        return pixmap, "Source page"
+
+    def _show(self, entry):
+        segment, number, total = entry
+        pixmap, _ = self._frame_for(segment)
+        scene = self.view.scene()
+        scene.clear()
+        if pixmap is None:
+            placeholder = QPixmap(900, 600)
+            placeholder.fill(QColor("#20202a"))
+            pixmap = placeholder
+        item = QGraphicsPixmapItem(pixmap)
+        scene.addItem(item)
+        scene.setSceneRect(QRectF(pixmap.rect()))
+        accent = "#7c5cff"
+        if segment.visual.type == "image":
+            page_source = segment.source_path or segment.visual.file
+            siblings = [
+                sibling for sibling in self.project.segments
+                if (sibling.source_path or sibling.visual.file) == page_source
+            ]
+            for sibling_number, sibling in enumerate(siblings, start=1):
+                if not sibling.panel_bbox or len(sibling.panel_bbox) != 4:
+                    continue
+                x, y, w, h = sibling.panel_bbox
+                current = sibling is segment
+                rect = QGraphicsRectItem(QRectF(x, y, w, h))
+                rect.setPen(QPen(QColor(accent if current else "#8b8b9a"),
+                                 5 if current else 2))
+                rect.setBrush(QColor(124, 92, 255, 35) if current else QColor(0, 0, 0, 0))
+                scene.addItem(rect)
+                text = QGraphicsSimpleTextItem(f"P{sibling_number}")
+                text.setBrush(QColor("#ffffff"))
+                text.setFont(QFont("Arial", 18, QFont.Bold))
+                text.setPos(x + 8, y + 6)
+                scene.addItem(text)
+        else:
+            label = QGraphicsSimpleTextItem(
+                f"SHOT {number}/{total}   {segment.visual.start:.1f}–{segment.visual.end:.1f}s")
+            label.setBrush(QColor("#ffffff"))
+            label.setFont(QFont("Arial", 22, QFont.Bold))
+            label.setPos(20, 20)
+            scene.addItem(label)
+        self.view.fitInView(scene.sceneRect(), Qt.KeepAspectRatio)
+        self.title.setText(f"Segment {segment.id} · {segment.source_label or ''}")
+        if segment.visual.type == "image":
+            bbox = segment.panel_bbox or []
+            detail = f"Panel {number}/{total}"
+            if len(bbox) == 4:
+                detail += f"  ·  x={bbox[0]}, y={bbox[1]}, {bbox[2]}×{bbox[3]}"
+            if segment.panel_confidence is not None:
+                detail += f"  ·  confidence {segment.panel_confidence:.0%}"
+        else:
+            detail = (f"Shot {number}/{total}  ·  {segment.visual.start:.2f}–"
+                      f"{segment.visual.end:.2f}s")
+        if segment.analysis_confidence is not None:
+            detail += f"  ·  analysis {segment.analysis_confidence:.0%}"
+        self.meta.setText(detail)
+        self.analysis.setPlainText(segment.analysis or "Not analyzed yet.")
+        self.narration.setPlainText(segment.narration or "No narration yet.")
+        self.btn_prev.setEnabled(self.current_index > 0)
+        self.btn_next.setEnabled(self.current_index < len(self.entries) - 1)
+
+    def _open_source(self):
+        segment = self.entries[self.current_index][0] if self.entries else None
+        if not segment:
+            return
+        source = segment.source_path or segment.visual.file
+        if source and os.path.exists(source):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(source))

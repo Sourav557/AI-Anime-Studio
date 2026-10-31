@@ -1,0 +1,62 @@
+"""Tests for the visual Detection Review window."""
+import os
+import sys
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from core.project import Project, Segment, Visual
+from ui.components.detection_review import DetectionReviewDialog
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    app = QApplication.instance()
+    if app is None:
+        app = QApplication(sys.argv)
+    return app
+
+
+def test_review_shows_numbered_panels(qapp):
+    source = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(name="review")
+    project.source_files = [source]
+    project.segments = [
+        Segment(
+            id=1, visual=Visual(type="image", file=source),
+            source_path=source, source_label="page_1.jpg",
+            panel_bbox=[0, 0, 300, 200], panel_confidence=0.9,
+            analysis="First panel", narration="First narration."),
+        Segment(
+            id=2, visual=Visual(type="image", file=source),
+            source_path=source, source_label="page_1.jpg",
+            panel_bbox=[300, 200, 300, 200], panel_confidence=0.8,
+            analysis="Second panel", narration="Second narration."),
+    ]
+    dialog = DetectionReviewDialog(project)
+    assert len(dialog.entries) == 2
+    assert dialog.list.count() == 3
+    assert "Panel 1/2" in dialog.meta.text()
+    dialog._select_index(1)
+    qapp.processEvents()
+    assert "Panel 2/2" in dialog.meta.text()
+    assert dialog.analysis.toPlainText() == "Second panel"
+    assert len(dialog.view.scene().items()) >= 3
+    dialog.close()
+
+
+def test_review_shows_video_frame(qapp):
+    source = os.path.abspath("samples/test.mp4")
+    project = Project(name="video-review", source_type="anime")
+    project.source_files = [source]
+    project.segments = [
+        Segment(
+            id=1,
+            visual=Visual(type="clip", file=source, start=0.0, end=1.0),
+            source_path=source, source_label="test.mp4",
+            analysis="Shot analysis", narration="Shot narration."),
+    ]
+    dialog = DetectionReviewDialog(project)
+    assert "Shot 1/1" in dialog.meta.text()
+    assert dialog.view.scene().items()
+    dialog.close()

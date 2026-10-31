@@ -61,6 +61,7 @@ def _video_segments(
             hook_score=data["hook_score"],
             user_edited=data["user_edited"],
             source_label=os.path.basename(path),
+            source_path=path,
         ))
     return segments
 
@@ -91,6 +92,7 @@ def _comic_segments(
             narration="",
             word_budget=15,
             source_label=display_label,
+            source_path=page,
             panel_confidence=box.confidence,
             panel_bbox=[box.x, box.y, box.width, box.height],
         ))

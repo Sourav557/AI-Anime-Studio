@@ -138,6 +138,43 @@ pages needing edits   < 5%
 manual edits per page < 0.2
 ```
 
+## Local baseline result
+
+A small U-Net was trained locally on:
+
+- comix-v0.1 public-domain pages with model-generated panel boxes
+- ComicScene154 public-domain pages with human panel boxes
+
+Command:
+
+```powershell
+C:\ProgramData\anaconda3\python.exe -u training\train_unet_baseline.py `
+  --comix "datasets\comix_masks" `
+  --comicscene "datasets\comicscene_masks" `
+  --output "models\panel_unet_baseline.pt" `
+  --size 128 --epochs 2 --limit 120 --batch 8
+```
+
+Real measured result:
+
+```text
+best validation IoU: 0.8932
+test IoU:            0.8888
+```
+
+The validation set mixes comix rectangle masks and ComicScene human boxes, so
+this is **not** a webtoon accuracy score.
+
+The exported model is:
+
+```text
+models/panel_unet_baseline.onnx
+```
+
+A direct run on three webtoon pages produced only 1–2 panels per page. That is
+far below production quality. The model is a data-pipeline baseline, not a
+replacement for the app detector.
+
 ## Current status
 
 Implemented and tested:

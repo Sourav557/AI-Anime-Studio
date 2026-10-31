@@ -611,6 +611,16 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
     backend = str(settings.get("panel_backend", "opencv")).lower()
     if backend in ("", "opencv", "gutter"):
         detector: PanelDetector = OpenCVGutterDetector()
+    elif backend == "unet":
+        model_path = settings.get("panel_model_path")
+        if not model_path or not os.path.exists(model_path):
+            raise ValueError("panel_backend=unet requires panel_model_path")
+        from core.perception.unet import UNetOnnxDetector
+        detector = UNetOnnxDetector(
+            model_path,
+            input_size=int(settings.get("panel_input_size", 160)),
+            threshold=float(settings.get("panel_score_threshold", 0.5)),
+        )
     elif backend in ("yolox", "sam2", "learned", "command"):
         model_path = settings.get("panel_model_path")
         command = settings.get("panel_command")

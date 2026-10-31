@@ -185,6 +185,7 @@ def _render_comic_title(project: Project, width: int, height: int, fps: int) -> 
         "-vf", f"scale={width}:{height},fade=t=in:st=0:d=0.25,fade=t=out:st=1.35:d=0.25",
         "-t", "1.6", "-r", str(fps),
         "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-color_range", "tv",
         "-c:a", "aac", "-b:a", "192k", "-shortest", out,
     ])
     return out
@@ -260,6 +261,7 @@ def render_comic_video(
             "-preset", "medium",
             "-crf", str(crf),
             "-pix_fmt", "yuv420p",
+            "-color_range", "tv",
             "-c:a", "aac",
             "-b:a", "192k",
             "-t", f"{duration:.3f}",

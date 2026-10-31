@@ -1,5 +1,7 @@
 """Tests for core/render/long_video.py."""
+import json
 import os
+import subprocess
 import pytest
 from core.project import Project, Segment, Visual, Audio
 from core.ffmpeg_utils import run_ffmpeg, probe
@@ -63,6 +65,11 @@ def test_render_comic_video_with_captions(tmp_path):
     info = probe(output)
     assert info["width"] == 320
     assert info["height"] == 180
+    probe_json = json.loads(subprocess.run(
+        ["ffprobe", "-v", "quiet", "-print_format", "json",
+         "-show_streams", output],
+        capture_output=True, text=True, check=True).stdout)
+    assert probe_json["streams"][0]["pix_fmt"] == "yuv420p"
 
 
 def test_render_project_video_uses_comic_renderer(monkeypatch):

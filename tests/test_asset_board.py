@@ -60,6 +60,16 @@ def test_board_renders_and_filters(qapp):
     view.close()
 
 
+def test_card_children_do_not_swallow_drag(qapp):
+    project, view = make_view(qapp, [
+        os.path.abspath("samples/comic_pages/page_1.jpg"),
+    ])
+    card = view.cards[0]
+    for child in (card.img, card.type_lbl, card.name_lbl, card.meta_lbl):
+        assert child.testAttribute(Qt.WA_TransparentForMouseEvents)
+    view.close()
+
+
 def test_reorder_remove_and_add(qapp):
     first = os.path.abspath("samples/comic_pages/page_1.jpg")
     second = os.path.abspath("samples/panels/page_1_panel_1.jpg")

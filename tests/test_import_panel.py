@@ -17,6 +17,25 @@ def test_import_panel_initialization(qapp):
     assert panel.search_input is not None
     assert panel.tabs is not None
 
+def test_media_reorder_persists_in_grid_and_list(qapp):
+    from PySide6.QtCore import Qt
+    paths = ["a.png", "b.png", "c.png"]
+    panel = ImportPanel()
+    panel.add_media(paths)
+    emitted = []
+    panel.media_reordered.connect(lambda items: emitted.append(list(items)))
+    for mode in ("grid", "list"):
+        panel.media_items = list(paths)
+        panel.populate_media()
+        panel.set_view_mode(mode)
+        lw = panel.tabs.currentWidget().list_widget
+        item = lw.takeItem(0)
+        lw.insertItem(2, item)
+        panel._on_order_changed(lw)
+        assert panel.media_items == ["b.png", "c.png", "a.png"]
+        assert emitted[-1] == panel.media_items
+
+
 def test_add_and_filter_media(qapp):
     panel = ImportPanel()
     panel.add_media(["test_video.mp4", "test_audio.mp3", "test_image.png"])

@@ -92,6 +92,8 @@ class AssetCard(QFrame):
         self.meta_lbl = QLabel(self.asset["summary"])
         self.meta_lbl.setObjectName("assetMeta")
         layout.addWidget(self.meta_lbl)
+        for child in (self.img, self.type_lbl, self.name_lbl, self.meta_lbl):
+            child.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self._elide_name()
 
     def _elide_name(self):
@@ -141,6 +143,7 @@ class AssetCard(QFrame):
                 drag = QDrag(self)
                 mime = QMimeData()
                 mime.setText(self.path)
+                mime.setData("application/x-anime-asset", self.path.encode("utf-8"))
                 drag.setMimeData(mime)
                 drag.exec(Qt.MoveAction)
         super().mouseMoveEvent(event)
@@ -150,14 +153,21 @@ class AssetCard(QFrame):
         super().mouseReleaseEvent(event)
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasText():
+        if event.mimeData().hasFormat("application/x-anime-asset") or event.mimeData().hasText():
             event.acceptProposedAction()
+        else:
+            event.ignore()
 
     def dropEvent(self, event):
-        source = event.mimeData().text()
+        data = event.mimeData()
+        source = (
+            bytes(data.data("application/x-anime-asset")).decode("utf-8")
+            if data.hasFormat("application/x-anime-asset") else data.text())
         if source and source != self.path:
             self.reordered.emit(source, self.path)
-        event.acceptProposedAction()
+            event.acceptProposedAction()
+        else:
+            event.ignore()
 
     def contextMenuEvent(self, event):
         menu = QMenu(self)

@@ -512,6 +512,7 @@ class MainWindow(QMainWindow):
         self.sub_import_panel = ImportPanel(theme=self.current_theme)
         self.sub_import_panel.media_imported.connect(self.on_media_imported)
         self.sub_import_panel.media_selected.connect(self.on_media_selected)
+        self.sub_import_panel.media_reordered.connect(self.on_media_reordered)
         if self.project.source_files:
             media_sources = []
             for source in self.project.source_files:
@@ -1500,6 +1501,24 @@ class MainWindow(QMainWindow):
 
     def on_media_selected(self, path):
         self.statusbar.showMessage(f"Selected media: {path}")
+
+    def on_media_reordered(self, files):
+        if not files:
+            return
+        self._push_undo()
+        self.project.source_files = list(files)
+        save_project(self.project, self.project_path)
+        if hasattr(self, "page_asset_board"):
+            self.page_asset_board.project = self.project
+            self.page_asset_board.refresh()
+        if 1 in self.stage_rail.items:
+            self.stage_rail.items[1].set_status("outdated", 0)
+        if 7 in self.stage_rail.items:
+            self.stage_rail.items[7].set_status("outdated", 0)
+        if 8 in self.stage_rail.items:
+            self.stage_rail.items[8].set_status("outdated", 0)
+        self.top_bar.set_status("Saved")
+        self.statusbar.showMessage("Media order saved. Re-ingest to use the new order.")
 
     def import_comic(self):
         dir_path = QFileDialog.getExistingDirectory(self, "Select Comic Chapter Folder")

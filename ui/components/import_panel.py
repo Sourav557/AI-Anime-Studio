@@ -16,9 +16,55 @@ IMAGE_EXT = ('.png', '.jpg', '.jpeg', '.webp')
 PDF_EXT = ('.pdf',)
 
 
+class MediaListWidget(QListWidget):
+    """List widget that supports both internal reordering and external file drops."""
+    orderChanged = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.external_drop_handler = None
+        self.setAcceptDrops(True)
+        self.setDragEnabled(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QListWidget.InternalMove)
+        self.setDefaultDropAction(Qt.MoveAction)
+
+    def _is_internal(self, event):
+        mime = event.mimeData()
+        return (
+            event.source() in (self, self.viewport())
+            or mime.hasFormat("application/x-qabstractitemmodeldatalist"))
+
+    def dragEnterEvent(self, event):
+        if self._is_internal(event):
+            event.acceptProposedAction()
+        elif event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        if self._is_internal(event) or event.mimeData().hasUrls():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        if self._is_internal(event):
+            super().dropEvent(event)
+            if event.isAccepted():
+                self.orderChanged.emit()
+            event.acceptProposedAction()
+        elif event.mimeData().hasUrls() and self.external_drop_handler:
+            self.external_drop_handler(event)
+        else:
+            event.ignore()
+
+
 class ImportPanel(QWidget):
     media_imported = Signal(list)
     media_selected = Signal(str)
+    media_reordered = Signal(list)
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -158,15 +204,13 @@ class ImportPanel(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        lw = QListWidget()
+        lw = MediaListWidget()
         lw.setObjectName("mediaList")
-        lw.setAcceptDrops(True)
-        lw.setDragDropMode(QListWidget.DropOnly)
         lw.setWordWrap(True)
         lw.setSpacing(5)
         lw.setUniformItemSizes(False)
-        lw.dragEnterEvent = lambda e: e.acceptProposedAction() if e.mimeData().hasUrls() else e.ignore()
-        lw.dropEvent = self.dropEvent
+        lw.external_drop_handler = self.dropEvent
+        lw.orderChanged.connect(lambda widget=lw: self._on_order_changed(widget))
         lw.itemDoubleClicked.connect(lambda item: self.media_selected.emit(item.data(Qt.UserRole)))
 
         empty = QLabel("Nothing imported yet.\nUse Import media or drop files above to get started.")
@@ -229,6 +273,7 @@ class ImportPanel(QWidget):
 
                 item = QListWidgetItem(filename)
                 item.setData(Qt.UserRole, path)
+                item.setFlags(item.flags() | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled)
                 item.setToolTip(path)
                 item.setIcon(QIcon(self._thumbnail(path, ext, is_video, is_audio, is_image)))
                 lw.addItem(item)
@@ -237,6 +282,22 @@ class ImportPanel(QWidget):
             lw.setVisible(lw.count() > 0)
 
         self.apply_view_mode(self.current_view_mode)
+
+    def _on_order_changed(self, list_widget):
+        ordered = [
+            list_widget.item(i).data(Qt.UserRole)
+            for i in range(list_widget.count())
+            if list_widget.item(i).data(Qt.UserRole)
+        ]
+        if not ordered:
+            return
+        visible = set(ordered)
+        positions = [i for i, path in enumerate(self.media_items) if path in visible]
+        merged = list(self.media_items)
+        for position, path in zip(positions, ordered):
+            merged[position] = path
+        self.media_items = merged
+        self.media_reordered.emit(list(self.media_items))
 
     def set_view_mode(self, mode):
         self.current_view_mode = mode
@@ -252,7 +313,7 @@ class ImportPanel(QWidget):
                 lw.setIconSize(QSize(156, 88))
                 lw.setGridSize(QSize(174, 138))
                 lw.setResizeMode(QListWidget.Adjust)
-                lw.setMovement(QListWidget.Static)
+                lw.setMovement(QListWidget.Snap)
             else:
                 lw.setViewMode(QListWidget.ListMode)
                 lw.setIconSize(QSize(40, 26))

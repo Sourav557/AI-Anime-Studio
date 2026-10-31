@@ -218,8 +218,12 @@ def render_comic_video(
         audio_file = seg.audio.file
         duration = max(1.0, float(seg.audio.duration or 5.0))
         total_frames = max(1, int(duration * fps))
-        panel_w = max(2, int(width * 0.82))
-        panel_h = max(2, int(height * 0.82))
+        # Compose at 2x and zoom down to the delivery size. A 1:1 zoompan
+        # produces visible 1-pixel jitter on slow moves.
+        work_w = max(2, width * 2)
+        work_h = max(2, height * 2)
+        panel_w = max(2, int(work_w * 0.82))
+        panel_h = max(2, int(work_h * 0.82))
         has_audio = audio_file and os.path.exists(audio_file)
         if not has_audio:
             audio_file = f"samples/audio/silent_{seg.id}.wav"
@@ -236,10 +240,10 @@ def render_comic_video(
             caption_filter = f",ass=filename='{_filter_path(ass_path)}'"
 
         filter_complex = (
-            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},boxblur=32:2,eq=brightness=-0.12:saturation=0.75[bg];"
-            f"[0:v]scale={panel_w}:{panel_h}:force_original_aspect_ratio=decrease,"
-            f"pad={panel_w + 24}:{panel_h + 24}:12:12:color=white@0.18[fg];"
+            f"[0:v]scale={work_w}:{work_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+            f"crop={work_w}:{work_h},boxblur=64:3,eq=brightness=-0.12:saturation=0.75[bg];"
+            f"[0:v]scale={panel_w}:{panel_h}:force_original_aspect_ratio=decrease:flags=lanczos,"
+            f"pad={panel_w + 48}:{panel_h + 48}:24:24:color=white@0.18[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,"
             f"zoompan=z='min(zoom+0.0006,1.07)':"
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"

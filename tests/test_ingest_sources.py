@@ -6,6 +6,7 @@ from PIL import Image
 
 from core.ingest_sources import ingest_project_sources
 from core.pdf_ingest import pdf_to_images
+from core.perception.panels import PanelBox
 from core.project import Project, Segment, Visual
 from core.transcribe import transcribe_project_segments
 
@@ -61,6 +62,23 @@ def test_transcription_groups_multiple_videos(monkeypatch):
         for path in (first, second):
             if os.path.exists(path):
                 os.remove(path)
+
+
+def test_image_source_labels_use_filename(monkeypatch, tmp_path):
+    first = tmp_path / "page_a.jpg"
+    second = tmp_path / "page_b.jpg"
+    Image.new("RGB", (200, 300), "white").save(first)
+    Image.new("RGB", (200, 300), "white").save(second)
+
+    def fake_slice(image_path, output_dir, min_height=100, settings=None):
+        return [image_path], [PanelBox(0, 0, 200, 300, 0.9)]
+
+    monkeypatch.setattr("core.ingest_sources.slice_panels_with_boxes", fake_slice)
+    project = Project(name="image-labels")
+    project.source_files = [str(first), str(second)]
+    ingest_project_sources(project)
+    assert {segment.source_label for segment in project.segments} == {
+        "page_a.jpg", "page_b.jpg"}
 
 
 def test_pdf_chapters_render_and_slice():

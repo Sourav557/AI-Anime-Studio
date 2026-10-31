@@ -302,11 +302,7 @@ class PagePanelSplitter:
         self.min_width = min_width
         self.content_ratio = content_ratio
 
-    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
-        image = cv2.imread(image_path)
-        if image is None:
-            raise ValueError(f"Failed to read image {image_path}")
-        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    def _row_boxes(self, gray, min_height: int) -> List[PanelBox]:
         height, width = gray.shape
         content = gray < self.white_threshold
         bands = WebtoonStripDetector._runs(
@@ -324,6 +320,36 @@ class PagePanelSplitter:
                 if right - left >= self.min_width:
                     boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
         return boxes
+
+    def _contour_boxes(self, gray, min_height: int) -> List[PanelBox]:
+        height, width = gray.shape
+        mask = cv2.threshold(
+            gray, self.white_threshold, 255, cv2.THRESH_BINARY_INV)[1]
+        mask = cv2.morphologyEx(
+            mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+        contours, _ = cv2.findContours(
+            mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        boxes = []
+        min_area = width * height * 0.004
+        for contour in contours:
+            x, y, w, h = cv2.boundingRect(contour)
+            if w < self.min_width or h < max(self.min_height, min_height):
+                continue
+            if w * h < min_area:
+                continue
+            boxes.append(PanelBox(x, y, w, h, 0.5))
+        return boxes
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Failed to read image {image_path}")
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        row_boxes = self._row_boxes(gray, min_height)
+        contour_boxes = self._contour_boxes(gray, min_height)
+        if len(contour_boxes) > len(row_boxes):
+            return contour_boxes
+        return row_boxes
 
 
 def _iou(a: PanelBox, b: PanelBox) -> float:

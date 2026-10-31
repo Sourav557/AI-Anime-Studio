@@ -78,6 +78,10 @@ def _comic_segments(
     out_dir = os.path.join(
         "samples", "panels", f"src{source_index:02d}_{chapter}_{stem}_p{page_index:03d}")
     panels, boxes = slice_panels_with_boxes(page, out_dir, settings=settings)
+    if source_label.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        display_label = source_label
+    else:
+        display_label = f"{source_label} · page {page_index}"
     segments = []
     for index, (panel, box) in enumerate(zip(panels, boxes), start=start_id):
         segments.append(Segment(
@@ -86,7 +90,7 @@ def _comic_segments(
             analysis="",
             narration="",
             word_budget=15,
-            source_label=f"{source_label} · page {page_index}",
+            source_label=display_label,
             panel_confidence=box.confidence,
             panel_bbox=[box.x, box.y, box.width, box.height],
         ))

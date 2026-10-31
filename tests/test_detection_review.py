@@ -3,7 +3,7 @@ import os
 import sys
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QRectF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -101,6 +101,34 @@ def test_merge_and_split_panels(qapp, tmp_path):
     dialog._split_current()
     assert len(project.segments) == 2
     assert sum(seg.panel_bbox[3] for seg in project.segments) == 400
+    dialog.close()
+
+
+def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
+    import shutil
+    source = str(tmp_path / "page.jpg")
+    shutil.copyfile(os.path.abspath("samples/comic_pages/page_1.jpg"), source)
+    project = Project(name="annotate")
+    project.source_files = [source]
+    project.segments = [Segment(
+        id=1, visual=Visual(type="image", file=source), source_path=source,
+        source_label="page.jpg", panel_bbox=[0, 0, 200, 200])]
+    dialog = DetectionReviewDialog(project)
+    dialog._draw_panel(QRectF(10, 10, 100, 100))
+    assert len(project.segments) == 2
+    assert project.segments[1].panel_bbox[2] == 100
+    dialog._delete_current()
+    assert len(project.segments) == 1
+    dialog._draw_panel(QRectF(10, 10, 100, 100))
+    output = tmp_path / "exported"
+    monkeypatch.setattr(
+        "ui.components.detection_review.QFileDialog.getExistingDirectory",
+        lambda *args, **kwargs: str(output))
+    dialog._export_masks()
+    assert (output / "images").exists()
+    assert (output / "masks").exists()
+    assert (output / "dataset.json").exists()
+    assert (output / "train.txt").exists()
     dialog.close()
 
 

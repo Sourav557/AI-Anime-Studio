@@ -1,15 +1,18 @@
 """Visual review of detected panels, shots, analysis and narration."""
+import hashlib
+import json
 import os
 from pathlib import Path
 
 import cv2
+import numpy as np
 from PySide6.QtCore import Qt, QRectF, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QImage, QPainter, QPen, QPixmap,
 )
 from PySide6.QtWidgets import (
-    QDialog, QDialogButtonBox, QFormLayout, QFrame, QGraphicsScene,
-    QGraphicsView, QGraphicsPixmapItem, QGraphicsRectItem,
+    QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+    QGraphicsScene, QGraphicsView, QGraphicsPixmapItem, QGraphicsRectItem,
     QGraphicsSimpleTextItem, QHBoxLayout, QLabel, QListWidget,
     QListWidgetItem, QPushButton, QSlider, QSpinBox, QSplitter, QTextEdit,
     QVBoxLayout, QWidget,
@@ -21,6 +24,50 @@ from ui.theme.tokens import TOKENS
 
 class ZoomView(QGraphicsView):
     stepRequested = Signal(int)
+    drawRequested = Signal(QRectF)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.draw_mode = False
+        self._draw_start = None
+        self._preview = None
+
+    def set_draw_mode(self, enabled):
+        self.draw_mode = enabled
+        self.setDragMode(QGraphicsView.NoDrag if enabled else QGraphicsView.ScrollHandDrag)
+        self.viewport().setCursor(Qt.CrossCursor if enabled else Qt.ArrowCursor)
+
+    def mousePressEvent(self, event):
+        if self.draw_mode and event.button() == Qt.LeftButton:
+            self._draw_start = self.mapToScene(event.pos())
+            self._preview = QGraphicsRectItem(QRectF(self._draw_start, self._draw_start))
+            self._preview.setPen(QPen(QColor("#7c5cff"), 3))
+            self._preview.setBrush(QColor(124, 92, 255, 40))
+            self.scene().addItem(self._preview)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self.draw_mode and self._draw_start is not None and self._preview is not None:
+            point = self.mapToScene(event.pos())
+            self._preview.setRect(QRectF(self._draw_start, point).normalized())
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if self.draw_mode and self._draw_start is not None and self._preview is not None:
+            rect = self._preview.rect().normalized()
+            self.scene().removeItem(self._preview)
+            self._preview = None
+            self._draw_start = None
+            self.set_draw_mode(False)
+            if rect.width() >= 20 and rect.height() >= 20:
+                self.drawRequested.emit(rect)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
@@ -239,6 +286,16 @@ class DetectionReviewDialog(QDialog):
         self.btn_split = QPushButton("Split panel")
         self.btn_split.clicked.connect(self._split_current)
         header.addWidget(self.btn_split)
+        self.btn_draw = QPushButton("Draw panel")
+        self.btn_draw.setCheckable(True)
+        self.btn_draw.clicked.connect(self._toggle_draw)
+        header.addWidget(self.btn_draw)
+        self.btn_delete = QPushButton("Delete panel")
+        self.btn_delete.clicked.connect(self._delete_current)
+        header.addWidget(self.btn_delete)
+        self.btn_export_masks = QPushButton("Export masks")
+        self.btn_export_masks.clicked.connect(self._export_masks)
+        header.addWidget(self.btn_export_masks)
         self.btn_fit = QPushButton("Fit")
         self.btn_fit.clicked.connect(self._fit)
         header.addWidget(self.btn_fit)
@@ -270,6 +327,7 @@ class DetectionReviewDialog(QDialog):
         self.view.setScene(QGraphicsScene(self))
         self.view.setMinimumWidth(560)
         self.view.stepRequested.connect(self._step)
+        self.view.drawRequested.connect(self._draw_panel)
         cl.addWidget(self.view, 1)
         scroll_row = QHBoxLayout()
         self.scroll = QSlider(Qt.Horizontal)
@@ -531,6 +589,115 @@ class DetectionReviewDialog(QDialog):
         self._populate_list()
         self._select_index(self.project.segments.index(segment))
 
+    def _toggle_draw(self):
+        enabled = self.btn_draw.isChecked()
+        self.view.set_draw_mode(enabled)
+        self.position.setText(
+            "Drag on the page to add a panel" if enabled else "Draw mode off")
+
+    def _draw_panel(self, rect):
+        self.btn_draw.setChecked(False)
+        self.view.set_draw_mode(False)
+        if not self.project.segments:
+            return
+        current = self.entries[self.current_index][0] if self.entries else self.project.segments[0]
+        source = current.source_path
+        if not source or not os.path.exists(source):
+            return
+        frame = cv2.imread(source)
+        if frame is None:
+            return
+        height, width = frame.shape[:2]
+        x = max(0, min(int(rect.x()), width - 20))
+        y = max(0, min(int(rect.y()), height - 20))
+        w = max(20, min(int(rect.width()), width - x))
+        h = max(20, min(int(rect.height()), height - y))
+        new_id = max((item.id for item in self.project.segments), default=0) + 1
+        if current.visual.file:
+            target = Path(current.visual.file).with_name(
+                Path(current.visual.file).stem + f"_draw_{new_id}.jpg")
+        else:
+            target = Path("samples/panels") / f"review_draw_{new_id}.jpg"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(target), frame[y:y + h, x:x + w])
+        new_segment = Segment(
+            id=new_id,
+            visual=Visual(type="image", file=str(target)),
+            analysis="Manually added panel",
+            narration="",
+            word_budget=current.word_budget,
+            source_label=current.source_label,
+            source_path=source,
+            panel_bbox=[x, y, w, h],
+            panel_confidence=1.0,
+            user_edited=True,
+        )
+        index = self.project.segments.index(current)
+        self.project.segments.insert(index + 1, new_segment)
+        self.changed = True
+        self.groups = {}
+        self._build_groups()
+        self._populate_list()
+        self._select_index(self.project.segments.index(new_segment))
+
+    def _delete_current(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        index = self.project.segments.index(segment)
+        self.project.segments.remove(segment)
+        self.changed = True
+        self.groups = {}
+        self._build_groups()
+        self._populate_list()
+        if self.entries:
+            self._select_index(min(index, len(self.entries) - 1))
+
+    def _export_masks(self):
+        output = QFileDialog.getExistingDirectory(
+            self, "Export corrected panel masks")
+        if not output:
+            return
+        root = Path(output)
+        image_out = root / "images"
+        mask_out = root / "masks"
+        image_out.mkdir(parents=True, exist_ok=True)
+        mask_out.mkdir(parents=True, exist_ok=True)
+        pages = {}
+        for segment in self.project.segments:
+            if segment.visual.type != "image" or not segment.source_path:
+                continue
+            if not segment.panel_bbox:
+                continue
+            pages.setdefault(segment.source_path, []).append(segment)
+        rows = []
+        for source, segments in pages.items():
+            frame = cv2.imread(source)
+            if frame is None:
+                continue
+            name = hashlib.md5(source.encode("utf-8")).hexdigest()[:12]
+            mask = np.zeros(frame.shape[:2], dtype=np.uint8)
+            for segment in segments:
+                x, y, w, h = segment.panel_bbox
+                mask[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 255
+            image_path = image_out / f"{name}.jpg"
+            mask_path = mask_out / f"{name}.png"
+            cv2.imwrite(str(image_path), frame)
+            cv2.imwrite(str(mask_path), mask)
+            rows.append((str(image_path), str(mask_path)))
+        (root / "train.txt").write_text(
+            "\n".join(f"{image}\t{mask}" for image, mask in rows) + "\n",
+            encoding="utf-8")
+        (root / "dataset.json").write_text(json.dumps({
+            "images": "images/",
+            "masks": "masks/",
+            "class_names": ["background", "panel"],
+            "num_classes": 2,
+            "count": len(rows),
+            "license": "User-corrected project annotations",
+        }, indent=2), encoding="utf-8")
+        self.position.setText(f"Exported {len(rows)} corrected mask(s)")
+
     def _crop_to_bbox(self, segment):
         source = segment.source_path
         if not source or not segment.panel_bbox or not segment.visual.file:
@@ -655,6 +822,10 @@ class DetectionReviewDialog(QDialog):
         self.btn_merge.setEnabled(
             segment.visual.type == "image" and bool(segment.panel_bbox)
             and position < len(group) - 1)
+        self.btn_draw.setEnabled(
+            segment.visual.type == "image" and bool(segment.source_path))
+        self.btn_delete.setEnabled(True)
+        self.btn_export_masks.setEnabled(bool(self.project.segments))
 
     def _open_source(self):
         segment = self.entries[self.current_index][0] if self.entries else None

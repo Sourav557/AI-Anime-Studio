@@ -11,7 +11,7 @@ from core.perception.comix import convert_comix
 from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
 from core.perception.panels import (
-    HybridPanelDetector, PanelBox, WebtoonStripDetector,
+    HybridPanelDetector, PagePanelSplitter, PanelBox, WebtoonStripDetector,
     YOLOXOnnxDetector, clean_panel_boxes, get_panel_detector,
 )
 
@@ -197,6 +197,30 @@ def test_webtoon_strip_splitter(tmp_path):
     assert len(boxes) == 3
 
 
+def test_page_panel_splitter(tmp_path):
+    image = np.full((1000, 800, 3), 255, dtype=np.uint8)
+    cv2.rectangle(image, (40, 40), (760, 380), (50, 60, 70), -1)
+    cv2.rectangle(image, (40, 450), (360, 950), (50, 60, 70), -1)
+    cv2.rectangle(image, (400, 450), (760, 950), (50, 60, 70), -1)
+    path = tmp_path / "page.jpg"
+    cv2.imwrite(str(path), image)
+    boxes = PagePanelSplitter(min_gap=10).detect(str(path), min_height=30)
+    assert len(boxes) == 3
+
+
+def test_blank_box_filter():
+    gray = np.full((300, 300), 255, dtype=np.uint8)
+    gray[100:250, 50:250] = 40
+    cv2.line(gray, (60, 110), (240, 240), 220, 3)
+    boxes = [
+        PanelBox(0, 0, 300, 60, 0.9),   # blank white strip
+        PanelBox(50, 100, 200, 150, 0.8),
+    ]
+    cleaned = clean_panel_boxes(boxes, 300, 300, gray=gray)
+    assert len(cleaned) == 1
+    assert cleaned[0].y == 100
+
+
 def test_clean_panel_boxes_removes_strip_artifacts():
     boxes = [
         PanelBox(0, 0, 1000, 5, 0.9),
@@ -217,6 +241,7 @@ def test_hybrid_uses_strip_for_tall(tmp_path):
     image = np.full((1000, 200, 3), 255, dtype=np.uint8)
     for top, bottom in ((100, 300), (400, 600), (700, 900)):
         cv2.rectangle(image, (0, top), (199, bottom), (0, 0, 0), -1)
+        cv2.line(image, (20, top + 20), (180, bottom - 20), (240, 240, 240), 3)
     path = tmp_path / "strip.jpg"
     cv2.imwrite(str(path), image)
     detector = HybridPanelDetector(_FailBase(), aspect_ratio=3.0)

@@ -147,17 +147,23 @@ Or in `project.json`:
   "panel_tile_overlap": 160,
   "panel_tile_aspect_ratio": 3.0,
   "panel_webtoon_splitter": true,
-  "panel_webtoon_aspect_ratio": 3.0
+  "panel_webtoon_aspect_ratio": 3.0,
+  "panel_page_splitter": true
 }
 ```
 
 Tall strips with `height / width > 3` use the **webtoon strip splitter**:
 row/column whitespace segmentation, with YOLOX fallback only when the splitter
-finds fewer than two panels. Page-shaped comics still use YOLOX.
+finds fewer than two panels.
 
-`clean_panel_boxes` removes thin strip artifacts and clamps boxes to the page.
-This is a deterministic improvement, not a substitute for human-corrected
-webtoon labels or a segmentation model.
+Page-shaped comics use the **page splitter** (row/column whitespace and contour
+candidates), fused with YOLOX boxes. Contained small boxes are treated as
+bubbles/text and removed.
+
+`clean_panel_boxes` removes thin strip artifacts, near-blank white/black crops,
+and boxes with no edge content, then clamps boxes to the page. This is a
+deterministic improvement, not a substitute for human-corrected webtoon labels
+or a segmentation model.
 
 OpenCV remains the fallback when no model is configured.
 

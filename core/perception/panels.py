@@ -285,38 +285,136 @@ class WebtoonStripDetector:
         return boxes
 
 
+class PagePanelSplitter:
+    """Whitespace splitter for page-shaped comics and page-like webtoons."""
+
+    def __init__(
+        self,
+        white_threshold: int = 245,
+        min_gap: int = 8,
+        min_height: int = 80,
+        min_width: int = 80,
+        content_ratio: float = 0.012,
+    ):
+        self.white_threshold = white_threshold
+        self.min_gap = min_gap
+        self.min_height = min_height
+        self.min_width = min_width
+        self.content_ratio = content_ratio
+
+    def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
+        image = cv2.imread(image_path)
+        if image is None:
+            raise ValueError(f"Failed to read image {image_path}")
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        height, width = gray.shape
+        content = gray < self.white_threshold
+        bands = WebtoonStripDetector._runs(
+            content.mean(axis=1) > self.content_ratio, self.min_gap)
+        boxes: List[PanelBox] = []
+        for top, bottom in bands:
+            if bottom - top < max(self.min_height, min_height):
+                continue
+            columns = WebtoonStripDetector._runs(
+                content[top:bottom].mean(axis=0) > self.content_ratio, self.min_gap)
+            if len(columns) <= 1:
+                boxes.append(PanelBox(0, top, width, bottom - top, 0.5))
+                continue
+            for left, right in columns:
+                if right - left >= self.min_width:
+                    boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
+        return boxes
+
+
+def _iou(a: PanelBox, b: PanelBox) -> float:
+    left = max(a.x, b.x)
+    top = max(a.y, b.y)
+    right = min(a.x + a.width, b.x + b.width)
+    bottom = min(a.y + a.height, b.y + b.height)
+    inter = max(0, right - left) * max(0, bottom - top)
+    union = a.width * a.height + b.width * b.height - inter
+    return inter / union if union else 0.0
+
+
+def _containment(inner: PanelBox, outer: PanelBox) -> float:
+    left = max(inner.x, outer.x)
+    top = max(inner.y, outer.y)
+    right = min(inner.x + inner.width, outer.x + outer.width)
+    bottom = min(inner.y + inner.height, outer.y + outer.height)
+    inter = max(0, right - left) * max(0, bottom - top)
+    area = inner.width * inner.height
+    return inter / area if area else 0.0
+
+
+def fuse_panel_candidates(
+    primary: List[PanelBox],
+    secondary: List[PanelBox],
+) -> List[PanelBox]:
+    """Keep primary splitter boxes and add non-overlapping detector boxes."""
+    result = list(primary)
+    for box in sorted(secondary, key=lambda item: item.confidence, reverse=True):
+        if any(_iou(box, kept) > 0.5 or _containment(box, kept) > 0.8 for kept in result):
+            continue
+        result.append(box)
+    # Drop small boxes contained inside a larger panel (usually bubbles/text).
+    result.sort(key=lambda item: item.width * item.height, reverse=True)
+    kept: List[PanelBox] = []
+    for box in result:
+        if any(
+            _containment(box, big) > 0.8 and box.width * box.height < 0.35 * big.width * big.height
+            for big in kept
+        ):
+            continue
+        kept.append(box)
+    return kept
+
+
 class HybridPanelDetector:
-    """Use strip segmentation for tall webtoons and YOLOX for page-shaped comics."""
+    """Use strip segmentation for tall webtoons, page splitting for pages."""
 
     def __init__(
         self,
         base: PanelDetector,
         strip: Optional[WebtoonStripDetector] = None,
+        page: Optional[PagePanelSplitter] = None,
         aspect_ratio: float = 3.0,
         min_strip_boxes: int = 2,
+        page_splitter: bool = True,
     ):
         self.base = base
         self.strip = strip or WebtoonStripDetector()
+        self.page = page or PagePanelSplitter()
         self.aspect_ratio = aspect_ratio
         self.min_strip_boxes = min_strip_boxes
+        self.page_splitter = page_splitter
 
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError(f"Failed to read image {image_path}")
         height, width = image.shape[:2]
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         boxes: List[PanelBox]
         if width > 0 and height / width > self.aspect_ratio:
             strip_boxes = self.strip.detect(image_path, min_height=min_height)
             boxes = strip_boxes if len(strip_boxes) >= self.min_strip_boxes \
                 else self.base.detect(image_path, min_height=min_height)
+        elif self.page_splitter:
+            page_boxes = self.page.detect(image_path, min_height=min_height)
+            detector_boxes = self.base.detect(image_path, min_height=min_height)
+            boxes = fuse_panel_candidates(page_boxes, detector_boxes)
         else:
             boxes = self.base.detect(image_path, min_height=min_height)
-        return clean_panel_boxes(boxes, width, height)
+        return clean_panel_boxes(boxes, width, height, gray=gray)
 
 
-def clean_panel_boxes(boxes: List[PanelBox], width: int, height: int) -> List[PanelBox]:
-    """Remove thin/strip artifacts and clamp boxes to the page."""
+def clean_panel_boxes(
+    boxes: List[PanelBox],
+    width: int,
+    height: int,
+    gray=None,
+) -> List[PanelBox]:
+    """Remove thin, blank, and strip artifacts and clamp boxes to the page."""
     result = []
     min_h = max(20, int(height * 0.012))
     min_w = max(20, int(width * 0.02))
@@ -327,6 +425,14 @@ def clean_panel_boxes(boxes: List[PanelBox], width: int, height: int) -> List[Pa
             continue
         if w / width > 0.98 and h / height < 0.03:
             continue
+        if gray is not None:
+            crop = gray[y:y + h, x:x + w]
+            if crop.size:
+                std = float(crop.std())
+                edges = cv2.Canny(crop, 40, 120)
+                edge_density = float(np.count_nonzero(edges)) / crop.size
+                if edge_density < 0.001 or std < 3.0 or (std < 12.0 and edge_density < 0.003):
+                    continue
         result.append(PanelBox(x, y, w, h, box.confidence))
     return result
 
@@ -365,6 +471,7 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                 detector = HybridPanelDetector(
                     detector,
                     aspect_ratio=float(settings.get("panel_webtoon_aspect_ratio", 3.0)),
+                    page_splitter=bool(settings.get("panel_page_splitter", True)),
                 )
         elif command:
             detector = CommandPanelDetector(command)

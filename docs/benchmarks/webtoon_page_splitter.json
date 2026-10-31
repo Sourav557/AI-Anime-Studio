@@ -1,0 +1,23 @@
+{
+  "+99 Reinforced Wooden Stick": {
+    "pages": 9,
+    "panels": 8,
+    "zero": 3,
+    "mean_panels": 0.89,
+    "mean_seconds": 0.061
+  },
+  "A Dragonslayer's Peerless Regression": {
+    "pages": 9,
+    "panels": 33,
+    "zero": 0,
+    "mean_panels": 3.67,
+    "mean_seconds": 0.109
+  },
+  "A Man's Man": {
+    "pages": 9,
+    "panels": 10,
+    "zero": 2,
+    "mean_panels": 1.11,
+    "mean_seconds": 0.065
+  }
+}

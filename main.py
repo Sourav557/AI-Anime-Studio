@@ -23,13 +23,13 @@ from core.ingest_video import ingest_video
 from core.transcribe import transcribe_project_segments
 from core.ai.analysis import analyze_segments
 from core.ai.script import (
-    DEFAULT_MODELS, generate_segment_narration, generate_story_outline, get_provider,
-    rewrite_segment_narration,
+    DEFAULT_MODELS, _clean_narration, generate_segment_narration, generate_story_outline,
+    get_provider, rewrite_segment_narration,
 )
 from core.ingest_sources import ingest_project_sources
 from core.perception.dataset import default_dataset_path, export_project_dataset
 from core.audio.mixer import process_segment_audio_and_timing
-from core.render.long_video import render_long_video
+from core.render.long_video import render_comic_video, render_long_video
 from core.render.shorts import render_shorts
 from core.thumbnails.compose import compose_thumbnails
 from core.ai.seo import generate_seo_metadata
@@ -60,6 +60,14 @@ VISION_MODEL_CHOICES = {
 
 APP_ROOT = Path(__file__).resolve().parent
 APP_ICON_PATH = APP_ROOT / "ui" / "assets" / "app_icon.ico"
+
+
+def _render_project_video(project: Project, output_path: str) -> None:
+    if project.source_type == "comic" or all(
+            seg.visual.type == "image" for seg in project.segments):
+        render_comic_video(project, output_path)
+    else:
+        render_long_video(project, output_path)
 
 
 class WorkerThread(QThread):
@@ -95,13 +103,15 @@ class WorkerThread(QThread):
                 if not self.project.settings.get("story_outline"):
                     generate_story_outline(self.project, provider)
                 generate_segment_narration(self.project, provider)
+                for segment in self.project.segments:
+                    segment.narration = _clean_narration(segment.narration)
 
                 prog(70.0)
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
 
                 prog(90.0)
                 out_path = self.extra_arg or "out.mp4"
-                render_long_video(self.project, out_path)
+                _render_project_video(self.project, out_path)
 
                 save_project(self.project, self.project_path)
                 prog(100.0)
@@ -194,7 +204,7 @@ class WorkerThread(QThread):
                     raise ValueError("No segments to render.")
                 prog(30.0)
                 out_path = self.extra_arg or "out.mp4"
-                render_long_video(self.project, out_path)
+                _render_project_video(self.project, out_path)
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Rendered {out_path}")

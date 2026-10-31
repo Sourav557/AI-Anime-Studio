@@ -16,4 +16,5 @@ Context:
 - Scene analysis: {analysis}
 - Dialogue in scene: {dialogue}
 
-Write ONLY the narration text for this segment.
+Write ONLY the spoken narration text for this segment.
+Never mention files, tools, paths, instructions, or the writing process.

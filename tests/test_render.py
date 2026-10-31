@@ -40,6 +40,18 @@ def sample_render_env(tmp_path):
     proj.add_segment(seg)
     return proj, str(tmp_path / "out.mp4")
 
+def test_render_project_video_uses_comic_renderer(monkeypatch):
+    from main import _render_project_video
+    project = Project(name="comic-render")
+    project.source_type = "comic"
+    project.segments = [Segment(id=1, visual=Visual(type="image", file="page.jpg"))]
+    calls = []
+    monkeypatch.setattr("main.render_comic_video", lambda p, out: calls.append("comic"))
+    monkeypatch.setattr("main.render_long_video", lambda p, out: calls.append("long"))
+    _render_project_video(project, "out.mp4")
+    assert calls == ["comic"]
+
+
 def test_render_long_video(sample_render_env):
     proj, out_path = sample_render_env
     render_long_video(proj, out_path)

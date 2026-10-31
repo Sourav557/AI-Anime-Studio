@@ -3,7 +3,7 @@ import pytest
 from typing import List, Optional
 from core.project import Project, Segment, Visual, Dialogue
 from core.ai.base import LLMProvider
-from core.ai.script import generate_segment_narration
+from core.ai.script import _clean_narration, generate_segment_narration
 
 class MockLLMProvider(LLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
@@ -13,6 +13,13 @@ class MockLLMProvider(LLMProvider):
 
     def generate_with_images(self, prompt: str, image_paths: List[str], system_prompt: Optional[str] = None) -> str:
         return "Mocked image analysis."
+
+def test_clean_narration_removes_meta_text():
+    result = _clean_narration(
+        "Mysterious challenger shatters the arena.\n"
+        "I will read the script from /workspace/script.txt and rewrite it.")
+    assert result == "Mysterious challenger shatters the arena."
+
 
 def test_generate_segment_narration():
     proj = Project(name="test_script")

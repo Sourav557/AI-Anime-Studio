@@ -9,7 +9,7 @@
     "language": "en",
     "voice": "en-US-ChristopherNeural",
     "llm": "omniroute",
-    "model": "auto/vision",
+    "model": "antigravity/gemini-3-flash",
     "api_base_url": "http://localhost:20128/v1",
     "panel_backend": "yolox",
     "panel_model_path": "models/panel_yolox_tiny.onnx",

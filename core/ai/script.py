@@ -1,6 +1,7 @@
 """Script generation module using LLM providers and prompt templates."""
 import logging
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 from core.ai.base import LLMProvider
@@ -11,6 +12,29 @@ from core.perception.characters import character_summary
 from core.project import Audio, Project
 
 logger = logging.getLogger(__name__)
+
+_META_MARKERS = (
+    "/workspace", "script.txt", "i will read", "i'll read",
+    "as an ai", "here is the narration", "rewrite it to be under",
+)
+
+
+def _clean_narration(text: str) -> str:
+    """Strip code fences and meta/system text from model output."""
+    text = (text or "").strip()
+    text = re.sub(r"^```(?:text)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"[*_`]+", "", text)
+    lines = []
+    for line in text.splitlines():
+        if any(marker in line.lower() for marker in _META_MARKERS):
+            continue
+        lines.append(line.strip())
+    return " ".join(line for line in lines if line).strip()
+
+
+def _invalid_narration(text: str) -> bool:
+    lower = text.lower()
+    return not text or any(marker in lower for marker in _META_MARKERS)
 
 class MockLLMProvider(LLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
@@ -134,8 +158,23 @@ def generate_segment_narration(
 
         logger.info(f"Generating narration for segment {seg.id} (budget: {word_budget} words)")
         try:
-            narration = provider.generate_text(prompt, system_prompt="You are an expert anime recap narrator.")
-            narration = narration.strip()
+            narration = _clean_narration(
+                provider.generate_text(
+                    prompt, system_prompt="You are an expert anime recap narrator."))
+            if _invalid_narration(narration) or len(narration.split()) > max_words:
+                retry_prompt = (
+                    f"{prompt}\n\nYour previous reply was invalid or too long. "
+                    f"Return only spoken narration under {max_words} words. "
+                    "Do not mention files, paths, tools, or instructions.")
+                narration = _clean_narration(provider.generate_text(
+                    retry_prompt,
+                    system_prompt="You are an expert anime recap narrator. Reply with narration only."))
+            if _invalid_narration(narration):
+                raise RuntimeError(
+                    f"Model returned non-narration text for segment {seg.id}: {narration[:120]}")
+            words = narration.split()
+            if len(words) > max_words:
+                narration = " ".join(words[:max_words]).rstrip(" ,;:")
             seg.narration = narration
             seg.word_budget = word_budget
 

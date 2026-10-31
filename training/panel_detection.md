@@ -149,7 +149,9 @@ Or in `project.json`:
   "panel_webtoon_splitter": true,
   "panel_webtoon_aspect_ratio": 3.0,
   "panel_page_splitter": true,
-  "panel_drop_text_boxes": true
+  "panel_drop_text_boxes": true,
+  "panel_associate_text": true,
+  "panel_reading_order": "auto"
 }
 ```
 
@@ -162,9 +164,14 @@ candidates), fused with YOLOX boxes. Contained small boxes are treated as
 bubbles/text and removed.
 
 `clean_panel_boxes` removes thin strip artifacts, near-blank white/black crops,
-and boxes with no edge content, then clamps boxes to the page. This is a
-deterministic improvement, not a substitute for human-corrected webtoon labels
-or a segmentation model.
+and boxes with no edge content, then clamps boxes to the page. Nearby text boxes
+are attached to the nearest panel; unattached text-only boxes are dropped.
+Panels are ordered top-to-bottom and then left-to-right. Set
+`panel_reading_order` to `rtl`, `manga`, or `right-to-left` for right-to-left
+page layouts.
+
+This is a deterministic improvement, not a substitute for human-corrected
+webtoon labels or a segmentation model.
 
 OpenCV remains the fallback when no model is configured.
 

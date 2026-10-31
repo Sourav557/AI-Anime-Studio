@@ -1,0 +1,52 @@
+series,chapter,page,width,height,panels,zero,full_page,mean_confidence,seconds
++99 Reinforced Wooden Stick,Chapter 1 [en],001.jpg,800,1000,0,1,0,0,0.051
++99 Reinforced Wooden Stick,Chapter 1 [en],131.jpg,800,1000,1,0,0,0.5,0.055
++99 Reinforced Wooden Stick,Chapter 1 [en],262.jpg,800,1000,3,0,0,0.641,0.066
++99 Reinforced Wooden Stick,Chapter 1 [en],392.jpg,800,100,0,1,0,0,0.047
++99 Reinforced Wooden Stick,Chapter 23 [en],001.jpg,800,1280,1,0,0,0.685,0.069
++99 Reinforced Wooden Stick,Chapter 23 [en],107.jpg,800,1280,1,0,0,0.5,0.075
++99 Reinforced Wooden Stick,Chapter 23 [en],212.jpg,800,1280,1,0,1,0.5,0.057
++99 Reinforced Wooden Stick,Chapter 23 [en],318.jpg,800,104,1,0,1,0.5,0.042
++99 Reinforced Wooden Stick,Chapter 37 [en],001.jpg,800,1280,1,0,0,0.5,0.071
++99 Reinforced Wooden Stick,Chapter 37 [en],103.jpg,800,1280,1,0,1,0.5,0.058
++99 Reinforced Wooden Stick,Chapter 37 [en],206.jpg,800,1280,2,0,0,0.639,0.067
++99 Reinforced Wooden Stick,Chapter 37 [en],308.jpg,800,1106,2,0,0,0.656,0.051
++99 Reinforced Wooden Stick,Chapter 50 [en],001.jpg,800,1800,1,0,0,0.5,0.068
++99 Reinforced Wooden Stick,Chapter 50 [en],169.jpg,800,1800,1,0,1,0.5,0.072
++99 Reinforced Wooden Stick,Chapter 50 [en],337.jpg,800,1800,1,0,0,0.812,0.075
++99 Reinforced Wooden Stick,Chapter 50 [en],505.jpg,800,1535,1,0,0,0.639,0.066
++99 Reinforced Wooden Stick,Chapter 9 [en],001.jpg,800,1000,1,0,0,0.5,0.064
+A Dragonslayer's Peerless Regression,Chapter 54 [en],01.jpg,1200,800,1,0,1,0.5,0.061
+A Dragonslayer's Peerless Regression,Chapter 54 [en],06.jpg,800,15000,7,0,0,0.55,0.221
+A Dragonslayer's Peerless Regression,Chapter 54 [en],10.jpg,800,14890,3,0,0,0.55,0.174
+A Dragonslayer's Peerless Regression,Chapter 54 [en],15.jpg,800,9905,5,0,0,0.55,0.103
+A Dragonslayer's Peerless Regression,Chapter 58 [en],01.jpg,1200,800,1,0,1,0.5,0.057
+A Dragonslayer's Peerless Regression,Chapter 58 [en],05.jpg,800,15000,5,0,0,0.55,0.176
+A Dragonslayer's Peerless Regression,Chapter 58 [en],10.jpg,800,14980,7,0,0,0.55,0.216
+A Dragonslayer's Peerless Regression,Chapter 58 [en],14.jpg,800,14697,8,0,0,0.55,0.209
+A Dragonslayer's Peerless Regression,Chapter 61 [en],01.jpg,1200,800,1,0,1,0.5,0.071
+A Dragonslayer's Peerless Regression,Chapter 61 [en],05.jpg,800,14605,6,0,0,0.55,0.183
+A Dragonslayer's Peerless Regression,Chapter 61 [en],10.jpg,800,14775,8,0,0,0.531,0.202
+A Dragonslayer's Peerless Regression,Chapter 61 [en],14.jpg,800,6463,4,0,0,0.55,0.067
+A Dragonslayer's Peerless Regression,Chapter 64 [en],01.jpg,1200,800,1,0,1,0.5,0.052
+A Dragonslayer's Peerless Regression,Chapter 64 [en],05.jpg,800,14450,5,0,0,0.55,0.188
+A Dragonslayer's Peerless Regression,Chapter 64 [en],09.jpg,800,15000,4,0,0,0.55,0.195
+A Dragonslayer's Peerless Regression,Chapter 64 [en],13.jpg,800,12735,4,0,0,0.55,0.168
+A Dragonslayer's Peerless Regression,Chapter 68 [en],01.jpg,1200,800,1,0,1,0.5,0.072
+A Man's Man,Chapter 141 [en],001.jpg,800,1280,2,0,0,0.658,0.061
+A Man's Man,Chapter 141 [en],037.jpg,800,1280,1,0,1,0.5,0.06
+A Man's Man,Chapter 141 [en],073.jpg,800,1280,1,0,1,0.5,0.067
+A Man's Man,Chapter 141 [en],109.jpg,800,156,1,0,1,0.515,0.043
+A Man's Man,Chapter 145 [en],001.jpg,800,1280,1,0,1,0.5,0.061
+A Man's Man,Chapter 145 [en],034.jpg,800,1280,2,0,0,0.406,0.06
+A Man's Man,Chapter 145 [en],067.jpg,800,1280,3,0,0,0.471,0.078
+A Man's Man,Chapter 145 [en],100.jpg,800,215,1,0,0,0.806,0.046
+A Man's Man,Chapter 148 [en],01.jpg,800,1280,2,0,0,0.487,0.075
+A Man's Man,Chapter 148 [en],33.jpg,800,1280,5,0,0,0.533,0.079
+A Man's Man,Chapter 148 [en],65.jpg,800,1280,2,0,0,0.614,0.062
+A Man's Man,Chapter 148 [en],97.jpg,800,77,0,1,0,0,0.045
+A Man's Man,Chapter 152 [en],01.jpg,800,1280,2,0,0,0.526,0.077
+A Man's Man,Chapter 152 [en],32.jpg,800,1280,1,0,1,0.5,0.072
+A Man's Man,Chapter 152 [en],64.jpg,800,1280,2,0,0,0.409,0.069
+A Man's Man,Chapter 152 [en],95.jpg,800,136,1,0,1,0.671,0.041
+A Man's Man,Chapter 155 [en],001.jpg,800,1280,1,0,1,0.5,0.069

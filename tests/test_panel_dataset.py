@@ -12,7 +12,8 @@ from core.perception.manga109 import convert_manga109
 from core.perception.panel_dataset import convert_coco, load_coco, split_images
 from core.perception.panels import (
     HybridPanelDetector, PagePanelSplitter, PanelBox, WebtoonStripDetector,
-    YOLOXOnnxDetector, clean_panel_boxes, get_panel_detector, looks_like_text_box,
+    YOLOXOnnxDetector, associate_text_boxes, clean_panel_boxes,
+    get_panel_detector, looks_like_text_box, order_panel_boxes,
 )
 
 
@@ -206,6 +207,31 @@ def test_page_panel_splitter(tmp_path):
     cv2.imwrite(str(path), image)
     boxes = PagePanelSplitter(min_gap=10).detect(str(path), min_height=30)
     assert len(boxes) == 3
+
+
+def test_text_box_is_attached_to_panel():
+    gray = np.full((400, 300), 255, dtype=np.uint8)
+    gray[100:380, 0:300] = 80
+    for y in range(20, 80, 15):
+        cv2.line(gray, (20, y), (280, y), 0, 3)
+    image = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    text = PanelBox(0, 10, 300, 70, 0.5)
+    panel = PanelBox(0, 100, 300, 280, 0.8)
+    result = associate_text_boxes([text, panel], 300, 400, gray, image)
+    assert len(result) == 1
+    assert result[0].y <= 10
+
+
+def test_panel_reading_order():
+    boxes = [
+        PanelBox(100, 0, 80, 80, 0.8),
+        PanelBox(0, 0, 80, 80, 0.8),
+        PanelBox(0, 200, 80, 80, 0.8),
+    ]
+    ltr = order_panel_boxes(boxes)
+    assert [box.x for box in ltr[:2]] == [0, 100]
+    rtl = order_panel_boxes(boxes, right_to_left=True)
+    assert [box.x for box in rtl[:2]] == [100, 0]
 
 
 def test_blank_box_filter():

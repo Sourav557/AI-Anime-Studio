@@ -20,7 +20,9 @@
     "panel_webtoon_splitter": true,
     "panel_webtoon_aspect_ratio": 3.0,
     "panel_page_splitter": true,
-    "panel_drop_text_boxes": true
+    "panel_drop_text_boxes": true,
+    "panel_associate_text": true,
+    "panel_reading_order": "auto"
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",

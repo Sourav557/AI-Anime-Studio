@@ -321,6 +321,25 @@ class PagePanelSplitter:
                     boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
         return boxes
 
+    def _gutter_boxes(self, gray, min_height: int) -> List[PanelBox]:
+        height, width = gray.shape
+        white = gray >= self.white_threshold
+        bands = WebtoonStripDetector._runs(
+            ~(white.mean(axis=1) >= 0.97), self.min_gap)
+        boxes: List[PanelBox] = []
+        for top, bottom in bands:
+            if bottom - top < max(self.min_height, min_height):
+                continue
+            columns = WebtoonStripDetector._runs(
+                ~(white[top:bottom].mean(axis=0) >= 0.97), self.min_gap)
+            if len(columns) <= 1:
+                boxes.append(PanelBox(0, top, width, bottom - top, 0.5))
+                continue
+            for left, right in columns:
+                if right - left >= self.min_width:
+                    boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
+        return boxes
+
     def _contour_boxes(self, gray, min_height: int) -> List[PanelBox]:
         height, width = gray.shape
         mask = cv2.threshold(
@@ -345,11 +364,12 @@ class PagePanelSplitter:
         if image is None:
             raise ValueError(f"Failed to read image {image_path}")
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        row_boxes = self._row_boxes(gray, min_height)
-        contour_boxes = self._contour_boxes(gray, min_height)
-        if len(contour_boxes) > len(row_boxes):
-            return contour_boxes
-        return row_boxes
+        candidates = [
+            self._row_boxes(gray, min_height),
+            self._gutter_boxes(gray, min_height),
+            self._contour_boxes(gray, min_height),
+        ]
+        return max(candidates, key=len)
 
 
 def _iou(a: PanelBox, b: PanelBox) -> float:
@@ -395,6 +415,76 @@ def fuse_panel_candidates(
     return kept
 
 
+def associate_text_boxes(
+    boxes: List[PanelBox],
+    width: int,
+    height: int,
+    gray,
+    image,
+) -> List[PanelBox]:
+    """Attach nearby text boxes to panels; drop unattached text-only boxes."""
+    page_area = max(1, width * height)
+    panels: List[PanelBox] = []
+    texts: List[PanelBox] = []
+    for box in boxes:
+        crop_gray = gray[box.y:box.y + box.height, box.x:box.x + box.width]
+        crop_color = image[box.y:box.y + box.height, box.x:box.x + box.width]
+        if looks_like_text_box(crop_gray, crop_color, page_area):
+            texts.append(box)
+        else:
+            panels.append(box)
+    for text in texts:
+        best_index = None
+        best_gap = None
+        for index, panel in enumerate(panels):
+            if _containment(text, panel) > 0.5:
+                best_index, best_gap = index, 0.0
+                break
+            horizontal = max(
+                0,
+                min(text.x + text.width, panel.x + panel.width) - max(text.x, panel.x))
+            if horizontal < 0.3 * min(text.width, panel.width):
+                continue
+            gap = max(0, max(text.y - (panel.y + panel.height),
+                             panel.y - (text.y + text.height)))
+            if best_gap is None or gap < best_gap:
+                best_gap, best_index = gap, index
+        if best_index is None or best_gap is None or best_gap > 0.12 * height:
+            continue
+        panel = panels[best_index]
+        x1 = min(panel.x, text.x)
+        y1 = min(panel.y, text.y)
+        x2 = max(panel.x + panel.width, text.x + text.width)
+        y2 = max(panel.y + panel.height, text.y + text.height)
+        panels[best_index] = PanelBox(
+            x1, y1, x2 - x1, y2 - y1, max(panel.confidence, text.confidence))
+    return panels
+
+
+def order_panel_boxes(
+    boxes: List[PanelBox],
+    right_to_left: bool = False,
+) -> List[PanelBox]:
+    """Order panels top-to-bottom, then left-to-right (or right-to-left)."""
+    remaining = sorted(boxes, key=lambda box: (box.y, box.x))
+    ordered: List[PanelBox] = []
+    while remaining:
+        seed = remaining[0]
+        row = []
+        rest = []
+        seed_bottom = seed.y + seed.height
+        for box in remaining:
+            overlap = max(0, min(seed_bottom, box.y + box.height) - max(seed.y, box.y))
+            if overlap >= 0.35 * min(seed.height, box.height):
+                row.append(box)
+            else:
+                rest.append(box)
+        row.sort(key=lambda box: box.x, reverse=right_to_left)
+        ordered.extend(row)
+        remaining = rest
+    return ordered
+
+
 class HybridPanelDetector:
     """Use strip segmentation for tall webtoons, page splitting for pages."""
 
@@ -407,6 +497,8 @@ class HybridPanelDetector:
         min_strip_boxes: int = 2,
         page_splitter: bool = True,
         drop_text_boxes: bool = True,
+        right_to_left: bool = False,
+        associate_text: bool = True,
     ):
         self.base = base
         self.strip = strip or WebtoonStripDetector()
@@ -415,6 +507,8 @@ class HybridPanelDetector:
         self.min_strip_boxes = min_strip_boxes
         self.page_splitter = page_splitter
         self.drop_text_boxes = drop_text_boxes
+        self.right_to_left = right_to_left
+        self.associate_text = associate_text
 
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
@@ -433,9 +527,12 @@ class HybridPanelDetector:
             boxes = fuse_panel_candidates(page_boxes, detector_boxes)
         else:
             boxes = self.base.detect(image_path, min_height=min_height)
-        return clean_panel_boxes(
+        if self.associate_text:
+            boxes = associate_text_boxes(boxes, width, height, gray, image)
+        boxes = clean_panel_boxes(
             boxes, width, height, gray=gray, image=image,
             drop_text_boxes=self.drop_text_boxes)
+        return order_panel_boxes(boxes, right_to_left=self.right_to_left)
 
 
 def looks_like_text_box(
@@ -533,6 +630,10 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                     aspect_ratio=float(settings.get("panel_webtoon_aspect_ratio", 3.0)),
                     page_splitter=bool(settings.get("panel_page_splitter", True)),
                     drop_text_boxes=bool(settings.get("panel_drop_text_boxes", True)),
+                    right_to_left=str(
+                        settings.get("panel_reading_order", "auto")).lower()
+                    in ("rtl", "manga", "right-to-left"),
+                    associate_text=bool(settings.get("panel_associate_text", True)),
                 )
         elif command:
             detector = CommandPanelDetector(command)

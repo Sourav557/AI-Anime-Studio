@@ -68,7 +68,35 @@ venv\Scripts\python.exe tools\prepare_mask_dataset.py `
 Outputs `manifest.json`, `train.txt`, `val.txt`, `test.txt`. Splits are grouped by
 series, not random pages, to avoid art-style leakage.
 
-### 3. Mask utilities
+### 3. Normalize masks for SegFormer
+
+```powershell
+venv\Scripts\python.exe tools\normalize_segmentation_dataset.py `
+  --images path\to\images `
+  --masks path\to\masks `
+  --output path\to\semantic_dataset `
+  --class-map "0:0,255:1" `
+  --classes "background,panel" `
+  --license "CC0 / public domain"
+```
+
+Outputs `images/`, `masks/`, and `dataset.json`.
+
+### 4. Kaggle training
+
+Open:
+
+```text
+training/panel_segformer_kaggle.ipynb
+```
+
+Upload the normalized dataset as a Kaggle dataset and update `DATA_ROOT` in the
+first code cell. The notebook trains SegFormer-B2, evaluates mIoU/Dice, saves the
+best checkpoint, and exports `panel_segformer.onnx`.
+
+It is not executed in this repository. Run it on Kaggle with a GPU.
+
+### 5. Mask utilities
 
 `core/perception/segmentation.py` provides:
 
@@ -116,7 +144,9 @@ Implemented and tested:
 
 - synthetic webtoon generator
 - mask-to-box conversion
+- semantic mask normalization
 - external dataset discovery and series-grouped manifest
+- SegFormer Kaggle training/export notebook (syntax-validated)
 
 Not trained yet:
 
@@ -124,5 +154,6 @@ Not trained yet:
 - webtoon mask dataset
 - CoMix download (gated Hugging Face access)
 - MangaSeg/Manga109 commercial permission
+- Kaggle GPU execution
 
 No model accuracy is claimed until the licensed data and training run exist.

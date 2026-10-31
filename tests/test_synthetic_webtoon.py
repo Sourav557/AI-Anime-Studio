@@ -7,6 +7,7 @@ import numpy as np
 
 from core.perception.mask_dataset import discover_pairs, write_manifest
 from core.perception.segmentation import boxes_to_mask, mask_to_boxes
+from core.perception.segmentation_dataset import normalize_dataset, normalize_mask
 from core.perception.synthetic_webtoon import build_strip, generate_dataset
 
 
@@ -65,6 +66,27 @@ def test_external_mask_manifest_split(tmp_path):
         pairs, str(tmp_path / "out"), group_regex=r"^(.*?)_\d+$")
     assert counts["groups"] == 3
     assert sum(counts[name] for name in ("train", "val", "test")) == 6
+
+
+def test_normalize_mask_and_dataset(tmp_path):
+    mask = np.zeros((20, 20), dtype=np.uint8)
+    mask[5:15, 5:15] = 255
+    normalized = normalize_mask(mask)
+    assert set(np.unique(normalized)) == {0, 1}
+
+    images = tmp_path / "images"
+    masks = tmp_path / "masks"
+    images.mkdir()
+    masks.mkdir()
+    cv2.imwrite(str(images / "p001.png"), np.full((20, 20, 3), 80, dtype=np.uint8))
+    cv2.imwrite(str(masks / "p001.png"), mask)
+    manifest = normalize_dataset(
+        str(images), str(masks), str(tmp_path / "out"),
+        class_names=["background", "panel"], license_note="test")
+    assert manifest["count"] == 1
+    assert (tmp_path / "out" / "masks" / "p001.png").exists()
+    assert set(np.unique(cv2.imread(
+        str(tmp_path / "out" / "masks" / "p001.png"), 0))) == {0, 1}
 
 
 def test_boxes_mask_roundtrip(tmp_path):

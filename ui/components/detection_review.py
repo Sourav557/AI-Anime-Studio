@@ -30,6 +30,115 @@ class ZoomView(QGraphicsView):
         event.accept()
 
 
+class EditablePanelBox(QGraphicsRectItem):
+    """A panel rectangle that can be selected, moved and resized on the page."""
+
+    HANDLE = 12
+
+    def __init__(self, rect, bounds, segment, accent, on_changed):
+        super().__init__(rect)
+        self.bounds = QRectF(bounds)
+        self.segment = segment
+        self.accent = accent
+        self.on_changed = on_changed
+        self._mode = None
+        self._start_scene = None
+        self._start_rect = None
+        self._start_pos = None
+        self._corner = None
+        self.setFlag(QGraphicsRectItem.ItemIsSelectable, True)
+        self.setAcceptHoverEvents(True)
+        self.setZValue(2)
+
+    def _corner_at(self, point):
+        r = self.rect()
+        t = self.HANDLE
+        corners = {
+            "tl": QRectF(r.left() - t, r.top() - t, t * 2, t * 2),
+            "tr": QRectF(r.right() - t, r.top() - t, t * 2, t * 2),
+            "bl": QRectF(r.left() - t, r.bottom() - t, t * 2, t * 2),
+            "br": QRectF(r.right() - t, r.bottom() - t, t * 2, t * 2),
+        }
+        for name, area in corners.items():
+            if area.contains(point):
+                return name
+        return None
+
+    def mousePressEvent(self, event):
+        if event.button() != Qt.LeftButton:
+            super().mousePressEvent(event)
+            return
+        self.scene().clearSelection()
+        self.setSelected(True)
+        self._start_scene = event.scenePos()
+        self._start_rect = QRectF(self.rect())
+        self._start_pos = self.pos()
+        self._corner = self._corner_at(event.pos())
+        self._mode = "resize" if self._corner else "move"
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        if self._mode is None:
+            super().mouseMoveEvent(event)
+            return
+        scene = event.scenePos()
+        if self._mode == "move":
+            new_pos = self._start_pos + (scene - self._start_scene)
+            x = max(0.0, min(new_pos.x(), self.bounds.width() - self.rect().width()))
+            y = max(0.0, min(new_pos.y(), self.bounds.height() - self.rect().height()))
+            self.setPos(x, y)
+        else:
+            dx = scene.x() - self._start_scene.x()
+            dy = scene.y() - self._start_scene.y()
+            left, top = self._start_pos.x(), self._start_pos.y()
+            right = left + self._start_rect.width()
+            bottom = top + self._start_rect.height()
+            if "l" in self._corner:
+                left += dx
+            if "r" in self._corner:
+                right += dx
+            if "t" in self._corner:
+                top += dy
+            if "b" in self._corner:
+                bottom += dy
+            left = max(0.0, min(left, right - 20))
+            top = max(0.0, min(top, bottom - 20))
+            right = min(self.bounds.width(), max(right, left + 20))
+            bottom = min(self.bounds.height(), max(bottom, top + 20))
+            self.prepareGeometryChange()
+            self.setPos(left, top)
+            self.setRect(0, 0, right - left, bottom - top)
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if self._mode is not None:
+            bbox = [int(self.pos().x()), int(self.pos().y()),
+                    int(self.rect().width()), int(self.rect().height())]
+            self.segment.panel_bbox = bbox
+            self._mode = None
+            self.on_changed(self.segment, bbox)
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
+
+    def paint(self, painter, option, widget=None):
+        painter.setRenderHint(QPainter.Antialiasing)
+        pen = QPen(QColor(self.accent) if self.isSelected() else QColor("#9d9db0"),
+                   4 if self.isSelected() else 2)
+        painter.setPen(pen)
+        painter.setBrush(QColor(124, 92, 255, 35) if self.isSelected()
+                         else QColor(0, 0, 0, 0))
+        painter.drawRect(self.rect())
+        if self.isSelected():
+            painter.setBrush(QColor("#ffffff"))
+            painter.setPen(QPen(QColor(self.accent), 2))
+            t = self.HANDLE
+            for x, y in ((0, 0), (self.rect().width(), 0),
+                         (0, self.rect().height()),
+                         (self.rect().width(), self.rect().height())):
+                painter.drawRect(QRectF(x - t / 2, y - t / 2, t, t))
+
+
 class BoxEditDialog(QDialog):
     def __init__(self, bbox, width, height, parent=None):
         super().__init__(parent)
@@ -165,7 +274,7 @@ class DetectionReviewDialog(QDialog):
         scroll_row.addWidget(self.position)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Scroll to move through panels · Ctrl+scroll to zoom · drag to pan · numbered boxes show detected panels")
+            "Scroll segments · Ctrl+scroll zoom · drag a box to move · drag a corner to resize · empty area pans")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)
@@ -330,16 +439,28 @@ class DetectionReviewDialog(QDialog):
             return
         bbox = dialog.value()
         segment.panel_bbox = bbox
-        import cv2
-        frame = cv2.imread(source)
-        if frame is not None:
-            x, y, w, h = bbox
-            crop = frame[y:y + h, x:x + w]
-            if crop.size and os.path.abspath(segment.visual.file) != os.path.abspath(source):
-                cv2.imwrite(segment.visual.file, crop)
+        self._crop_to_bbox(segment)
         self.changed = True
         self._show(self.entries[self.current_index])
         self.position.setText("Panel corrected · save project to keep")
+
+    def _crop_to_bbox(self, segment):
+        source = segment.source_path
+        if not source or not segment.panel_bbox or not segment.visual.file:
+            return
+        import cv2
+        frame = cv2.imread(source)
+        if frame is None:
+            return
+        x, y, w, h = [int(value) for value in segment.panel_bbox]
+        crop = frame[y:y + h, x:x + w]
+        if crop.size and os.path.abspath(segment.visual.file) != os.path.abspath(source):
+            cv2.imwrite(segment.visual.file, crop)
+
+    def _box_changed(self, segment, bbox):
+        self.changed = True
+        self._crop_to_bbox(segment)
+        self.position.setText("Box updated · release to apply · save project to keep")
 
 
     def _fit(self):
@@ -395,16 +516,19 @@ class DetectionReviewDialog(QDialog):
                     continue
                 x, y, w, h = sibling.panel_bbox
                 current = sibling is segment
-                rect = QGraphicsRectItem(QRectF(x, y, w, h))
-                rect.setPen(QPen(QColor(accent if current else "#8b8b9a"),
-                                 5 if current else 2))
-                rect.setBrush(QColor(124, 92, 255, 35) if current else QColor(0, 0, 0, 0))
-                scene.addItem(rect)
+                editable = EditablePanelBox(
+                    QRectF(x, y, w, h),
+                    QRectF(0, 0, pixmap.width(), pixmap.height()),
+                    sibling, accent, self._box_changed)
+                editable.setSelected(current)
+                scene.addItem(editable)
                 text = QGraphicsSimpleTextItem(f"P{sibling_number}")
                 text.setBrush(QColor("#ffffff"))
                 text.setFont(QFont("Arial", 18, QFont.Bold))
-                text.setPos(x + 8, y + 6)
-                scene.addItem(text)
+                text.setParentItem(editable)
+                text.setPos(8, 6)
+                text.setZValue(3)
+                text.setAcceptedMouseButtons(Qt.NoButton)
         else:
             label = QGraphicsSimpleTextItem(
                 f"SHOT {number}/{total}   {segment.visual.start:.1f}–{segment.visual.end:.1f}s")

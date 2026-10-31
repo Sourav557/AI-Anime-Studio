@@ -3,10 +3,14 @@ import os
 import sys
 
 import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from core.project import Project, Segment, Visual
-from ui.components.detection_review import BoxEditDialog, DetectionReviewDialog
+from ui.components.detection_review import (
+    BoxEditDialog, DetectionReviewDialog, EditablePanelBox,
+)
 
 
 @pytest.fixture(scope="session")
@@ -49,6 +53,31 @@ def test_review_shows_numbered_panels(qapp):
     dialog._move_current(-1)
     assert project.segments[0].id == 2
     assert dialog.changed is True
+    dialog.close()
+
+
+def test_panel_box_can_be_dragged(qapp):
+    source = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(name="drag")
+    project.source_files = [source]
+    project.segments = [Segment(
+        id=1, visual=Visual(type="image", file=source), source_path=source,
+        source_label="page_1.jpg", panel_bbox=[20, 20, 300, 200])]
+    dialog = DetectionReviewDialog(project)
+    dialog.resize(1000, 700)
+    dialog.show()
+    qapp.processEvents()
+    box = next(
+        item for item in dialog.view.scene().items()
+        if isinstance(item, EditablePanelBox))
+    center = dialog.view.mapFromScene(box.sceneBoundingRect().center())
+    QTest.mousePress(dialog.view.viewport(), Qt.LeftButton, Qt.NoModifier, center)
+    QTest.mouseMove(dialog.view.viewport(), center + QPoint(30, 20), 20)
+    QTest.mouseRelease(
+        dialog.view.viewport(), Qt.LeftButton, Qt.NoModifier, center + QPoint(30, 20))
+    qapp.processEvents()
+    assert project.segments[0].panel_bbox != [20, 20, 300, 200]
+    assert dialog.changed
     dialog.close()
 
 

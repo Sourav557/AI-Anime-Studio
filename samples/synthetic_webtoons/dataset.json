@@ -1,0 +1,8 @@
+{
+  "count": 8,
+  "width": 800,
+  "license": "Generated from public-domain panel images",
+  "images": "images/",
+  "masks": "masks/",
+  "annotations": "annotations.json"
+}

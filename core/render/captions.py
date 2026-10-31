@@ -43,3 +43,51 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         f.write(content)
 
     return ass_path
+
+
+def generate_comic_captions(
+    narration: str,
+    duration: float,
+    ass_path: str,
+    width: int,
+    height: int,
+) -> str:
+    """Generate readable comic captions timed evenly across the narration audio."""
+    words = (narration or "").split()
+    if not words or duration <= 0:
+        return ""
+    font_size = max(34, int(height * 0.045))
+    margin_v = max(90, int(height * 0.14))
+    header = f"""[Script Info]
+ScriptType: v4.00+
+PlayResX: {width}
+PlayResY: {height}
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Caption,Arial,{font_size},&H00FFFFFF,&H000000FF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,3,2,2,80,80,{margin_v},1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    def stamp(seconds: float) -> str:
+        h = int(seconds // 3600)
+        m = int((seconds % 3600) // 60)
+        s = int(seconds % 60)
+        cs = int((seconds - int(seconds)) * 100)
+        return f"{h:d}:{m:02d}:{s:02d}.{cs:02d}"
+
+    chunk_size = 4
+    total = len(words)
+    events = []
+    for start_index in range(0, total, chunk_size):
+        chunk = words[start_index:start_index + chunk_size]
+        start = duration * start_index / total
+        end = duration * min(total, start_index + len(chunk)) / total
+        text = " ".join(chunk).replace("{", "(").replace("}", ")")
+        events.append(
+            f"Dialogue: 0,{stamp(start)},{stamp(end)},Caption,,0,0,0,,{text}")
+    with open(ass_path, "w", encoding="utf-8") as handle:
+        handle.write(header + "\n".join(events) + "\n")
+    return ass_path

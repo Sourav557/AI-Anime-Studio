@@ -134,18 +134,77 @@ def render_long_video(
         on_progress(100.0)
     logger.info(f"Render complete: {output_path}")
 
+def _filter_path(path: str) -> str:
+    return str(path).replace("\\", "/").replace(":", "\\:").replace("'", "\\'")
+
+
+def _ambient_bed() -> str:
+    """Create a quiet original ambience bed when the project has no licensed BGM."""
+    path = "samples/audio/comic_ambient.wav"
+    if os.path.exists(path):
+        return path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    expression = (
+        "0.035*sin(2*PI*55*t)+0.018*sin(2*PI*110*t)"
+        "+0.010*sin(2*PI*164.81*t)"
+    )
+    run_ffmpeg([
+        "-f", "lavfi", "-i", f"aevalsrc={expression}:s=48000:d=12",
+        "-af", "lowpass=f=900,afade=t=in:st=0:d=1.5,afade=t=out:st=10.5:d=1.5",
+        "-c:a", "pcm_s16le", path,
+    ])
+    return path
+
+
+def _render_comic_title(project: Project, width: int, height: int, fps: int) -> str:
+    from PIL import Image, ImageDraw, ImageFont
+
+    title = str(project.settings.get("series_title") or project.name or "RECAP")
+    image = Image.new("RGB", (width, height), (10, 12, 18))
+    draw = ImageDraw.Draw(image)
+    try:
+        font = ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", max(42, height // 12))
+        small = ImageFont.truetype("C:/Windows/Fonts/arial.ttf", max(22, height // 36))
+    except OSError:
+        font = ImageFont.load_default()
+        small = font
+    box = draw.textbbox((0, 0), title, font=font)
+    draw.text(((width - (box[2] - box[0])) / 2, height * 0.38), title,
+              fill=(245, 245, 245), font=font)
+    subtitle = "ANIME AI STUDIO"
+    box = draw.textbbox((0, 0), subtitle, font=small)
+    draw.text(((width - (box[2] - box[0])) / 2, height * 0.52), subtitle,
+              fill=(160, 170, 190), font=small)
+    path = "samples/audio/comic_title.png"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    image.save(path)
+    out = "samples/audio/comic_title.mp4"
+    run_ffmpeg([
+        "-loop", "1", "-i", path,
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
+        "-vf", f"scale={width}:{height},fade=t=in:st=0:d=0.25,fade=t=out:st=1.35:d=0.25",
+        "-t", "1.6", "-r", str(fps),
+        "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-c:a", "aac", "-b:a", "192k", "-shortest", out,
+    ])
+    return out
+
+
 def render_comic_video(
     project: Project,
     output_path: str,
     on_progress: Optional[Callable[[float], None]] = None
 ) -> None:
-    """Render final comic recap video applying Ken Burns pan/zoom effect to image segments."""
+    """Render a polished comic recap with blurred stage, captions and restrained motion."""
     if not project.segments:
         raise ValueError("Project has no segments to render.")
 
     width, height, fps, crf = _render_settings(project)
     temp_segment_files = []
+    if bool(project.settings.get("comic_title_card", True)):
+        temp_segment_files.append(_render_comic_title(project, width, height, fps))
     total_segs = len(project.segments)
+    show_captions = bool(project.settings.get("comic_captions", True))
 
     for idx, seg in enumerate(project.segments):
         seg_out = f"samples/audio/comic_seg_{seg.id}.mp4"
@@ -156,25 +215,39 @@ def render_comic_video(
             raise FileNotFoundError(f"Segment {seg.id} image file not found: {image_path}")
 
         audio_file = seg.audio.file
-        duration = seg.audio.duration or 5.0
-
-        total_frames = int(duration * fps)
-        work_w = int(width * 1.5)
-        work_h = int(height * 1.5)
-
-        filter_complex = (
-            f"[0:v]scale={work_w}:{work_h}:force_original_aspect_ratio=increase,"
-            f"crop={work_w}:{work_h},"
-            f"zoompan=z='min(zoom+0.0015,1.15)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={total_frames}:s={width}x{height}:fps={fps}[v];"
-            f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo[a]"
-        )
-
+        duration = max(1.0, float(seg.audio.duration or 5.0))
+        total_frames = max(1, int(duration * fps))
+        panel_w = max(2, int(width * 0.82))
+        panel_h = max(2, int(height * 0.82))
         has_audio = audio_file and os.path.exists(audio_file)
         if not has_audio:
-            audio_path = f"samples/audio/silent_{seg.id}.wav"
-            run_ffmpeg(["-f", "lavfi", "-i", f"anullsrc=r=44100:cl=stereo:duration={duration}", audio_path])
-            audio_file = audio_path
+            audio_file = f"samples/audio/silent_{seg.id}.wav"
+            run_ffmpeg([
+                "-f", "lavfi", "-i",
+                f"anullsrc=r=48000:cl=stereo:duration={duration}", audio_file])
+
+        caption_filter = ""
+        if show_captions and seg.narration.strip():
+            from core.render.captions import generate_comic_captions
+            ass_path = f"samples/audio/comic_caption_{seg.id}.ass"
+            generate_comic_captions(
+                seg.narration, duration, ass_path, width, height)
+            caption_filter = f",ass=filename='{_filter_path(ass_path)}'"
+
+        filter_complex = (
+            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},boxblur=32:2,eq=brightness=-0.12:saturation=0.75[bg];"
+            f"[0:v]scale={panel_w}:{panel_h}:force_original_aspect_ratio=decrease,"
+            f"pad={panel_w + 24}:{panel_h + 24}:12:12:color=white@0.18[fg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,"
+            f"zoompan=z='min(zoom+0.0006,1.07)':"
+            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+            f"d={total_frames}:s={width}x{height}:fps={fps},"
+            f"fade=t=in:st=0:d=0.2,fade=t=out:st={max(0, duration - 0.2):.3f}:d=0.2"
+            f"{caption_filter},format=yuv420p[v];"
+            f"[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,"
+            f"aresample=48000,aformat=channel_layouts=stereo[a]"
+        )
 
         args = [
             "-loop", "1",
@@ -186,13 +259,14 @@ def render_comic_video(
             "-c:v", "libx264",
             "-preset", "medium",
             "-crf", str(crf),
+            "-pix_fmt", "yuv420p",
             "-c:a", "aac",
             "-b:a", "192k",
-            "-t", str(duration),
+            "-t", f"{duration:.3f}",
             seg_out
         ]
 
-        logger.info(f"Rendering comic panel segment {seg.id}/{total_segs} with Ken Burns effect")
+        logger.info("Rendering polished comic segment %s/%s", seg.id, total_segs)
         run_ffmpeg(args)
 
         if on_progress:
@@ -205,15 +279,28 @@ def render_comic_video(
             f.write(f"file '{abs_sf}'\n")
 
     concat_args = [
-        "-f", "concat",
-        "-safe", "0",
-        "-i", list_file_path,
-        "-c", "copy",
-        output_path
+        "-f", "concat", "-safe", "0", "-i", list_file_path,
+        "-c", "copy", "-movflags", "+faststart", output_path,
     ]
-
-    logger.info(f"Concatenating {len(temp_segment_files)} comic segments into {output_path}")
+    logger.info("Concatenating %d comic segments into %s", len(temp_segment_files), output_path)
     run_ffmpeg(concat_args)
+
+    bgm = project.settings.get("comic_bgm")
+    if not bgm and bool(project.settings.get("comic_ambient_bed", True)):
+        bgm = _ambient_bed()
+    if bgm and os.path.exists(str(bgm)):
+        mixed = f"{output_path}.mixed.mp4"
+        run_ffmpeg([
+            "-i", output_path,
+            "-stream_loop", "-1", "-i", str(bgm),
+            "-filter_complex",
+            "[1:a]volume=0.07[bg];"
+            "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[a]",
+            "-map", "0:v", "-map", "[a]",
+            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+            "-shortest", "-movflags", "+faststart", mixed,
+        ])
+        os.replace(mixed, output_path)
 
     for sf in temp_segment_files:
         if os.path.exists(sf):

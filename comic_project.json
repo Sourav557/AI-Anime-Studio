@@ -22,7 +22,11 @@
     "panel_page_splitter": true,
     "panel_drop_text_boxes": true,
     "panel_associate_text": true,
-    "panel_reading_order": "auto"
+    "panel_reading_order": "auto",
+    "comic_captions": true,
+    "comic_title_card": true,
+    "comic_ambient_bed": true,
+    "series_title": "A Man's Man — Chapter 141"
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",

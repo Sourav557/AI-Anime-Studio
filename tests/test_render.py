@@ -3,7 +3,7 @@ import os
 import pytest
 from core.project import Project, Segment, Visual, Audio
 from core.ffmpeg_utils import run_ffmpeg, probe
-from core.render.long_video import render_long_video
+from core.render.long_video import render_comic_video, render_long_video
 
 @pytest.fixture
 def sample_render_env(tmp_path):
@@ -39,6 +39,31 @@ def sample_render_env(tmp_path):
     )
     proj.add_segment(seg)
     return proj, str(tmp_path / "out.mp4")
+
+def test_render_comic_video_with_captions(tmp_path):
+    from PIL import Image
+    image_path = str(tmp_path / "panel.jpg")
+    Image.new("RGB", (300, 220), (30, 80, 120)).save(image_path)
+    project = Project(name="comic-captions")
+    project.source_type = "comic"
+    project.segments = [
+        Segment(
+            id=1,
+            visual=Visual(type="image", file=image_path),
+            narration="The hero steps into the arena.",
+            audio=Audio(file=os.path.abspath("samples/audio/segment_1.wav"), duration=1.0),
+        )
+    ]
+    project.settings.update({
+        "width": 320, "height": 180, "comic_title_card": False,
+        "comic_captions": True, "comic_ambient_bed": False,
+    })
+    output = str(tmp_path / "comic.mp4")
+    render_comic_video(project, output)
+    info = probe(output)
+    assert info["width"] == 320
+    assert info["height"] == 180
+
 
 def test_render_project_video_uses_comic_renderer(monkeypatch):
     from main import _render_project_video

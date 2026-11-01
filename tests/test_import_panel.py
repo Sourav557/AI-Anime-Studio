@@ -1,6 +1,6 @@
 import sys
 import pytest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QMessageBox
 from ui.components.import_panel import ImportPanel
 
 @pytest.fixture(scope="session")
@@ -34,6 +34,20 @@ def test_media_reorder_persists_in_grid_and_list(qapp):
         panel._on_order_changed(lw)
         assert panel.media_items == ["b.png", "c.png", "a.png"]
         assert emitted[-1] == panel.media_items
+
+
+def test_remove_selected_media(qapp, monkeypatch):
+    panel = ImportPanel()
+    panel.add_media(["a.mp4", "b.png"])
+    removed = []
+    panel.media_removed.connect(lambda files: removed.extend(files))
+    lw = panel.tabs.currentWidget().list_widget
+    lw.item(0).setSelected(True)
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *args, **kwargs: QMessageBox.Yes)
+    panel.remove_selected()
+    assert panel.media_items == ["b.png"]
+    assert removed == ["a.mp4"]
 
 
 def test_add_and_filter_media(qapp):

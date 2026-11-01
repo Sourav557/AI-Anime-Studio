@@ -5,7 +5,7 @@ from PySide6.QtCore import Qt, Signal, QSize, QRectF
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTabWidget, QListWidget, QListWidgetItem,
-                               QFileDialog, QFrame, QSizePolicy)
+                               QFileDialog, QFrame, QMessageBox, QSizePolicy)
 
 from ui.theme.icons import icon, icon_pixmap
 from ui.theme.tokens import TOKENS
@@ -17,8 +17,9 @@ PDF_EXT = ('.pdf',)
 
 
 class MediaListWidget(QListWidget):
-    """List widget that supports both internal reordering and external file drops."""
+    """List widget that supports reordering, external drops and deletion."""
     orderChanged = Signal()
+    removeRequested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -49,6 +50,13 @@ class MediaListWidget(QListWidget):
         else:
             event.ignore()
 
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key_Delete, Qt.Key_Backspace):
+            self.removeRequested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
     def dropEvent(self, event):
         if self._is_internal(event):
             super().dropEvent(event)
@@ -65,6 +73,7 @@ class ImportPanel(QWidget):
     media_imported = Signal(list)
     media_selected = Signal(str)
     media_reordered = Signal(list)
+    media_removed = Signal(list)
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -133,6 +142,10 @@ class ImportPanel(QWidget):
         self.import_btn.setIcon(icon("plus", "#ffffff", 14))
         self.import_btn.clicked.connect(self.open_file_dialog)
         heading.addWidget(self.import_btn)
+        self.remove_btn = QPushButton("Remove")
+        self.remove_btn.setObjectName("dangerBtn")
+        self.remove_btn.clicked.connect(self.remove_selected)
+        heading.addWidget(self.remove_btn)
         root.addLayout(heading)
 
         self.drop_zone = QFrame()
@@ -211,6 +224,7 @@ class ImportPanel(QWidget):
         lw.setUniformItemSizes(False)
         lw.external_drop_handler = self.dropEvent
         lw.orderChanged.connect(lambda widget=lw: self._on_order_changed(widget))
+        lw.removeRequested.connect(self.remove_selected)
         lw.itemDoubleClicked.connect(lambda item: self.media_selected.emit(item.data(Qt.UserRole)))
 
         empty = QLabel("Nothing imported yet.\nUse Import media or drop files above to get started.")
@@ -238,6 +252,33 @@ class ImportPanel(QWidget):
             "Media Files (*.mp4 *.avi *.mov *.mkv *.mp3 *.wav *.aac *.flac *.png *.jpg *.jpeg *.webp *.pdf)")
         if files:
             self.add_media(files)
+
+    def remove_selected(self):
+        current = self.tabs.currentWidget()
+        if current is None:
+            return
+        paths = [
+            item.data(Qt.UserRole) for item in current.list_widget.selectedItems()
+            if item.data(Qt.UserRole)
+        ]
+        if not paths:
+            QMessageBox.information(
+                self, "Remove media", "Select one or more media items first.")
+            return
+        names = "\n".join(os.path.basename(path) for path in paths[:10])
+        if len(paths) > 10:
+            names += f"\n…and {len(paths) - 10} more"
+        answer = QMessageBox.question(
+            self, "Remove media",
+            f"Remove {len(paths)} item(s) from this project?\n\n{names}\n\n"
+            "The files stay on disk.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        removed = set(paths)
+        self.media_items = [path for path in self.media_items if path not in removed]
+        self.populate_media()
+        self.media_removed.emit(list(paths))
 
     def filter_media(self, query):
         self._query = query or ""

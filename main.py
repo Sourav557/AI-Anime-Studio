@@ -517,6 +517,7 @@ class MainWindow(QMainWindow):
         self.sub_import_panel.media_imported.connect(self.on_media_imported)
         self.sub_import_panel.media_selected.connect(self.on_media_selected)
         self.sub_import_panel.media_reordered.connect(self.on_media_reordered)
+        self.sub_import_panel.media_removed.connect(self.on_media_removed)
         if self.project.source_files:
             media_sources = []
             for source in self.project.source_files:
@@ -1554,6 +1555,28 @@ class MainWindow(QMainWindow):
                 self.page_asset_board.refresh()
             self.script_view.refresh()
             self.statusbar.showMessage("Detection corrections saved.")
+
+    def on_media_removed(self, files):
+        if not files:
+            return
+        self._push_undo()
+        removed = {os.path.abspath(path) for path in files}
+        self.project.source_files = [
+            path for path in self.project.source_files
+            if os.path.abspath(path) not in removed
+        ]
+        if not self.project.source_files:
+            self.project.segments = []
+            self.project.settings["script_approved"] = False
+        save_project(self.project, self.project_path)
+        if hasattr(self, "page_asset_board"):
+            self.page_asset_board.project = self.project
+            self.page_asset_board.refresh()
+        if hasattr(self, "script_view"):
+            self.script_view.refresh()
+        self._refresh_project_summary()
+        self.statusbar.showMessage(
+            f"Removed {len(files)} source(s) from the project. Files remain on disk.")
 
     def on_media_reordered(self, files):
         if not files:

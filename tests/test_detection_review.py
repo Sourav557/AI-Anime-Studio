@@ -172,6 +172,64 @@ def test_wheel_does_not_change_panel(qapp):
     assert view.verticalScrollBar().value() > before
 
 
+def test_mouse_drag_creates_a_panel(qapp):
+    src = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(source_files=[src], segments=[
+        Segment(id=1, visual=Visual(type="image", file=src),
+                source_path=src, source_label="page_1.jpg",
+                panel_bbox=[0, 0, 200, 200])])
+    dialog = DetectionReviewDialog(project)
+    dialog.show()
+    qapp.processEvents()
+    dialog.view.set_draw_mode(True)
+    start = dialog.view.mapFromScene(QPointF(300, 300))
+    end = dialog.view.mapFromScene(QPointF(420, 420))
+    QTest.mousePress(dialog.view.viewport(), Qt.LeftButton, pos=start)
+    QTest.mouseMove(dialog.view.viewport(), end)
+    QTest.mouseRelease(dialog.view.viewport(), Qt.LeftButton, pos=end)
+    assert len(project.segments) == 2
+    dialog.close()
+
+
+def test_mouse_handle_resizes_without_creating_panel(qapp):
+    src = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(source_files=[src], segments=[
+        Segment(id=1, visual=Visual(type="image", file=src),
+                source_path=src, source_label="page_1.jpg",
+                panel_bbox=[20, 20, 200, 200])])
+    dialog = DetectionReviewDialog(project)
+    dialog.show()
+    qapp.processEvents()
+    dialog.view.set_draw_mode(True)
+    box = next(
+        item for item in dialog.view.scene().items()
+        if isinstance(item, EditablePanelBox))
+    before = list(project.segments[0].panel_bbox)
+    start = dialog.view.mapFromScene(box.sceneBoundingRect().topLeft())
+    end = dialog.view.mapFromScene(
+        box.sceneBoundingRect().topLeft() + QPointF(30, 30))
+    QTest.mousePress(dialog.view.viewport(), Qt.LeftButton, pos=start)
+    QTest.mouseMove(dialog.view.viewport(), end)
+    QTest.mouseRelease(dialog.view.viewport(), Qt.LeftButton, pos=end)
+    assert len(project.segments) == 1
+    assert project.segments[0].panel_bbox != before
+    dialog.close()
+
+
+def test_can_draw_first_panel_when_detection_is_empty(qapp):
+    src = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(source_files=[src])
+    dialog = DetectionReviewDialog(project)
+    dialog.show()
+    dialog._draw_panel(QRectF(10, 10, 100, 100))
+    assert len(project.segments) == 1
+    assert dialog.title.text().startswith("Segment")
+    dialog._delete_current()
+    assert project.segments == []
+    assert "No panels" in dialog.title.text()
+    dialog.close()
+
+
 def test_drawing_preserves_zoom_and_scroll(qapp, tmp_path):
     import shutil
     source = str(tmp_path / "page.jpg")
@@ -184,8 +242,12 @@ def test_drawing_preserves_zoom_and_scroll(qapp, tmp_path):
     dialog.show()
     dialog.view.scale(3, 3)
     before = dialog.view.transform().m11()
+    center = dialog.view.mapToScene(dialog.view.viewport().rect().center())
     dialog._draw_panel(QRectF(10, 10, 80, 80))
     assert dialog.view.transform().m11() == pytest.approx(before)
+    after = dialog.view.mapToScene(dialog.view.viewport().rect().center())
+    assert after.x() == pytest.approx(center.x(), abs=2)
+    assert after.y() == pytest.approx(center.y(), abs=2)
     dialog.close()
 
 

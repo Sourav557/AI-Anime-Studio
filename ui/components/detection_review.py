@@ -279,6 +279,8 @@ class DetectionReviewDialog(QDialog):
         self._populate_list()
         if self.entries:
             self._select_index(0)
+        else:
+            self._show_empty_source()
 
     @staticmethod
     def _normalized_source(segment):
@@ -519,6 +521,9 @@ class DetectionReviewDialog(QDialog):
         self.scroll.setValue(index)
         self.scroll.blockSignals(False)
         self.position.setText(f"{index + 1} / {len(self.entries)}")
+        center = None
+        if not fit_view and self.view.scene() is not None:
+            center = self.view.mapToScene(self.view.viewport().rect().center())
         # Rows include source headers; find the item holding this segment.
         self.list.blockSignals(True)
         for item_index in range(self.list.count()):
@@ -528,6 +533,8 @@ class DetectionReviewDialog(QDialog):
                 break
         self.list.blockSignals(False)
         self._show(self.entries[index], fit_view=fit_view)
+        if center is not None:
+            self.view.centerOn(center)
 
     def _list_changed(self, current, previous):
         if current is None:
@@ -645,7 +652,7 @@ class DetectionReviewDialog(QDialog):
         new_id = max((item.id for item in self.project.segments), default=0) + 1
         if segment.visual.file:
             target = Path(segment.visual.file).with_name(
-                Path(segment.visual.file).stem + "_split.jpg")
+                Path(segment.visual.file).stem + f"_split_{new_id}.jpg")
         else:
             target = Path("samples/panels") / f"split_{new_id}.jpg"
         bottom = frame[y + top_h:y + h, x:x + w]
@@ -678,11 +685,38 @@ class DetectionReviewDialog(QDialog):
         self.position.setText(
             "Drag on the page to add a panel" if enabled else "Draw mode off")
 
-    def _draw_panel(self, rect):
-        if not self.project.segments:
+    def _first_image_source(self):
+        for path in self.project.source_files:
+            if os.path.splitext(path)[1].lower() in (".png", ".jpg", ".jpeg", ".webp"):
+                return path
+        for segment in self.project.segments:
+            if segment.visual.type == "image" and segment.source_path:
+                return segment.source_path
+        return None
+
+    def _show_empty_source(self):
+        source = self._first_image_source()
+        if not source or not os.path.exists(source):
+            self.view.scene().clear()
+            self.title.setText("No source image")
+            self.meta.setText("Import an image first.")
             return
-        current = self.entries[self.current_index][0] if self.entries else self.project.segments[0]
-        source = current.source_path
+        pixmap = QPixmap(source)
+        if pixmap.isNull():
+            return
+        scene = self.view.scene()
+        scene.clear()
+        scene.addItem(QGraphicsPixmapItem(pixmap))
+        scene.setSceneRect(QRectF(pixmap.rect()))
+        self._fit_page(pixmap)
+        self.title.setText("No panels yet")
+        self.meta.setText("Click Draw panel and drag on the page to add the first panel.")
+        self.position.setText("0 / 0")
+        self.btn_draw.setEnabled(True)
+
+    def _draw_panel(self, rect):
+        current = self.entries[self.current_index][0] if self.entries else None
+        source = current.source_path if current is not None else self._first_image_source()
         if not source or not os.path.exists(source):
             return
         frame = cv2.imread(source)
@@ -694,7 +728,7 @@ class DetectionReviewDialog(QDialog):
         w = max(20, min(int(rect.width()), width - x))
         h = max(20, min(int(rect.height()), height - y))
         new_id = max((item.id for item in self.project.segments), default=0) + 1
-        if current.visual.file:
+        if current is not None and current.visual.file:
             target = Path(current.visual.file).with_name(
                 Path(current.visual.file).stem + f"_draw_{new_id}.jpg")
         else:
@@ -706,15 +740,19 @@ class DetectionReviewDialog(QDialog):
             visual=Visual(type="image", file=str(target)),
             analysis="Manually added panel",
             narration="",
-            word_budget=current.word_budget,
-            source_label=current.source_label,
+            word_budget=current.word_budget if current is not None else 12,
+            source_label=(current.source_label if current is not None
+                          else os.path.basename(source)),
             source_path=source,
             panel_bbox=[x, y, w, h],
             panel_confidence=1.0,
             user_edited=True,
         )
-        index = self.project.segments.index(current)
-        self.project.segments.insert(index + 1, new_segment)
+        if current is not None:
+            index = self.project.segments.index(current) + 1
+        else:
+            index = len(self.project.segments)
+        self.project.segments.insert(index, new_segment)
         self.changed = True
         self.groups = {}
         self._build_groups()
@@ -765,6 +803,8 @@ class DetectionReviewDialog(QDialog):
         self._populate_list()
         if self.entries:
             self._select_index(min(index, len(self.entries) - 1))
+        else:
+            self._show_empty_source()
 
     def _export_masks(self):
         output = QFileDialog.getExistingDirectory(

@@ -261,21 +261,54 @@ class WebtoonStripDetector:
         runs.append((start, previous + 1))
         return runs
 
+    @staticmethod
+    def _background(gray) -> float:
+        # Use the top/bottom margins. Side columns are often inside full-bleed
+        # panels and give a misleading black/white background estimate.
+        border = np.concatenate([gray[:4, :].ravel(), gray[-4:, :].ravel()])
+        return float(np.median(border)) if border.size else 255.0
+
+    @staticmethod
+    def _uniform_runs(gray, bg: float, min_gap: int):
+        edges = cv2.Canny(gray, 40, 120).mean(axis=1) / 255.0
+        medians = np.median(gray, axis=1)
+        deviations = np.std(gray, axis=1)
+        uniform = (np.abs(medians - bg) < 8) & (deviations < 8) & (edges < 0.004)
+        # A row of a black panel on a white page is uniform but is content,
+        # not a gutter. Require absence of ink relative to the background.
+        dark = (gray < 245).mean(axis=1) > 0.006
+        light = (gray > 245).mean(axis=1) > 0.006
+        content = dark if bg > 128 else light
+        return WebtoonStripDetector._runs(~(uniform & ~content), min_gap)
+
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
             raise ValueError(f"Failed to read image {image_path}")
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         height, width = gray.shape
-        content = gray < self.white_threshold
-        row_has_content = content.mean(axis=1) > self.content_ratio
-        bands = self._runs(row_has_content, self.min_gap)
+        bg = self._background(gray)
+        if bg > 200:
+            content = gray < self.white_threshold
+            bands = self._runs(
+                content.mean(axis=1) > self.content_ratio, self.min_gap)
+        else:
+            bands = self._uniform_runs(gray, bg, self.min_gap)
+            if not bands:
+                content = gray < self.white_threshold
+                bands = self._runs(
+                    content.mean(axis=1) > self.content_ratio, self.min_gap)
         boxes: List[PanelBox] = []
         for top, bottom in bands:
             if bottom - top < max(self.min_height, min_height):
                 continue
-            band = content[top:bottom]
-            columns = self._runs(band.mean(axis=0) > self.content_ratio, self.min_gap)
+            band_gray = gray[top:bottom]
+            # Split side-by-side panels using uniform background columns.
+            edges = cv2.Canny(band_gray, 40, 120)
+            medians = np.median(band_gray, axis=0)
+            deviations = np.std(band_gray, axis=0)
+            uniform = (np.abs(medians - bg) < 8) & (deviations < 8)
+            columns = self._runs(~uniform, self.min_gap)
             if len(columns) <= 1:
                 boxes.append(PanelBox(0, top, width, bottom - top, 0.55))
                 continue

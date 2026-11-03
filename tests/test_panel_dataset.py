@@ -198,6 +198,18 @@ def test_webtoon_strip_splitter(tmp_path):
     assert len(boxes) == 3
 
 
+def test_webtoon_dark_gutters(tmp_path):
+    image = np.zeros((3000, 800, 3), dtype=np.uint8)
+    for top, bottom in ((100, 700), (1000, 1600), (1900, 2500)):
+        image[top:bottom, 50:750] = 200
+        cv2.putText(image, "PANEL", (100, top + 100),
+                    cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 4)
+    path = tmp_path / "dark_strip.jpg"
+    cv2.imwrite(str(path), image)
+    boxes = WebtoonStripDetector().detect(str(path), min_height=20)
+    assert len(boxes) == 3
+
+
 def test_page_panel_splitter(tmp_path):
     image = np.full((1000, 800, 3), 255, dtype=np.uint8)
     cv2.rectangle(image, (40, 40), (760, 380), (50, 60, 70), -1)

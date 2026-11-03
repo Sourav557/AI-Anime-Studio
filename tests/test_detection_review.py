@@ -218,6 +218,23 @@ def test_mouse_handle_resizes_without_creating_panel(qapp):
     dialog.close()
 
 
+def test_trim_white_margins_updates_panel(qapp, tmp_path):
+    image = np.full((300, 500, 3), 255, dtype=np.uint8)
+    cv2.rectangle(image, (50, 40), (450, 260), (20, 80, 160), -1)
+    source = str(tmp_path / "white_margin_panel.jpg")
+    cv2.imwrite(source, image)
+    project = Project(source_files=[source], segments=[
+        Segment(id=1, visual=Visual(type="image", file=source),
+                source_path=source, source_label="panel.jpg",
+                panel_bbox=[0, 0, 500, 300])])
+    dialog = DetectionReviewDialog(project)
+    dialog._trim_margins()
+    assert project.segments[0].panel_bbox == [50, 40, 401, 221]
+    assert project.segments[0].visual.file != source
+    assert os.path.exists(project.segments[0].visual.file)
+    dialog.close()
+
+
 def test_trim_bubbles_shrinks_panel_and_saves_crop(qapp, tmp_path):
     image = np.full((300, 500, 3), 80, dtype=np.uint8)
     cv2.ellipse(image, (250, 55), (180, 100), 0, 0, 360, (255, 255, 255), -1)

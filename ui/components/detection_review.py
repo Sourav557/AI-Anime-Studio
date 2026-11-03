@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.perception.dialogue import bubble_boxes, trim_panel_bbox
+from core.perception.trim import trim_white_bbox
 from core.project import Project, Segment, Visual
 from ui.theme.tokens import TOKENS
 
@@ -458,6 +459,10 @@ class DetectionReviewDialog(QDialog):
         self.btn_trim.setToolTip("Shrink the panel to move detected bubbles outside the crop")
         self.btn_trim.clicked.connect(self._trim_bubbles)
         rl.addWidget(self.btn_trim)
+        self.btn_trim_margins = QPushButton("Trim white margins")
+        self.btn_trim_margins.setToolTip("Remove outer white space from the panel crop")
+        self.btn_trim_margins.clicked.connect(self._trim_margins)
+        rl.addWidget(self.btn_trim_margins)
         self.btn_source = QPushButton("Open source")
         self.btn_source.clicked.connect(self._open_source)
         rl.addWidget(self.btn_source)
@@ -766,6 +771,36 @@ class DetectionReviewDialog(QDialog):
         self.btn_draw.setChecked(True)
         self.view.set_draw_mode(True)
         self.position.setText("Panel added. Drag again for another panel, or turn Draw panel off.")
+
+    def _trim_margins(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        source = segment.source_path
+        bbox = segment.panel_bbox
+        if not source or not bbox:
+            return
+        frame = cv2.imread(source)
+        if frame is None:
+            return
+        x, y, w, h = [int(value) for value in bbox]
+        crop = frame[y:y + h, x:x + w]
+        if crop.size == 0:
+            return
+        left, top, crop_w, crop_h = trim_white_bbox(crop)
+        if (crop_w, crop_h) == (w, h):
+            self.position.setText("No outer white margin found")
+            return
+        segment.panel_bbox = [x + left, y + top, crop_w, crop_h]
+        segment.user_edited = True
+        if segment.visual.file and os.path.abspath(segment.visual.file) == os.path.abspath(source):
+            segment.visual.file = str(
+                Path(source).with_name(Path(source).stem + "_trim_margin.jpg"))
+        self._crop_to_bbox(segment)
+        self.changed = True
+        self._select_index(self.project.segments.index(segment), fit_view=False)
+        self.position.setText(
+            f"Margins trimmed · panel {crop_w}×{crop_h} · save to keep")
 
     def _trim_bubbles(self):
         if not self.entries:
@@ -1087,6 +1122,9 @@ class DetectionReviewDialog(QDialog):
         self.btn_draw.setEnabled(
             segment.visual.type == "image" and bool(segment.source_path))
         self.btn_trim.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path))
+        self.btn_trim_margins.setEnabled(
             segment.visual.type == "image" and bool(segment.panel_bbox)
             and bool(segment.source_path))
         self.btn_delete.setEnabled(True)

@@ -3,9 +3,10 @@ import os
 
 from PySide6.QtCore import Qt, Signal, QSize, QRectF
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QTabWidget, QListWidget, QListWidgetItem,
-                               QFileDialog, QFrame, QMessageBox, QSizePolicy)
+from PySide6.QtWidgets import (QAbstractItemView, QWidget, QVBoxLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QPushButton, QTabWidget, QListWidget,
+                               QListWidgetItem, QFileDialog, QFrame, QMessageBox,
+                               QSizePolicy)
 
 from ui.theme.icons import icon, icon_pixmap
 from ui.theme.tokens import TOKENS
@@ -219,6 +220,7 @@ class ImportPanel(QWidget):
 
         lw = MediaListWidget()
         lw.setObjectName("mediaList")
+        lw.setSelectionMode(QAbstractItemView.ExtendedSelection)
         lw.setWordWrap(True)
         lw.setSpacing(5)
         lw.setUniformItemSizes(False)

@@ -36,6 +36,17 @@ def test_media_reorder_persists_in_grid_and_list(qapp):
         assert emitted[-1] == panel.media_items
 
 
+def test_media_supports_multi_selection(qapp):
+    from PySide6.QtWidgets import QAbstractItemView
+    panel = ImportPanel()
+    panel.add_media(["a.png", "b.png", "c.png"])
+    lw = panel.tabs.currentWidget().list_widget
+    assert lw.selectionMode() == QAbstractItemView.ExtendedSelection
+    lw.setCurrentRow(0)
+    lw.item(2).setSelected(True)
+    assert len(lw.selectedItems()) == 2
+
+
 def test_remove_selected_media(qapp, monkeypatch):
     panel = ImportPanel()
     panel.add_media(["a.mp4", "b.png"])

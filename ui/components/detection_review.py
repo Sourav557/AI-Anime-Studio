@@ -6,7 +6,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt, QRectF, Signal, QUrl
+from PySide6.QtCore import Qt, QRectF, QTimer, Signal, QUrl
 from PySide6.QtGui import (
     QColor, QDesktopServices, QFont, QImage, QPainter, QPen, QPixmap,
 )
@@ -208,6 +208,11 @@ class EditablePanelBox(QGraphicsRectItem):
         painter.setBrush(QColor(124, 92, 255, 35) if self.isSelected()
                          else QColor(124, 92, 255, 10))
         painter.drawRect(self.rect())
+        # Keep an inset outline visible when a panel touches the image edge.
+        painter.setBrush(Qt.NoBrush)
+        painter.setPen(QPen(QColor(self.accent) if self.isSelected()
+                            else QColor("#c9b8ff"), 2, Qt.DashLine))
+        painter.drawRect(self.rect().adjusted(5, 5, -5, -5))
         if self.isSelected():
             painter.setBrush(QColor("#ffffff"))
             painter.setPen(QPen(QColor(self.accent), 2))
@@ -842,10 +847,35 @@ class DetectionReviewDialog(QDialog):
         self.position.setText("Box updated · release to apply · save project to keep")
 
 
-    def _fit(self):
-        if self.view.scene().items():
+    def _fit_page(self, pixmap, bbox=None):
+        if pixmap is None or pixmap.isNull():
+            return
+        viewport = self.view.viewport().size()
+        if viewport.width() < 20 or viewport.height() < 20:
+            return
+        scale = min(viewport.width() / pixmap.width(),
+                    viewport.height() / pixmap.height())
+        # A 14k-pixel strip fitted by height becomes a 67-pixel-wide sliver.
+        # For tall strips, fit the width and scroll vertically instead.
+        if pixmap.height() > pixmap.width() * 3 and scale * pixmap.width() < 280:
+            self.view.resetTransform()
+            width_scale = max(0.01, (viewport.width() - 40) / pixmap.width())
+            self.view.scale(width_scale, width_scale)
+            if bbox and len(bbox) == 4:
+                x, y, w, h = bbox
+                self.view.centerOn(x + w / 2, y + h / 2)
+            else:
+                self.view.centerOn(pixmap.width() / 2, viewport.height() / (2 * width_scale))
+        else:
             self.view.fitInView(
-                self.view.scene().itemsBoundingRect(), Qt.KeepAspectRatio)
+                QRectF(pixmap.rect()), Qt.KeepAspectRatio)
+
+    def _fit(self):
+        segment = self.entries[self.current_index][0] if self.entries else None
+        if not segment:
+            return
+        pixmap, _ = self._frame_for(segment)
+        self._fit_page(pixmap, segment.panel_bbox)
 
     def _frame_for(self, segment):
         source = segment.source_path or segment.visual.file
@@ -915,7 +945,8 @@ class DetectionReviewDialog(QDialog):
             label.setFont(QFont("Arial", 22, QFont.Bold))
             label.setPos(20, 20)
             scene.addItem(label)
-        self.view.fitInView(scene.sceneRect(), Qt.KeepAspectRatio)
+        self._fit_page(pixmap, segment.panel_bbox)
+        QTimer.singleShot(0, lambda: self._fit_page(pixmap, segment.panel_bbox))
         self.title.setText(f"Segment {segment.id} · {segment.source_label or ''}")
         if segment.visual.type == "image":
             bbox = segment.panel_bbox or []

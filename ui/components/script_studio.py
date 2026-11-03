@@ -1,16 +1,21 @@
 """Script Studio: story brief, editable narration, validation and approval gate."""
 import os
+from datetime import datetime
 
 from PySide6.QtCore import QEvent, Qt, Signal
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-    QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSplitter,
-    QTableWidget, QTableWidgetItem, QTextEdit, QToolButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMenu, QMessageBox, QPushButton, QSplitter,
+    QTableWidget, QTableWidgetItem, QTextEdit, QToolButton, QVBoxLayout,
+    QWidget,
 )
 
 from core.ai.script_validation import blocking_issues, estimated_read_seconds, validate_script, words_in
 from core.project import Audio, Segment, Visual
+from core.script_import import apply_script, auto_assign, parse_script
+from core.subtitles import write_srt
 from ui.theme.tokens import TOKENS
 
 
@@ -34,6 +39,9 @@ class ScriptStudioView(QWidget):
         self.project = project
         self.theme_name = theme
         self._building = False
+        self._undo_stack = []
+        self._redo_stack = []
+        self._versions = list(self.project.settings.get("script_versions", []))
         self._build()
         self.update_theme(theme)
         self.refresh()
@@ -61,6 +69,9 @@ class ScriptStudioView(QWidget):
         self._menu_action(self.menu_file.menu(), "Save edits", self.save)
         self._menu_action(self.menu_file.menu(), "Export review data",
                           lambda: self.exportRequested.emit())
+        self._menu_action(self.menu_file.menu(), "Export SRT…", self.export_srt)
+        self._menu_action(self.menu_file.menu(), "Import SRT…", self.import_srt)
+        self._menu_action(self.menu_file.menu(), "Version history…", self.show_history)
         self.menu_generate = self._menu_button("Generate", menu_row)
         self._menu_action(self.menu_generate.menu(), "Analyze source",
                           lambda: self.analyzeRequested.emit())
@@ -71,6 +82,9 @@ class ScriptStudioView(QWidget):
         self._menu_action(self.menu_generate.menu(), "Rewrite selected",
                           self.rewrite_selected)
         self.menu_edit = self._menu_button("Edit", menu_row)
+        self._menu_action(self.menu_edit.menu(), "Undo narration edit", self.undo)
+        self._menu_action(self.menu_edit.menu(), "Redo narration edit", self.redo)
+        self._menu_action(self.menu_edit.menu(), "Fit selected to timing", self.fit_selected)
         self._menu_action(self.menu_edit.menu(), "Split selected segment",
                           self.split_selected)
         self._menu_action(self.menu_edit.menu(), "Merge with next",
@@ -87,6 +101,20 @@ class ScriptStudioView(QWidget):
         self.script_mode.setObjectName("scriptMode")
         menu_row.addWidget(self.script_mode)
         root.addLayout(menu_row)
+
+        filters = QHBoxLayout()
+        filters.setSpacing(8)
+        self.filter_input = QLineEdit()
+        self.filter_input.setPlaceholderText("Search narration, beat or source…")
+        self.filter_input.setClearButtonEnabled(True)
+        self.filter_input.textChanged.connect(self._apply_filters)
+        filters.addWidget(self.filter_input, 1)
+        self.status_filter = QComboBox()
+        self.status_filter.addItems(
+            ["All statuses", "Empty", "Check", "Low conf", "Edited", "Ready"])
+        self.status_filter.currentTextChanged.connect(self._apply_filters)
+        filters.addWidget(self.status_filter)
+        root.addLayout(filters)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -303,6 +331,7 @@ class ScriptStudioView(QWidget):
         self._refresh_issues()
         self._update_actions()
         self._update_engine_label()
+        self._apply_filters()
 
     def _update_engine_label(self):
         provider = str(self.project.settings.get("llm", "anthropic")).lower()
@@ -344,18 +373,25 @@ class ScriptStudioView(QWidget):
         ok = QColor(t["success"])
         self.table.item(row, 4).setForeground(warning if words > budget * 1.2 else ok)
         self.table.item(row, 5).setForeground(warning if duration and read > duration * 1.15 else ok)
-        if not narration.strip():
-            status, color = "Empty", danger
-        elif words > budget * 1.2 or (duration and read > duration * 1.15):
-            status, color = "Check", warning
-        elif seg.analysis_confidence is not None and seg.analysis_confidence < 0.4:
-            status, color = "Low conf", warning
-        elif seg.user_edited:
-            status, color = "Edited", QColor(t["accent"])
-        else:
-            status, color = "Ready", ok
+        status, color = self._status_for(seg, narration)
         self.table.item(row, 6).setText(status)
         self.table.item(row, 6).setForeground(color)
+
+    def _status_for(self, seg, narration):
+        t = TOKENS.get(self.theme_name, TOKENS["dark"])
+        words = words_in(narration)
+        budget = max(1, int(seg.word_budget or 1))
+        duration = max(0.0, seg.visual.end - seg.visual.start)
+        read = estimated_read_seconds(words)
+        if not narration.strip():
+            return "Empty", QColor(t["danger"])
+        if words > budget * 1.2 or (duration and read > duration * 1.15):
+            return "Check", QColor(t["warning"])
+        if seg.analysis_confidence is not None and seg.analysis_confidence < 0.4:
+            return "Low conf", QColor(t["warning"])
+        if seg.user_edited:
+            return "Edited", QColor(t["accent"])
+        return "Ready", QColor(t["success"])
 
     def _item_changed(self, item):
         if self._building or item.column() != 3:
@@ -364,6 +400,12 @@ class ScriptStudioView(QWidget):
         seg = self._segment_for_row(row)
         if not seg:
             return
+        old = seg.narration
+        if item.text() == old:
+            return
+        self._undo_stack.append((seg.id, old, item.text()))
+        self._undo_stack = self._undo_stack[-100:]
+        self._redo_stack.clear()
         seg.narration = item.text()
         seg.user_edited = True
         self.project.settings["script_approved"] = False
@@ -374,6 +416,7 @@ class ScriptStudioView(QWidget):
         self._building = False
         self._update_summary()
         self._refresh_issues()
+        self._apply_filters()
 
     def _segment_for_row(self, row):
         item = self.table.item(row, 0)
@@ -444,9 +487,164 @@ class ScriptStudioView(QWidget):
     def _selected_rows(self):
         return sorted({index.row() for index in self.table.selectedIndexes()})
 
+    def _apply_filters(self, *_args):
+        if not hasattr(self, "filter_input"):
+            return
+        query = self.filter_input.text().strip().lower()
+        status_filter = self.status_filter.currentText()
+        for row in range(self.table.rowCount()):
+            seg = self._segment_for_row(row)
+            if seg is None:
+                self.table.setRowHidden(row, True)
+                continue
+            narration = self.table.item(row, 3).text()
+            haystack = " ".join([
+                str(seg.id), seg.source_label or "", seg.analysis or "",
+                narration, os.path.basename(seg.visual.file or ""),
+            ]).lower()
+            status, _ = self._status_for(seg, narration)
+            visible = query in haystack
+            if status_filter != "All statuses" and status != status_filter:
+                visible = False
+            self.table.setRowHidden(row, not visible)
+
+    def undo(self):
+        if not self._undo_stack:
+            return
+        seg_id, old, _new = self._undo_stack.pop()
+        seg = next((item for item in self.project.segments if item.id == seg_id), None)
+        if seg is None:
+            return
+        self._redo_stack.append((seg_id, old, seg.narration))
+        seg.narration = old
+        seg.user_edited = True
+        seg.audio = Audio()
+        self.project.settings["script_approved"] = False
+        self._refresh_after_history(seg_id)
+
+    def redo(self):
+        if not self._redo_stack:
+            return
+        seg_id, _old, new = self._redo_stack.pop()
+        seg = next((item for item in self.project.segments if item.id == seg_id), None)
+        if seg is None:
+            return
+        self._undo_stack.append((seg_id, seg.narration, new))
+        seg.narration = new
+        seg.user_edited = True
+        seg.audio = Audio()
+        self.project.settings["script_approved"] = False
+        self._refresh_after_history(seg_id)
+
+    def _refresh_after_history(self, seg_id):
+        self.saveRequested.emit()
+        self.refresh()
+        for row in range(self.table.rowCount()):
+            if self._segment_for_row(row) and self._segment_for_row(row).id == seg_id:
+                self.table.selectRow(row)
+                break
+
+    def fit_selected(self):
+        rows = self._selected_rows()
+        if not rows:
+            QMessageBox.information(self, "Fit to timing", "Select one or more segments first.")
+            return
+        changed = 0
+        for row in rows:
+            seg = self._segment_for_row(row)
+            if seg is None:
+                continue
+            words = (seg.narration or "").split()
+            budget = max(1, int(seg.word_budget or 0))
+            if budget <= 0:
+                budget = max(1, int(max(0.0, seg.visual.end - seg.visual.start) * 2.5))
+            if len(words) <= budget:
+                continue
+            seg.narration = " ".join(words[:budget]).rstrip(" ,.;:") + "…"
+            seg.user_edited = True
+            seg.audio = Audio()
+            self._building = True
+            item = self.table.item(row, 3)
+            if item is not None:
+                item.setText(seg.narration)
+            self._building = False
+            self._paint_row(row, seg, seg.narration)
+            changed += 1
+        if not changed:
+            QMessageBox.information(self, "Fit to timing", "Selected narration already fits.")
+            return
+        self.project.settings["script_approved"] = False
+        self.save()
+        self.refresh()
+
+    def export_srt(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export SRT", "narration.srt", "SubRip (*.srt);;All files (*)")
+        if not path:
+            return
+        try:
+            count = write_srt(self.project, path)
+            self.statusBarMessage(f"Exported {count} subtitle cue(s).")
+        except Exception as exc:
+            QMessageBox.critical(self, "SRT export failed", str(exc))
+
+    def import_srt(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import SRT", "", "SubRip (*.srt);;All files (*)")
+        if not path:
+            return
+        try:
+            blocks = parse_script(path)
+            assignments = auto_assign(blocks, self.project.segments)
+            applied = apply_script(self.project, blocks, assignments)
+        except Exception as exc:
+            QMessageBox.critical(self, "SRT import failed", str(exc))
+            return
+        self.saveRequested.emit()
+        self.refresh()
+        self.statusBarMessage(f"Imported SRT into {applied} segment(s).")
+
+    def statusBarMessage(self, message):
+        self.find_parent_statusbar = getattr(self, "find_parent_statusbar", None)
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "statusbar"):
+            parent.statusbar.showMessage(message)
+
+    def _snapshot(self):
+        return {
+            "timestamp": datetime.now().isoformat(timespec="seconds"),
+            "narration": {str(seg.id): seg.narration for seg in self.project.segments},
+        }
+
+    def show_history(self):
+        versions = list(self.project.settings.get("script_versions", []))
+        if not versions:
+            QMessageBox.information(self, "Script history", "No saved script versions yet.")
+            return
+        labels = [f"{item.get('timestamp', 'Unknown')} · {len(item.get('narration', {}))} segments"
+                  for item in reversed(versions)]
+        choice, ok = QInputDialog.getItem(
+            self, "Script history", "Restore a saved version:", labels, 0, False)
+        if not ok:
+            return
+        index = len(versions) - 1 - labels.index(choice)
+        stored = versions[index].get("narration", {})
+        for seg in self.project.segments:
+            if str(seg.id) in stored:
+                seg.narration = stored[str(seg.id)]
+                seg.user_edited = True
+                seg.audio = Audio()
+        self.project.settings["script_approved"] = False
+        self.saveRequested.emit()
+        self.refresh()
+
     # ------------------------------------------------------------------ actions
     def save(self):
         self._sync_table()
+        versions = list(self.project.settings.get("script_versions", []))
+        versions.append(self._snapshot())
+        versions = versions[-25:]
+        self.project.settings["script_versions"] = versions
         self.saveRequested.emit()
         self.refresh()
         self._update_actions()

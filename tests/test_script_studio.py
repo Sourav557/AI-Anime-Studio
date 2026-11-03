@@ -147,6 +147,87 @@ def test_split_merge_delete(qapp):
     view.close()
 
 
+def test_filter_and_status_filter(qapp):
+    view = make_view(qapp)
+    view.filter_input.setText("beat 2")
+    qapp.processEvents()
+    visible = [row for row in range(3) if not view.table.isRowHidden(row)]
+    assert visible == [1]
+    view.filter_input.clear()
+    view.status_filter.setCurrentText("Empty")
+    qapp.processEvents()
+    assert all(view.table.isRowHidden(row) for row in range(3))
+    view.status_filter.setCurrentText("All statuses")
+    view.filter_input.clear()
+    qapp.processEvents()
+    assert not any(view.table.isRowHidden(row) for row in range(3))
+    view.close()
+
+
+def test_narration_undo_and_redo(qapp):
+    view = make_view(qapp)
+    original = view.project.segments[0].narration
+    view.table.item(0, 3).setText("Changed narration.")
+    qapp.processEvents()
+    assert view.project.segments[0].narration == "Changed narration."
+    view.undo()
+    qapp.processEvents()
+    assert view.project.segments[0].narration == original
+    view.redo()
+    qapp.processEvents()
+    assert view.project.segments[0].narration == "Changed narration."
+    view.close()
+
+
+def test_fit_selected_to_timing(qapp):
+    view = make_view(qapp)
+    view.project.segments[0].narration = " ".join(["word"] * 80)
+    view.refresh()
+    view.table.selectRow(0)
+    view.fit_selected()
+    qapp.processEvents()
+    assert len(view.project.segments[0].narration.split()) <= 12
+    view.close()
+
+
+def test_srt_import_assigns_narration(qapp, tmp_path, monkeypatch):
+    view = make_view(qapp)
+    source = tmp_path / "input.srt"
+    source.write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nImported line one.\n\n"
+        "2\n00:00:02,000 --> 00:00:04,000\nImported line two.\n",
+        encoding="utf-8")
+    monkeypatch.setattr(
+        "ui.components.script_studio.QFileDialog.getOpenFileName",
+        lambda *args, **kwargs: (str(source), "SubRip (*.srt)"))
+    view.import_srt()
+    qapp.processEvents()
+    joined = " ".join(seg.narration for seg in view.project.segments)
+    assert "Imported line one." in joined
+    assert "Imported line two." in joined
+    view.close()
+
+
+def test_srt_export_and_history(qapp, tmp_path, monkeypatch):
+    view = make_view(qapp)
+    target = tmp_path / "script.srt"
+    monkeypatch.setattr(
+        "ui.components.script_studio.QFileDialog.getSaveFileName",
+        lambda *args, **kwargs: (str(target), "SubRip (*.srt)"))
+    view.export_srt()
+    assert target.exists()
+    assert "-->" in target.read_text(encoding="utf-8")
+
+    view.save()
+    view.table.item(0, 3).setText("Version two.")
+    qapp.processEvents()
+    view.save()
+    assert len(view.project.settings["script_versions"]) >= 2
+    with patch.object(QInputDialog, "getItem", return_value=(None, False)):
+        view.show_history()
+    view.close()
+
+
 def test_approve_requires_non_empty_narration(qapp):
     project = make_project()
     project.segments[0].narration = ""

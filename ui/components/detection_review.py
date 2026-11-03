@@ -37,8 +37,20 @@ class ZoomView(QGraphicsView):
         self.setDragMode(QGraphicsView.NoDrag if enabled else QGraphicsView.ScrollHandDrag)
         self.viewport().setCursor(Qt.CrossCursor if enabled else Qt.ArrowCursor)
 
+    def _panel_at(self, point):
+        item = self.itemAt(point)
+        while item is not None:
+            if isinstance(item, EditablePanelBox):
+                return item
+            item = item.parentItem()
+        return None
+
     def mousePressEvent(self, event):
         if self.draw_mode and event.button() == Qt.LeftButton:
+            # Clicking an existing panel must reach its move/resize handles.
+            if self._panel_at(event.pos()) is not None:
+                super().mousePressEvent(event)
+                return
             self._draw_start = self.mapToScene(event.pos())
             self._preview = QGraphicsRectItem(QRectF(self._draw_start, self._draw_start))
             self._preview.setPen(QPen(QColor("#7c5cff"), 3))
@@ -190,11 +202,11 @@ class EditablePanelBox(QGraphicsRectItem):
 
     def paint(self, painter, option, widget=None):
         painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor(self.accent) if self.isSelected() else QColor("#9d9db0"),
-                   4 if self.isSelected() else 2)
+        pen = QPen(QColor(self.accent) if self.isSelected() else QColor("#c9b8ff"),
+                   4 if self.isSelected() else 3)
         painter.setPen(pen)
         painter.setBrush(QColor(124, 92, 255, 35) if self.isSelected()
-                         else QColor(0, 0, 0, 0))
+                         else QColor(124, 92, 255, 10))
         painter.drawRect(self.rect())
         if self.isSelected():
             painter.setBrush(QColor("#ffffff"))
@@ -263,10 +275,15 @@ class DetectionReviewDialog(QDialog):
         if self.entries:
             self._select_index(0)
 
+    @staticmethod
+    def _normalized_source(segment):
+        source = segment.source_path or segment.visual.file or segment.source_label
+        return os.path.normcase(os.path.abspath(source)) if source else ""
+
     def _source_group(self, segment):
         source = segment.source_path or segment.visual.file or segment.source_label
         if segment.visual.type == "image":
-            return os.path.dirname(source) or source
+            return os.path.dirname(os.path.normcase(os.path.abspath(source))) or source
         return source
 
     def _build_groups(self):
@@ -868,10 +885,10 @@ class DetectionReviewDialog(QDialog):
         scene.setSceneRect(QRectF(pixmap.rect()))
         accent = "#7c5cff"
         if segment.visual.type == "image":
-            page_source = segment.source_path or segment.visual.file
+            page_source = self._normalized_source(segment)
             siblings = [
                 sibling for sibling in self.project.segments
-                if (sibling.source_path or sibling.visual.file) == page_source
+                if self._normalized_source(sibling) == page_source
             ]
             for sibling_number, sibling in enumerate(siblings, start=1):
                 if not sibling.panel_bbox or len(sibling.panel_bbox) != 4:

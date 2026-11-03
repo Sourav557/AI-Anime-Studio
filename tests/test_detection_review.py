@@ -186,6 +186,11 @@ def test_multiple_drawn_panels_persist_after_save(qapp, tmp_path):
     dialog._resize_panel(20)
     dialog._draw_panel(QRectF(130, 130, 80, 80))
     assert len(project.segments) == 3
+    boxes = [
+        item for item in dialog.view.scene().items()
+        if isinstance(item, EditablePanelBox)
+    ]
+    assert len(boxes) == 3
     path = tmp_path / "project.json"
     save_project(project, str(path))
     loaded = load_project(path)
@@ -206,6 +211,24 @@ def test_scroll_buttons_do_not_change_panel(qapp):
     dialog.view.scale(3, 3)
     dialog._scroll_view(120)
     assert steps == []
+    dialog.close()
+
+
+def test_draw_mode_can_still_target_existing_panel(qapp):
+    src = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(source_files=[src], segments=[
+        Segment(id=1, visual=Visual(type="image", file=src),
+                source_path=src, source_label="page_1.jpg",
+                panel_bbox=[10, 10, 200, 200])])
+    dialog = DetectionReviewDialog(project)
+    dialog.show()
+    dialog.btn_draw.setChecked(True)
+    dialog.view.set_draw_mode(True)
+    box = next(
+        item for item in dialog.view.scene().items()
+        if isinstance(item, EditablePanelBox))
+    point = dialog.view.mapFromScene(box.sceneBoundingRect().center())
+    assert dialog.view._panel_at(point) is box
     dialog.close()
 
 

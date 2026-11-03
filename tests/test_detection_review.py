@@ -145,6 +145,15 @@ def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
     dialog.close()
 
 
+def test_wheel_navigation_is_debounced(qapp):
+    from ui.components.detection_review import ZoomView
+    view = ZoomView()
+    assert view.wheel_step_allowed() is True
+    assert view.wheel_step_allowed() is False
+    view._last_wheel_step -= view.WHEEL_COOLDOWN + 0.01
+    assert view.wheel_step_allowed() is True
+
+
 def test_panel_has_eight_resize_handles(qapp):
     segment = Segment(id=1, visual=Visual(type="image", file="x.jpg"))
     box = EditablePanelBox(

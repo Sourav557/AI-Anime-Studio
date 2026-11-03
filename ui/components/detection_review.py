@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import time
 from pathlib import Path
 
 import cv2
@@ -25,12 +26,21 @@ from ui.theme.tokens import TOKENS
 class ZoomView(QGraphicsView):
     stepRequested = Signal(int)
     drawRequested = Signal(QRectF)
+    WHEEL_COOLDOWN = 0.65
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.draw_mode = False
         self._draw_start = None
         self._preview = None
+        self._last_wheel_step = 0.0
+
+    def wheel_step_allowed(self) -> bool:
+        now = time.monotonic()
+        if now - self._last_wheel_step < self.WHEEL_COOLDOWN:
+            return False
+        self._last_wheel_step = now
+        return True
 
     def set_draw_mode(self, enabled):
         self.draw_mode = enabled
@@ -72,7 +82,7 @@ class ZoomView(QGraphicsView):
         if event.modifiers() & Qt.ControlModifier:
             factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
             self.scale(factor, factor)
-        else:
+        elif self.wheel_step_allowed():
             self.stepRequested.emit(1 if event.angleDelta().y() < 0 else -1)
         event.accept()
 
@@ -368,7 +378,7 @@ class DetectionReviewDialog(QDialog):
         scroll_row.addWidget(self.position)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Scroll segments · Ctrl+scroll zoom · drag a box to move · drag any of the 8 handles to resize · empty area pans")
+            "Wheel: one panel per scroll burst · Ctrl+wheel zoom · drag a box to move · drag any of the 8 handles to resize")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)

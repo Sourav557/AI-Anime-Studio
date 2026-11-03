@@ -145,13 +145,24 @@ def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
     dialog.close()
 
 
-def test_wheel_navigation_is_debounced(qapp):
+def test_wheel_does_not_change_panel(qapp):
     from ui.components.detection_review import ZoomView
     view = ZoomView()
-    assert view.wheel_step_allowed() is True
-    assert view.wheel_step_allowed() is False
-    view._last_wheel_step -= view.WHEEL_COOLDOWN + 0.01
-    assert view.wheel_step_allowed() is True
+    steps = []
+    view.stepRequested.connect(steps.append)
+
+    class Wheel:
+        def modifiers(self):
+            return Qt.NoModifier
+
+        def angleDelta(self):
+            return QPoint(0, -120)
+
+        def accept(self):
+            pass
+
+    view.wheelEvent(Wheel())
+    assert steps == []
 
 
 def test_panel_has_eight_resize_handles(qapp):

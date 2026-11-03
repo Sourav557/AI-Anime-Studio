@@ -1540,9 +1540,18 @@ class MainWindow(QMainWindow):
 
     def open_detection_review(self):
         if not self.project.segments:
+            if self.project.source_files:
+                answer = QMessageBox.question(
+                    self, "No panel detection yet",
+                    "Importing a source does not detect panels.\n\n"
+                    "Run Ingest & analyze source now?",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+                if answer == QMessageBox.Yes:
+                    self.start_pipeline("ingest", stage_idx=0)
+                return
             QMessageBox.information(
-                self, "No detections yet",
-                "Ingest the source first. Detection Review needs panel or shot segments.")
+                self, "No source media",
+                "Import an image or video first, then run Ingest & analyze source.")
             return
         from ui.components.detection_review import DetectionReviewDialog
         dialog = DetectionReviewDialog(

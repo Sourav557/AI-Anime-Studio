@@ -270,6 +270,14 @@ def test_text_box_filter():
                                page_area=300000) is False
 
 
+def test_empty_detection_falls_back_to_single_scene():
+    gray = np.full((1000, 800), 255, dtype=np.uint8)
+    cv2.circle(gray, (400, 500), 120, 80, -1)
+    boxes = clean_panel_boxes([], 800, 1000, gray=gray)
+    assert len(boxes) == 1
+    assert (boxes[0].width, boxes[0].height) == (800, 1000)
+
+
 def test_clean_panel_boxes_removes_strip_artifacts():
     boxes = [
         PanelBox(0, 0, 1000, 5, 0.9),

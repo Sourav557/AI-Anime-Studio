@@ -592,6 +592,17 @@ def looks_like_text_box(
     )
 
 
+def looks_like_bubble_box(crop_color) -> bool:
+    """True when most of a candidate box is a pale speech-bubble region."""
+    if crop_color is None or crop_color.size == 0:
+        return False
+    from core.perception.dialogue import find_dialogue_mask
+    mask = find_dialogue_mask(crop_color)
+    if not mask.any():
+        return False
+    return float((mask > 0).mean()) >= 0.55
+
+
 def clean_panel_boxes(
     boxes: List[PanelBox],
     width: int,
@@ -599,8 +610,9 @@ def clean_panel_boxes(
     gray=None,
     image=None,
     drop_text_boxes: bool = True,
+    drop_bubble_boxes: bool = False,
 ) -> List[PanelBox]:
-    """Remove thin, blank, and standalone text artifacts and clamp boxes."""
+    """Remove thin, blank, standalone text and optional bubble-only boxes."""
     result = []
     min_h = max(20, int(height * 0.012))
     min_w = max(20, int(width * 0.02))
@@ -623,7 +635,15 @@ def clean_panel_boxes(
                 color_crop = image[y:y + h, x:x + w] if image is not None else None
                 if drop_text_boxes and looks_like_text_box(crop, color_crop, page_area):
                     continue
+                if drop_bubble_boxes and looks_like_bubble_box(color_crop):
+                    continue
         result.append(PanelBox(x, y, w, h, box.confidence))
+    if not result and gray is not None:
+        edges = cv2.Canny(gray, 40, 120)
+        deviation = float(gray.std())
+        edge_density = float(np.count_nonzero(edges)) / gray.size
+        if deviation > 8.0 or (deviation > 3.0 and edge_density > 0.0002):
+            result = [PanelBox(0, 0, width, height, 0.2)]
     return result
 
 

@@ -220,9 +220,9 @@ def test_mouse_handle_resizes_without_creating_panel(qapp):
 
 def test_trim_bubbles_shrinks_panel_and_saves_crop(qapp, tmp_path):
     image = np.full((300, 500, 3), 80, dtype=np.uint8)
-    cv2.ellipse(image, (250, 150), (180, 100), 0, 0, 360, (255, 255, 255), -1)
-    cv2.ellipse(image, (250, 150), (180, 100), 0, 0, 360, (0, 0, 0), 3)
-    cv2.putText(image, "HELLO", (150, 155), cv2.FONT_HERSHEY_SIMPLEX,
+    cv2.ellipse(image, (250, 55), (180, 100), 0, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(image, (250, 55), (180, 100), 0, 0, 360, (0, 0, 0), 3)
+    cv2.putText(image, "HELLO", (150, 60), cv2.FONT_HERSHEY_SIMPLEX,
                 1.5, (0, 0, 0), 4)
     source = str(tmp_path / "bubble_panel.jpg")
     cv2.imwrite(source, image)

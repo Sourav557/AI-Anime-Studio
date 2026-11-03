@@ -30,7 +30,8 @@ def test_bubble_trim_shrinks_panel():
     image = _bubble_panel()
     boxes = bubble_boxes(image)
     assert boxes
-    trimmed = trim_panel_bbox((0, 0, 500, 300), boxes)
+    trimmed = trim_panel_bbox(
+        (0, 0, 500, 300), boxes, edge_margin=0.0, min_area_ratio=0.0)
     assert trimmed != (0, 0, 500, 300)
     assert trimmed[2] * trimmed[3] < 500 * 300
 

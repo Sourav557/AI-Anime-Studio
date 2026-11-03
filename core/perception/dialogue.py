@@ -74,13 +74,29 @@ def trim_panel_bbox(
     bubbles: list[Tuple[int, int, int, int]],
     min_size: int = 30,
     gap: int = 2,
+    edge_margin: float = 0.05,
+    min_area_ratio: float = 0.30,
 ) -> Tuple[int, int, int, int]:
-    """Shrink a panel to the largest side that excludes overlapping bubbles."""
-    x, y, w, h = [int(value) for value in bbox]
+    """Shrink a panel to exclude bubbles touching one of its edges.
+
+    Bubble boxes strictly inside the panel are deliberately ignored: trimming
+    those would cut through artwork and produce a useless sliver.
+    """
+    original = (int(bbox[0]), int(bbox[1]), int(bbox[2]), int(bbox[3]))
+    x, y, w, h = original
+    original_area = max(1, w * h)
     for bx, by, bw, bh in sorted(bubbles, key=lambda item: item[2] * item[3],
                                   reverse=True):
         if bx + bw <= x or bx >= x + w or by + bh <= y or by >= y + h:
             continue
+        if edge_margin > 0:
+            margin = max(2, int(min(w, h) * edge_margin))
+            touches_edge = (
+                by <= y + margin or by + bh >= y + h - margin
+                or bx <= x + margin or bx + bw >= x + w - margin
+            )
+            if not touches_edge:
+                continue
         candidates = []
         top = by + bh + gap
         if top <= y + h - min_size:
@@ -96,7 +112,11 @@ def trim_panel_bbox(
             candidates.append((x, y, right - x, h))
         if not candidates:
             continue
-        x, y, w, h = max(candidates, key=lambda item: item[2] * item[3])
+        candidate = max(candidates, key=lambda item: item[2] * item[3])
+        # Do not destroy most of the artwork just to remove a bubble.
+        if candidate[2] * candidate[3] < original_area * min_area_ratio:
+            return original
+        x, y, w, h = candidate
     return x, y, w, h
 
 

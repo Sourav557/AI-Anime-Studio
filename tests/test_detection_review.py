@@ -172,6 +172,23 @@ def test_wheel_does_not_change_panel(qapp):
     assert view.verticalScrollBar().value() > before
 
 
+def test_drawing_preserves_zoom_and_scroll(qapp, tmp_path):
+    import shutil
+    source = str(tmp_path / "page.jpg")
+    shutil.copyfile(os.path.abspath("samples/comic_pages/page_1.jpg"), source)
+    project = Project(source_files=[source], segments=[
+        Segment(id=1, visual=Visual(type="image", file=source),
+                source_path=source, source_label="page.jpg",
+                panel_bbox=[0, 0, 200, 200])])
+    dialog = DetectionReviewDialog(project)
+    dialog.show()
+    dialog.view.scale(3, 3)
+    before = dialog.view.transform().m11()
+    dialog._draw_panel(QRectF(10, 10, 80, 80))
+    assert dialog.view.transform().m11() == pytest.approx(before)
+    dialog.close()
+
+
 def test_multiple_drawn_panels_persist_after_save(qapp, tmp_path):
     import shutil
     source = str(tmp_path / "page.jpg")
@@ -210,6 +227,9 @@ def test_scroll_buttons_do_not_change_panel(qapp):
     dialog.view.stepRequested.connect(steps.append)
     dialog.view.scale(3, 3)
     dialog._scroll_view(120)
+    h_before = dialog.view.horizontalScrollBar().value()
+    dialog._scroll_view(120, horizontal=True)
+    assert dialog.view.horizontalScrollBar().value() >= h_before
     assert steps == []
     dialog.close()
 

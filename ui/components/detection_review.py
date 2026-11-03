@@ -380,6 +380,8 @@ class DetectionReviewDialog(QDialog):
         cl.setSpacing(8)
         self.view = ZoomView()
         self.view.setRenderHint(QPainter.Antialiasing)
+        self.view.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         self.view.setDragMode(QGraphicsView.ScrollHandDrag)
         self.view.setScene(QGraphicsScene(self))
         self.view.setMinimumWidth(560)
@@ -394,6 +396,18 @@ class DetectionReviewDialog(QDialog):
         self.position = QLabel("0 / 0")
         self.position.setObjectName("fieldHint")
         scroll_row.addWidget(self.position)
+        self.btn_scroll_left = QPushButton("◀")
+        self.btn_scroll_left.setFixedWidth(38)
+        self.btn_scroll_left.setToolTip("Scroll image left")
+        self.btn_scroll_left.clicked.connect(
+            lambda: self._scroll_view(-120, horizontal=True))
+        scroll_row.addWidget(self.btn_scroll_left)
+        self.btn_scroll_right = QPushButton("▶")
+        self.btn_scroll_right.setFixedWidth(38)
+        self.btn_scroll_right.setToolTip("Scroll image right")
+        self.btn_scroll_right.clicked.connect(
+            lambda: self._scroll_view(120, horizontal=True))
+        scroll_row.addWidget(self.btn_scroll_right)
         self.btn_scroll_up = QPushButton("↑")
         self.btn_scroll_up.setFixedWidth(30)
         self.btn_scroll_up.setToolTip("Scroll image up")
@@ -406,7 +420,7 @@ class DetectionReviewDialog(QDialog):
         scroll_row.addWidget(self.btn_scroll_down)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Wheel scrolls a zoomed image and never changes panels · Ctrl+wheel zoom · Next/Previous or slider changes panels")
+            "Wheel scrolls a zoomed image and never changes panels · Ctrl+wheel zoom · ←/→/↑/↓ scroll · Next/Previous changes panels")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)
@@ -495,7 +509,7 @@ class DetectionReviewDialog(QDialog):
                 self.entries.append((segment, number, len(segments)))
         self.list.blockSignals(False)
 
-    def _select_index(self, index):
+    def _select_index(self, index, fit_view=True):
         if not self.entries:
             return
         index = max(0, min(index, len(self.entries) - 1))
@@ -506,12 +520,14 @@ class DetectionReviewDialog(QDialog):
         self.scroll.blockSignals(False)
         self.position.setText(f"{index + 1} / {len(self.entries)}")
         # Rows include source headers; find the item holding this segment.
+        self.list.blockSignals(True)
         for item_index in range(self.list.count()):
             item = self.list.item(item_index)
             if item.data(Qt.UserRole) is self.entries[index][0]:
                 self.list.setCurrentItem(item)
                 break
-        self._show(self.entries[index])
+        self.list.blockSignals(False)
+        self._show(self.entries[index], fit_view=fit_view)
 
     def _list_changed(self, current, previous):
         if current is None:
@@ -703,13 +719,14 @@ class DetectionReviewDialog(QDialog):
         self.groups = {}
         self._build_groups()
         self._populate_list()
-        self._select_index(self.project.segments.index(new_segment))
+        self._select_index(self.project.segments.index(new_segment), fit_view=False)
         self.btn_draw.setChecked(True)
         self.view.set_draw_mode(True)
         self.position.setText("Panel added. Drag again for another panel, or turn Draw panel off.")
 
-    def _scroll_view(self, delta):
-        bar = self.view.verticalScrollBar()
+    def _scroll_view(self, delta, horizontal=False):
+        bar = (self.view.horizontalScrollBar() if horizontal
+               else self.view.verticalScrollBar())
         bar.setValue(bar.value() + delta)
 
     def _resize_panel(self, delta):
@@ -901,7 +918,7 @@ class DetectionReviewDialog(QDialog):
             return None, "Cannot load image"
         return pixmap, "Source page"
 
-    def _show(self, entry):
+    def _show(self, entry, fit_view=True):
         segment, number, total = entry
         pixmap, _ = self._frame_for(segment)
         scene = self.view.scene()
@@ -945,8 +962,9 @@ class DetectionReviewDialog(QDialog):
             label.setFont(QFont("Arial", 22, QFont.Bold))
             label.setPos(20, 20)
             scene.addItem(label)
-        self._fit_page(pixmap, segment.panel_bbox)
-        QTimer.singleShot(0, lambda: self._fit_page(pixmap, segment.panel_bbox))
+        if fit_view:
+            self._fit_page(pixmap, segment.panel_bbox)
+            QTimer.singleShot(0, lambda: self._fit_page(pixmap, segment.panel_bbox))
         self.title.setText(f"Segment {segment.id} · {segment.source_label or ''}")
         if segment.visual.type == "image":
             bbox = segment.panel_bbox or []

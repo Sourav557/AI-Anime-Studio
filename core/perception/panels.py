@@ -630,6 +630,9 @@ def clean_panel_boxes(
                 std = float(crop.std())
                 edges = cv2.Canny(crop, 40, 120)
                 edge_density = float(np.count_nonzero(edges)) / crop.size
+                non_white = float((crop < 240).mean())
+                if non_white < 0.004:
+                    continue
                 if edge_density < 0.002 or std < 3.0 or (std < 12.0 and edge_density < 0.003):
                     continue
                 color_crop = image[y:y + h, x:x + w] if image is not None else None

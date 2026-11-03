@@ -278,6 +278,13 @@ def test_empty_detection_falls_back_to_single_scene():
     assert (boxes[0].width, boxes[0].height) == (800, 1000)
 
 
+def test_blank_box_is_not_returned():
+    gray = np.full((500, 500), 255, dtype=np.uint8)
+    boxes = [PanelBox(0, 0, 500, 500, 0.9)]
+    cleaned = clean_panel_boxes(boxes, 500, 500, gray=gray)
+    assert cleaned == []
+
+
 def test_clean_panel_boxes_removes_strip_artifacts():
     boxes = [
         PanelBox(0, 0, 1000, 5, 0.9),

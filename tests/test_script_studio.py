@@ -44,6 +44,17 @@ def make_view(qapp):
     return view
 
 
+def test_script_studio_has_professional_menus(qapp):
+    view = make_view(qapp)
+    assert view.menu_file.text() == "File"
+    assert view.menu_generate.text() == "Generate"
+    assert view.menu_edit.text() == "Edit"
+    assert view.menu_review.text() == "Review"
+    assert len(view.menu_file.menu().actions()) >= 3
+    assert len(view.menu_edit.menu().actions()) >= 4
+    view.close()
+
+
 def test_rows_metrics_and_inline_edit(qapp):
     view = make_view(qapp)
     assert view.table.rowCount() == 3

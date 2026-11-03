@@ -33,7 +33,7 @@ def editor(qapp):
 
 def test_menu_structure(editor):
     titles = [action.text() for action in editor.menu_bar.actions()]
-    assert titles == ["File", "Edit", "View", "Project", "Generate", "Export", "Help"]
+    assert titles == ["File", "Edit", "View", "Script", "Project", "Generate", "Export", "Help"]
 
 
 def test_workspace_navigation(editor):

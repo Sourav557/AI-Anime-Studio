@@ -1267,6 +1267,33 @@ class MainWindow(QMainWindow):
             self.start_pipeline("transcribe", stage_idx=1)
         elif key == "project.clear_cache":
             self.clear_cache()
+        elif key == "script.analyze":
+            self.switch_tab(1)
+            self.start_pipeline("ingest", stage_idx=0)
+        elif key == "script.brief":
+            self.switch_tab(1)
+            self.start_pipeline("outline", stage_idx=1)
+        elif key == "script.write":
+            self.switch_tab(1)
+            self.start_pipeline("script", stage_idx=1)
+        elif key == "script.rewrite":
+            self.switch_tab(1)
+            self.script_view.rewrite_selected()
+        elif key == "script.import":
+            self.switch_tab(1)
+            self.import_script()
+        elif key == "script.save":
+            self.switch_tab(1)
+            self.script_view.save()
+        elif key == "script.export":
+            self.switch_tab(1)
+            self.script_view.exportRequested.emit()
+        elif key == "script.validate":
+            self.switch_tab(1)
+            self.script_view.refresh()
+        elif key == "script.approve":
+            self.switch_tab(1)
+            self.script_view.approve()
         elif key == "gen.transcribe":
             self.start_pipeline("transcribe", stage_idx=1)
         elif key == "gen.analyze":

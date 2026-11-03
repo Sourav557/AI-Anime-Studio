@@ -5,8 +5,8 @@ from PySide6.QtCore import QEvent, Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
-    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QSplitter,
-    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
+    QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QSplitter,
+    QTableWidget, QTableWidgetItem, QTextEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.ai.script_validation import blocking_issues, estimated_read_seconds, validate_script, words_in
@@ -52,6 +52,41 @@ class ScriptStudioView(QWidget):
         for card in (self.metric_segments, self.metric_words, self.metric_runtime, self.metric_issues):
             metrics.addWidget(card, 1)
         root.addLayout(metrics)
+
+        menu_row = QHBoxLayout()
+        menu_row.setSpacing(6)
+        self.menu_file = self._menu_button("File", menu_row)
+        self._menu_action(self.menu_file.menu(), "Import script…",
+                          lambda: self.importScriptRequested.emit())
+        self._menu_action(self.menu_file.menu(), "Save edits", self.save)
+        self._menu_action(self.menu_file.menu(), "Export review data",
+                          lambda: self.exportRequested.emit())
+        self.menu_generate = self._menu_button("Generate", menu_row)
+        self._menu_action(self.menu_generate.menu(), "Analyze source",
+                          lambda: self.analyzeRequested.emit())
+        self._menu_action(self.menu_generate.menu(), "Story brief",
+                          lambda: self.outlineRequested.emit())
+        self._menu_action(self.menu_generate.menu(), "Write narration",
+                          lambda: self.scriptRequested.emit())
+        self._menu_action(self.menu_generate.menu(), "Rewrite selected",
+                          self.rewrite_selected)
+        self.menu_edit = self._menu_button("Edit", menu_row)
+        self._menu_action(self.menu_edit.menu(), "Split selected segment",
+                          self.split_selected)
+        self._menu_action(self.menu_edit.menu(), "Merge with next",
+                          self.merge_selected)
+        self._menu_action(self.menu_edit.menu(), "Select all",
+                          self.table_select_all)
+        self._menu_action(self.menu_edit.menu(), "Delete selected",
+                          self.delete_selected)
+        self.menu_review = self._menu_button("Review", menu_row)
+        self._menu_action(self.menu_review.menu(), "Recheck script", self.refresh)
+        self._menu_action(self.menu_review.menu(), "Approve script", self.approve)
+        menu_row.addStretch()
+        self.script_mode = QLabel("PROFESSIONAL SCRIPT")
+        self.script_mode.setObjectName("scriptMode")
+        menu_row.addWidget(self.script_mode)
+        root.addLayout(menu_row)
 
         actions = QHBoxLayout()
         actions.setSpacing(8)
@@ -181,6 +216,25 @@ class ScriptStudioView(QWidget):
         self.splitter.addWidget(side)
         self.splitter.setSizes([700, 300])
         root.addWidget(self.splitter, 1)
+
+    def _menu_button(self, title, layout):
+        button = QToolButton()
+        button.setText(title)
+        button.setPopupMode(QToolButton.InstantPopup)
+        button.setMenu(QMenu(button))
+        button.setCursor(Qt.PointingHandCursor)
+        button.setObjectName("scriptMenuButton")
+        layout.addWidget(button)
+        return button
+
+    @staticmethod
+    def _menu_action(menu, text, callback):
+        action = menu.addAction(text)
+        action.triggered.connect(callback)
+        return action
+
+    def table_select_all(self):
+        self.table.selectAll()
 
     def _metric(self, title, value):
         card = QFrame()
@@ -372,6 +426,10 @@ class ScriptStudioView(QWidget):
         self.btn_import.setEnabled(has_segments)
         self.btn_rewrite.setEnabled(has_segments)
         self.btn_approve.setEnabled(has_segments)
+        self.menu_file.setEnabled(has_segments)
+        self.menu_generate.setEnabled(has_sources or has_segments)
+        self.menu_edit.setEnabled(has_segments)
+        self.menu_review.setEnabled(has_segments)
         self.btn_split.setEnabled(has_segments)
         self.btn_merge.setEnabled(has_segments)
         self.btn_select_all.setEnabled(has_segments)
@@ -535,6 +593,21 @@ class ScriptStudioView(QWidget):
             QLabel#metricValue {{
                 color: {t["text"]}; font-size: 18px; font-weight: 700;
                 background: transparent;
+            }}
+            QToolButton#scriptMenuButton {{
+                background: {t["card"]}; color: {t["text"]};
+                border: 1px solid {t["border"]}; border-radius: 6px;
+                padding: 5px 12px; font-weight: 600;
+            }}
+            QToolButton#scriptMenuButton:hover {{
+                border-color: {t["accent"]}; color: {t["accent"]};
+            }}
+            QToolButton#scriptMenuButton::menu-indicator {{
+                subcontrol-position: right center; right: 6px;
+            }}
+            QLabel#scriptMode {{
+                color: {t["muted"]}; font-size: 9px; font-weight: 700;
+                letter-spacing: 1px; padding-right: 4px;
             }}
             QTableWidget {{
                 background: {t["panel"]}; alternate-background-color: {t["card"]};

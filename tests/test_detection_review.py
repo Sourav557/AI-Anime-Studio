@@ -3,7 +3,7 @@ import os
 import sys
 
 import pytest
-from PySide6.QtCore import QPoint, QRectF, Qt
+from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -114,12 +114,22 @@ def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
         id=1, visual=Visual(type="image", file=source), source_path=source,
         source_label="page.jpg", panel_bbox=[0, 0, 200, 200])]
     dialog = DetectionReviewDialog(project)
+    dialog.btn_draw.setChecked(True)
+    dialog.view.set_draw_mode(True)
     dialog._draw_panel(QRectF(10, 10, 100, 100))
-    assert len(project.segments) == 2
+    dialog._draw_panel(QRectF(120, 120, 80, 80))
+    assert len(project.segments) == 3
     assert project.segments[1].panel_bbox[2] == 100
+    assert dialog.btn_draw.isChecked()
+    dialog._delete_current()
     dialog._delete_current()
     assert len(project.segments) == 1
     dialog._draw_panel(QRectF(10, 10, 100, 100))
+    before = list(project.segments[-1].panel_bbox)
+    dialog._resize_panel(20)
+    assert project.segments[-1].panel_bbox[2] == before[2] + 20
+    dialog._resize_panel(-20)
+    assert project.segments[-1].panel_bbox[2] == before[2]
     output = tmp_path / "exported"
     monkeypatch.setattr(
         "ui.components.detection_review.QFileDialog.getExistingDirectory",
@@ -129,7 +139,22 @@ def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
     assert (output / "masks").exists()
     assert (output / "dataset.json").exists()
     assert (output / "train.txt").exists()
+    assert (output / "panels").exists()
+    assert (output / "annotations.json").exists()
+    assert len(list((output / "panels").glob("*.jpg"))) == 2
     dialog.close()
+
+
+def test_panel_has_eight_resize_handles(qapp):
+    segment = Segment(id=1, visual=Visual(type="image", file="x.jpg"))
+    box = EditablePanelBox(
+        QRectF(0, 0, 200, 100), QRectF(0, 0, 500, 500),
+        segment, "#ffffff", lambda *args: None)
+    assert box._corner_at(QPointF(0, 0)) == "tl"
+    assert box._corner_at(QPointF(100, 0)) == "t"
+    assert box._corner_at(QPointF(200, 50)) == "r"
+    assert box._corner_at(QPointF(100, 100)) == "b"
+    assert box._corner_at(QPointF(200, 100)) == "br"
 
 
 def test_box_editor_clamps_to_source(qapp):

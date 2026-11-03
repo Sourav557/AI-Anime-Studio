@@ -62,7 +62,6 @@ class ZoomView(QGraphicsView):
             self.scene().removeItem(self._preview)
             self._preview = None
             self._draw_start = None
-            self.set_draw_mode(False)
             if rect.width() >= 20 and rect.height() >= 20:
                 self.drawRequested.emit(rect)
             event.accept()
@@ -106,11 +105,29 @@ class EditablePanelBox(QGraphicsRectItem):
             "tr": QRectF(r.right() - t, r.top() - t, t * 2, t * 2),
             "bl": QRectF(r.left() - t, r.bottom() - t, t * 2, t * 2),
             "br": QRectF(r.right() - t, r.bottom() - t, t * 2, t * 2),
+            "t": QRectF(r.center().x() - t, r.top() - t, t * 2, t * 2),
+            "b": QRectF(r.center().x() - t, r.bottom() - t, t * 2, t * 2),
+            "l": QRectF(r.left() - t, r.center().y() - t, t * 2, t * 2),
+            "r": QRectF(r.right() - t, r.center().y() - t, t * 2, t * 2),
         }
         for name, area in corners.items():
             if area.contains(point):
                 return name
         return None
+
+    def hoverMoveEvent(self, event):
+        name = self._corner_at(event.pos()) if self.isSelected() else None
+        if name in ("tl", "br"):
+            self.setCursor(Qt.SizeFDiagCursor)
+        elif name in ("tr", "bl"):
+            self.setCursor(Qt.SizeBDiagCursor)
+        elif name in ("l", "r"):
+            self.setCursor(Qt.SizeHorCursor)
+        elif name in ("t", "b"):
+            self.setCursor(Qt.SizeVerCursor)
+        else:
+            self.setCursor(Qt.SizeAllCursor if self.isSelected() else Qt.ArrowCursor)
+        super().hoverMoveEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
@@ -181,9 +198,11 @@ class EditablePanelBox(QGraphicsRectItem):
             painter.setBrush(QColor("#ffffff"))
             painter.setPen(QPen(QColor(self.accent), 2))
             t = self.HANDLE
-            for x, y in ((0, 0), (self.rect().width(), 0),
-                         (0, self.rect().height()),
-                         (self.rect().width(), self.rect().height())):
+            r = self.rect()
+            for x, y in ((r.left(), r.top()), (r.center().x(), r.top()),
+                         (r.right(), r.top()), (r.left(), r.center().y()),
+                         (r.right(), r.center().y()), (r.left(), r.bottom()),
+                         (r.center().x(), r.bottom()), (r.right(), r.bottom())):
                 painter.drawRect(QRectF(x - t / 2, y - t / 2, t, t))
 
 
@@ -293,6 +312,16 @@ class DetectionReviewDialog(QDialog):
         self.btn_delete = QPushButton("Delete panel")
         self.btn_delete.clicked.connect(self._delete_current)
         header.addWidget(self.btn_delete)
+        self.btn_grow = QPushButton("+")
+        self.btn_grow.setFixedWidth(30)
+        self.btn_grow.setToolTip("Grow panel by 20 px")
+        self.btn_grow.clicked.connect(lambda: self._resize_panel(20))
+        header.addWidget(self.btn_grow)
+        self.btn_shrink = QPushButton("−")
+        self.btn_shrink.setFixedWidth(30)
+        self.btn_shrink.setToolTip("Shrink panel by 20 px")
+        self.btn_shrink.clicked.connect(lambda: self._resize_panel(-20))
+        header.addWidget(self.btn_shrink)
         self.btn_export_masks = QPushButton("Export masks")
         self.btn_export_masks.clicked.connect(self._export_masks)
         header.addWidget(self.btn_export_masks)
@@ -339,7 +368,7 @@ class DetectionReviewDialog(QDialog):
         scroll_row.addWidget(self.position)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Scroll segments · Ctrl+scroll zoom · drag a box to move · drag a corner to resize · empty area pans")
+            "Scroll segments · Ctrl+scroll zoom · drag a box to move · drag any of the 8 handles to resize · empty area pans")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)
@@ -596,8 +625,6 @@ class DetectionReviewDialog(QDialog):
             "Drag on the page to add a panel" if enabled else "Draw mode off")
 
     def _draw_panel(self, rect):
-        self.btn_draw.setChecked(False)
-        self.view.set_draw_mode(False)
         if not self.project.segments:
             return
         current = self.entries[self.current_index][0] if self.entries else self.project.segments[0]
@@ -639,6 +666,33 @@ class DetectionReviewDialog(QDialog):
         self._build_groups()
         self._populate_list()
         self._select_index(self.project.segments.index(new_segment))
+        self.btn_draw.setChecked(True)
+        self.view.set_draw_mode(True)
+        self.position.setText("Panel added. Drag again for another panel, or turn Draw panel off.")
+
+    def _resize_panel(self, delta):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        if not segment.panel_bbox or not segment.source_path:
+            return
+        frame = cv2.imread(segment.source_path)
+        if frame is None:
+            return
+        height, width = frame.shape[:2]
+        x, y, w, h = [int(value) for value in segment.panel_bbox]
+        x -= delta // 2
+        y -= delta // 2
+        w += delta
+        h += delta
+        w, h = max(20, w), max(20, h)
+        x = max(0, min(x, width - w))
+        y = max(0, min(y, height - h))
+        segment.panel_bbox = [x, y, w, h]
+        segment.user_edited = True
+        self._crop_to_bbox(segment)
+        self.changed = True
+        self._select_index(self.project.segments.index(segment))
 
     def _delete_current(self):
         if not self.entries:
@@ -661,8 +715,10 @@ class DetectionReviewDialog(QDialog):
         root = Path(output)
         image_out = root / "images"
         mask_out = root / "masks"
+        panel_out = root / "panels"
         image_out.mkdir(parents=True, exist_ok=True)
         mask_out.mkdir(parents=True, exist_ok=True)
+        panel_out.mkdir(parents=True, exist_ok=True)
         pages = {}
         for segment in self.project.segments:
             if segment.visual.type != "image" or not segment.source_path:
@@ -671,32 +727,64 @@ class DetectionReviewDialog(QDialog):
                 continue
             pages.setdefault(segment.source_path, []).append(segment)
         rows = []
+        annotations = []
+        panel_count = 0
         for source, segments in pages.items():
             frame = cv2.imread(source)
             if frame is None:
                 continue
+            height, width = frame.shape[:2]
             name = hashlib.md5(source.encode("utf-8")).hexdigest()[:12]
-            mask = np.zeros(frame.shape[:2], dtype=np.uint8)
-            for segment in segments:
-                x, y, w, h = segment.panel_bbox
-                mask[max(0, y):max(0, y + h), max(0, x):max(0, x + w)] = 255
+            mask = np.zeros((height, width), dtype=np.uint8)
+            panels = []
+            for index, segment in enumerate(segments, start=1):
+                x, y, w, h = [int(value) for value in segment.panel_bbox]
+                x = max(0, min(x, width - 1))
+                y = max(0, min(y, height - 1))
+                w = max(1, min(w, width - x))
+                h = max(1, min(h, height - y))
+                mask[y:y + h, x:x + w] = 255
+                crop_name = f"{name}_p{index:02d}.jpg"
+                crop_path = panel_out / crop_name
+                cv2.imwrite(str(crop_path), frame[y:y + h, x:x + w])
+                panels.append({
+                    "bbox": [x, y, w, h],
+                    "crop": f"panels/{crop_name}",
+                    "source_label": segment.source_label,
+                })
+                panel_count += 1
             image_path = image_out / f"{name}.jpg"
             mask_path = mask_out / f"{name}.png"
             cv2.imwrite(str(image_path), frame)
             cv2.imwrite(str(mask_path), mask)
             rows.append((str(image_path), str(mask_path)))
+            annotations.append({
+                "image": f"images/{name}.jpg",
+                "mask": f"masks/{name}.png",
+                "source": source,
+                "source_label": segments[0].source_label if segments else "",
+                "width": width,
+                "height": height,
+                "panels": panels,
+            })
         (root / "train.txt").write_text(
             "\n".join(f"{image}\t{mask}" for image, mask in rows) + "\n",
             encoding="utf-8")
+        (root / "annotations.json").write_text(
+            json.dumps({"pages": annotations}, indent=2), encoding="utf-8")
         (root / "dataset.json").write_text(json.dumps({
             "images": "images/",
             "masks": "masks/",
+            "panels": "panels/",
+            "annotations": "annotations.json",
             "class_names": ["background", "panel"],
             "num_classes": 2,
             "count": len(rows),
+            "panel_count": panel_count,
             "license": "User-corrected project annotations",
         }, indent=2), encoding="utf-8")
-        self.position.setText(f"Exported {len(rows)} corrected mask(s)")
+        self.position.setText(
+            f"Exported {len(rows)} page(s), {panel_count} panel crop(s), masks and annotations")
 
     def _crop_to_bbox(self, segment):
         source = segment.source_path
@@ -822,6 +910,12 @@ class DetectionReviewDialog(QDialog):
         self.btn_merge.setEnabled(
             segment.visual.type == "image" and bool(segment.panel_bbox)
             and position < len(group) - 1)
+        self.btn_grow.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path))
+        self.btn_shrink.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path))
         self.btn_draw.setEnabled(
             segment.visual.type == "image" and bool(segment.source_path))
         self.btn_delete.setEnabled(True)

@@ -147,7 +147,11 @@ def test_draw_delete_and_export_masks(qapp, tmp_path, monkeypatch):
 
 def test_wheel_does_not_change_panel(qapp):
     from ui.components.detection_review import ZoomView
+    from PySide6.QtWidgets import QGraphicsScene
     view = ZoomView()
+    scene = QGraphicsScene()
+    scene.setSceneRect(0, 0, 100, 1000)
+    view.setScene(scene)
     steps = []
     view.stepRequested.connect(steps.append)
 
@@ -161,8 +165,11 @@ def test_wheel_does_not_change_panel(qapp):
         def accept(self):
             pass
 
+    view.scale(3, 3)
+    before = view.verticalScrollBar().value()
     view.wheelEvent(Wheel())
     assert steps == []
+    assert view.verticalScrollBar().value() > before
 
 
 def test_multiple_drawn_panels_persist_after_save(qapp, tmp_path):

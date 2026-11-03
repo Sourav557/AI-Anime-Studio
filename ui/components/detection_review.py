@@ -72,6 +72,10 @@ class ZoomView(QGraphicsView):
         if event.modifiers() & Qt.ControlModifier:
             factor = 1.18 if event.angleDelta().y() > 0 else 1 / 1.18
             self.scale(factor, factor)
+        else:
+            bar = self.verticalScrollBar()
+            if bar.maximum() > bar.minimum():
+                bar.setValue(bar.value() - event.angleDelta().y())
         event.accept()
 
 
@@ -380,7 +384,7 @@ class DetectionReviewDialog(QDialog):
         scroll_row.addWidget(self.btn_scroll_down)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Wheel does not change panels · ↑/↓ scroll the image · Next/Previous or slider changes panels · Ctrl+wheel zoom")
+            "Wheel scrolls a zoomed image and never changes panels · Ctrl+wheel zoom · Next/Previous or slider changes panels")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)

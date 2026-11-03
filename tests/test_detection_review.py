@@ -7,7 +7,7 @@ from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from core.project import Project, Segment, Visual
+from core.project import Project, Segment, Visual, load_project, save_project
 from ui.components.detection_review import (
     BoxEditDialog, DetectionReviewDialog, EditablePanelBox,
 )
@@ -163,6 +163,43 @@ def test_wheel_does_not_change_panel(qapp):
 
     view.wheelEvent(Wheel())
     assert steps == []
+
+
+def test_multiple_drawn_panels_persist_after_save(qapp, tmp_path):
+    import shutil
+    source = str(tmp_path / "page.jpg")
+    shutil.copyfile(os.path.abspath("samples/comic_pages/page_1.jpg"), source)
+    project = Project(name="persist")
+    project.source_files = [source]
+    project.segments = [Segment(
+        id=1, visual=Visual(type="image", file=source), source_path=source,
+        source_label="page.jpg", panel_bbox=[0, 0, 200, 200])]
+    dialog = DetectionReviewDialog(project)
+    dialog._draw_panel(QRectF(10, 10, 100, 100))
+    dialog._resize_panel(20)
+    dialog._draw_panel(QRectF(130, 130, 80, 80))
+    assert len(project.segments) == 3
+    path = tmp_path / "project.json"
+    save_project(project, str(path))
+    loaded = load_project(path)
+    assert len(loaded.segments) == 3
+    assert loaded.segments[1].panel_bbox[2] == 120
+    dialog.close()
+
+
+def test_scroll_buttons_do_not_change_panel(qapp):
+    src = os.path.abspath("samples/comic_pages/page_1.jpg")
+    project = Project(source_files=[src], segments=[
+        Segment(id=1, visual=Visual(type="image", file=src),
+                source_path=src, source_label="page_1.jpg",
+                panel_bbox=[0, 0, 200, 200])])
+    dialog = DetectionReviewDialog(project)
+    steps = []
+    dialog.view.stepRequested.connect(steps.append)
+    dialog.view.scale(3, 3)
+    dialog._scroll_view(120)
+    assert steps == []
+    dialog.close()
 
 
 def test_panel_has_eight_resize_handles(qapp):

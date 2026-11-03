@@ -323,6 +323,10 @@ class DetectionReviewDialog(QDialog):
         self.btn_export_masks = QPushButton("Export masks")
         self.btn_export_masks.clicked.connect(self._export_masks)
         header.addWidget(self.btn_export_masks)
+        self.btn_save = QPushButton("Save")
+        self.btn_save.setToolTip("Save panel changes to the project")
+        self.btn_save.clicked.connect(self.accept)
+        header.addWidget(self.btn_save)
         self.btn_fit = QPushButton("Fit")
         self.btn_fit.clicked.connect(self._fit)
         header.addWidget(self.btn_fit)
@@ -364,9 +368,19 @@ class DetectionReviewDialog(QDialog):
         self.position = QLabel("0 / 0")
         self.position.setObjectName("fieldHint")
         scroll_row.addWidget(self.position)
+        self.btn_scroll_up = QPushButton("↑")
+        self.btn_scroll_up.setFixedWidth(30)
+        self.btn_scroll_up.setToolTip("Scroll image up")
+        self.btn_scroll_up.clicked.connect(lambda: self._scroll_view(-120))
+        scroll_row.addWidget(self.btn_scroll_up)
+        self.btn_scroll_down = QPushButton("↓")
+        self.btn_scroll_down.setFixedWidth(30)
+        self.btn_scroll_down.setToolTip("Scroll image down")
+        self.btn_scroll_down.clicked.connect(lambda: self._scroll_view(120))
+        scroll_row.addWidget(self.btn_scroll_down)
         cl.addLayout(scroll_row)
         self.zoom_hint = QLabel(
-            "Wheel does not change panels · use Next/Previous or the slider · Ctrl+wheel zoom · drag any of the 8 handles to resize")
+            "Wheel does not change panels · ↑/↓ scroll the image · Next/Previous or slider changes panels · Ctrl+wheel zoom")
         self.zoom_hint.setObjectName("fieldHint")
         cl.addWidget(self.zoom_hint)
         splitter.addWidget(center)
@@ -667,6 +681,10 @@ class DetectionReviewDialog(QDialog):
         self.btn_draw.setChecked(True)
         self.view.set_draw_mode(True)
         self.position.setText("Panel added. Drag again for another panel, or turn Draw panel off.")
+
+    def _scroll_view(self, delta):
+        bar = self.view.verticalScrollBar()
+        bar.setValue(bar.value() + delta)
 
     def _resize_panel(self, delta):
         if not self.entries:

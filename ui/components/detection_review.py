@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from core.perception.dialogue import bubble_boxes, trim_panel_bbox
 from core.project import Project, Segment, Visual
 from ui.theme.tokens import TOKENS
 
@@ -453,6 +454,10 @@ class DetectionReviewDialog(QDialog):
         self.narration.setMinimumHeight(100)
         rl.addWidget(self.narration)
         rl.addStretch()
+        self.btn_trim = QPushButton("Trim bubbles")
+        self.btn_trim.setToolTip("Shrink the panel to move detected bubbles outside the crop")
+        self.btn_trim.clicked.connect(self._trim_bubbles)
+        rl.addWidget(self.btn_trim)
         self.btn_source = QPushButton("Open source")
         self.btn_source.clicked.connect(self._open_source)
         rl.addWidget(self.btn_source)
@@ -762,6 +767,43 @@ class DetectionReviewDialog(QDialog):
         self.view.set_draw_mode(True)
         self.position.setText("Panel added. Drag again for another panel, or turn Draw panel off.")
 
+    def _trim_bubbles(self):
+        if not self.entries:
+            return
+        segment = self.entries[self.current_index][0]
+        source = segment.source_path
+        bbox = segment.panel_bbox
+        if not source or not bbox:
+            return
+        frame = cv2.imread(source)
+        if frame is None:
+            return
+        x, y, w, h = [int(value) for value in bbox]
+        crop = frame[y:y + h, x:x + w]
+        if crop.size == 0:
+            return
+        bubbles = [
+            (bx + x, by + y, bw, bh)
+            for bx, by, bw, bh in bubble_boxes(crop)
+        ]
+        if not bubbles:
+            self.position.setText("No speech bubbles found in this panel")
+            return
+        new_bbox = trim_panel_bbox((x, y, w, h), bubbles)
+        if new_bbox == (x, y, w, h):
+            self.position.setText("Bubble covers the panel; no safe trim")
+            return
+        segment.panel_bbox = list(new_bbox)
+        segment.user_edited = True
+        if segment.visual.file and os.path.abspath(segment.visual.file) == os.path.abspath(source):
+            segment.visual.file = str(
+                Path(source).with_name(Path(source).stem + "_trim.jpg"))
+        self._crop_to_bbox(segment)
+        self.changed = True
+        self._select_index(self.project.segments.index(segment), fit_view=False)
+        self.position.setText(
+            f"Panel trimmed to {new_bbox[2]}×{new_bbox[3]} · save to keep")
+
     def _scroll_view(self, delta, horizontal=False):
         bar = (self.view.horizontalScrollBar() if horizontal
                else self.view.verticalScrollBar())
@@ -1044,6 +1086,9 @@ class DetectionReviewDialog(QDialog):
             and bool(segment.source_path))
         self.btn_draw.setEnabled(
             segment.visual.type == "image" and bool(segment.source_path))
+        self.btn_trim.setEnabled(
+            segment.visual.type == "image" and bool(segment.panel_bbox)
+            and bool(segment.source_path))
         self.btn_delete.setEnabled(True)
         self.btn_export_masks.setEnabled(bool(self.project.segments))
 

@@ -2,6 +2,8 @@
 import os
 import sys
 
+import cv2
+import numpy as np
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
 from PySide6.QtTest import QTest
@@ -213,6 +215,26 @@ def test_mouse_handle_resizes_without_creating_panel(qapp):
     QTest.mouseRelease(dialog.view.viewport(), Qt.LeftButton, pos=end)
     assert len(project.segments) == 1
     assert project.segments[0].panel_bbox != before
+    dialog.close()
+
+
+def test_trim_bubbles_shrinks_panel_and_saves_crop(qapp, tmp_path):
+    image = np.full((300, 500, 3), 80, dtype=np.uint8)
+    cv2.ellipse(image, (250, 150), (180, 100), 0, 0, 360, (255, 255, 255), -1)
+    cv2.ellipse(image, (250, 150), (180, 100), 0, 0, 360, (0, 0, 0), 3)
+    cv2.putText(image, "HELLO", (150, 155), cv2.FONT_HERSHEY_SIMPLEX,
+                1.5, (0, 0, 0), 4)
+    source = str(tmp_path / "bubble_panel.jpg")
+    cv2.imwrite(source, image)
+    project = Project(source_files=[source], segments=[
+        Segment(id=1, visual=Visual(type="image", file=source),
+                source_path=source, source_label="bubble_panel.jpg",
+                panel_bbox=[0, 0, 500, 300])])
+    dialog = DetectionReviewDialog(project)
+    dialog._trim_bubbles()
+    assert project.segments[0].panel_bbox != [0, 0, 500, 300]
+    assert project.segments[0].visual.file != source
+    assert os.path.exists(project.segments[0].visual.file)
     dialog.close()
 
 

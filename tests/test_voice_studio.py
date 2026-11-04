@@ -1,0 +1,44 @@
+"""Tests for the multilingual voice catalog and Voice Studio."""
+import sys
+
+from PySide6.QtWidgets import QApplication, QMessageBox
+
+from core.audio.voice_catalog import LANGUAGE_CHOICES, VOICE_CATALOG, voices_for
+from core.project import Project
+from ui.components.voice_studio import VoiceStudioView
+
+
+def test_catalog_is_multilingual_and_unique():
+    ids = [voice["id"] for voice in VOICE_CATALOG]
+    assert len(ids) == len(set(ids))
+    assert len(VOICE_CATALOG) >= 40
+    assert len(LANGUAGE_CHOICES) >= 12
+    assert voices_for(language="Japanese")
+    assert voices_for(gender="Female", query="Ava")
+
+
+def test_voice_studio_filters_and_applies():
+    app = QApplication.instance() or QApplication(sys.argv)
+    project = Project(settings={"voice": "en-US-AvaNeural"})
+    view = VoiceStudioView(project=project)
+    assert view.selected_voice["id"] == "en-US-AvaNeural"
+    view.language_filter.setCurrentText("Japanese")
+    app.processEvents()
+    assert view.voice_cards
+    assert all(card.voice_data["language"] == "Japanese" for card in view.voice_cards)
+    view.language_filter.setCurrentText("All languages")
+    view.search_input.setText("Prabhat")
+    app.processEvents()
+    assert len(view.voice_cards) == 1
+    view.on_voice_selected(view.voice_cards[0].voice_data)
+    messages = []
+    original = QMessageBox.information
+    QMessageBox.information = lambda *args, **kwargs: messages.append(True)
+    try:
+        view._apply_selected_voice()
+    finally:
+        QMessageBox.information = original
+    assert project.settings["voice"] == "en-IN-PrabhatNeural"
+    assert project.settings["tts_provider"] == "edge"
+    assert messages
+    view.close()

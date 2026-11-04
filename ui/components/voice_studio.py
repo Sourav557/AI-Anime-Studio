@@ -1,18 +1,24 @@
-"""Voice Studio widget wired with real Edge-TTS generation and safe keyring import."""
-import os
+"""Voice Studio: multilingual catalog, previews and narrator selection."""
 import asyncio
+import os
+
 try:
     import keyring
 except ImportError:
     keyring = None
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QLineEdit,
-    QScrollArea, QGridLayout, QCheckBox, QFrame, QSplitter, QStackedWidget, QTextEdit, QMessageBox
+    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget,
+    QTextEdit, QVBoxLayout, QWidget,
 )
-from ui.theme.tokens import TOKENS
+
 from core.audio.tts_edge import EdgeTTSEngine
+from core.audio.voice_catalog import LANGUAGE_CHOICES, VOICE_CATALOG, voices_for
+from core.ffmpeg_utils import run_ffmpeg
+from ui.theme.tokens import TOKENS
 
 class VoiceCard(QWidget):
     selected = Signal(object)
@@ -24,7 +30,7 @@ class VoiceCard(QWidget):
         self.theme_name = theme
         self.is_selected = False
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedHeight(85)
+        self.setFixedHeight(92)
         self.init_ui()
 
     def init_ui(self):
@@ -47,14 +53,19 @@ class VoiceCard(QWidget):
         self.lbl_id = QLabel(self.voice_data.get("id", "en-US-Neural"))
         info_layout.addWidget(self.lbl_id)
 
-        tags_str = f"{self.voice_data.get('gender', 'Neutral')} • {self.voice_data.get('style', 'Narrative')}"
+        tags_str = (
+            f"{self.voice_data.get('language', 'English')} · "
+            f"{self.voice_data.get('gender', 'Neutral')} · "
+            f"{self.voice_data.get('style', 'Narrative')}")
         self.lbl_tags = QLabel(tags_str)
         info_layout.addWidget(self.lbl_tags)
 
         self.layout.addLayout(info_layout)
         self.layout.addStretch()
 
-        self.lbl_cost = QLabel(self.voice_data.get("cost", "Free (Local)"))
+        self.lbl_cost = QLabel(self.voice_data.get("provider", "Edge"))
+        self.lbl_cost.setFixedWidth(42)
+        self.lbl_cost.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.layout.addWidget(self.lbl_cost)
 
         self.update_theme(self.theme_name)
@@ -137,10 +148,14 @@ class SegmentWaveform(QWidget):
 
 
 class VoiceStudioView(QWidget):
-    def __init__(self, theme="dark", parent=None):
+    voiceSelected = Signal(dict)
+
+    def __init__(self, project=None, theme="dark", parent=None):
         super().__init__(parent)
+        self.project = project
         self.theme_name = theme
         self.selected_voice = None
+        self._sound = QSoundEffect(self)
         self.init_ui()
 
     def init_ui(self):
@@ -162,20 +177,25 @@ class VoiceStudioView(QWidget):
 
         f_layout = QVBoxLayout()
         f_layout.setContentsMargins(0, 0, 0, 0)
-        f_layout.setSpacing(4)
-
-        self.filters = [
-            ("All voices", True),
-            ("Edge-TTS (free online)", False),
-        ]
-        self.filter_buttons = []
-        for name, active in self.filters:
-            btn = QPushButton(name)
-            btn.setCheckable(True)
-            btn.setChecked(active)
-            btn.clicked.connect(lambda checked, b=btn: self.on_filter_clicked(b))
-            f_layout.addWidget(btn)
-            self.filter_buttons.append(btn)
+        f_layout.setSpacing(6)
+        f_layout.addWidget(QLabel("Provider"))
+        self.provider_filter = QComboBox()
+        self.provider_filter.addItems(["All providers", "Edge"])
+        self.provider_filter.currentTextChanged.connect(self.refresh_voices)
+        f_layout.addWidget(self.provider_filter)
+        f_layout.addWidget(QLabel("Language"))
+        self.language_filter = QComboBox()
+        self.language_filter.addItems(LANGUAGE_CHOICES)
+        self.language_filter.currentTextChanged.connect(self.refresh_voices)
+        f_layout.addWidget(self.language_filter)
+        f_layout.addWidget(QLabel("Gender"))
+        self.gender_filter = QComboBox()
+        self.gender_filter.addItems(["All genders", "Female", "Male"])
+        self.gender_filter.currentTextChanged.connect(self.refresh_voices)
+        f_layout.addWidget(self.gender_filter)
+        self.lbl_count = QLabel("")
+        self.lbl_count.setObjectName("fieldHint")
+        f_layout.addWidget(self.lbl_count)
 
         c1_layout.addLayout(f_layout)
         c1_layout.addStretch()
@@ -199,9 +219,10 @@ class VoiceStudioView(QWidget):
             t_btn = QPushButton(t_name)
             t_btn.setCheckable(True)
             t_btn.setChecked(idx == 0)
-            if t_name == "Voice Clone":
+            if t_name in ("Voice Design", "Voice Clone"):
                 t_btn.setEnabled(False)
-                t_btn.setToolTip("Voice cloning is planned for a later release")
+                t_btn.setToolTip(
+                    "Requires a commercial voice-design/provider connection; not enabled.")
             t_btn.clicked.connect(lambda checked, i=idx: self.switch_center_tab(i))
             tab_bar_layout.addWidget(t_btn)
             self.tab_buttons.append(t_btn)
@@ -216,8 +237,13 @@ class VoiceStudioView(QWidget):
         lib_layout.setContentsMargins(0, 0, 0, 0)
 
         self.search_input = QLineEdit()
-        self.search_input.setPlaceholderText("Search voices...")
+        self.search_input.setPlaceholderText("Search name, language, locale, style…")
+        self.search_input.setClearButtonEnabled(True)
+        self.search_input.textChanged.connect(self.refresh_voices)
         lib_layout.addWidget(self.search_input)
+        self.lbl_library_hint = QLabel("Choose a voice, audition it, then apply it to the project.")
+        self.lbl_library_hint.setObjectName("fieldHint")
+        lib_layout.addWidget(self.lbl_library_hint)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
@@ -238,8 +264,10 @@ class VoiceStudioView(QWidget):
         self.design_text.setPlaceholderText("e.g. Warm, deep male narrator voice with a calm British accent for dramatic anime recaps...")
         d_layout.addWidget(self.design_text)
 
-        self.btn_gen_candidates = QPushButton("Generate 3 Candidates")
-        self.btn_gen_candidates.clicked.connect(self.generate_voice_candidates)
+        self.btn_gen_candidates = QPushButton("Voice design · coming soon")
+        self.btn_gen_candidates.setEnabled(False)
+        self.btn_gen_candidates.setToolTip(
+            "Voice design requires a commercial voice-design provider and is not enabled.")
         d_layout.addWidget(self.btn_gen_candidates)
         d_layout.addStretch()
         self.center_stack.addWidget(design_page)
@@ -277,8 +305,9 @@ class VoiceStudioView(QWidget):
         inspector_top.addWidget(self.lbl_insp_title)
         inspector_top.addStretch()
 
-        self.btn_compare = QPushButton("⚖ Compare")
-        self.btn_compare.clicked.connect(self.toggle_compare_drawer)
+        self.btn_compare = QPushButton("Compare · coming soon")
+        self.btn_compare.setEnabled(False)
+        self.btn_compare.setToolTip("A/B comparison requires a second licensed voice preview.")
         inspector_top.addWidget(self.btn_compare)
         c3_layout.addLayout(inspector_top)
 
@@ -297,8 +326,9 @@ class VoiceStudioView(QWidget):
         self.lbl_details = QLabel("Gender: -\nLanguage: -\nStyle: -\nVRAM / Cost: -")
         insp_c_layout.addWidget(self.lbl_details)
 
-        self.btn_use_cast = QPushButton("Use in Cast")
+        self.btn_use_cast = QPushButton("Use this voice")
         self.btn_use_cast.setProperty("primary", "true")
+        self.btn_use_cast.clicked.connect(self._apply_selected_voice)
         insp_c_layout.addWidget(self.btn_use_cast)
         insp_c_layout.addStretch()
 
@@ -330,14 +360,29 @@ class VoiceStudioView(QWidget):
 
         main_layout.addWidget(splitter)
 
-        self.voices = [
-            {"name": "Christopher", "id": "en-US-ChristopherNeural", "gender": "Male", "style": "Narrative", "cost": "Edge-TTS"},
-            {"name": "Aria", "id": "en-US-AriaNeural", "gender": "Female", "style": "Expressive", "cost": "Edge-TTS"},
-            {"name": "Guy", "id": "en-US-GuyNeural", "gender": "Male", "style": "Energetic", "cost": "Edge-TTS"},
-        ]
+        self.voices = list(VOICE_CATALOG)
         self.voice_cards = []
-        self.populate_voices(self.voices)
+        self.refresh_voices()
         self.update_theme(self.theme_name)
+        configured = None
+        if self.project is not None:
+            configured = self.project.settings.get("voice")
+        if configured:
+            selected = next((v for v in self.voices if v["id"] == configured), None)
+            if selected:
+                self.on_voice_selected(selected)
+
+    def refresh_voices(self, *_args):
+        language = self.language_filter.currentText() if hasattr(self, "language_filter") else "All languages"
+        gender = self.gender_filter.currentText() if hasattr(self, "gender_filter") else "All genders"
+        provider = self.provider_filter.currentText() if hasattr(self, "provider_filter") else "All providers"
+        query = self.search_input.text() if hasattr(self, "search_input") else ""
+        filtered = voices_for(
+            language=language, gender=gender, query=query,
+            provider=provider)
+        self.populate_voices(filtered)
+        if hasattr(self, "lbl_count"):
+            self.lbl_count.setText(f"{len(filtered)} voice(s)")
 
     def populate_voices(self, voices):
         while self.voices_layout.count():
@@ -354,19 +399,55 @@ class VoiceStudioView(QWidget):
             self.voice_cards.append(card)
         self.voices_layout.addStretch()
 
+        current_id = self.selected_voice.get("id") if self.selected_voice else None
+        if current_id:
+            match = next((v for v in voices if v["id"] == current_id), None)
+            if match:
+                self.on_voice_selected(match, emit=False)
+                return
         if voices:
-            self.on_voice_selected(voices[0])
+            self.on_voice_selected(voices[0], emit=False)
 
     def play_voice_sample(self, voice_data):
-        voice_id = voice_data.get("id", "en-US-ChristopherNeural")
-        out_path = f"sample_{voice_id.replace('-', '_')}.mp3"
-        text = f"Hello! This is a preview of {voice_data.get('name')} in Anime AI Studio."
+        voice_id = voice_data.get("id", "en-US-AndrewNeural")
+        os.makedirs("qa_voice_previews", exist_ok=True)
+        mp3_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.mp3"
+        wav_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.wav"
+        text = (
+            "This is a preview of the selected narrator voice. "
+            "The tone should feel natural, grounded and easy to listen to.")
         try:
             engine = EdgeTTSEngine()
-            asyncio.run(engine.synthesize(text, out_path, voice=voice_id))
-            QMessageBox.information(self, "Voice Preview", f"Synthesized preview sample using {voice_id} to {out_path}.")
-        except Exception as e:
-            QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {e}")
+            asyncio.run(engine.synthesize(
+                text, mp3_path, voice=voice_id, rate="-4%", pitch="+0Hz"))
+            run_ffmpeg(["-i", mp3_path, "-ar", "48000", "-ac", "1", "-y", wav_path])
+            self._sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
+            self._sound.setVolume(0.9)
+            self._sound.play()
+        except Exception as exc:
+            QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {exc}")
+
+    def _apply_selected_voice(self):
+        if not self.selected_voice:
+            QMessageBox.information(self, "Voice", "Select a voice first.")
+            return
+        if self.project is not None:
+            self.project.settings["voice"] = self.selected_voice["id"]
+            self.project.settings["tts_provider"] = self.selected_voice.get(
+                "provider", "edge").lower()
+            profile = dict(self.project.settings.get("voice_profile") or {})
+            profile.update({
+                "provider": self.selected_voice.get("provider", "edge").lower(),
+                "voice": self.selected_voice["id"],
+                "rate": self.project.settings.get("voice_rate", "-4%"),
+                "pitch": self.project.settings.get("voice_pitch", "+0Hz"),
+                "style": "documentary",
+            })
+            self.project.settings["voice_profile"] = profile
+        self.voiceSelected.emit(self.selected_voice)
+        QMessageBox.information(
+            self, "Voice applied",
+            f"{self.selected_voice.get('name')} is now the project narrator.")
 
     def generate_voice_candidates(self):
         desc = self.design_text.toPlainText()
@@ -381,12 +462,20 @@ class VoiceStudioView(QWidget):
         except Exception as e:
             QMessageBox.warning(self, "Voice Design", f"Failed to generate candidates: {e}")
 
-    def on_voice_selected(self, voice_data):
+    def on_voice_selected(self, voice_data, emit=True):
         self.selected_voice = voice_data
         for c in self.voice_cards:
             c.set_selected(c.voice_data.get("id") == voice_data.get("id"))
         self.lbl_selected_name.setText(voice_data.get("name"))
-        self.lbl_details.setText(f"ID: {voice_data.get('id')}\nGender: {voice_data.get('gender')}\nLanguage: English (US)\nStyle: {voice_data.get('style')}\nCost: {voice_data.get('cost')}")
+        self.lbl_details.setText(
+            f"ID: {voice_data.get('id')}\n"
+            f"Language: {voice_data.get('language', 'English (US)')} "
+            f"({voice_data.get('locale', 'en-US')})\n"
+            f"Gender: {voice_data.get('gender', 'Neutral')}\n"
+            f"Style: {voice_data.get('style', 'Narrative')}\n"
+            f"Provider: {voice_data.get('provider', 'Edge')}")
+        if emit:
+            self.voiceSelected.emit(voice_data)
 
     def switch_center_tab(self, index: int):
         for idx, btn in enumerate(self.tab_buttons):
@@ -395,12 +484,6 @@ class VoiceStudioView(QWidget):
 
     def toggle_compare_drawer(self):
         self.compare_drawer.setVisible(not self.compare_drawer.isVisible())
-
-    def on_filter_clicked(self, active_btn):
-        for btn in self.filter_buttons:
-            if btn != active_btn:
-                btn.setChecked(False)
-        active_btn.setChecked(True)
 
     def update_theme(self, theme: str):
         self.theme_name = theme
@@ -423,23 +506,6 @@ class VoiceStudioView(QWidget):
             }}
             QPushButton:hover {{ border-color: {c['accent']}; }}
         """)
-
-        for btn in self.filter_buttons:
-            is_chk = btn.isChecked()
-            bg = c['selection_bg'] if is_chk else 'transparent'
-            fg = c['accent'] if is_chk else c['text_secondary']
-            btn.setStyleSheet(f"""
-                QPushButton {{
-                    background-color: {bg};
-                    color: {fg};
-                    border: none;
-                    border-radius: 6px;
-                    padding: 8px 12px;
-                    text-align: left;
-                    font-weight: {'bold' if is_chk else 'normal'};
-                }}
-                QPushButton:hover {{ background-color: {c['bg_elevated']}; color: {c['text_primary']}; }}
-            """)
 
         for btn in self.tab_buttons:
             is_chk = btn.isChecked()
@@ -467,6 +533,18 @@ class VoiceStudioView(QWidget):
             }}
             QLineEdit:focus {{ border: 1px solid {c['accent']}; }}
         """)
+        for combo in (self.provider_filter, self.language_filter, self.gender_filter):
+            combo.setStyleSheet(f"""
+                QComboBox {{
+                    background-color: {c['bg_elevated']}; color: {c['text_primary']};
+                    border: 1px solid {c['border']}; border-radius: 6px; padding: 6px;
+                }}
+                QComboBox::drop-down {{ border: none; }}
+            """)
+        self.lbl_count.setStyleSheet(
+            f"font-size: 11px; color: {c['text_secondary']}; background: transparent;")
+        self.lbl_library_hint.setStyleSheet(
+            f"font-size: 11px; color: {c['text_secondary']}; background: transparent;")
 
         self.design_text.setStyleSheet(f"""
             QTextEdit {{

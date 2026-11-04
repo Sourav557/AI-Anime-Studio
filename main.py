@@ -419,6 +419,26 @@ class MainWindow(QMainWindow):
         self.transition_to_main_editor()
         self.switch_tab(7)
 
+    def on_voice_selected(self, voice):
+        if not voice:
+            return
+        self.project.settings["voice"] = voice.get("id", "")
+        self.project.settings["tts_provider"] = str(
+            voice.get("provider", "edge")).lower()
+        profile = dict(self.project.settings.get("voice_profile") or {})
+        profile["voice"] = voice.get("id", "")
+        profile["provider"] = self.project.settings["tts_provider"]
+        profile.setdefault("rate", self.project.settings.get("voice_rate", "-4%"))
+        profile.setdefault("pitch", self.project.settings.get("voice_pitch", "+0Hz"))
+        profile.setdefault("style", "documentary")
+        self.project.settings["voice_profile"] = profile
+        if hasattr(self, "input_voice"):
+            self.input_voice.setText(voice.get("id", ""))
+        save_project(self.project, self.project_path)
+        self.statusbar.showMessage(
+            f"Voice set to {voice.get('name', voice.get('id'))} "
+            f"({voice.get('language', 'English')}).")
+
     def on_home_help(self):
         QMessageBox.information(
             self,
@@ -978,7 +998,8 @@ class MainWindow(QMainWindow):
             "Voice Studio",
             "Audition voices, compare candidates, and lock the narrator.")
         voice_layout.addWidget(voice_header)
-        self.page_voice = VoiceStudioView(theme=self.current_theme)
+        self.page_voice = VoiceStudioView(project=self.project, theme=self.current_theme)
+        self.page_voice.voiceSelected.connect(self.on_voice_selected)
         voice_layout.addWidget(self.page_voice, 1)
         self.stack.addWidget(voice_page)
 

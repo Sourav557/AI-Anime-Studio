@@ -5,7 +5,9 @@ import os
 from typing import Any, Dict, List, Optional
 
 from core.ai.base import LLMProvider
-from core.audio.tts_edge import EdgeTTSEngine
+from core.audio.mastering import master_audio
+from core.audio.tts_factory import build_tts_engine
+from core.audio.voice_profile import apply_pronunciation, get_voice_profile
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Project, Segment
 
@@ -20,10 +22,14 @@ async def process_segment_audio_and_timing(
     if not os.path.exists(output_audio_dir):
         os.makedirs(output_audio_dir, exist_ok=True)
 
-    tts = EdgeTTSEngine()
-    voice = project.settings.get("voice", "en-US-AndrewNeural")
-    rate = project.settings.get("voice_rate", "-4%")
-    pitch = project.settings.get("voice_pitch", "+0Hz")
+    tts = build_tts_engine(project)
+    profile = get_voice_profile(project)
+    voice = profile.get("voice", "en-US-AndrewNeural")
+    rate = profile.get("rate", "-4%")
+    pitch = profile.get("pitch", "+0Hz")
+    style = profile.get("style", "documentary")
+    pronunciation = profile.get("pronunciation") or {}
+    master = bool(profile.get("master", True))
     results = []
 
     for seg in project.segments:
@@ -35,8 +41,10 @@ async def process_segment_audio_and_timing(
         narration = seg.narration or "Scene narration placeholder."
 
         # Synthesize audio
+        spoken_text = apply_pronunciation(narration, pronunciation)
         audio_duration = await tts.synthesize(
-            narration, audio_path, voice=voice, rate=rate, pitch=pitch)
+            spoken_text, audio_path, voice=voice, rate=rate,
+            pitch=pitch, style=style)
         strategy = "normal"
 
         # Check if audio is longer than clip
@@ -68,7 +76,14 @@ async def process_segment_audio_and_timing(
                 seg.visual.end = seg.visual.start + audio_duration
                 clip_duration = audio_duration
 
-        seg.audio.file = audio_path
+        final_path = audio_path
+        if master:
+            final_path = os.path.join(
+                output_audio_dir, f"segment_{seg.id}_master.wav")
+            master_audio(audio_path, final_path)
+            audio_duration = float(probe(final_path).get("duration", audio_duration))
+
+        seg.audio.file = final_path
         seg.audio.duration = round(audio_duration, 3)
 
         results.append({

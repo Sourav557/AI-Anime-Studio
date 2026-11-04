@@ -1,0 +1,33 @@
+"""Build a licensed TTS engine from project settings or environment."""
+from __future__ import annotations
+
+import os
+
+from core.audio.tts_azure import AzureTTSEngine
+from core.audio.tts_edge import EdgeTTSEngine
+from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
+from core.project import Project
+
+
+def build_tts_engine(project: Project):
+    profile = project.settings.get("voice_profile") or {}
+    provider = str(project.settings.get("tts_provider")
+                   or profile.get("provider") or "edge").lower()
+    if provider in ("edge", "edge-tts", "edgetts"):
+        return EdgeTTSEngine()
+    if provider == "azure":
+        key = (project.settings.get("azure_speech_key")
+               or os.environ.get("AZURE_SPEECH_KEY"))
+        region = (project.settings.get("azure_speech_region")
+                  or os.environ.get("AZURE_SPEECH_REGION"))
+        if not key or not region:
+            raise ValueError(
+                "Azure TTS requires AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.")
+        return AzureTTSEngine(key, region)
+    if provider in ("elevenlabs", "eleven-labs", "11labs"):
+        key = (project.settings.get("elevenlabs_key")
+               or os.environ.get("ELEVENLABS_API_KEY"))
+        if not key:
+            raise ValueError("ElevenLabs TTS requires ELEVENLABS_API_KEY.")
+        return ElevenLabsTTSEngine(key)
+    raise ValueError(f"Unknown TTS provider: {provider}")

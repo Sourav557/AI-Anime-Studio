@@ -76,6 +76,8 @@ class EditorMenuBar(QMenuBar):
         script_menu = self.addMenu("Script")
         self._action(script_menu, "script.analyze", "Ingest && Analyze Source")
         self._action(script_menu, "script.brief", "Generate Story Brief")
+        self._action(script_menu, "script.bible", "Edit Story Bible")
+        self._action(script_menu, "script.facts", "Extract Scene Facts")
         self._action(script_menu, "script.write", "Write Narration")
         self._action(script_menu, "script.rewrite", "Rewrite Selected Narration")
         script_menu.addSeparator()
@@ -84,6 +86,7 @@ class EditorMenuBar(QMenuBar):
         self._action(script_menu, "script.export", "Export Review Data")
         script_menu.addSeparator()
         self._action(script_menu, "script.validate", "Recheck Script")
+        self._action(script_menu, "script.critic", "Critique Script")
         self._action(script_menu, "script.approve", "Approve Script", "Ctrl+Return")
 
         project_menu = self.addMenu("Project")

@@ -11,6 +11,10 @@ Context:
 - Story brief:
 {story_outline}
 - Story so far: {story_so_far}
+- Story bible:
+{story_bible}
+- Scene facts:
+{scene_facts}
 - Cast: {cast}
 - Characters in this beat: {characters}
 - Scene analysis: {analysis}

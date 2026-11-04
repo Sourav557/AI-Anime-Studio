@@ -1,0 +1,28 @@
+You are a professional story bible editor for a narrated anime/comic recap channel.
+
+Build a compact but production-useful story bible from this project.
+
+Project: {project}
+Goal: {goal}
+Audience: {audience}
+Tone: {tone}
+Cast: {cast}
+
+Analyzed beats:
+{beats}
+
+Return ONLY a valid JSON object with these keys:
+- "premise": one sentence
+- "audience": one sentence
+- "tone": one sentence
+- "pov": point of view and tense
+- "characters": array of objects with name, role, goal, conflict
+- "relationships": array of strings
+- "terminology": array of important names, powers, places and pronunciations if known
+- "continuity": array of facts that must remain consistent
+- "banned_phrases": array of generic phrases this channel should avoid
+
+Rules:
+- Do not invent major plot facts.
+- Keep each array short and specific.
+- This bible will be supplied to the narration writer.

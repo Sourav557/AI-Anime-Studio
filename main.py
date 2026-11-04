@@ -26,6 +26,9 @@ from core.ai.script import (
     DEFAULT_MODELS, _clean_narration, generate_segment_narration, generate_story_outline,
     get_provider, rewrite_segment_narration,
 )
+from core.ai.story_bible import generate_story_bible
+from core.ai.scene_facts import generate_scene_facts
+from core.ai.script_critic import critique_script
 from core.ingest_sources import ingest_project_sources
 from core.perception.dataset import default_dataset_path, export_project_dataset
 from core.audio.mixer import process_segment_audio_and_timing
@@ -48,6 +51,7 @@ from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
 from ui.components.script_studio import ScriptStudioView
 from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
+from ui.dialogs.story_bible import StoryBibleDialog
 
 VISION_MODEL_CHOICES = {
     "anthropic": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
@@ -157,6 +161,43 @@ class WorkerThread(QThread):
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit("Story brief generated")
+
+            elif self.task_type == "bible":
+                if not self.project.segments:
+                    ingest_project_sources(self.project, prog)
+                prog(15.0)
+                provider = get_provider(
+                    self.project.settings.get("llm", "mock"),
+                    model=self.project.settings.get("model"),
+                    base_url=self.project.settings.get("api_base_url"))
+                generate_story_bible(self.project, provider)
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit("Story bible generated")
+
+            elif self.task_type == "facts":
+                if not self.project.segments:
+                    ingest_project_sources(self.project, prog)
+                provider = get_provider(
+                    self.project.settings.get("llm", "mock"),
+                    model=self.project.settings.get("model"),
+                    base_url=self.project.settings.get("api_base_url"))
+                count = generate_scene_facts(self.project, provider, prog)
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit(f"Extracted structured facts for {count} scene(s)")
+
+            elif self.task_type == "critic":
+                if not self.project.segments:
+                    raise ValueError("No segments to critique.")
+                provider = get_provider(
+                    self.project.settings.get("llm", "mock"),
+                    model=self.project.settings.get("model"),
+                    base_url=self.project.settings.get("api_base_url"))
+                issues = critique_script(self.project, provider)
+                save_project(self.project, self.project_path)
+                prog(100.0)
+                self.finished.emit(f"Script critique found {len(issues)} issue(s)")
 
             elif self.task_type == "script":
                 if not self.project.segments:
@@ -562,6 +603,11 @@ class MainWindow(QMainWindow):
         self.script_view.importScriptRequested.connect(self.import_script)
         self.script_view.saveRequested.connect(self.save_script_project)
         self.script_view.exportRequested.connect(self.export_script_dataset)
+        self.script_view.storyBibleRequested.connect(self.open_story_bible)
+        self.script_view.sceneFactsRequested.connect(
+            lambda: self.start_pipeline("facts", stage_idx=1))
+        self.script_view.criticRequested.connect(
+            lambda: self.start_pipeline("critic", stage_idx=1))
         self.script_view.approved.connect(self.on_script_approved)
         s_layout.addWidget(self.script_view, 1)
         self.stack.addWidget(self.page_segments)
@@ -1273,6 +1319,15 @@ class MainWindow(QMainWindow):
         elif key == "script.brief":
             self.switch_tab(1)
             self.start_pipeline("outline", stage_idx=1)
+        elif key == "script.bible":
+            self.switch_tab(1)
+            self.open_story_bible()
+        elif key == "script.facts":
+            self.switch_tab(1)
+            self.start_pipeline("facts", stage_idx=1)
+        elif key == "script.critic":
+            self.switch_tab(1)
+            self.start_pipeline("critic", stage_idx=1)
         elif key == "script.write":
             self.switch_tab(1)
             self.start_pipeline("script", stage_idx=1)
@@ -1535,6 +1590,19 @@ class MainWindow(QMainWindow):
     def on_media_selected(self, path):
         self.statusbar.showMessage(f"Selected media: {path}")
 
+    def open_story_bible(self):
+        if not self.project.segments:
+            QMessageBox.information(
+                self, "Story bible", "Ingest the source before editing the story bible.")
+            return
+        dialog = StoryBibleDialog(
+            self.project, parent=self, theme=self.current_theme)
+        if dialog.exec() == QDialog.Accepted:
+            save_project(self.project, self.project_path)
+            if hasattr(self, "script_view"):
+                self.script_view.refresh()
+            self.statusbar.showMessage("Story bible saved")
+
     def import_script(self):
         if not self.project.segments:
             QMessageBox.information(
@@ -1657,6 +1725,8 @@ class MainWindow(QMainWindow):
         labels = {
             "long": "Full pipeline", "ingest": "Ingest source", "transcribe": "Transcribe audio",
             "analyze": "Analyze story beats", "outline": "Generate story brief",
+            "bible": "Generate story bible", "facts": "Extract scene facts",
+            "critic": "Critique script",
             "script": "Write narration", "rewrite": "Rewrite selected narration",
             "voice": "Generate voice", "render_only": "Render video",
             "shorts": "Generate shorts", "thumbnails": "Generate thumbnails", "seo": "Generate SEO",
@@ -1684,7 +1754,8 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage(msg)
         task = getattr(self.worker, "task_type", "") if self.worker else ""
         if stage_idx in self.stage_rail.items:
-            if stage_idx == 1 and task in ("analyze", "outline", "script", "rewrite") \
+            if stage_idx == 1 and task in (
+                    "analyze", "outline", "bible", "facts", "critic", "script", "rewrite") \
                     and not self.project.settings.get("script_approved"):
                 self.stage_rail.items[stage_idx].set_status("outdated", 80)
             else:

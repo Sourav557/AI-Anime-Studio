@@ -55,6 +55,25 @@ def test_script_studio_has_professional_menus(qapp):
     view.close()
 
 
+def test_editorial_menu_signals(qapp):
+    view = make_view(qapp)
+    bible, facts, critic = [], [], []
+    view.storyBibleRequested.connect(lambda: bible.append(True))
+    view.sceneFactsRequested.connect(lambda: facts.append(True))
+    view.criticRequested.connect(lambda: critic.append(True))
+
+    def trigger(menu, text):
+        next(action for action in menu.actions() if action.text() == text).trigger()
+
+    trigger(view.menu_generate.menu(), "Edit story bible…")
+    trigger(view.menu_generate.menu(), "Extract scene facts")
+    trigger(view.menu_review.menu(), "Critique script")
+    assert bible == [True]
+    assert facts == [True]
+    assert critic == [True]
+    view.close()
+
+
 def test_rows_metrics_and_inline_edit(qapp):
     view = make_view(qapp)
     assert view.table.rowCount() == 3

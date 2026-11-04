@@ -10,6 +10,8 @@ from core.ai.openai_provider import OpenAIProvider
 from core.ai.ollama_provider import OllamaProvider
 from core.perception.characters import character_summary
 from core.project import Audio, Project
+from core.ai.story_bible import story_bible_text
+from core.ai.scene_facts import facts_for_segment
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +41,32 @@ def _invalid_narration(text: str) -> bool:
 class MockLLMProvider(LLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         system = (system_prompt or "").lower()
+        if "story bible" in system:
+            return (
+                '{"premise": "A lone hero faces the arena.", '
+                '"audience": "Anime recap viewers", "tone": "Cinematic and tense", '
+                '"pov": "Third person, present tense", '
+                '"characters": [{"name": "Hero", "role": "protagonist", '
+                '"goal": "survive", "conflict": "hidden power"}], '
+                '"relationships": ["Hero and rival are opposites"], '
+                '"terminology": ["Arena"], "continuity": ["The hero entered the arena"], '
+                '"banned_phrases": ["in this video"]}'
+            )
+        if "scene fact" in system:
+            return (
+                '{"action": "The hero enters the arena.", "characters": ["Hero"], '
+                '"intent": "survive", "conflict": "a hidden opponent", '
+                '"turn": "the hero commits", "emotion": "determination", '
+                '"location": "Arena", "continuity": ["The hero arrived"], '
+                '"importance": 0.7}'
+            )
+        if "recap script editor" in system:
+            return (
+                '{"summary": "The draft is clear but needs sharper causality.", '
+                '"issues": [{"segment": 1, "severity": "warning", '
+                '"issue": "The opening is generic.", '
+                '"fix": "Start with the arena threat."}]}'
+            )
         if "story editor" in system:
             return (
                 "STORY GOAL: A lone hero faces the arena and discovers the cost of winning.\n"
@@ -114,6 +142,7 @@ def generate_story_outline(project: Project, provider: LLMProvider) -> str:
         tone=project.settings.get("tone", "Energetic, cinematic recap"),
         target_minutes=max(1, round(target_seconds / 60)),
         cast=f"{project.cast or 'Not specified'} | {character_summary(project)}",
+        story_bible=story_bible_text(project),
         beats=beats,
     )
     outline = provider.generate_text(
@@ -149,6 +178,8 @@ def generate_segment_narration(
             word_budget=word_budget,
             max_words=max_words,
             story_outline=project.settings.get("story_outline") or "No story brief generated yet.",
+            story_bible=story_bible_text(project),
+            scene_facts=facts_for_segment(seg) or "No structured facts yet.",
             story_so_far=story_so_far,
             cast=cast_str,
             characters=", ".join(seg.characters) or "Not identified",

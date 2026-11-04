@@ -8,6 +8,9 @@ Tone: {tone}
 Target runtime: {target_minutes} minutes
 Cast: {cast}
 
+Story bible:
+{story_bible}
+
 Analyzed beats:
 {beats}
 

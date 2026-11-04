@@ -1,0 +1,26 @@
+You extract structured facts for a professional recap script.
+
+Given the scene analysis and dialogue, return ONLY a valid JSON object:
+- "action": what physically happens, in one or two sentences
+- "characters": array of names visible or speaking
+- "intent": what the main character wants in this beat
+- "conflict": the obstacle or tension
+- "turn": what changes by the end of the beat
+- "emotion": dominant emotion
+- "location": where it happens
+- "continuity": array of facts to remember later
+- "importance": number from 0.0 to 1.0
+
+Scene analysis:
+{analysis}
+
+Dialogue:
+{dialogue}
+
+Story outline:
+{outline}
+
+Rules:
+- Do not invent facts not supported by the analysis.
+- Keep it concise.
+- Return JSON only.

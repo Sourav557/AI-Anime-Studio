@@ -32,6 +32,9 @@ class ScriptStudioView(QWidget):
     importScriptRequested = Signal()
     saveRequested = Signal()
     exportRequested = Signal()
+    storyBibleRequested = Signal()
+    sceneFactsRequested = Signal()
+    criticRequested = Signal()
     approved = Signal()
 
     def __init__(self, project, theme="dark", parent=None):
@@ -81,6 +84,10 @@ class ScriptStudioView(QWidget):
                           lambda: self.scriptRequested.emit())
         self._menu_action(self.menu_generate.menu(), "Rewrite selected",
                           self.rewrite_selected)
+        self._menu_action(self.menu_generate.menu(), "Edit story bible…",
+                          lambda: self.storyBibleRequested.emit())
+        self._menu_action(self.menu_generate.menu(), "Extract scene facts",
+                          lambda: self.sceneFactsRequested.emit())
         self.menu_edit = self._menu_button("Edit", menu_row)
         self._menu_action(self.menu_edit.menu(), "Undo narration edit", self.undo)
         self._menu_action(self.menu_edit.menu(), "Redo narration edit", self.redo)
@@ -95,6 +102,8 @@ class ScriptStudioView(QWidget):
                           self.delete_selected)
         self.menu_review = self._menu_button("Review", menu_row)
         self._menu_action(self.menu_review.menu(), "Recheck script", self.refresh)
+        self._menu_action(self.menu_review.menu(), "Critique script",
+                          lambda: self.criticRequested.emit())
         self._menu_action(self.menu_review.menu(), "Approve script", self.approve)
         menu_row.addStretch()
         self.script_mode = QLabel("PROFESSIONAL SCRIPT")
@@ -446,8 +455,17 @@ class ScriptStudioView(QWidget):
                 item.setForeground(QColor(t["danger"] if issue.severity == "error" else t["warning"]))
                 item.setToolTip(issue.message)
                 self.issues.addItem(item)
+        critique = self.project.settings.get("script_critique") or {}
+        for issue in critique.get("issues", [])[:10]:
+            item = QListWidgetItem(
+                f"Critic · segment {issue.get('segment', '?')} · {issue.get('issue', '')}")
+            item.setForeground(QColor(
+                TOKENS.get(self.theme_name, TOKENS["dark"])[
+                    "danger" if issue.get("severity") == "error" else "warning"]))
+            item.setToolTip(issue.get("fix", ""))
+            self.issues.addItem(item)
         errors = len(blocking_issues(issues))
-        checks = len(issues)
+        checks = len(issues) + len(critique.get("issues", []))
         self.metric_issues.value_label.setText(
             f"{errors} blocking" if errors
             else f"{checks} check" + ("" if checks == 1 else "s"))

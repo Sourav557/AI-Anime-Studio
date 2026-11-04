@@ -56,8 +56,8 @@ def generate_comic_captions(
     words = (narration or "").split()
     if not words or duration <= 0:
         return ""
-    font_size = max(34, int(height * 0.045))
-    margin_v = max(90, int(height * 0.14))
+    font_size = max(32, int(height * 0.032))
+    margin_v = max(90, int(height * 0.12))
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {width}
@@ -78,7 +78,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         cs = int((seconds - int(seconds)) * 100)
         return f"{h:d}:{m:02d}:{s:02d}.{cs:02d}"
 
-    chunk_size = 4
+    chunk_size = 3
     total = len(words)
     events = []
     for start_index in range(0, total, chunk_size):

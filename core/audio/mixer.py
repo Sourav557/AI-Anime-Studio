@@ -21,7 +21,9 @@ async def process_segment_audio_and_timing(
         os.makedirs(output_audio_dir, exist_ok=True)
 
     tts = EdgeTTSEngine()
-    voice = project.settings.get("voice", "en-US-ChristopherNeural")
+    voice = project.settings.get("voice", "en-US-AndrewNeural")
+    rate = project.settings.get("voice_rate", "-4%")
+    pitch = project.settings.get("voice_pitch", "+0Hz")
     results = []
 
     for seg in project.segments:
@@ -33,7 +35,8 @@ async def process_segment_audio_and_timing(
         narration = seg.narration or "Scene narration placeholder."
 
         # Synthesize audio
-        audio_duration = await tts.synthesize(narration, audio_path, voice=voice)
+        audio_duration = await tts.synthesize(
+            narration, audio_path, voice=voice, rate=rate, pitch=pitch)
         strategy = "normal"
 
         # Check if audio is longer than clip

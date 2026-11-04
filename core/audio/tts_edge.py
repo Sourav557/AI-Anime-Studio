@@ -6,12 +6,20 @@ from core.audio.tts_base import TTSEngine
 from core.ffmpeg_utils import probe
 
 class EdgeTTSEngine(TTSEngine):
-    async def synthesize(self, text: str, output_path: str, voice: str = "en-US-ChristopherNeural") -> float:
+    async def synthesize(
+        self,
+        text: str,
+        output_path: str,
+        voice: str = "en-US-AndrewNeural",
+        rate: str = "-4%",
+        pitch: str = "+0Hz",
+    ) -> float:
         if not text.strip():
             # Create a silent short audio or empty wav
             text = "..."
 
-        communicate = edge_tts.Communicate(text, voice)
+        communicate = edge_tts.Communicate(
+            text, voice, rate=rate, pitch=pitch)
         await communicate.save(output_path)
 
         if os.path.exists(output_path):

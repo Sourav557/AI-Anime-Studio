@@ -12,5 +12,8 @@ Rules:
 - Rewrite, do not explain your changes.
 - Keep the same story events and order.
 - Use a clear, professional recap voice unless the feedback asks for another tone.
+- Write natural spoken prose: varied sentence lengths, commas for breath,
+  at most one exclamation per three segments.
+- Avoid repeated adjectives and headline-style fragments.
 - Do not invent new plot events.
 - Write ONLY the replacement narration.

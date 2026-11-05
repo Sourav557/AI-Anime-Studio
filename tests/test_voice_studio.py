@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from core.audio.voice_catalog import LANGUAGE_CHOICES, VOICE_CATALOG, voices_for
 from core.project import Project
-from ui.components.voice_studio import VoiceStudioView
+from ui.components.voice_studio import VoiceCard, VoiceStudioView
 
 
 def test_catalog_is_multilingual_and_unique():
@@ -41,4 +41,19 @@ def test_voice_studio_filters_and_applies():
     assert project.settings["voice"] == "en-IN-PrabhatNeural"
     assert project.settings["tts_provider"] == "edge"
     assert messages
+    view.close()
+
+
+def test_voice_preview_can_stop():
+    app = QApplication.instance() or QApplication(sys.argv)
+    view = VoiceStudioView(project=Project())
+    view.provider_filter.setCurrentText("ElevenLabs")
+    app.processEvents()
+    assert view.voice_cards
+    card = view.voice_cards[0]
+    card.set_playing(True)
+    assert card.btn_play.text() == "■"
+    view.stop_preview()
+    assert not card.is_playing
+    assert card.btn_play.text() == "▶"
     view.close()

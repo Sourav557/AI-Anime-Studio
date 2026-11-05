@@ -50,6 +50,14 @@ VOICE_CATALOG: List[Dict[str, str]] = [
     {"id": "vi-VN-NamMinhNeural", "name": "Nam Minh", "locale": "vi-VN", "language": "Vietnamese", "gender": "Male", "style": "Narrative", "provider": "Edge"},
     {"id": "th-TH-PremwadeeNeural", "name": "Premwadee", "locale": "th-TH", "language": "Thai", "gender": "Female", "style": "Natural", "provider": "Edge"},
     {"id": "th-TH-NiwatNeural", "name": "Niwat", "locale": "th-TH", "language": "Thai", "gender": "Male", "style": "Narrative", "provider": "Edge"},
+    {"id": "en-US-AndrewMultilingualNeural", "name": "Andrew Multilingual", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Documentary", "provider": "Azure"},
+    {"id": "en-US-AvaMultilingualNeural", "name": "Ava Multilingual", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Natural", "provider": "Azure"},
+    {"id": "en-US-EmmaMultilingualNeural", "name": "Emma Multilingual", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Warm", "provider": "Azure"},
+    {"id": "en-US-BrianMultilingualNeural", "name": "Brian Multilingual", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Conversational", "provider": "Azure"},
+    {"id": "21m00Tcm4TlvDq8ikWAM", "name": "Rachel (ElevenLabs)", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Narrative", "provider": "ElevenLabs"},
+    {"id": "pNInz6obpgDQGcFmaJgB", "name": "Adam (ElevenLabs)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Deep narration", "provider": "ElevenLabs"},
+    {"id": "EXAVITQu4vr4xnSDxMaL", "name": "Bella (ElevenLabs)", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Expressive", "provider": "ElevenLabs"},
+    {"id": "TxGEqnHWrfWFTfGW9XjX", "name": "Josh (ElevenLabs)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Conversational", "provider": "ElevenLabs"},
 ]
 
 LANGUAGE_CHOICES = ["All languages"] + sorted(

@@ -15,7 +15,9 @@ from PySide6.QtWidgets import (
     QTextEdit, QVBoxLayout, QWidget,
 )
 
+from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
+from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
 from core.audio.voice_catalog import LANGUAGE_CHOICES, VOICE_CATALOG, voices_for
 from core.ffmpeg_utils import run_ffmpeg
 from ui.theme.tokens import TOKENS
@@ -23,12 +25,14 @@ from ui.theme.tokens import TOKENS
 class VoiceCard(QWidget):
     selected = Signal(object)
     playClicked = Signal(object)
+    stopRequested = Signal(object)
 
     def __init__(self, voice_data, theme="dark", parent=None):
         super().__init__(parent)
         self.voice_data = voice_data
         self.theme_name = theme
         self.is_selected = False
+        self.is_playing = False
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(92)
         self.init_ui()
@@ -40,7 +44,8 @@ class VoiceCard(QWidget):
 
         self.btn_play = QPushButton("▶")
         self.btn_play.setFixedSize(40, 40)
-        self.btn_play.clicked.connect(lambda: self.playClicked.emit(self.voice_data))
+        self.btn_play.setToolTip("Preview voice")
+        self.btn_play.clicked.connect(self._toggle_preview)
         self.layout.addWidget(self.btn_play)
 
         info_layout = QVBoxLayout()
@@ -108,6 +113,17 @@ class VoiceCard(QWidget):
             background-color: {c['selection_bg']}; padding: 3px 8px; border-radius: 4px; border: none;
         """)
 
+    def _toggle_preview(self):
+        if self.is_playing:
+            self.stopRequested.emit(self.voice_data)
+        else:
+            self.playClicked.emit(self.voice_data)
+
+    def set_playing(self, playing: bool):
+        self.is_playing = playing
+        self.btn_play.setText("■" if playing else "▶")
+        self.btn_play.setToolTip("Stop preview" if playing else "Preview voice")
+
     def set_selected(self, selected: bool):
         self.is_selected = selected
         self.update_theme(self.theme_name)
@@ -156,6 +172,8 @@ class VoiceStudioView(QWidget):
         self.theme_name = theme
         self.selected_voice = None
         self._sound = QSoundEffect(self)
+        self._sound.playingChanged.connect(self._on_playing_changed)
+        self._playing_voice_id = None
         self.init_ui()
 
     def init_ui(self):
@@ -180,7 +198,7 @@ class VoiceStudioView(QWidget):
         f_layout.setSpacing(6)
         f_layout.addWidget(QLabel("Provider"))
         self.provider_filter = QComboBox()
-        self.provider_filter.addItems(["All providers", "Edge"])
+        self.provider_filter.addItems(["All providers", "Edge", "Azure", "ElevenLabs"])
         self.provider_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.provider_filter)
         f_layout.addWidget(QLabel("Language"))
@@ -330,6 +348,10 @@ class VoiceStudioView(QWidget):
         self.btn_use_cast.setProperty("primary", "true")
         self.btn_use_cast.clicked.connect(self._apply_selected_voice)
         insp_c_layout.addWidget(self.btn_use_cast)
+        self.btn_stop_preview = QPushButton("Stop preview")
+        self.btn_stop_preview.setEnabled(False)
+        self.btn_stop_preview.clicked.connect(self.stop_preview)
+        insp_c_layout.addWidget(self.btn_stop_preview)
         insp_c_layout.addStretch()
 
         c3_layout.addWidget(self.insp_content)
@@ -395,6 +417,7 @@ class VoiceStudioView(QWidget):
             card = VoiceCard(v, theme=self.theme_name)
             card.selected.connect(self.on_voice_selected)
             card.playClicked.connect(self.play_voice_sample)
+            card.stopRequested.connect(self.stop_preview)
             self.voices_layout.addWidget(card)
             self.voice_cards.append(card)
         self.voices_layout.addStretch()
@@ -408,8 +431,47 @@ class VoiceStudioView(QWidget):
         if voices:
             self.on_voice_selected(voices[0], emit=False)
 
+    def _preview_engine(self, voice_data):
+        provider = str(voice_data.get("provider", "Edge")).lower()
+        if provider == "azure":
+            key = (self.project.settings.get("azure_speech_key")
+                   if self.project else None) or os.environ.get("AZURE_SPEECH_KEY")
+            region = (self.project.settings.get("azure_speech_region")
+                      if self.project else None) or os.environ.get("AZURE_SPEECH_REGION")
+            if not key or not region:
+                raise ValueError(
+                    "Azure preview needs AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.")
+            return AzureTTSEngine(key, region)
+        if provider == "elevenlabs":
+            key = (self.project.settings.get("elevenlabs_key")
+                   if self.project else None) or os.environ.get("ELEVENLABS_API_KEY")
+            if not key:
+                raise ValueError("ElevenLabs preview needs ELEVENLABS_API_KEY.")
+            return ElevenLabsTTSEngine(key)
+        return EdgeTTSEngine()
+
+    def _on_playing_changed(self):
+        if not self._sound.isPlaying():
+            self._playing_voice_id = None
+            for card in self.voice_cards:
+                card.set_playing(False)
+            if hasattr(self, "btn_stop_preview"):
+                self.btn_stop_preview.setEnabled(False)
+
+    def stop_preview(self, *_args):
+        self._sound.stop()
+        self._playing_voice_id = None
+        for card in self.voice_cards:
+            card.set_playing(False)
+        if hasattr(self, "btn_stop_preview"):
+            self.btn_stop_preview.setEnabled(False)
+
     def play_voice_sample(self, voice_data):
         voice_id = voice_data.get("id", "en-US-AndrewNeural")
+        if self._sound.isPlaying() and self._playing_voice_id == voice_id:
+            self.stop_preview()
+            return
+        self.stop_preview()
         os.makedirs("qa_voice_previews", exist_ok=True)
         mp3_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.mp3"
         wav_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.wav"
@@ -417,14 +479,20 @@ class VoiceStudioView(QWidget):
             "This is a preview of the selected narrator voice. "
             "The tone should feel natural, grounded and easy to listen to.")
         try:
-            engine = EdgeTTSEngine()
+            engine = self._preview_engine(voice_data)
             asyncio.run(engine.synthesize(
-                text, mp3_path, voice=voice_id, rate="-4%", pitch="+0Hz"))
+                text, mp3_path, voice=voice_id, rate="-4%", pitch="+0Hz",
+                style=voice_data.get("style", "documentary").lower()))
             run_ffmpeg(["-i", mp3_path, "-ar", "48000", "-ac", "1", "-y", wav_path])
+            self._playing_voice_id = voice_id
+            for card in self.voice_cards:
+                card.set_playing(card.voice_data.get("id") == voice_id)
+            self.btn_stop_preview.setEnabled(True)
             self._sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
             self._sound.setVolume(0.9)
             self._sound.play()
         except Exception as exc:
+            self.stop_preview()
             QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {exc}")
 
     def _apply_selected_voice(self):

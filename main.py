@@ -967,6 +967,16 @@ class MainWindow(QMainWindow):
         kc_note.setObjectName("muted")
         kc_note.setWordWrap(True)
         kc_layout.addWidget(kc_note)
+        kc_layout.addWidget(QLabel("Azure Speech key"))
+        self.input_azure_key = QLineEdit(
+            self.project.settings.get("azure_speech_key", ""))
+        self.input_azure_key.setEchoMode(QLineEdit.Password)
+        kc_layout.addWidget(self.input_azure_key)
+        kc_layout.addWidget(QLabel("Azure Speech region"))
+        self.input_azure_region = QLineEdit(
+            self.project.settings.get("azure_speech_region", ""))
+        self.input_azure_region.setPlaceholderText("eastus")
+        kc_layout.addWidget(self.input_azure_region)
         kc_layout.addWidget(QLabel("ElevenLabs API key"))
         self.input_eleven = QLineEdit(self.project.settings.get("elevenlabs_key", ""))
         self.input_eleven.setEchoMode(QLineEdit.Password)
@@ -1949,9 +1959,14 @@ class MainWindow(QMainWindow):
         self.project.settings["aspect_ratio"] = aspect
         self.project.settings["fps"] = self.combo_fps.currentData()
         self.project.settings["language"] = self.combo_language.currentData()
+        self.project.settings["azure_speech_key"] = self.input_azure_key.text().strip()
+        self.project.settings["azure_speech_region"] = self.input_azure_region.text().strip()
         self.project.settings["elevenlabs_key"] = self.input_eleven.text()
         self.project.settings["openai_key"] = self.input_openai.text()
         save_project(self.project, self.project_path)
+        if hasattr(self, "page_voice"):
+            self.page_voice.project = self.project
+            self.page_voice.refresh_voices()
         self.statusbar.showMessage("Settings saved")
         self.top_bar.set_status("Saved")
 

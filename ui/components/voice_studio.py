@@ -177,10 +177,15 @@ class VoiceStudioView(QWidget):
         self.project = project
         self.theme_name = theme
         self.selected_voice = None
-        self._sound = QSoundEffect(self)
-        self._sound.playingChanged.connect(self._on_playing_changed)
+        self._sound = None
         self._playing_voice_id = None
         self.init_ui()
+
+    def _ensure_sound(self):
+        if self._sound is None:
+            self._sound = QSoundEffect(self)
+            self._sound.playingChanged.connect(self._on_playing_changed)
+        return self._sound
 
     def init_ui(self):
         main_layout = QHBoxLayout(self)
@@ -489,7 +494,7 @@ class VoiceStudioView(QWidget):
         return EdgeTTSEngine()
 
     def _on_playing_changed(self):
-        if not self._sound.isPlaying():
+        if self._sound is not None and not self._sound.isPlaying():
             self._playing_voice_id = None
             for card in self.voice_cards:
                 card.set_playing(False)
@@ -497,7 +502,8 @@ class VoiceStudioView(QWidget):
                 self.btn_stop_preview.setEnabled(False)
 
     def stop_preview(self, *_args):
-        self._sound.stop()
+        if self._sound is not None:
+            self._sound.stop()
         self._playing_voice_id = None
         for card in self.voice_cards:
             card.set_playing(False)
@@ -511,7 +517,7 @@ class VoiceStudioView(QWidget):
                 self, "Provider not configured",
                 f"{voice_data.get('provider')} needs an API key before it can preview.")
             return
-        if self._sound.isPlaying() and self._playing_voice_id == voice_id:
+        if self._sound is not None and self._sound.isPlaying() and self._playing_voice_id == voice_id:
             self.stop_preview()
             return
         self.stop_preview()
@@ -529,9 +535,10 @@ class VoiceStudioView(QWidget):
             for card in self.voice_cards:
                 card.set_playing(card.voice_data.get("id") == voice_id)
             self.btn_stop_preview.setEnabled(True)
-            self._sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
-            self._sound.setVolume(0.9)
-            self._sound.play()
+            sound = self._ensure_sound()
+            sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
+            sound.setVolume(0.9)
+            sound.play()
         except Exception as exc:
             self.stop_preview()
             QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {exc}")

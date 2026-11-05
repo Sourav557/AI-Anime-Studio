@@ -65,6 +65,34 @@ LANGUAGE_CHOICES = ["All languages"] + sorted(
     key=lambda value: value.lower(),
 )
 
+_SAMPLES = {
+    "English (US)": "Hello. This is a short natural voice test for the recap.",
+    "English (UK)": "Hello. This is a short natural voice test for the recap.",
+    "English (AU)": "Hello. This is a short natural voice test for the recap.",
+    "English (India)": "Hello. This is a short natural voice test for the recap.",
+    "Hindi": "नमस्ते। यह एक छोटा आवाज़ परीक्षण है।",
+    "Spanish (Spain)": "Hola. Esta es una breve prueba de voz.",
+    "Spanish (Mexico)": "Hola. Esta es una breve prueba de voz.",
+    "French": "Bonjour. Ceci est un court test de voix.",
+    "German": "Hallo. Dies ist ein kurzer Stimmentest.",
+    "Italian": "Ciao. Questo è un breve test vocale.",
+    "Portuguese (Brazil)": "Olá. Este é um breve teste de voz.",
+    "Japanese": "こんにちは。これは短い音声テストです。",
+    "Korean": "안녕하세요. 짧은 음성 테스트입니다.",
+    "Chinese (Mandarin)": "你好。这是一段简短的语音测试。",
+    "Russian": "Привет. Это короткая проверка голоса.",
+    "Arabic": "مرحباً. هذا اختبار صوتي قصير.",
+    "Turkish": "Merhaba. Bu kısa bir ses testidir.",
+    "Indonesian": "Halo. Ini adalah tes suara singkat.",
+    "Vietnamese": "Xin chào. Đây là một bài kiểm tra giọng nói ngắn.",
+    "Thai": "สวัสดี นี่คือการทดสอบเสียงสั้น ๆ",
+}
+
+
+def sample_text(voice: Dict[str, str]) -> str:
+    return _SAMPLES.get(voice.get("language", ""),
+                       "Hello. This is a short voice test.")
+
 
 def voices_for(language: str = "All languages", gender: str = "All genders",
                query: str = "", provider: str = "All providers") -> List[Dict[str, str]]:

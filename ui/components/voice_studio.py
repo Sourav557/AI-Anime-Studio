@@ -18,7 +18,9 @@ from PySide6.QtWidgets import (
 from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
 from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
-from core.audio.voice_catalog import LANGUAGE_CHOICES, VOICE_CATALOG, voices_for
+from core.audio.voice_catalog import (
+    LANGUAGE_CHOICES, VOICE_CATALOG, sample_text, voices_for,
+)
 from core.ffmpeg_utils import run_ffmpeg
 from ui.theme.tokens import TOKENS
 
@@ -27,15 +29,19 @@ class VoiceCard(QWidget):
     playClicked = Signal(object)
     stopRequested = Signal(object)
 
-    def __init__(self, voice_data, theme="dark", parent=None):
+    def __init__(self, voice_data, theme="dark", parent=None, playable=True):
         super().__init__(parent)
         self.voice_data = voice_data
         self.theme_name = theme
         self.is_selected = False
         self.is_playing = False
+        self.playable = playable
         self.setCursor(Qt.PointingHandCursor)
         self.setFixedHeight(92)
         self.init_ui()
+        self.btn_play.setEnabled(playable)
+        if not playable:
+            self.btn_play.setToolTip("API key required for this provider")
 
     def init_ui(self):
         self.layout = QHBoxLayout(self)
@@ -214,6 +220,10 @@ class VoiceStudioView(QWidget):
         self.lbl_count = QLabel("")
         self.lbl_count.setObjectName("fieldHint")
         f_layout.addWidget(self.lbl_count)
+        self.provider_status = QLabel("")
+        self.provider_status.setObjectName("fieldHint")
+        self.provider_status.setWordWrap(True)
+        f_layout.addWidget(self.provider_status)
 
         c1_layout.addLayout(f_layout)
         c1_layout.addStretch()
@@ -405,6 +415,28 @@ class VoiceStudioView(QWidget):
         self.populate_voices(filtered)
         if hasattr(self, "lbl_count"):
             self.lbl_count.setText(f"{len(filtered)} voice(s)")
+        if hasattr(self, "provider_status"):
+            edge = "ready"
+            azure = "ready" if self._provider_ready("Azure") else "key required"
+            eleven = "ready" if self._provider_ready("ElevenLabs") else "key required"
+            self.provider_status.setText(
+                f"Edge: {edge} · Azure: {azure} · ElevenLabs: {eleven}")
+
+    def _provider_ready(self, provider):
+        provider = (provider or "").lower()
+        if provider in ("", "edge", "edge-tts"):
+            return True
+        if provider == "azure":
+            key = (self.project.settings.get("azure_speech_key")
+                   if self.project else None) or os.environ.get("AZURE_SPEECH_KEY")
+            region = (self.project.settings.get("azure_speech_region")
+                      if self.project else None) or os.environ.get("AZURE_SPEECH_REGION")
+            return bool(key and region)
+        if provider == "elevenlabs":
+            key = (self.project.settings.get("elevenlabs_key")
+                   if self.project else None) or os.environ.get("ELEVENLABS_API_KEY")
+            return bool(key)
+        return False
 
     def populate_voices(self, voices):
         while self.voices_layout.count():
@@ -414,7 +446,9 @@ class VoiceStudioView(QWidget):
 
         self.voice_cards = []
         for v in voices:
-            card = VoiceCard(v, theme=self.theme_name)
+            card = VoiceCard(
+                v, theme=self.theme_name,
+                playable=self._provider_ready(v.get("provider", "Edge")))
             card.selected.connect(self.on_voice_selected)
             card.playClicked.connect(self.play_voice_sample)
             card.stopRequested.connect(self.stop_preview)
@@ -433,6 +467,10 @@ class VoiceStudioView(QWidget):
 
     def _preview_engine(self, voice_data):
         provider = str(voice_data.get("provider", "Edge")).lower()
+        if not self._provider_ready(provider):
+            raise ValueError(
+                f"{voice_data.get('provider')} preview requires an API key. "
+                "Configure it in Settings or environment.")
         if provider == "azure":
             key = (self.project.settings.get("azure_speech_key")
                    if self.project else None) or os.environ.get("AZURE_SPEECH_KEY")
@@ -468,6 +506,11 @@ class VoiceStudioView(QWidget):
 
     def play_voice_sample(self, voice_data):
         voice_id = voice_data.get("id", "en-US-AndrewNeural")
+        if not self._provider_ready(voice_data.get("provider", "Edge")):
+            QMessageBox.information(
+                self, "Provider not configured",
+                f"{voice_data.get('provider')} needs an API key before it can preview.")
+            return
         if self._sound.isPlaying() and self._playing_voice_id == voice_id:
             self.stop_preview()
             return
@@ -475,9 +518,7 @@ class VoiceStudioView(QWidget):
         os.makedirs("qa_voice_previews", exist_ok=True)
         mp3_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.mp3"
         wav_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.wav"
-        text = (
-            "This is a preview of the selected narrator voice. "
-            "The tone should feel natural, grounded and easy to listen to.")
+        text = sample_text(voice_data)
         try:
             engine = self._preview_engine(voice_data)
             asyncio.run(engine.synthesize(
@@ -498,6 +539,12 @@ class VoiceStudioView(QWidget):
     def _apply_selected_voice(self):
         if not self.selected_voice:
             QMessageBox.information(self, "Voice", "Select a voice first.")
+            return
+        if not self._provider_ready(self.selected_voice.get("provider", "Edge")):
+            QMessageBox.information(
+                self, "Provider not configured",
+                f"{self.selected_voice.get('provider')} requires an API key "
+                "before it can be used for generation.")
             return
         if self.project is not None:
             self.project.settings["voice"] = self.selected_voice["id"]
@@ -535,13 +582,16 @@ class VoiceStudioView(QWidget):
         for c in self.voice_cards:
             c.set_selected(c.voice_data.get("id") == voice_data.get("id"))
         self.lbl_selected_name.setText(voice_data.get("name"))
+        ready = self._provider_ready(voice_data.get("provider", "Edge"))
         self.lbl_details.setText(
             f"ID: {voice_data.get('id')}\n"
             f"Language: {voice_data.get('language', 'English (US)')} "
             f"({voice_data.get('locale', 'en-US')})\n"
             f"Gender: {voice_data.get('gender', 'Neutral')}\n"
             f"Style: {voice_data.get('style', 'Narrative')}\n"
-            f"Provider: {voice_data.get('provider', 'Edge')}")
+            f"Provider: {voice_data.get('provider', 'Edge')}\n"
+            f"Status: {'Ready' if ready else 'API key required'}")
+        self.btn_use_cast.setEnabled(ready)
         if emit:
             self.voiceSelected.emit(voice_data)
 

@@ -18,6 +18,9 @@ from PySide6.QtWidgets import (
 from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
 from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
+from core.audio.provider_voices import (
+    fetch_azure_voices, fetch_elevenlabs_voices,
+)
 from core.audio.voice_catalog import (
     LANGUAGE_CHOICES, VOICE_CATALOG, sample_text, voices_for,
 )
@@ -179,6 +182,8 @@ class VoiceStudioView(QWidget):
         self.selected_voice = None
         self._sound = None
         self._playing_voice_id = None
+        self.provider_voices = list(
+            (project.settings.get("provider_voice_cache", []) if project else []))
         self.init_ui()
 
     def _ensure_sound(self):
@@ -229,6 +234,11 @@ class VoiceStudioView(QWidget):
         self.provider_status.setObjectName("fieldHint")
         self.provider_status.setWordWrap(True)
         f_layout.addWidget(self.provider_status)
+        self.btn_import_voices = QPushButton("Import provider voices")
+        self.btn_import_voices.setToolTip(
+            "Fetch Azure/ElevenLabs voice catalogs using configured API keys.")
+        self.btn_import_voices.clicked.connect(self.import_provider_voices)
+        f_layout.addWidget(self.btn_import_voices)
 
         c1_layout.addLayout(f_layout)
         c1_layout.addStretch()
@@ -414,9 +424,10 @@ class VoiceStudioView(QWidget):
         gender = self.gender_filter.currentText() if hasattr(self, "gender_filter") else "All genders"
         provider = self.provider_filter.currentText() if hasattr(self, "provider_filter") else "All providers"
         query = self.search_input.text() if hasattr(self, "search_input") else ""
+        catalog = list(VOICE_CATALOG) + list(self.provider_voices)
         filtered = voices_for(
             language=language, gender=gender, query=query,
-            provider=provider)
+            provider=provider, catalog=catalog)
         self.populate_voices(filtered)
         if hasattr(self, "lbl_count"):
             self.lbl_count.setText(f"{len(filtered)} voice(s)")
@@ -426,6 +437,50 @@ class VoiceStudioView(QWidget):
             eleven = "ready" if self._provider_ready("ElevenLabs") else "key required"
             self.provider_status.setText(
                 f"Edge: {edge} · Azure: {azure} · ElevenLabs: {eleven}")
+
+    def import_provider_voices(self):
+        imported = []
+        errors = []
+        if self._provider_ready("Azure"):
+            try:
+                imported.extend(fetch_azure_voices(
+                    self.project.settings.get("azure_speech_key", ""),
+                    self.project.settings.get("azure_speech_region", "")))
+            except Exception as exc:
+                errors.append(f"Azure: {exc}")
+        if self._provider_ready("ElevenLabs"):
+            try:
+                imported.extend(fetch_elevenlabs_voices(
+                    self.project.settings.get("elevenlabs_key", "")))
+            except Exception as exc:
+                errors.append(f"ElevenLabs: {exc}")
+        if imported:
+            existing = {voice["id"] for voice in self.provider_voices}
+            self.provider_voices.extend(
+                voice for voice in imported if voice["id"] not in existing)
+            if self.project is not None:
+                self.project.settings["provider_voice_cache"] = self.provider_voices
+            self.language_filter.blockSignals(True)
+            existing_languages = {
+                self.language_filter.itemText(index)
+                for index in range(self.language_filter.count())}
+            for language in sorted(
+                    {voice["language"] for voice in imported},
+                    key=lambda value: value.lower()):
+                if language not in existing_languages:
+                    self.language_filter.addItem(language)
+            self.language_filter.blockSignals(False)
+            self.refresh_voices()
+        if errors:
+            QMessageBox.warning(self, "Voice import", "\n".join(errors))
+        elif not imported:
+            QMessageBox.information(
+                self, "Voice import",
+                "Add an Azure or ElevenLabs API key in Settings, save, then import again.")
+        else:
+            QMessageBox.information(
+                self, "Voice import",
+                f"Imported {len(imported)} provider voice(s).")
 
     def _provider_ready(self, provider):
         provider = (provider or "").lower()

@@ -47,7 +47,7 @@ def test_voice_studio_filters_and_applies():
 def test_voice_preview_can_stop():
     app = QApplication.instance() or QApplication(sys.argv)
     view = VoiceStudioView(project=Project())
-    view.provider_filter.setCurrentText("ElevenLabs")
+    view.provider_filter.setCurrentText("Edge")
     app.processEvents()
     assert view.voice_cards
     card = view.voice_cards[0]

@@ -29,6 +29,7 @@ from core.editor.commands import (
     SplitClip, UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
+from core.editor.proxy import build_proxy, proxy_path
 from core.editor.storage import clear_autosave, load_timeline, save_timeline
 from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
@@ -162,6 +163,26 @@ class MediaBin(QListWidget):
         drag = QDrag(self)
         drag.setMimeData(mime)
         drag.exec(Qt.CopyAction)
+
+
+class ProxyWorker(QThread):
+    done = Signal(int)
+    failed = Signal(str)
+
+    def __init__(self, project_path, sources, parent=None):
+        super().__init__(parent)
+        self.project_path = project_path
+        self.sources = list(sources)
+
+    def run(self):
+        count = 0
+        try:
+            for source in self.sources:
+                build_proxy(self.project_path, source)
+                count += 1
+            self.done.emit(count)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class TimelineRenderWorker(QThread):
@@ -456,6 +477,7 @@ class TimelineEditorView(QWidget):
         self.is_playing = False
         self._extractor = None
         self._render_worker = None
+        self._proxy_worker = None
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
@@ -523,6 +545,7 @@ class TimelineEditorView(QWidget):
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
             ("Transition", self.set_transition),
+            ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
             ("Undo", self.undo), ("Redo", self.redo),
@@ -727,6 +750,45 @@ class TimelineEditorView(QWidget):
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
         self.canvas.set_timeline(self.timeline)
+
+    def build_proxies(self):
+        if self._proxy_worker is not None:
+            return
+        sources = sorted({
+            clip.source_path for clip in self.timeline.clips
+            if clip.role != "caption" and clip.media_type == "video"
+            and clip.source_path and os.path.exists(clip.source_path)})
+        if not sources:
+            QMessageBox.information(
+                self, "Proxies", "Add a video clip first.")
+            return
+        project_path = self.project_path or os.path.abspath("project.json")
+        worker = ProxyWorker(project_path, sources, self)
+        worker.done.connect(self._proxies_done)
+        worker.failed.connect(self._proxies_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._proxy_worker = worker
+        worker.start()
+
+    def _proxies_done(self, count):
+        self._proxy_worker = None
+        self._frame_cache.clear()
+        self.refresh_preview()
+        QMessageBox.information(
+            self, "Proxies", f"Built {count} preview proxy file(s).")
+
+    def _proxies_failed(self, message):
+        self._proxy_worker = None
+        QMessageBox.warning(self, "Proxies", message)
+
+    def _preview_source(self, clip):
+        if not self.project_path or clip.media_type != "video":
+            return clip.source_path
+        try:
+            proxy = proxy_path(self.project_path, clip.source_path)
+        except OSError:
+            return clip.source_path
+        return proxy if os.path.exists(proxy) else clip.source_path
 
     def set_transition(self):
         if self.project is None:
@@ -1032,7 +1094,8 @@ class TimelineEditorView(QWidget):
         if self._extractor is not None and self._extractor.isRunning():
             return
         self._pending_frame_key = key
-        self._extractor = FrameExtractor(clip.source_path, source_time, self)
+        self._extractor = FrameExtractor(
+            self._preview_source(clip), source_time, self)
         self._extractor.ready.connect(self.on_frame)
         self._extractor.failed.connect(self.on_frame_error)
         self._extractor.start()

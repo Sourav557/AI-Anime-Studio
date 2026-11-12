@@ -13,8 +13,8 @@ from PySide6.QtCore import (
     QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QDrag, QIcon, QKeySequence, QLinearGradient, QPainter, QPen,
-    QPixmap, QPolygon, QShortcut,
+    QColor, QDrag, QIcon, QImage, QKeySequence, QLinearGradient, QPainter,
+    QPen, QPixmap, QPolygon, QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
@@ -1068,6 +1068,39 @@ class FrameExtractor(QThread):
             self.failed.emit(str(exc))
 
 
+class TimelineThumbnailWorker(QThread):
+    ready = Signal(str, float, object)
+
+    def __init__(self, requests, parent=None):
+        super().__init__(parent)
+        self.requests = list(requests)
+
+    def run(self):
+        for source, seconds in self.requests:
+            if not source or not os.path.exists(source):
+                continue
+            fd, path = tempfile.mkstemp(suffix=".jpg", prefix="timeline_thumb_")
+            os.close(fd)
+            try:
+                result = subprocess.run(
+                    ["ffmpeg", "-ss", f"{max(0.0, seconds):.3f}",
+                     "-i", source, "-frames:v", "1",
+                     "-vf", "scale=180:-2", "-q:v", "3", "-y", path],
+                    capture_output=True, text=True, timeout=30)
+                if result.returncode != 0:
+                    continue
+                image = QImage(path)
+                if not image.isNull():
+                    self.ready.emit(source, seconds, image)
+            except Exception:
+                continue
+            finally:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+
+
 class TimelineCanvas(QWidget):
     selected = Signal(object)
     playheadMoved = Signal(float)
@@ -1087,6 +1120,7 @@ class TimelineCanvas(QWidget):
         self._drag_keyframe = None
         self._before = None
         self._wave_cache = {}
+        self.thumbnails = {}
         self.setMinimumHeight(300)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -1229,14 +1263,28 @@ class TimelineCanvas(QWidget):
                                      thumb.width(), thumb.height())
                     text_left = rect.left() + 48
             elif clip.role != "audio" and clip.media_type == "video":
-                tile = QRectF(rect.left() + 4, rect.top() + 5, 34,
-                              rect.height() - 10)
-                painter.setBrush(QColor("#0b0b14"))
-                painter.setPen(QPen(QColor("#2b2b40"), 1))
-                painter.drawRoundedRect(tile, 3, 3)
-                painter.drawPixmap(
-                    int(tile.center().x()) - 7, int(tile.center().y()) - 7,
-                    icon_pixmap("film", "#a78bfa", 14))
+                thumb = self.thumbnails.get(
+                    (clip.source_path, round(clip.in_point, 2)))
+                if thumb is not None and not thumb.isNull():
+                    thumb = thumb.scaled(
+                        38, max(20, int(rect.height()) - 8),
+                        Qt.KeepAspectRatioByExpanding,
+                        Qt.SmoothTransformation)
+                    painter.drawPixmap(
+                        int(rect.left() + 4), int(rect.top() + 4), thumb)
+                    painter.setPen(QPen(QColor("#0b0b14"), 1))
+                    painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
+                                     thumb.width(), thumb.height())
+                else:
+                    tile = QRectF(rect.left() + 4, rect.top() + 5, 34,
+                                  rect.height() - 10)
+                    painter.setBrush(QColor("#0b0b14"))
+                    painter.setPen(QPen(QColor("#2b2b40"), 1))
+                    painter.drawRoundedRect(tile, 3, 3)
+                    painter.drawPixmap(
+                        int(tile.center().x()) - 7,
+                        int(tile.center().y()) - 7,
+                        icon_pixmap("film", "#a78bfa", 14))
                 text_left = rect.left() + 46
             painter.setPen(QColor("#ffffff"))
             painter.drawText(
@@ -1468,6 +1516,7 @@ class TimelineEditorView(QWidget):
         self._extractor = None
         self._render_worker = None
         self._proxy_worker = None
+        self._thumb_worker = None
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
@@ -1779,6 +1828,27 @@ class TimelineEditorView(QWidget):
             row.addWidget(value)
             rl.addLayout(row)
 
+        self.audio_volume_row = QWidget()
+        audio_row = QHBoxLayout(self.audio_volume_row)
+        audio_row.setContentsMargins(0, 0, 0, 0)
+        audio_label = QLabel("Volume")
+        audio_label.setFixedWidth(68)
+        audio_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        self.audio_volume = QSlider(Qt.Horizontal)
+        self.audio_volume.setRange(0, 200)
+        self.audio_volume.setValue(100)
+        self.audio_volume_value = QLabel("100")
+        self.audio_volume_value.setFixedWidth(30)
+        self.audio_volume_value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.audio_volume.valueChanged.connect(
+            lambda v: self.audio_volume_value.setText(str(v)))
+        self.audio_volume.sliderReleased.connect(self.apply_audio_volume)
+        audio_row.addWidget(audio_label)
+        audio_row.addWidget(self.audio_volume, 1)
+        audio_row.addWidget(self.audio_volume_value)
+        rl.addWidget(self.audio_volume_row)
+        self.audio_volume_row.hide()
+
         for label, slot, icon_name, tip in (
             ("Edit Effects", self.edit_effects, "sparkles",
              "Brightness, contrast, saturation and fades"),
@@ -1947,7 +2017,35 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
         self._refresh_inspector()
+        self._load_timeline_thumbnails()
         self.refresh_preview()
+
+    def _load_timeline_thumbnails(self):
+        requests = []
+        seen = set()
+        for clip in self.timeline.clips:
+            if (clip.role == "audio" or clip.media_type != "video"
+                    or not clip.source_path
+                    or not os.path.exists(clip.source_path)):
+                continue
+            key = (clip.source_path, round(clip.in_point, 2))
+            if key in self.canvas.thumbnails or key in seen:
+                continue
+            seen.add(key)
+            requests.append((clip.source_path, clip.in_point))
+        if not requests:
+            return
+        worker = TimelineThumbnailWorker(requests, self)
+        worker.ready.connect(self._timeline_thumb_ready)
+        worker.finished.connect(worker.deleteLater)
+        self._thumb_worker = worker
+        worker.start()
+
+    def _timeline_thumb_ready(self, source, seconds, image):
+        pixmap = QPixmap.fromImage(image)
+        if not pixmap.isNull():
+            self.canvas.thumbnails[(source, round(seconds, 2))] = pixmap
+            self.canvas.update()
 
     def _update_media_empty(self):
         if not hasattr(self, "lbl_media_empty"):
@@ -2002,11 +2100,19 @@ class TimelineEditorView(QWidget):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         for slider, label in getattr(self, "adjust_sliders", {}).values():
             slider.setEnabled(False)
+        if hasattr(self, "audio_volume_row"):
+            self.audio_volume_row.hide()
         if clip is None:
             self.lbl_inspector_name.setText("Nothing selected")
             self.lbl_inspector_details.setText(
                 "Select a clip to edit effects, transitions and keyframes.")
             return
+        self.audio_volume_row.setVisible(clip.role == "audio")
+        if clip.role == "audio":
+            self.audio_volume.blockSignals(True)
+            self.audio_volume.setValue(int(round(clip.volume * 100)))
+            self.audio_volume.blockSignals(False)
+            self.audio_volume_value.setText(str(self.audio_volume.value()))
         if clip.role == "video":
             values = {
                 "brightness": int(round(
@@ -2088,6 +2194,7 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self._load_timeline_thumbnails()
         self.refresh_preview()
 
     def import_media(self):
@@ -2129,6 +2236,7 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self._load_timeline_thumbnails()
         self.refresh_preview()
 
     def on_media_dropped(self, path, start, track):
@@ -2261,6 +2369,18 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
+
+    def apply_audio_volume(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "audio":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.volume = self.audio_volume.value() / 100.0
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Adjust volume"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def apply_inspector_adjust(self, name):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

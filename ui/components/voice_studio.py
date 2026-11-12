@@ -580,7 +580,9 @@ class VoiceStudioView(QWidget):
             except Exception as exc:
                 errors.append(f"ElevenLabs: {exc}")
         if imported:
-            existing = {voice["id"] for voice in self.provider_voices}
+            existing = (
+                {voice["id"] for voice in VOICE_CATALOG}
+                | {voice["id"] for voice in self.provider_voices})
             self.provider_voices.extend(
                 voice for voice in imported if voice["id"] not in existing)
             if self.project is not None:

@@ -19,11 +19,19 @@ class EdgeTTSEngine(TTSEngine):
             # Create a silent short audio or empty wav
             text = "..."
 
-        communicate = edge_tts.Communicate(
-            text, voice, rate=rate, pitch=pitch)
-        await communicate.save(output_path)
-
-        if os.path.exists(output_path):
-            info = probe(output_path)
-            return float(info["duration"])
-        return 0.0
+        last_error = None
+        for attempt in range(2):
+            try:
+                communicate = edge_tts.Communicate(
+                    text, voice, rate=rate, pitch=pitch)
+                await communicate.save(output_path)
+                if os.path.exists(output_path) and os.path.getsize(output_path) > 512:
+                    info = probe(output_path)
+                    if info.get("duration"):
+                        return float(info["duration"])
+                raise RuntimeError("No audio was returned by Edge TTS")
+            except Exception as exc:
+                last_error = exc
+                if attempt == 0:
+                    await asyncio.sleep(0.35)
+        raise RuntimeError(str(last_error))

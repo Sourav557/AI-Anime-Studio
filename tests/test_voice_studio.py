@@ -49,13 +49,33 @@ def test_creation_tabs_open_without_key():
     view = VoiceStudioView(project=Project())
     assert view.tab_buttons[1].isEnabled()
     assert view.tab_buttons[2].isEnabled()
-    assert view.btn_gen_candidates.isEnabled()
-    assert view.btn_pick_clone.isEnabled()
+    assert not view.btn_gen_candidates.isEnabled()
+    assert not view.btn_pick_clone.isEnabled()
     assert not view.btn_clone.isEnabled()
     assert "coming soon" in view.design_badge.text().lower()
     assert "coming soon" in view.clone_badge.text().lower()
     assert "Soon" in view.tab_buttons[1].text()
     assert "Soon" in view.tab_buttons[2].text()
+    view.close()
+
+
+def test_creation_calls_are_hard_gated(monkeypatch):
+    app = QApplication.instance() or QApplication(sys.argv)
+    project = Project(settings={"elevenlabs_key": "fake-key"})
+    import ui.components.voice_studio as studio
+    called = []
+    monkeypatch.setattr(studio, "design_elevenlabs_voice",
+                        lambda *a, **k: called.append("design"))
+    monkeypatch.setattr(studio, "clone_elevenlabs_voice",
+                        lambda *a, **k: called.append("clone"))
+    monkeypatch.setattr(studio.QMessageBox, "information",
+                        lambda *a, **k: None)
+    view = studio.VoiceStudioView(project=project)
+    view.design_voice()
+    view.clone_files = ["fake.mp3"]
+    view.consent_check.setChecked(True)
+    view.clone_voice()
+    assert called == []
     view.close()
 
 

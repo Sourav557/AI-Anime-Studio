@@ -137,6 +137,11 @@ class PreviewButton(QPushButton):
         painter.end()
 
 
+# Deliberate release gate. Do not ship voice creation until it has been
+# verified end-to-end with a real provider key and consent workflow.
+VOICE_CREATION_ENABLED = False
+
+
 class VoiceCard(QWidget):
     selected = Signal(object)
     playClicked = Signal(object)
@@ -718,42 +723,45 @@ class VoiceStudioView(QWidget):
                 f"Imported {len(imported)} provider voice(s).")
 
     def _refresh_creation_access(self):
-        ready = self._provider_ready("ElevenLabs")
+        key_ready = self._provider_ready("ElevenLabs")
+        ready = VOICE_CREATION_ENABLED and key_ready
         if hasattr(self, "tab_buttons"):
-            # Keep the pages inspectable; the action buttons carry the gate.
+            # Keep the pages inspectable, but never expose an active action.
             self.tab_buttons[1].setEnabled(True)
             self.tab_buttons[2].setEnabled(True)
             self.tab_buttons[1].setToolTip(
-                "" if ready else "Add an ElevenLabs API key in Settings to create voices.")
+                "" if ready else "Coming soon. Voice creation is disabled in this build.")
             self.tab_buttons[2].setToolTip(
-                "" if ready else "Add an ElevenLabs API key in Settings to clone voices.")
+                "" if ready else "Coming soon. Voice creation is disabled in this build.")
         if hasattr(self, "design_badge"):
             self.design_badge.setText(
                 "AVAILABLE — ElevenLabs connected" if ready
-                else "COMING SOON — ElevenLabs API key required")
+                else "COMING SOON — voice creation is disabled in this build")
         if hasattr(self, "clone_badge"):
             self.clone_badge.setText(
                 "AVAILABLE — ElevenLabs connected" if ready
-                else "COMING SOON — ElevenLabs API key required")
+                else "COMING SOON — voice creation is disabled in this build")
         if hasattr(self, "tab_buttons"):
             self.tab_buttons[1].setText(
                 "Voice Design" if ready else "Voice Design · Soon")
             self.tab_buttons[2].setText(
                 "Voice Clone" if ready else "Voice Clone · Soon")
         if hasattr(self, "btn_gen_candidates"):
-            self.btn_gen_candidates.setEnabled(True)
+            self.btn_gen_candidates.setEnabled(False)
             self.btn_gen_candidates.setToolTip(
-                "Describe a voice and create it with ElevenLabs." if ready
-                else "Coming soon. Click to see how to add the required ElevenLabs API key.")
+                "Coming soon. Voice creation is disabled in this build.")
         if hasattr(self, "btn_pick_clone"):
-            self.btn_pick_clone.setEnabled(True)
+            self.btn_pick_clone.setEnabled(False)
         if hasattr(self, "btn_clone"):
-            # Keep this actionable so the click can explain a missing key.
-            self.btn_clone.setEnabled(
-                bool(getattr(self, "clone_files", []))
-                and self.consent_check.isChecked())
+            self.btn_clone.setEnabled(False)
 
     def design_voice(self):
+        if not VOICE_CREATION_ENABLED:
+            QMessageBox.information(
+                self, "Coming soon",
+                "Voice Design is not enabled in this build.\n\n"
+                "No provider request was sent.")
+            return
         if not self._provider_ready("ElevenLabs"):
             QMessageBox.information(
                 self, "Voice design requires a key",
@@ -798,6 +806,12 @@ class VoiceStudioView(QWidget):
             self._refresh_creation_access()
 
     def clone_voice(self):
+        if not VOICE_CREATION_ENABLED:
+            QMessageBox.information(
+                self, "Coming soon",
+                "Voice Clone is not enabled in this build.\n\n"
+                "No provider request was sent.")
+            return
         if not self._provider_ready("ElevenLabs"):
             QMessageBox.information(
                 self, "Voice clone requires a key",

@@ -1,0 +1,151 @@
+"""Undoable commands for the native Assemble timeline."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import List, Optional
+
+from core.editor.model import Timeline, TimelineClip
+
+
+class Command:
+    label = "Edit"
+
+    def execute(self, timeline: Timeline) -> None:
+        raise NotImplementedError
+
+    def undo(self, timeline: Timeline) -> None:
+        raise NotImplementedError
+
+
+@dataclass
+class AddClip(Command):
+    clip: TimelineClip
+    label = "Add clip"
+
+    def execute(self, timeline):
+        timeline.add(self.clip)
+
+    def undo(self, timeline):
+        timeline.remove(self.clip.id)
+
+
+@dataclass
+class DeleteClip(Command):
+    clip_id: int
+    label = "Delete clip"
+    _removed: Optional[TimelineClip] = None
+
+    def execute(self, timeline):
+        self._removed = timeline.remove(self.clip_id)
+
+    def undo(self, timeline):
+        if self._removed:
+            timeline.add(self._removed)
+
+
+@dataclass
+class SplitClip(Command):
+    clip_id: int
+    at: float
+    label = "Split clip"
+    _right: Optional[TimelineClip] = None
+
+    def execute(self, timeline):
+        self._right = timeline.split(self.clip_id, self.at)
+
+    def undo(self, timeline):
+        if self._right:
+            timeline.remove(self._right.id)
+        # Restore the left clip's original duration.
+        if self._right:
+            left = timeline.find(self.clip_id)
+            if left:
+                left.duration += self._right.duration
+
+
+@dataclass
+class TrimClip(Command):
+    clip_id: int
+    start: Optional[float] = None
+    end: Optional[float] = None
+    label = "Trim clip"
+    _before: Optional[tuple] = None
+
+    def execute(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip is None:
+            return
+        self._before = (clip.start, clip.duration, clip.in_point)
+        timeline.trim(self.clip_id, start=self.start, end=self.end)
+
+    def undo(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip and self._before:
+            clip.start, clip.duration, clip.in_point = self._before
+
+
+@dataclass
+class MoveClip(Command):
+    clip_id: int
+    start: float
+    track: int
+    label = "Move clip"
+    _before: Optional[tuple] = None
+
+    def execute(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip is None:
+            return
+        self._before = (clip.start, clip.track)
+        timeline.move(self.clip_id, self.start, self.track)
+
+    def undo(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip and self._before:
+            clip.start, clip.track = self._before
+
+
+@dataclass
+class ReplaceTimeline(Command):
+    """Coalesced undo for interactive drag/trim operations."""
+    before: list
+    after: list
+    label = "Edit timeline"
+
+    def execute(self, timeline):
+        timeline.clips = list(self.after)
+        timeline._sort()
+
+    def undo(self, timeline):
+        timeline.clips = list(self.before)
+        timeline._sort()
+
+
+class UndoStack:
+    def __init__(self, limit: int = 100):
+        self._undo: List[Command] = []
+        self._redo: List[Command] = []
+        self.limit = limit
+
+    def do(self, command: Command, timeline: Timeline) -> None:
+        command.execute(timeline)
+        self._undo.append(command)
+        if len(self._undo) > self.limit:
+            self._undo.pop(0)
+        self._redo.clear()
+
+    def undo(self, timeline: Timeline) -> Optional[str]:
+        if not self._undo:
+            return None
+        command = self._undo.pop()
+        command.undo(timeline)
+        self._redo.append(command)
+        return command.label
+
+    def redo(self, timeline: Timeline) -> Optional[str]:
+        if not self._redo:
+            return None
+        command = self._redo.pop()
+        command.execute(timeline)
+        self._undo.append(command)
+        return command.label

@@ -1049,7 +1049,11 @@ class MainWindow(QMainWindow):
             "Timeline",
             "Inspect the assembled sequence, reframe, and check timing.")
         timeline_layout.addWidget(timeline_header)
-        self.page_timeline = TimelineEditorView(theme=self.current_theme)
+        self.page_timeline = TimelineEditorView(
+            project=self.project, theme=self.current_theme)
+        self.page_timeline.timelineApplied.connect(self.save_project_file)
+        self.page_timeline.exportRequested.connect(
+            lambda: self.start_pipeline("render_only", "out.mp4", stage_idx=4))
         timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
 

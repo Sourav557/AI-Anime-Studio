@@ -1,268 +1,433 @@
-"""Timeline Editor widget with polished preview border and placeholder text."""
-from PySide6.QtCore import Qt, QTimer
+"""Interactive native timeline for the Assemble workspace."""
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+
+from PySide6.QtCore import QPoint, QRectF, Qt, QThread, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QSlider, QScrollArea, QFrame, QSizePolicy, QStackedLayout
+    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+    QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
 )
-from PySide6.QtGui import QPainter, QPen, QColor, QPolygon
-from PySide6.QtCore import QPoint
+
+from core.editor.commands import (
+    AddClip, DeleteClip, ReplaceTimeline, SplitClip, UndoStack,
+)
+from core.editor.model import Timeline, TimelineClip
+from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
 
-try:
-    from PySide6.QtMultimediaWidgets import QVideoWidget
-except ImportError:
-    QVideoWidget = None
+LEFT_GUTTER = 136
+RULER_H = 26
+TRACK_H = 62
+TRACK_GAP = 6
+PPS = 52.0
+
+
+class FrameExtractor(QThread):
+    ready = Signal(str, float)
+    failed = Signal(str)
+
+    def __init__(self, source: str, seconds: float, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.seconds = seconds
+
+    def run(self):
+        try:
+            suffix = os.path.splitext(self.source)[1].lower()
+            if suffix in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                self.ready.emit(self.source, self.seconds)
+                return
+            fd, path = tempfile.mkstemp(suffix=".png", prefix="assemble_")
+            os.close(fd)
+            result = subprocess.run(
+                ["ffmpeg", "-ss", f"{max(0, self.seconds):.3f}", "-i",
+                 self.source, "-frames:v", "1", "-q:v", "2", "-y", path],
+                capture_output=True, text=True, timeout=30)
+            if result.returncode != 0 or not os.path.exists(path):
+                raise RuntimeError(result.stderr[-300:])
+            self.ready.emit(path, self.seconds)
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
 
 class TimelineCanvas(QWidget):
+    selected = Signal(object)
+    playheadMoved = Signal(float)
+    editFinished = Signal(object, object, str)
+
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
         self.theme_name = theme
-        self.setMinimumWidth(1600)
-        self.setFixedHeight(220)
-        self.playhead_x = 150
-        self.segments = []
-        self.zoom_scale = 1.0
+        self.timeline = Timeline()
+        self.selected_id = None
+        self.playhead = 0.0
+        self.zoom = 1.0
+        self._drag = None
+        self._before = None
+        self.setMinimumHeight(260)
+        self.setMouseTracking(True)
 
-    def set_segments(self, segments):
-        self.segments = segments
+    def set_timeline(self, timeline):
+        self.timeline = timeline
+        self.setMinimumWidth(
+            int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
         self.update()
 
-    def set_zoom(self, scale: float):
-        self.zoom_scale = scale
+    def set_zoom(self, value):
+        self.zoom = max(0.3, value / 100.0)
         self.update()
 
-    def update_theme(self, theme: str):
-        self.theme_name = theme
-        self.update()
+    @property
+    def pps(self):
+        return PPS * self.zoom
+
+    def _clip_rect(self, clip):
+        y = RULER_H + clip.track * (TRACK_H + TRACK_GAP)
+        return QRectF(LEFT_GUTTER + clip.start * self.pps, y,
+                      max(8, clip.duration * self.pps), TRACK_H)
+
+    def _clip_at(self, point):
+        for clip in reversed(self.timeline.clips):
+            if self._clip_rect(clip).contains(point):
+                return clip
+        return None
 
     def paintEvent(self, event):
-        super().paintEvent(event)
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
         c = TOKENS["color"][self.theme_name]
-
-        bg_col = QColor(c["bg_elevated"])
-        border_col = QColor(c["border"])
-        accent_col = QColor(c["accent"])
-        success_col = QColor(c.get("success", "#28a745"))
-        info_col = QColor(c.get("info", "#17a2b8"))
-
         painter.fillRect(self.rect(), QColor(c["bg_base"]))
+        painter.setPen(QColor(c["border"]))
+        painter.drawLine(0, RULER_H, self.width(), RULER_H)
 
-        track_h = 45
-        spacing = 6
-        y = 10
+        for track in range(3):
+            y = RULER_H + track * (TRACK_H + TRACK_GAP)
+            painter.fillRect(0, y, self.width(), TRACK_H,
+                             QColor(c["bg_elevated"]))
+            painter.setPen(QColor(c["text_secondary"]))
+            painter.drawText(10, y + 24, ["Video", "Overlay", "Audio"][track])
 
-        tracks = [
-            ("Video Track", accent_col, "video"),
-            ("Narration Audio", info_col, "narration"),
-            ("Original Audio", success_col, "original"),
-            ("Captions", accent_col, "captions")
-        ]
+        # ruler
+        painter.setPen(QColor(c["text_secondary"]))
+        max_seconds = max(30, int(self.timeline.duration) + 10)
+        for second in range(0, max_seconds + 1, 5):
+            x = LEFT_GUTTER + second * self.pps
+            if x > self.width():
+                break
+            painter.drawLine(int(x), RULER_H - 6, int(x), RULER_H)
+            painter.drawText(int(x) + 3, 14, f"{second}s")
 
-        for idx, (t_name, col, t_type) in enumerate(tracks):
-            painter.setPen(border_col)
-            painter.setBrush(bg_col)
-            painter.drawRoundedRect(10, y, self.width() - 20, track_h, 4, 4)
+        for clip in self.timeline.clips:
+            rect = self._clip_rect(clip)
+            selected = clip.id == self.selected_id
+            fill = QColor(c["accent"] if clip.track == 0 else c["info"])
+            fill.setAlpha(220 if selected else 150)
+            painter.setBrush(fill)
+            painter.setPen(QPen(QColor("#ffffff" if selected else c["border"]), 2))
+            painter.drawRoundedRect(rect, 5, 5)
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(rect.adjusted(8, 6, -8, -6), Qt.AlignLeft | Qt.AlignTop,
+                             clip.name or os.path.basename(clip.source_path))
+            painter.drawText(rect.adjusted(8, 26, -8, -6), Qt.AlignLeft | Qt.AlignTop,
+                             f"{clip.duration:.1f}s")
+            # trim handles
+            painter.fillRect(QRectF(rect.left(), rect.top(), 5, rect.height()),
+                             QColor("#ffffff"))
+            painter.fillRect(QRectF(rect.right() - 5, rect.top(), 5, rect.height()),
+                             QColor("#ffffff"))
 
-            painter.setPen(QColor(c["text_primary"]))
-            painter.drawText(20, y + 26, t_name)
-
-            painter.setBrush(col)
-            painter.setPen(Qt.NoPen)
-
-            if self.segments:
-                for seg in self.segments:
-                    if isinstance(seg, dict):
-                        visual = seg.get("visual", {})
-                        audio = seg.get("audio", {})
-                        dialogue = seg.get("dialogue", [])
-                    else:
-                        visual = getattr(seg, "visual", {})
-                        if hasattr(visual, "__dict__"):
-                            visual = visual.__dict__
-                        audio = getattr(seg, "audio", {})
-                        if hasattr(audio, "__dict__"):
-                            audio = audio.__dict__
-                        dialogue = getattr(seg, "dialogue", [])
-                        dialogue = [d.__dict__ if hasattr(d, "__dict__") else d for d in dialogue]
-
-                    start = float(visual.get("start", 0.0) or 0.0)
-                    end = float(visual.get("end", 5.0) or 5.0)
-                    if end <= start:
-                        end = start + 3.0
-
-                    duration = max(20, int((end - start) * 40 * self.zoom_scale))
-                    start_x = int(start * 40 * self.zoom_scale)
-
-                    if t_type == "video":
-                        painter.drawRoundedRect(150 + start_x, y + 8, duration, track_h - 16, 3, 3)
-                    elif t_type == "narration":
-                        raw_dur = audio.get("duration") if isinstance(audio, dict) else getattr(audio, "duration", None)
-                        dur = float(raw_dur) if raw_dur is not None else (end - start)
-                        n_dur = max(20, int(dur * 40 * self.zoom_scale))
-                        painter.drawRoundedRect(150 + start_x, y + 8, n_dur, track_h - 16, 3, 3)
-                    elif t_type == "original":
-                        painter.drawRoundedRect(150 + start_x, y + 8, duration, track_h - 16, 3, 3)
-                    elif t_type == "captions":
-                        if dialogue:
-                            for d in dialogue:
-                                d_start = float(d.get("start", start) or start)
-                                d_end = float(d.get("end", end) or end)
-                                d_dur = max(15, int((d_end - d_start) * 40 * self.zoom_scale))
-                                d_x = int(d_start * 40 * self.zoom_scale)
-                                painter.drawRoundedRect(150 + d_x, y + 8, d_dur, track_h - 16, 3, 3)
-                        else:
-                            painter.drawRoundedRect(150 + start_x, y + 8, duration, track_h - 16, 3, 3)
-            else:
-                painter.drawRoundedRect(150, y + 8, 200, track_h - 16, 3, 3)
-
-            y += track_h + spacing
-
-        # Playhead
-        painter.setPen(QPen(accent_col, 1))
-        painter.drawLine(self.playhead_x, 0, self.playhead_x, self.height())
-
-        painter.setBrush(accent_col)
-        diamond = QPolygon([
-            QPoint(self.playhead_x, 0),
-            QPoint(self.playhead_x - 5, -6),
-            QPoint(self.playhead_x, -12),
-            QPoint(self.playhead_x + 5, -6)
-        ])
-        diamond.translate(0, 12)
-        painter.drawPolygon(diamond)
+        x = LEFT_GUTTER + self.playhead * self.pps
+        painter.setPen(QPen(QColor(c["accent"]), 2))
+        painter.drawLine(int(x), 0, int(x), self.height())
+        painter.setBrush(QColor(c["accent"]))
+        painter.drawPolygon([
+            QPoint(int(x), 0), QPoint(int(x) - 6, 0),
+            QPoint(int(x) - 6, 8), QPoint(int(x), 14)])
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.playhead_x = max(10, min(event.position().x(), self.width() - 10))
+        if event.button() != Qt.LeftButton:
+            return
+        point = event.position()
+        if point.y() <= RULER_H:
+            self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
+            self.playheadMoved.emit(self.playhead)
             self.update()
-        super().mousePressEvent(event)
+            return
+        clip = self._clip_at(point)
+        if clip is None:
+            self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
+            self.playheadMoved.emit(self.playhead)
+            self.selected_id = None
+            self.selected.emit(None)
+            self.update()
+            return
+        self.selected_id = clip.id
+        self.selected.emit(clip)
+        rect = self._clip_rect(clip)
+        self._before = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
+        if abs(point.x() - rect.left()) < 8:
+            self._drag = ("trim-left", clip, point.x())
+        elif abs(point.x() - rect.right()) < 8:
+            self._drag = ("trim-right", clip, point.x())
+        else:
+            self._drag = ("move", clip, point.x())
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        if self._drag is None:
+            return
+        mode, clip, original_x = self._drag
+        delta = (event.position().x() - original_x) / self.pps
+        if mode == "move":
+            clip.start = max(0.0, clip.start + delta)
+            self._drag = (mode, clip, event.position().x())
+        elif mode == "trim-left":
+            clip.trim_start(clip.start + delta)
+            self._drag = (mode, clip, event.position().x())
+        else:
+            clip.trim_end(clip.end + delta)
+            self._drag = (mode, clip, event.position().x())
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._drag is None:
+            return
+        before = self._before
+        after = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
+        self._drag = None
+        self._before = None
+        if before and before != after:
+            self.editFinished.emit(before, after, "Edit clip")
 
 
 class TimelineEditorView(QWidget):
-    def __init__(self, theme="dark", parent=None):
+    timelineApplied = Signal()
+    exportRequested = Signal()
+
+    def __init__(self, project=None, theme="dark", parent=None):
         super().__init__(parent)
+        self.project = project
         self.theme_name = theme
+        self.timeline = Timeline()
+        self.undo_stack = UndoStack()
+        self.selected_id = None
         self.is_playing = False
+        self._extractor = None
+        self._segments_fingerprint = None
         self.timer = QTimer(self)
-        self.timer.setInterval(50)
+        self.timer.setInterval(80)
         self.timer.timeout.connect(self.on_playback_tick)
         self.init_ui()
+        if project is not None:
+            self.set_project(project)
 
     def init_ui(self):
-        main_layout = QVBoxLayout(self)
-        main_layout.setContentsMargins(12, 12, 12, 12)
-        main_layout.setSpacing(12)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
 
-        # Top half (60%): Video Preview Player with subtle border and placeholder text
-        self.preview_container = QFrame()
-        self.preview_container.setObjectName("previewContainer")
-        p_layout = QVBoxLayout(self.preview_container)
-        p_layout.setContentsMargins(0, 0, 0, 0)
+        self.preview = QLabel("Timeline Preview")
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setMinimumHeight(260)
+        self.preview.setStyleSheet("background:#05050a; color:#777; border-radius:8px;")
+        layout.addWidget(self.preview, 1)
 
-        preview_stack = QStackedLayout()
-        preview_stack.setStackingMode(QStackedLayout.StackAll)
-
-        if QVideoWidget is not None:
-            self.video_widget = QVideoWidget()
-        else:
-            self.video_widget = QLabel()
-        self.video_widget.setStyleSheet("background-color: #000000; border-radius: 6px;")
-        preview_stack.addWidget(self.video_widget)
-
-        self.lbl_preview_placeholder = QLabel("Timeline Preview")
-        self.lbl_preview_placeholder.setAlignment(Qt.AlignCenter)
-        preview_stack.addWidget(self.lbl_preview_placeholder)
-
-        p_layout.addLayout(preview_stack)
-        main_layout.addWidget(self.preview_container, stretch=6)
-
-        # Bottom half (40%): Timeline Tracks & Controls
-        timeline_container = QFrame()
-        timeline_container.setObjectName("timelineContainer")
-        t_layout = QVBoxLayout(timeline_container)
-        t_layout.setContentsMargins(8, 8, 8, 8)
-        t_layout.setSpacing(6)
-
-        ctrl_bar = QHBoxLayout()
+        bar = QHBoxLayout()
         self.btn_play = QPushButton("▶ Play")
-        self.btn_play.setFixedWidth(80)
         self.btn_play.clicked.connect(self.toggle_playback)
-        ctrl_bar.addWidget(self.btn_play)
+        bar.addWidget(self.btn_play)
+        self.lbl_time = QLabel("00:00.000")
+        self.lbl_time.setStyleSheet("font-family:monospace; font-weight:600;")
+        bar.addWidget(self.lbl_time)
+        for text, slot in (
+            ("+ Clip", self.add_clip), ("Split", self.split_clip),
+            ("Delete", self.delete_clip), ("Undo", self.undo),
+            ("Redo", self.redo), ("Apply", self.apply_edits),
+            ("Export", self.export_video),
+        ):
+            button = QPushButton(text)
+            button.clicked.connect(slot)
+            bar.addWidget(button)
+        bar.addStretch()
+        bar.addWidget(QLabel("Zoom"))
+        self.zoom = QSlider(Qt.Horizontal)
+        self.zoom.setRange(40, 220)
+        self.zoom.setValue(100)
+        self.zoom.valueChanged.connect(self.on_zoom)
+        bar.addWidget(self.zoom)
+        layout.addLayout(bar)
 
-        self.lbl_timecode = QLabel("00:00:00:00")
-        self.lbl_timecode.setStyleSheet("font-family: monospace; font-size: 14px; font-weight: bold;")
-        ctrl_bar.addWidget(self.lbl_timecode)
-        ctrl_bar.addStretch()
-
-        ctrl_bar.addWidget(QLabel("Zoom:"))
-        self.zoom_slider = QSlider(Qt.Horizontal)
-        self.zoom_slider.setRange(50, 200)
-        self.zoom_slider.setValue(100)
-        self.zoom_slider.setFixedWidth(120)
-        self.zoom_slider.valueChanged.connect(self.on_zoom_changed)
-        ctrl_bar.addWidget(self.zoom_slider)
-        t_layout.addLayout(ctrl_bar)
-
-        self.scroll_area = QScrollArea()
-        self.scroll_area.setWidgetResizable(True)
         self.canvas = TimelineCanvas(theme=self.theme_name)
-        self.scroll_area.setWidget(self.canvas)
-        t_layout.addWidget(self.scroll_area)
+        self.canvas.selected.connect(self.on_selected)
+        self.canvas.playheadMoved.connect(self.on_playhead)
+        self.canvas.editFinished.connect(self.on_canvas_edit)
+        for shortcut, slot in (
+            ("Space", self.toggle_playback),
+            ("S", self.split_clip),
+            ("Delete", self.delete_clip),
+            ("Ctrl+Z", self.undo),
+            ("Ctrl+Shift+Z", self.redo),
+        ):
+            QShortcut(QKeySequence(shortcut), self,
+                      context=Qt.WidgetWithChildrenShortcut,
+                      activated=slot)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(self.canvas)
+        layout.addWidget(scroll, 1)
 
-        main_layout.addWidget(timeline_container, stretch=4)
-        self.update_theme(self.theme_name)
+    @staticmethod
+    def _fingerprint(segments):
+        return tuple(
+            (seg.visual.file, seg.visual.start, seg.visual.end, seg.audio.file)
+            for seg in segments)
+
+    def set_project(self, project):
+        self.project = project
+        self.timeline = Timeline.from_project(project)
+        self._segments_fingerprint = self._fingerprint(project.segments)
+        self.canvas.set_timeline(self.timeline)
+        self.refresh_preview()
 
     def set_project_segments(self, segments):
-        self.canvas.set_segments(segments)
+        fingerprint = self._fingerprint(segments)
+        if fingerprint == self._segments_fingerprint:
+            return
+        from core.project import Project
+        temp = Project(name="assemble", segments=list(segments))
+        self.timeline = Timeline.from_project(temp)
+        self._segments_fingerprint = fingerprint
+        self.canvas.set_timeline(self.timeline)
+
+    def on_selected(self, clip):
+        self.selected_id = clip.id if clip else None
+
+    def on_playhead(self, seconds):
+        self.lbl_time.setText(self._format(seconds))
+        self.refresh_preview()
+
+    def on_zoom(self, value):
+        self.canvas.set_zoom(value)
+
+    def _format(self, seconds):
+        return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
+
+    def on_canvas_edit(self, before, after, label):
+        self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+
+    def add_clip(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Add media", "", "Media (*.mp4 *.mov *.mkv *.webm *.png *.jpg *.jpeg *.webp)")
+        if not path:
+            return
+        ext = os.path.splitext(path)[1].lower()
+        is_image = ext in (".png", ".jpg", ".jpeg", ".webp")
+        duration = 5.0
+        if not is_image:
+            try:
+                duration = float(probe(path).get("duration", 0.0) or 3.0)
+            except Exception:
+                duration = 3.0
+        clip = TimelineClip(
+            source_path=path,
+            start=self.timeline.duration,
+            duration=max(0.2, min(duration, 60.0)),
+            name=os.path.basename(path),
+            media_type="image" if is_image else "video",
+        )
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
+        self.refresh_preview()
+
+    def split_clip(self):
+        if self.selected_id is None:
+            return
+        at = self.canvas.playhead
+        self.undo_stack.do(SplitClip(self.selected_id, at), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+
+    def delete_clip(self):
+        if self.selected_id is None:
+            return
+        self.undo_stack.do(DeleteClip(self.selected_id), self.timeline)
+        self.selected_id = None
+        self.canvas.selected_id = None
+        self.canvas.set_timeline(self.timeline)
+
+    def undo(self):
+        self.undo_stack.undo(self.timeline)
+        self.canvas.set_timeline(self.timeline)
+
+    def redo(self):
+        self.undo_stack.redo(self.timeline)
+        self.canvas.set_timeline(self.timeline)
+
+    def apply_edits(self):
+        if self.project is not None:
+            self.project.segments = self.timeline.to_segments()
+            self._segments_fingerprint = self._fingerprint(self.project.segments)
+            self.timelineApplied.emit()
+            QMessageBox.information(self, "Timeline", "Edits applied to the project.")
+
+    def export_video(self):
+        if self.project is None or not self.timeline.clips:
+            QMessageBox.information(self, "Export", "Add at least one clip first.")
+            return
+        self.project.segments = self.timeline.to_segments()
+        self.timelineApplied.emit()
+        self.exportRequested.emit()
 
     def toggle_playback(self):
         self.is_playing = not self.is_playing
+        self.btn_play.setText("⏸ Pause" if self.is_playing else "▶ Play")
         if self.is_playing:
-            self.btn_play.setText("⏸ Pause")
             self.timer.start()
         else:
-            self.btn_play.setText("▶ Play")
             self.timer.stop()
 
     def on_playback_tick(self):
-        x = self.canvas.playhead_x + 3
-        if x > self.canvas.width() - 20:
-            x = 150
-        self.canvas.playhead_x = x
+        self.canvas.playhead += 0.08
+        if self.canvas.playhead > max(0.1, self.timeline.duration):
+            self.canvas.playhead = 0
+        self.on_playhead(self.canvas.playhead)
         self.canvas.update()
 
-        seconds = max(0, (x - 150) / 40.0)
-        m = int(seconds // 60)
-        s = int(seconds % 60)
-        ms = int((seconds % 1) * 100)
-        self.lbl_timecode.setText(f"{m:02d}:{s:02d}:{ms:02d}:00")
+    def refresh_preview(self):
+        clip = next((c for c in self.timeline.clips
+                     if c.track == 0 and c.start <= self.canvas.playhead <= c.end), None)
+        if clip is None:
+            self.preview.setText("No clip at playhead")
+            return
+        source_time = clip.in_point + max(0.0, self.canvas.playhead - clip.start)
+        if self._extractor is not None and self._extractor.isRunning():
+            return
+        self._extractor = FrameExtractor(clip.source_path, source_time, self)
+        self._extractor.ready.connect(self.on_frame)
+        self._extractor.failed.connect(self.on_frame_error)
+        self._extractor.start()
 
-    def on_zoom_changed(self, val):
-        scale = val / 100.0
-        self.canvas.set_zoom(scale)
+    def on_frame(self, path, _seconds):
+        pixmap = QPixmap(path)
+        if not pixmap.isNull():
+            self.preview.setPixmap(pixmap.scaled(
+                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
-    def update_theme(self, theme: str):
+    def on_frame_error(self, message):
+        self.preview.setText(f"Preview unavailable\n{message[:180]}")
+
+    def update_theme(self, theme):
         self.theme_name = theme
+        self.canvas.theme_name = theme
         c = TOKENS["color"][theme]
-
-        self.setStyleSheet(f"background-color: {c['bg_base']};")
-        self.preview_container.setStyleSheet(f"background-color: {c['bg_surface']}; border: 1px solid {c['border']}; border-radius: 8px;")
-        self.lbl_preview_placeholder.setStyleSheet(f"font-size: 14px; font-weight: bold; color: {c['text_secondary']}; background: transparent;")
-
-        timeline_container = self.findChild(QFrame, "timelineContainer")
-        if timeline_container:
-            timeline_container.setStyleSheet(f"background-color: {c['bg_surface']}; border: 1px solid {c['border']}; border-radius: 8px;")
-
-        self.btn_play.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {c['accent']};
-                color: #FFFFFF;
-                border: none;
-                border-radius: 6px;
-                padding: 6px 12px;
-                font-weight: bold;
-            }}
-            QPushButton:hover {{ background-color: {c['accent_hover']}; }}
-        """)
-        self.lbl_timecode.setStyleSheet(f"font-family: monospace; font-size: 14px; font-weight: bold; color: {c['text_primary']}; background: transparent;")
-        self.canvas.update_theme(theme)
+        self.setStyleSheet(f"background:{c['bg_base']};")
+        self.preview.setStyleSheet(
+            f"background:{c['bg_base']}; color:{c['text_secondary']};"
+            f" border:1px solid {c['border']}; border-radius:8px;")
+        self.canvas.update()

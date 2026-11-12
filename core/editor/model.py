@@ -1,0 +1,164 @@
+"""Native timeline model for the Assemble editor."""
+from __future__ import annotations
+
+import copy
+import itertools
+import os
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional
+
+
+_clip_ids = itertools.count(1)
+
+
+@dataclass
+class TimelineClip:
+    source_path: str
+    start: float
+    duration: float
+    in_point: float = 0.0
+    track: int = 0
+    name: str = ""
+    media_type: str = "video"
+    volume: float = 1.0
+    id: int = field(default_factory=lambda: next(_clip_ids))
+    linked_audio: Optional[str] = None
+    original_segment: Optional[object] = None
+
+    @property
+    def end(self) -> float:
+        return self.start + self.duration
+
+    @property
+    def out_point(self) -> float:
+        return self.in_point + self.duration
+
+    def trim_start(self, new_start: float) -> None:
+        new_start = max(0.0, min(new_start, self.end - 0.05))
+        delta = new_start - self.start
+        self.start = new_start
+        self.in_point = max(0.0, self.in_point + delta)
+        self.duration = max(0.05, self.duration - delta)
+
+    def trim_end(self, new_end: float) -> None:
+        new_end = max(self.start + 0.05, new_end)
+        self.duration = new_end - self.start
+
+    def split(self, at: float) -> Optional["TimelineClip"]:
+        if at <= self.start + 0.05 or at >= self.end - 0.05:
+            return None
+        right_duration = self.end - at
+        right = TimelineClip(
+            source_path=self.source_path, start=at, duration=right_duration,
+            in_point=self.in_point + (at - self.start), track=self.track,
+            name=self.name, media_type=self.media_type, volume=self.volume,
+            linked_audio=self.linked_audio)
+        self.duration = at - self.start
+        return right
+
+    def overlaps(self, other: "TimelineClip") -> bool:
+        return self.track == other.track and self.start < other.end and other.start < self.end
+
+
+@dataclass
+class Timeline:
+    clips: List[TimelineClip] = field(default_factory=list)
+    name: str = "Untitled"
+
+    @property
+    def duration(self) -> float:
+        return max((clip.end for clip in self.clips), default=0.0)
+
+    def add(self, clip: TimelineClip) -> TimelineClip:
+        self.clips.append(clip)
+        self._sort()
+        return clip
+
+    def remove(self, clip_id: int) -> Optional[TimelineClip]:
+        for index, clip in enumerate(self.clips):
+            if clip.id == clip_id:
+                return self.clips.pop(index)
+        return None
+
+    def find(self, clip_id: int) -> Optional[TimelineClip]:
+        return next((clip for clip in self.clips if clip.id == clip_id), None)
+
+    def split(self, clip_id: int, at: float) -> Optional[TimelineClip]:
+        clip = self.find(clip_id)
+        if clip is None:
+            return None
+        right = clip.split(at)
+        if right:
+            self.add(right)
+        return right
+
+    def trim(self, clip_id: int, start: Optional[float] = None,
+             end: Optional[float] = None) -> None:
+        clip = self.find(clip_id)
+        if clip is None:
+            return
+        if start is not None:
+            clip.trim_start(start)
+        if end is not None:
+            clip.trim_end(end)
+
+    def move(self, clip_id: int, start: float, track: Optional[int] = None) -> None:
+        clip = self.find(clip_id)
+        if clip is None:
+            return
+        clip.start = max(0.0, start)
+        if track is not None:
+            clip.track = max(0, track)
+        self._sort()
+
+    def _sort(self) -> None:
+        self.clips.sort(key=lambda clip: (clip.track, clip.start))
+
+    def to_segments(self):
+        """Convert back to the project Segment model."""
+        from core.project import Segment, Visual, Audio
+        segments = []
+        for index, clip in enumerate(self.clips, 1):
+            if clip.original_segment is not None:
+                segment = copy.deepcopy(clip.original_segment)
+                segment.id = index
+                segment.visual.file = clip.source_path
+                segment.visual.start = clip.in_point
+                segment.visual.end = clip.in_point + clip.duration
+                segment.audio.file = clip.linked_audio or segment.audio.file
+                segments.append(segment)
+                continue
+            segments.append(Segment(
+                id=index,
+                visual=Visual(
+                    type="image" if clip.media_type == "image" else "clip",
+                    file=clip.source_path,
+                    start=clip.in_point,
+                    end=clip.in_point + clip.duration,
+                ),
+                audio=Audio(file=clip.linked_audio, duration=None),
+            ))
+        return segments
+
+    @classmethod
+    def from_project(cls, project) -> "Timeline":
+        timeline = cls(name=getattr(project, "name", "Untitled"))
+        cursor = 0.0
+        for segment in getattr(project, "segments", []):
+            visual = segment.visual
+            path = visual.file or getattr(segment, "source_path", "") or ""
+            in_point = float(visual.start or 0.0)
+            end = float(visual.end or 0.0)
+            duration = max(0.05, end - in_point) if end > in_point else 3.0
+            timeline.add(TimelineClip(
+                source_path=path, start=cursor, duration=duration,
+                in_point=in_point, name=f"Scene {segment.id}",
+                media_type="image" if visual.type == "image" else "video",
+                linked_audio=segment.audio.file, original_segment=segment,
+            ))
+            cursor += duration
+        return timeline
+
+    def missing_media(self) -> List[str]:
+        return [clip.source_path for clip in self.clips
+                if clip.source_path and not os.path.exists(clip.source_path)]

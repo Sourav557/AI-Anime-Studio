@@ -1,0 +1,52 @@
+"""Tests for the native Assemble timeline model and commands."""
+from core.editor.commands import DeleteClip, SplitClip, TrimClip, UndoStack
+from core.editor.model import Timeline, TimelineClip
+
+
+def _timeline():
+    timeline = Timeline()
+    timeline.add(TimelineClip("a.mp4", start=0, duration=10, in_point=2))
+    return timeline
+
+
+def test_split_and_trim():
+    timeline = _timeline()
+    clip = timeline.clips[0]
+    right = timeline.split(clip.id, 4)
+    assert right is not None
+    assert round(clip.duration, 2) == 4
+    assert round(right.duration, 2) == 6
+    timeline.trim(clip.id, start=1, end=3)
+    assert round(clip.start, 2) == 1
+    assert round(clip.duration, 2) == 2
+
+
+def test_delete_and_undo():
+    timeline = _timeline()
+    clip = timeline.clips[0]
+    stack = UndoStack()
+    stack.do(DeleteClip(clip.id), timeline)
+    assert timeline.clips == []
+    stack.undo(timeline)
+    assert len(timeline.clips) == 1
+
+
+def test_split_undo():
+    timeline = _timeline()
+    clip = timeline.clips[0]
+    stack = UndoStack()
+    stack.do(SplitClip(clip.id, 5), timeline)
+    assert len(timeline.clips) == 2
+    stack.undo(timeline)
+    assert len(timeline.clips) == 1
+    assert round(timeline.clips[0].duration, 2) == 10
+
+
+def test_trim_undo():
+    timeline = _timeline()
+    clip = timeline.clips[0]
+    stack = UndoStack()
+    stack.do(TrimClip(clip.id, end=6), timeline)
+    assert round(clip.duration, 2) == 6
+    stack.undo(timeline)
+    assert round(clip.duration, 2) == 10

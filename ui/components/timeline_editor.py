@@ -1797,9 +1797,13 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setWordWrap(True)
         rl.addWidget(self.lbl_inspector_details)
 
+        self.adjust_container = QWidget()
+        adjust_layout = QVBoxLayout(self.adjust_container)
+        adjust_layout.setContentsMargins(0, 0, 0, 0)
+        adjust_layout.setSpacing(4)
         adjust_title = QLabel("QUICK COLOR")
         adjust_title.setObjectName("panelTitle")
-        rl.addWidget(adjust_title)
+        adjust_layout.addWidget(adjust_title)
         self.adjust_sliders = {}
         for name, minimum, maximum, initial in (
             ("brightness", -100, 100, 0),
@@ -1826,7 +1830,8 @@ class TimelineEditorView(QWidget):
             row.addWidget(label)
             row.addWidget(slider, 1)
             row.addWidget(value)
-            rl.addLayout(row)
+            adjust_layout.addLayout(row)
+        rl.addWidget(self.adjust_container)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -1849,6 +1854,22 @@ class TimelineEditorView(QWidget):
         rl.addWidget(self.audio_volume_row)
         self.audio_volume_row.hide()
 
+        self.caption_row = QWidget()
+        caption_layout = QVBoxLayout(self.caption_row)
+        caption_layout.setContentsMargins(0, 0, 0, 0)
+        caption_layout.setSpacing(5)
+        caption_header = QLabel("CAPTION TEXT")
+        caption_header.setObjectName("panelTitle")
+        caption_layout.addWidget(caption_header)
+        self.caption_text = QLineEdit()
+        self.caption_text.setPlaceholderText("Caption text")
+        caption_layout.addWidget(self.caption_text)
+        apply_caption = QPushButton("Apply Caption Text")
+        apply_caption.clicked.connect(self.apply_caption_text)
+        caption_layout.addWidget(apply_caption)
+        rl.addWidget(self.caption_row)
+        self.caption_row.hide()
+
         for label, slot, icon_name, tip in (
             ("Edit Effects", self.edit_effects, "sparkles",
              "Brightness, contrast, saturation and fades"),
@@ -1859,6 +1880,10 @@ class TimelineEditorView(QWidget):
             button.setIcon(icon(icon_name, "#d8d8e6", 15))
             button.setToolTip(tip)
             button.clicked.connect(slot)
+            if label == "Edit Effects":
+                self.btn_inspector_effects = button
+            elif label == "Add Transition":
+                self.btn_inspector_transition = button
             rl.addWidget(button)
         keys = QToolButton()
         keys.setText("Keyframes")
@@ -2100,13 +2125,26 @@ class TimelineEditorView(QWidget):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         for slider, label in getattr(self, "adjust_sliders", {}).values():
             slider.setEnabled(False)
+        if hasattr(self, "adjust_container"):
+            self.adjust_container.hide()
         if hasattr(self, "audio_volume_row"):
             self.audio_volume_row.hide()
+        if hasattr(self, "caption_row"):
+            self.caption_row.hide()
+        if hasattr(self, "btn_inspector_effects"):
+            self.btn_inspector_effects.hide()
+            self.btn_inspector_transition.hide()
         if clip is None:
             self.lbl_inspector_name.setText("Nothing selected")
             self.lbl_inspector_details.setText(
                 "Select a clip to edit effects, transitions and keyframes.")
             return
+        self.btn_inspector_effects.setVisible(clip.role == "video")
+        self.btn_inspector_transition.setVisible(clip.role == "video")
+        self.adjust_container.setVisible(clip.role == "video")
+        self.caption_row.setVisible(clip.role == "caption")
+        if clip.role == "caption":
+            self.caption_text.setText(clip.text)
         self.audio_volume_row.setVisible(clip.role == "audio")
         if clip.role == "audio":
             self.audio_volume.blockSignals(True)
@@ -2366,6 +2404,19 @@ class TimelineEditorView(QWidget):
         clip.transition_style = style
         after = copy.deepcopy(self.timeline.clips)
         self.undo_stack.do(ReplaceTimeline(before, after, style), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+
+    def apply_caption_text(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "caption":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.text = self.caption_text.text().strip()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Edit caption"), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()

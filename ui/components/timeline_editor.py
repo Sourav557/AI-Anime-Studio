@@ -23,8 +23,8 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
     QSizePolicy, QSlider, QSpinBox,
-    QSplitter, QStackedLayout, QTabBar, QTabWidget, QToolButton,
-    QVBoxLayout, QWidget,
+    QSplitter, QStackedLayout, QStackedWidget, QTabBar, QTabWidget,
+    QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -517,6 +517,104 @@ class CurveEditorDialog(QDialog):
             self.canvas.points)
         attr = self.fields[self.combo.currentText()][0]
         return attr, self._loaded[self.combo.currentText()]
+
+
+class AssembleTourDialog(QDialog):
+    PAGES = (
+        ("1 · Build your library", "folder",
+         "Import video, audio, or comic pages. Filter the library with "
+         "All, Video, Audio, and Images. Drag a card onto the timeline, "
+         "or double-click it.",
+         "Tip: proxies keep video scrubbing fast."),
+        ("2 · Preview with confidence", "play",
+         "Use Play, Prev, and Next under the Program Monitor. Space plays "
+         "or pauses. The preview is audio-synced and the timecode shows "
+         "your exact position.",
+         "Tip: comma and period step one frame."),
+        ("3 · Shape the story", "sparkles",
+         "Select a clip to open the Inspector. Apply effects, transitions, "
+         "and keyframes. Use Add Clip, Add Audio, and Add Caption in the "
+         "timeline toolbar.",
+         "Tip: Shift+Delete ripple deletes and closes the gap."),
+        ("4 · Finish and export", "captions",
+         "Trim and arrange on four tracks. V hides visuals, M mutes audio, "
+         "and L locks a track. Export Video lets you choose resolution, "
+         "frame rate, quality, and destination.",
+         "Tip: press F1 any time for searchable help."),
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Assemble quick tour")
+        self.resize(600, 430)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:7px 16px; font-weight:600; }"
+            "QPushButton#tourPrimary { background:#7c5cff; border:none; }")
+        self.stack = QStackedWidget()
+        for title, icon_name, body, tip in self.PAGES:
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            layout.setContentsMargins(24, 20, 24, 20)
+            icon_label = QLabel()
+            icon_label.setPixmap(icon(icon_name, "#7c5cff", 42).pixmap(42, 42))
+            layout.addWidget(icon_label)
+            heading = QLabel(title)
+            heading.setStyleSheet(
+                "font-size:20px; font-weight:700; color:#f2f2f8;")
+            layout.addWidget(heading)
+            text = QLabel(body)
+            text.setWordWrap(True)
+            text.setStyleSheet("color:#c9c9d8; font-size:13px;")
+            layout.addWidget(text)
+            hint = QLabel(tip)
+            hint.setWordWrap(True)
+            hint.setStyleSheet(
+                "color:#8d8da6; font-size:12px; padding-top:10px;")
+            layout.addWidget(hint)
+            layout.addStretch()
+            self.stack.addWidget(page)
+        root = QVBoxLayout(self)
+        root.addWidget(self.stack, 1)
+        nav = QHBoxLayout()
+        self.step_label = QLabel()
+        self.step_label.setStyleSheet("color:#77778f;")
+        nav.addWidget(self.step_label)
+        nav.addStretch()
+        self.back = QPushButton("Back")
+        self.back.clicked.connect(self._back)
+        self.next = QPushButton("Next")
+        self.next.setObjectName("tourPrimary")
+        self.next.clicked.connect(self._next)
+        close = QPushButton("Skip")
+        close.clicked.connect(self.reject)
+        nav.addWidget(close)
+        nav.addWidget(self.back)
+        nav.addWidget(self.next)
+        root.addLayout(nav)
+        self._page = 0
+        self._update()
+
+    def _update(self):
+        self.stack.setCurrentIndex(self._page)
+        self.step_label.setText(
+            f"Step {self._page + 1} of {len(self.PAGES)}")
+        self.back.setEnabled(self._page > 0)
+        self.next.setText(
+            "Start editing" if self._page == len(self.PAGES) - 1 else "Next")
+
+    def _back(self):
+        self._page = max(0, self._page - 1)
+        self._update()
+
+    def _next(self):
+        if self._page >= len(self.PAGES) - 1:
+            self.accept()
+            return
+        self._page += 1
+        self._update()
 
 
 class AssembleHelpDialog(QDialog):
@@ -1465,6 +1563,10 @@ class TimelineEditorView(QWidget):
         import_row.addWidget(import_btn)
         import_row.addWidget(add_btn)
         ll.addLayout(import_row)
+        self.btn_tour = QPushButton("Take a quick tour")
+        self.btn_tour.setToolTip("Four short steps for first-time editors")
+        self.btn_tour.clicked.connect(self.open_tour)
+        ll.addWidget(self.btn_tour)
         library_row = QHBoxLayout()
         effects_btn = QToolButton()
         effects_btn.setText("Effects")
@@ -1647,6 +1749,9 @@ class TimelineEditorView(QWidget):
         ):
             more_menu.addAction(text, slot)
         more_menu.addAction("Curve Editor...", self.edit_curve)
+        more_menu.addSeparator()
+        more_menu.addAction("Quick tour", self.open_tour)
+        more_menu.addAction("Assemble help (F1)", self.open_help)
         self.btn_more.setToolTip("Clipboard, proxies, captions and recovery")
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
@@ -1976,6 +2081,9 @@ class TimelineEditorView(QWidget):
             if not candidate.isNull():
                 return candidate
         return None
+
+    def open_tour(self):
+        AssembleTourDialog(self).exec()
 
     def open_help(self):
         AssembleHelpDialog(self).exec()

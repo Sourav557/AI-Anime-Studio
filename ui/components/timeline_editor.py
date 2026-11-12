@@ -20,9 +20,9 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
-    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedLayout,
-    QVBoxLayout, QWidget,
+    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
+    QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox,
+    QStackedLayout, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -687,27 +687,40 @@ class TimelineEditorView(QWidget):
         edit_bar = QHBoxLayout()
         for text, slot in (
             ("+ Media", self.import_media), ("+ Clip", self.add_clip),
-            ("+ Audio", self.add_audio),
-            ("+ Caption", self.add_caption), ("Split", self.split_clip),
-            ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
+            ("+ Audio", self.add_audio), ("+ Caption", self.add_caption),
+            ("Split", self.split_clip), ("Delete", self.delete_clip),
+            ("Ripple Delete", self.ripple_delete),
+            ("Undo", self.undo), ("Redo", self.redo),
+            ("Apply", self.apply_edits),
+        ):
+            button = QPushButton(text)
+            button.clicked.connect(slot)
+            edit_bar.addWidget(button)
+
+        self.btn_more = QToolButton()
+        self.btn_more.setText("More...")
+        self.btn_more.setPopupMode(QToolButton.InstantPopup)
+        more_menu = QMenu(self.btn_more)
+        for text, slot in (
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
-            ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
-            ("Transition", self.set_transition),
+            ("Duplicate", self.duplicate_clip),
+            ("Effects", self.edit_effects),
+            ("Transition (all clips)", self.set_transition),
             ("Clip Transition", self.set_clip_transition),
             ("Volume Keys", self.edit_volume_keys),
             ("Opacity Keys", self.edit_opacity_keys),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
-            ("Undo", self.undo), ("Redo", self.redo),
-            ("Restore", self.restore_autosave),
-            ("Apply", self.apply_edits), ("Export", self.export_video),
+            ("Restore Autosave", self.restore_autosave),
         ):
-            button = QPushButton(text)
-            button.clicked.connect(slot)
-            if text == "Export":
-                self.btn_export = button
-            edit_bar.addWidget(button)
+            more_menu.addAction(text, slot)
+        self.btn_more.setMenu(more_menu)
+        edit_bar.addWidget(self.btn_more)
+
+        self.btn_export = QPushButton("Export")
+        self.btn_export.clicked.connect(self.export_video)
+        edit_bar.addWidget(self.btn_export)
         edit_bar.addStretch()
         edit_bar.addWidget(QLabel("Zoom"))
         self.zoom = QSlider(Qt.Horizontal)

@@ -2,7 +2,9 @@
 import os
 
 from core.editor.model import Timeline, TimelineClip
-from core.editor.render import _write_captions, render_timeline
+from core.editor.render import (
+    _map_time, _transition_plan, _write_captions, render_timeline,
+)
 from core.project import Project, Segment, Visual
 from core.render.long_video import _effect_filters
 
@@ -27,6 +29,16 @@ def test_caption_style_is_used(tmp_path):
     assert "Arial,72" in content
     assert "&H000000FF" in content  # ASS BGR red
     assert "Dialogue:" in content
+
+
+def test_crossfade_time_mapping():
+    first = TimelineClip("a.mp4", start=0, duration=2)
+    second = TimelineClip("b.mp4", start=2, duration=2)
+    plan = _transition_plan([first, second], 0.5)
+    assert plan == [0.5]
+    assert _map_time(1.0, [first, second], plan) == 1.0
+    assert _map_time(2.0, [first, second], plan) == 1.5
+    assert _map_time(3.5, [first, second], plan) == 3.0
 
 
 def test_crossfade_render(tmp_path):

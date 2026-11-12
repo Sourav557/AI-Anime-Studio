@@ -87,8 +87,26 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     return output
 
 
+def _transition_plan(base_clips, crossfade: float):
+    plan = []
+    for index in range(1, len(base_clips)):
+        duration_before = base_clips[index - 1].duration
+        duration_after = base_clips[index].duration
+        plan.append(max(0.0, min(crossfade, duration_before * 0.45,
+                                  duration_after * 0.45)))
+    return plan
+
+
+def _map_time(seconds: float, base_clips, plan) -> float:
+    shift = 0.0
+    for index, transition in enumerate(plan, 1):
+        if seconds >= base_clips[index].start:
+            shift += transition
+    return max(0.0, seconds - shift)
+
+
 def _render_base_track(base_clips, settings: dict, directory: str,
-                       on_progress=None) -> str:
+                       plan=None, on_progress=None) -> str:
     """Render a base track, optionally with global crossfade transitions."""
     normalized = []
     for index, clip in enumerate(base_clips):
@@ -119,14 +137,15 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         return output
 
     durations = [c.duration for c in base_clips]
+    plan = plan if plan is not None else _transition_plan(
+        base_clips, crossfade)
     filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]
     current = "v0"
     total = durations[0]
     for index in range(1, len(normalized)):
         filters.append(
             f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]")
-        transition = min(crossfade, durations[index - 1] * 0.45,
-                         durations[index] * 0.45)
+        transition = plan[index - 1] if index - 1 < len(plan) else 0.0
         offset = max(0.0, total - transition)
         next_label = f"x{index}"
         filters.append(
@@ -155,11 +174,16 @@ def render_timeline(timeline: Timeline, output_path: str,
     height = int(settings.get("height", _H))
     tmpdir = tempfile.mkdtemp(prefix="assemble_render_")
     try:
+        crossfade = max(0.0, float(settings.get("crossfade", 0.0) or 0.0))
+        plan = _transition_plan(base_clips, crossfade)
         base_path = _render_base_track(
-            base_clips, settings, tmpdir,
+            base_clips, settings, tmpdir, plan=plan,
             on_progress=(lambda value: on_progress(value * 0.7))
             if on_progress else None)
         base_duration = float(probe(base_path).get("duration", 0.0) or 0.0)
+
+        def mapped(seconds):
+            return _map_time(seconds, base_clips, plan)
 
         overlays = [c for c in timeline.clips
                     if c.role == "video" and c.track == 1]
@@ -182,11 +206,14 @@ def render_timeline(timeline: Timeline, output_path: str,
                 raise FileNotFoundError(
                     f"Audio media not found: {clip.source_path}")
             inputs += ["-i", clip.source_path]
-            delay = int(max(0.0, clip.start) * 1000)
+            mapped_start = mapped(clip.start)
+            mapped_end = mapped(clip.end)
+            audio_duration = max(0.05, mapped_end - mapped_start)
+            delay = int(mapped_start * 1000)
             label = f"a{index}"
             filters.append(
                 f"[{next_input}:a]atrim=start={max(0.0, clip.in_point):.3f}:"
-                f"end={max(0.0, clip.in_point) + clip.duration:.3f},"
+                f"end={max(0.0, clip.in_point) + audio_duration:.3f},"
                 f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
                 f"volume={clip.volume:.2f}[{label}]")
             audio_labels.append(label)
@@ -203,20 +230,29 @@ def render_timeline(timeline: Timeline, output_path: str,
                 inputs += ["-ss", f"{clip.in_point:.3f}", "-t",
                            f"{clip.duration:.3f}", "-i", clip.source_path]
             label = f"ov{index}"
+            overlay_start = mapped(clip.start)
+            overlay_end = mapped(clip.end)
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-                f"setpts=PTS-STARTPTS+{clip.start:.3f}/TB[{label}]")
+                f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
             filters.append(
                 f"[{current}][{label}]overlay=0:0:"
-                f"enable='between(t,{clip.start:.3f},{clip.end:.3f})'[{next_label}]")
+                f"enable='between(t,{overlay_start:.3f},{overlay_end:.3f})'[{next_label}]")
             current = next_label
             next_input += 1
 
         caption_path = os.path.join(tmpdir, "captions.ass")
         if captions:
-            _write_captions(captions, caption_path, width, height,
+            mapped_captions = []
+            for caption in captions:
+                start = mapped(caption.start)
+                end = max(start + 0.05, mapped(caption.end))
+                mapped_captions.append(type("Caption", (), {
+                    "start": start, "end": end, "text": caption.text,
+                })())
+            _write_captions(mapped_captions, caption_path, width, height,
                             settings.get("caption_style"))
             escaped = caption_path.replace("\\", "/").replace(":", r"\:")
             filters.append(f"[{current}]ass='{escaped}'[vout]")

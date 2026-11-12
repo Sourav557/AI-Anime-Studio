@@ -1113,6 +1113,8 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Sources changed. Run Ingest & analyze source.")
 
     def switch_tab(self, index: int):
+        if not hasattr(self, "stack"):
+            self.init_main_editor()
         names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
                  4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Timeline"}
         self.stack.setCurrentIndex(index)

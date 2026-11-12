@@ -48,22 +48,37 @@ class PreviewWorker(QThread):
     ready = Signal(str, str)
     failed = Signal(str)
 
-    def __init__(self, engine, voice_id, text, mp3_path, wav_path, parent=None):
+    def __init__(self, engine, voice_id, text, mp3_path, wav_path,
+                 rate="-4%", pitch="+0Hz", style="documentary", parent=None):
         super().__init__(parent)
         self.engine = engine
         self.voice_id = voice_id
         self.text = text
         self.mp3_path = mp3_path
         self.wav_path = wav_path
+        self.rate = rate
+        self.pitch = pitch
+        self.style = style
 
     def run(self):
         try:
             asyncio.run(self.engine.synthesize(
                 self.text, self.mp3_path, voice=self.voice_id,
-                rate="-4%", pitch="+0Hz", style="documentary"))
+                rate=self.rate, pitch=self.pitch, style=self.style))
             run_ffmpeg(["-i", self.mp3_path, "-ar", "48000",
                         "-ac", "1", "-y", self.wav_path])
             self.ready.emit(self.voice_id, self.wav_path)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class EdgeImportWorker(QThread):
+    ready = Signal(list)
+    failed = Signal(str)
+
+    def run(self):
+        try:
+            self.ready.emit(fetch_edge_voices())
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -399,6 +414,10 @@ class VoiceStudioView(QWidget):
         self.provider_status.setObjectName("fieldHint")
         self.provider_status.setWordWrap(True)
         f_layout.addWidget(self.provider_status)
+        self.show_unavailable = QCheckBox("Show unavailable providers")
+        self.show_unavailable.setChecked(False)
+        self.show_unavailable.stateChanged.connect(self.refresh_voices)
+        f_layout.addWidget(self.show_unavailable)
         self.btn_import_voices = QPushButton("Import provider voices")
         self.btn_import_voices.setToolTip(
             "Fetch Azure/OpenAI/ElevenLabs voice catalogs using configured API keys.")
@@ -568,6 +587,29 @@ class VoiceStudioView(QWidget):
         self.lbl_details = QLabel("Gender: -\nLanguage: -\nStyle: -\nVRAM / Cost: -")
         insp_c_layout.addWidget(self.lbl_details)
 
+        delivery_layout = QHBoxLayout()
+        delivery_layout.setSpacing(6)
+        self.rate_combo = QComboBox()
+        self.rate_combo.addItems(["-12%", "-8%", "-4%", "0%", "+4%", "+8%"])
+        self.pitch_combo = QComboBox()
+        self.pitch_combo.addItems(["-8Hz", "-4Hz", "+0Hz", "+4Hz", "+8Hz"])
+        self.style_combo = QComboBox()
+        self.style_combo.addItems(["documentary", "natural", "expressive", "calm"])
+        settings = self.project.settings if self.project is not None else {}
+        self.rate_combo.setCurrentText(settings.get("voice_rate", "-4%"))
+        self.pitch_combo.setCurrentText(settings.get("voice_pitch", "+0Hz"))
+        self.style_combo.setCurrentText(settings.get("voice_style", "documentary"))
+        delivery_layout.addWidget(QLabel("Pace"))
+        delivery_layout.addWidget(self.rate_combo, 1)
+        delivery_layout.addWidget(QLabel("Pitch"))
+        delivery_layout.addWidget(self.pitch_combo, 1)
+        insp_c_layout.addLayout(delivery_layout)
+        insp_c_layout.addWidget(QLabel("Delivery style"))
+        insp_c_layout.addWidget(self.style_combo)
+        self.rate_combo.currentTextChanged.connect(self._voice_settings_changed)
+        self.pitch_combo.currentTextChanged.connect(self._voice_settings_changed)
+        self.style_combo.currentTextChanged.connect(self._voice_settings_changed)
+
         self.btn_use_cast = QPushButton("Use this voice")
         self.btn_use_cast.setProperty("primary", "true")
         self.btn_use_cast.clicked.connect(self._apply_selected_voice)
@@ -629,22 +671,37 @@ class VoiceStudioView(QWidget):
         filtered = voices_for(
             language=language, gender=gender, query=query,
             provider=provider, catalog=catalog)
+        show_unavailable = (
+            hasattr(self, "show_unavailable")
+            and self.show_unavailable.isChecked())
+        if not show_unavailable:
+            filtered = [
+                voice for voice in filtered
+                if self._provider_ready(voice.get("provider", "Edge"))]
         self.populate_voices(filtered)
         if hasattr(self, "lbl_count"):
-            self.lbl_count.setText(f"{len(filtered)} voice(s)")
+            self.lbl_count.setText(f"{len(filtered)} voices")
         if hasattr(self, "provider_status"):
-            edge = "ready"
-            azure = "ready" if self._provider_ready("Azure") else "key required"
-            openai = "ready" if self._provider_ready("OpenAI") else "key required"
-            eleven = "ready" if self._provider_ready("ElevenLabs") else "key required"
-            kokoro = "ready" if self._provider_ready("Kokoro") else "not installed"
-            melo = "ready" if self._provider_ready("MeloTTS") else "not installed"
-            qwen = "ready" if self._provider_ready("Qwen3") else "server missing"
-            piper = "ready" if self._provider_ready("Piper") else "model missing"
-            self.provider_status.setText(
-                f"Edge: {edge} · Kokoro: {kokoro} · Piper: {piper}\n"
-                f"Qwen3: {qwen} · Melo: {melo}\n"
-                f"Azure: {azure} · OpenAI: {openai} · ElevenLabs: {eleven}")
+            if not show_unavailable:
+                ready = sorted({
+                    voice.get("provider", "Edge") for voice in catalog
+                    if self._provider_ready(voice.get("provider", "Edge"))})
+                self.provider_status.setText(
+                    "Ready: " + ", ".join(ready) +
+                    " | Enable 'Show unavailable' to configure more.")
+            else:
+                edge = "ready"
+                azure = "ready" if self._provider_ready("Azure") else "needs key"
+                openai = "ready" if self._provider_ready("OpenAI") else "needs key"
+                eleven = "ready" if self._provider_ready("ElevenLabs") else "needs key"
+                kokoro = "ready" if self._provider_ready("Kokoro") else "not installed"
+                melo = "ready" if self._provider_ready("MeloTTS") else "not installed"
+                qwen = "ready" if self._provider_ready("Qwen3") else "needs server"
+                piper = "ready" if self._provider_ready("Piper") else "needs model"
+                self.provider_status.setText(
+                    f"Edge {edge} · Kokoro {kokoro} · Piper {piper}\n"
+                    f"Qwen3 {qwen} · Melo {melo}\n"
+                    f"Azure {azure} · OpenAI {openai} · ElevenLabs {eleven}")
         self._refresh_creation_access()
 
     def _add_languages(self, voices):
@@ -660,11 +717,27 @@ class VoiceStudioView(QWidget):
         self.language_filter.blockSignals(False)
 
     def import_all_edge_voices(self):
-        try:
-            voices = fetch_edge_voices()
-        except Exception as exc:
-            QMessageBox.warning(self, "Edge voice import", str(exc))
+        if getattr(self, "_edge_import_worker", None) is not None:
             return
+        self.btn_import_edge.setEnabled(False)
+        self.btn_import_edge.setText("Importing Edge voices…")
+        worker = EdgeImportWorker(self)
+        self._edge_import_worker = worker
+        worker.ready.connect(self._edge_import_ready)
+        worker.failed.connect(self._edge_import_failed)
+        worker.finished.connect(self._edge_import_finished)
+        worker.start()
+
+    def _edge_import_finished(self):
+        self._edge_import_worker = None
+        self.btn_import_edge.setEnabled(True)
+        self.btn_import_edge.setText("Import all Edge voices")
+
+    def _edge_import_failed(self, message):
+        self._edge_import_finished()
+        QMessageBox.warning(self, "Edge voice import", message)
+
+    def _edge_import_ready(self, voices):
         existing = (
             {voice["id"] for voice in VOICE_CATALOG}
             | {voice["id"] for voice in self.provider_voices})
@@ -909,6 +982,20 @@ class VoiceStudioView(QWidget):
         if voices:
             self.on_voice_selected(voices[0], emit=False)
 
+    def _voice_settings_changed(self, *_args):
+        if self.project is None:
+            return
+        self.project.settings["voice_rate"] = self.rate_combo.currentText()
+        self.project.settings["voice_pitch"] = self.pitch_combo.currentText()
+        self.project.settings["voice_style"] = self.style_combo.currentText()
+        profile = dict(self.project.settings.get("voice_profile") or {})
+        profile.update({
+            "rate": self.rate_combo.currentText(),
+            "pitch": self.pitch_combo.currentText(),
+            "style": self.style_combo.currentText(),
+        })
+        self.project.settings["voice_profile"] = profile
+
     def _preview_engine(self, voice_data):
         provider = str(voice_data.get("provider", "Edge")).lower()
         if not self._provider_ready(provider):
@@ -1047,7 +1134,10 @@ class VoiceStudioView(QWidget):
         self.stop_preview()
         os.makedirs("qa_voice_previews", exist_ok=True)
         text = sample_text(voice_data)
-        digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
+        delivery = (
+            f"{text}|{self.rate_combo.currentText()}|"
+            f"{self.pitch_combo.currentText()}|{self.style_combo.currentText()}")
+        digest = hashlib.md5(delivery.encode("utf-8")).hexdigest()[:8]
         stem = f"{voice_id.replace('-', '_')}_{digest}"
         mp3_path = f"qa_voice_previews/{stem}.mp3"
         wav_path = f"qa_voice_previews/{stem}.wav"
@@ -1060,7 +1150,11 @@ class VoiceStudioView(QWidget):
             QMessageBox.information(self, "TTS Preview", str(exc))
             return
         self._start_loading(voice_id)
-        worker = PreviewWorker(engine, voice_id, text, mp3_path, wav_path, self)
+        worker = PreviewWorker(
+            engine, voice_id, text, mp3_path, wav_path,
+            rate=self.rate_combo.currentText(),
+            pitch=self.pitch_combo.currentText(),
+            style=self.style_combo.currentText(), parent=self)
         worker.ready.connect(self._on_preview_ready)
         worker.failed.connect(self._on_preview_failed)
         worker.finished.connect(worker.deleteLater)

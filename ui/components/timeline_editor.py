@@ -1228,6 +1228,16 @@ class TimelineCanvas(QWidget):
                     painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
                                      thumb.width(), thumb.height())
                     text_left = rect.left() + 48
+            elif clip.role != "audio" and clip.media_type == "video":
+                tile = QRectF(rect.left() + 4, rect.top() + 5, 34,
+                              rect.height() - 10)
+                painter.setBrush(QColor("#0b0b14"))
+                painter.setPen(QPen(QColor("#2b2b40"), 1))
+                painter.drawRoundedRect(tile, 3, 3)
+                painter.drawPixmap(
+                    int(tile.center().x()) - 7, int(tile.center().y()) - 7,
+                    icon_pixmap("film", "#a78bfa", 14))
+                text_left = rect.left() + 46
             painter.setPen(QColor("#ffffff"))
             painter.drawText(
                 QRectF(text_left, rect.top() + 5, rect.width() - (text_left - rect.left()) - 6, 18),
@@ -1498,6 +1508,9 @@ class TimelineEditorView(QWidget):
             "QLabel#panelTitle { font-size:10px; font-weight:700;"
             " letter-spacing:1.5px; color:#8d8da6; }"
             "QLabel#assembleHint { color:#77778f; font-size:11px; }"
+            "QLabel#formatBadge { color:#a78bfa; background:#1b1730;"
+            " border:1px solid #3d2f68; border-radius:9px;"
+            " padding:2px 8px; font-size:10px; font-weight:600; }"
             "QPushButton { background:#1b1b28; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:6px;"
             " padding:6px 11px; }"
@@ -1538,6 +1551,11 @@ class TimelineEditorView(QWidget):
         subtitle.setObjectName("assembleHint")
         header.addSpacing(12)
         header.addWidget(subtitle)
+        self.lbl_format = QLabel("1080 × 1920  ·  30 fps")
+        self.lbl_format.setObjectName("formatBadge")
+        self.lbl_format.setToolTip("Project resolution and frame rate")
+        header.addSpacing(10)
+        header.addWidget(self.lbl_format)
         header.addStretch()
         help_btn = QPushButton("?")
         help_btn.setFixedWidth(32)
@@ -1922,6 +1940,10 @@ class TimelineEditorView(QWidget):
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.default_transition = float(
             project.settings.get("crossfade", 0.0) or 0.0)
+        width = int(project.settings.get("width", 1080))
+        height = int(project.settings.get("height", 1920))
+        fps = int(project.settings.get("fps", 30) or 30)
+        self.lbl_format.setText(f"{width} × {height}  ·  {fps} fps")
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
         self._refresh_inspector()

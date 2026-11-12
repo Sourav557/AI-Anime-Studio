@@ -9,7 +9,10 @@ try:
 except ImportError:
     keyring = None
 
-from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (
+    QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
+)
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -53,6 +56,75 @@ class PreviewWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class PreviewButton(QPushButton):
+    """Compact audio control with an animated loading ring and stop state."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(42, 42)
+        self.setCursor(Qt.PointingHandCursor)
+        self._state = "idle"
+        self._phase = 0
+        self._hover = False
+        self._timer = QTimer(self)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._advance)
+
+    def state(self):
+        return self._state
+
+    def set_state(self, state):
+        self._state = state
+        self._timer.start() if state != "idle" else self._timer.stop()
+        self.update()
+
+    def _advance(self):
+        self._phase = (self._phase + 3) % 360
+        self.update()
+
+    def enterEvent(self, event):
+        self._hover = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hover = False
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        accent = QColor("#7c5cff")
+        rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+
+        if self._state == "loading":
+            painter.setPen(QPen(accent, 3))
+            painter.drawArc(rect, -self._phase * 16, 285 * 16)
+            painter.setBrush(accent)
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(rect.center(), 4, 4)
+        elif self._state == "playing":
+            painter.setBrush(accent)
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(rect)
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawRoundedRect(
+                QRectF(rect.center().x() - 5, rect.center().y() - 5, 10, 10), 2, 2)
+        else:
+            painter.setBrush(QColor("#7c5cff") if self._hover else QColor("#5f49d6"))
+            painter.setPen(Qt.NoPen)
+            painter.drawEllipse(rect)
+            triangle = QPolygonF([
+                rect.center() + QPointF(-3, -6),
+                rect.center() + QPointF(-3, 6),
+                rect.center() + QPointF(7, 0),
+            ])
+            painter.setBrush(QColor("#ffffff"))
+            painter.drawPolygon(triangle)
+        painter.end()
+
+
 class VoiceCard(QWidget):
     selected = Signal(object)
     playClicked = Signal(object)
@@ -77,8 +149,7 @@ class VoiceCard(QWidget):
         self.layout.setContentsMargins(12, 10, 12, 10)
         self.layout.setSpacing(12)
 
-        self.btn_play = QPushButton("▶")
-        self.btn_play.setFixedSize(40, 40)
+        self.btn_play = PreviewButton()
         self.btn_play.setToolTip("Preview voice")
         self.btn_play.clicked.connect(self._toggle_preview)
         self.layout.addWidget(self.btn_play)
@@ -156,13 +227,13 @@ class VoiceCard(QWidget):
 
     def set_playing(self, playing: bool):
         self.is_playing = playing
-        self.btn_play.setText("■" if playing else "▶")
+        self.btn_play.set_state("playing" if playing else "idle")
         self.btn_play.setToolTip("Stop preview" if playing else "Preview voice")
 
     def set_loading(self, glyph="◐"):
         if self.is_playing:
             return
-        self.btn_play.setText(glyph)
+        self.btn_play.set_state("loading")
         self.btn_play.setToolTip("Preparing preview…")
 
     def set_selected(self, selected: bool):
@@ -204,18 +275,24 @@ class SegmentWaveform(QWidget):
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        from PySide6.QtGui import QPainter, QPen, QColor
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
         c = TOKENS["color"][self.theme_name]
-        painter.setPen(QPen(QColor(c["accent"]), 2))
+        accent = QColor(c["accent"])
+        gradient = QLinearGradient(0, 0, 0, self.height())
+        gradient.setColorAt(0, QColor(accent.red(), accent.green(), accent.blue(), 220))
+        gradient.setColorAt(1, QColor(accent.red(), accent.green(), accent.blue(), 70))
+        painter.setBrush(gradient)
+        painter.setPen(Qt.NoPen)
 
         w = self.width()
         h = self.height()
-        step = 4
+        step = 7
         for index, x in enumerate(range(10, w - 10, step)):
-            oscillation = abs(math.sin(self._phase + index * 0.35))
-            bar_h = 10 + int((h * 0.7 - 10) * (0.35 + 0.65 * oscillation))
-            painter.drawLine(x, (h - bar_h) // 2, x, (h + bar_h) // 2)
+            oscillation = abs(math.sin(self._phase + index * 0.28))
+            bar_h = 8 + int((h * 0.62 - 8) * (0.2 + 0.8 * oscillation))
+            painter.drawRoundedRect(
+                QRectF(x, (h - bar_h) / 2, 4, bar_h), 2, 2)
 
 
 class VoiceStudioView(QWidget):
@@ -230,10 +307,6 @@ class VoiceStudioView(QWidget):
         self._playing_voice_id = None
         self._preview_worker = None
         self._loading_voice_id = None
-        self._loading_frame = 0
-        self._loading_timer = QTimer(self)
-        self._loading_timer.setInterval(120)
-        self._loading_timer.timeout.connect(self._tick_loading)
         self.provider_voices = list(
             (project.settings.get("provider_voice_cache", []) if project else []))
         self.init_ui()
@@ -611,30 +684,16 @@ class VoiceStudioView(QWidget):
 
     def _start_loading(self, voice_id):
         self._loading_voice_id = voice_id
-        self._loading_frame = 0
-        self._loading_timer.start()
         for card in self.voice_cards:
             if card.voice_data.get("id") == voice_id:
                 card.set_loading("◐")
 
-    def _tick_loading(self):
-        if not self._loading_voice_id:
-            self._loading_timer.stop()
-            return
-        frames = "◐◓◑◒"
-        glyph = frames[self._loading_frame % len(frames)]
-        self._loading_frame += 1
-        for card in self.voice_cards:
-            if card.voice_data.get("id") == self._loading_voice_id:
-                card.set_loading(glyph)
-
     def _stop_loading(self):
-        self._loading_timer.stop()
         loading = self._loading_voice_id
         self._loading_voice_id = None
         for card in self.voice_cards:
             if card.voice_data.get("id") == loading and not card.is_playing:
-                card.btn_play.setText("▶")
+                card.btn_play.set_state("idle")
                 card.btn_play.setToolTip("Preview voice")
 
     def stop_preview(self, *_args):

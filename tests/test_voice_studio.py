@@ -52,8 +52,8 @@ def test_voice_preview_can_stop():
     assert view.voice_cards
     card = view.voice_cards[0]
     card.set_playing(True)
-    assert card.btn_play.text() == "■"
+    assert card.btn_play.state() == "playing"
     view.stop_preview()
     assert not card.is_playing
-    assert card.btn_play.text() == "▶"
+    assert card.btn_play.state() == "idle"
     view.close()

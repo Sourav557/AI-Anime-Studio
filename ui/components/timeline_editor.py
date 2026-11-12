@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
     QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
-    QSplitter, QStackedLayout, QToolButton, QVBoxLayout, QWidget,
+    QSplitter, QStackedLayout, QTabBar, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -371,11 +371,32 @@ class MediaBin(QListWidget):
         self.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSpacing(4)
+        self.filter_kind = "all"
+
+    @staticmethod
+    def _category(path: str) -> str:
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            return "images"
+        if suffix in (".wav", ".mp3", ".m4a", ".flac", ".ogg"):
+            return "audio"
+        return "video"
+
+    def set_filter(self, kind: str):
+        self.filter_kind = kind
+        for index in range(self.count()):
+            item = self.item(index)
+            visible = (kind == "all"
+                       or self._category(item.data(Qt.UserRole)) == kind)
+            item.setHidden(not visible)
 
     def add_media(self, path: str):
         path = os.path.abspath(path)
         for index in range(self.count()):
             if self.item(index).data(Qt.UserRole) == path:
+                self.item(index).setHidden(
+                    self.filter_kind != "all"
+                    and self._category(path) != self.filter_kind)
                 return
         item = QListWidgetItem(os.path.basename(path))
         item.setData(Qt.UserRole, path)
@@ -387,6 +408,8 @@ class MediaBin(QListWidget):
                 item.setIcon(QIcon(pixmap.scaled(
                     96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
         self.addItem(item)
+        if self.filter_kind != "all" and self._category(path) != self.filter_kind:
+            item.setHidden(True)
 
     def startDrag(self, actions):
         item = self.currentItem()
@@ -510,6 +533,7 @@ class TimelineCanvas(QWidget):
         self.theme_name = theme
         self.timeline = Timeline()
         self.selected_id = None
+        self.default_transition = 0.0
         self.playhead = 0.0
         self.zoom = 1.0
         self._drag = None
@@ -622,6 +646,16 @@ class TimelineCanvas(QWidget):
                 for key in points:
                     x = LEFT_GUTTER + (clip.start + float(key.get("time", 0.0))) * self.pps
                     painter.drawEllipse(QPoint(int(x), int(rect.bottom() - 5)), 3, 3)
+            transition = (clip.transition if clip.transition is not None
+                          else self.default_transition)
+            if clip.track == 0 and transition and clip.start > 0:
+                x = LEFT_GUTTER + clip.start * self.pps
+                painter.setPen(QPen(QColor("#fbbf24"), 2))
+                painter.drawLine(int(x), int(rect.top()), int(x),
+                                 int(rect.bottom()))
+                painter.setBrush(QColor("#fbbf24"))
+                painter.setPen(Qt.NoPen)
+                painter.drawEllipse(QPoint(int(x), int(rect.top() + 5)), 3, 3)
 
         x = LEFT_GUTTER + self.playhead * self.pps
         painter.setPen(QPen(QColor(c["accent"]), 2))
@@ -844,6 +878,12 @@ class TimelineEditorView(QWidget):
             "QToolButton:hover { background:#27273a; }"
             "QComboBox { background:#151520; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
+            "QTabBar { background:transparent; }"
+            "QTabBar::tab { background:transparent; color:#77778f;"
+            " padding:5px 9px; border-bottom:2px solid transparent; }"
+            "QTabBar::tab:selected { color:#f2f2f8;"
+            " border-bottom:2px solid #7c5cff; }"
+            "QTabBar::tab:hover { color:#e8e8f2; }"
             "QListWidget#mediaBin { background:#101018; color:#d8d8e6;"
             " border:none; border-radius:6px; }"
             "QListWidget#mediaBin::item { border-radius:4px; padding:3px; }"
@@ -897,10 +937,19 @@ class TimelineEditorView(QWidget):
         self.lbl_media_count = QLabel("0 assets")
         self.lbl_media_count.setObjectName("assembleHint")
         ll.addWidget(self.lbl_media_count)
+        self.library_tabs = QTabBar()
+        for label in ("All", "Video", "Audio", "Images"):
+            self.library_tabs.addTab(label)
+        self.library_tabs.setExpanding(False)
+        self.library_tabs.setDrawBase(False)
+        ll.addWidget(self.library_tabs)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.itemDoubleClicked.connect(
             lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
+        filters = ("all", "video", "audio", "images")
+        self.library_tabs.currentChanged.connect(
+            lambda index: self.media_bin.set_filter(filters[index]))
         ll.addWidget(self.media_bin, 1)
         import_row = QHBoxLayout()
         import_btn = QPushButton("Import")
@@ -1106,6 +1155,8 @@ class TimelineEditorView(QWidget):
         self._dirty = False
         self._frame_cache.clear()
         self._segments_fingerprint = self._fingerprint(project.segments)
+        self.canvas.default_transition = float(
+            project.settings.get("crossfade", 0.0) or 0.0)
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
         self._refresh_inspector()
@@ -1452,6 +1503,8 @@ class TimelineEditorView(QWidget):
         if not ok:
             return
         self.project.settings["crossfade"] = value
+        self.canvas.default_transition = value
+        self.canvas.update()
         self.timelineApplied.emit()
 
     def caption_style(self):

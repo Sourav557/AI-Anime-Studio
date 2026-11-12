@@ -38,8 +38,8 @@ from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
 RULER_H = 26
-TRACK_H = 54
-TRACK_GAP = 4
+TRACK_H = 44
+TRACK_GAP = 2
 PPS = 52.0
 
 
@@ -1006,7 +1006,7 @@ class TimelineEditorView(QWidget):
         cl.addLayout(monitor_row)
         self.preview = QLabel("Timeline Preview")
         self.preview.setAlignment(Qt.AlignCenter)
-        self.preview.setMinimumHeight(260)
+        self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
             "background:#05050a; color:#777; border-radius:6px;")
         cl.addWidget(self.preview, 1)

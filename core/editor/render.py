@@ -22,7 +22,22 @@ def _ass_time(seconds: float) -> str:
     return f"{hours}:{minutes:02d}:{secs:05.2f}"
 
 
-def _write_captions(clips, path: str, width: int, height: int) -> None:
+def _ass_color(value: str) -> str:
+    value = (value or "#FFFFFF").lstrip("#")
+    if len(value) != 6:
+        value = "FFFFFF"
+    red, green, blue = value[0:2], value[2:4], value[4:6]
+    return f"&H00{blue}{green}{red}"
+
+
+def _write_captions(clips, path: str, width: int, height: int,
+                    style: dict | None = None) -> None:
+    style = style or {}
+    font_size = max(16, int(style.get("font_size", 54)))
+    position = style.get("position", "bottom")
+    alignment = {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
+    margin_v = 70 if position != "center" else 0
+    color = _ass_color(style.get("color", "#FFFFFF"))
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}",
         f"PlayResY: {height}", "", "[V4+ Styles]",
@@ -30,8 +45,8 @@ def _write_captions(clips, path: str, width: int, height: int) -> None:
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        "Style: Default,Arial,54,&H00FFFFFF,&H000000FF,&H00000000,"
-        "&H64000000,0,0,0,0,100,100,0,0,1,3,0,2,40,40,70,1",
+        f"Style: Default,Arial,{font_size},{color},&H000000FF,&H00000000,"
+        f"&H64000000,0,0,0,0,100,100,0,0,1,3,0,{alignment},40,40,{margin_v},1",
         "", "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
         "MarginV, Effect, Text",
@@ -124,7 +139,8 @@ def render_timeline(timeline: Timeline, output_path: str,
 
         caption_path = os.path.join(tmpdir, "captions.ass")
         if captions:
-            _write_captions(captions, caption_path, width, height)
+            _write_captions(captions, caption_path, width, height,
+                            settings.get("caption_style"))
             escaped = caption_path.replace("\\", "/").replace(":", r"\:")
             filters.append(f"[{current}]ass='{escaped}'[vout]")
             current = "vout"

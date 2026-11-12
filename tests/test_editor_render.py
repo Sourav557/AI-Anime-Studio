@@ -2,7 +2,7 @@
 import os
 
 from core.editor.model import Timeline, TimelineClip
-from core.editor.render import render_timeline
+from core.editor.render import _write_captions, render_timeline
 from core.project import Project, Segment, Visual
 from core.render.long_video import _effect_filters
 
@@ -17,12 +17,26 @@ def test_effect_filters_include_eq_and_fades():
     assert "fade=t=out" in filters
 
 
+def test_caption_style_is_used(tmp_path):
+    clip = TimelineClip("", start=0, duration=1, track=3,
+                        media_type="caption", role="caption", text="Hi")
+    path = tmp_path / "captions.ass"
+    _write_captions([clip], str(path), 1080, 1920,
+                    {"font_size": 72, "position": "top", "color": "#FF0000"})
+    content = path.read_text(encoding="utf-8")
+    assert "Arial,72" in content
+    assert "&H000000FF" in content  # ASS BGR red
+    assert "Dialogue:" in content
+
+
 def test_render_overlay_and_caption(tmp_path):
     image = os.path.abspath("docs/screenshots/app_running.png")
     project = Project(
         name="editor",
         settings={"width": 320, "height": 568, "fps": 15,
-                  "quality_preset": "Draft"},
+                  "quality_preset": "Draft",
+                  "caption_style": {"font_size": 40, "position": "bottom",
+                                    "color": "#FFFFFF"}},
         segments=[Segment(id=1, visual=Visual(
             type="image", file=image, start=0, end=2))],
     )

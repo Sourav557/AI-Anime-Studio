@@ -15,11 +15,13 @@ from PySide6.QtGui import (
     QColor, QDrag, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
-    QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel,
-    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
-    QSlider, QStackedLayout, QVBoxLayout, QWidget,
+    QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
+    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QPushButton, QScrollArea, QSlider, QSpinBox, QStackedLayout,
+    QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -82,6 +84,41 @@ class EffectsDialog(QDialog):
             "fade_in": self.fade_in.value(),
             "fade_out": self.fade_out.value(),
         }
+
+
+class CaptionStyleDialog(QDialog):
+    def __init__(self, style, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Caption style")
+        self._color = style.get("color", "#FFFFFF")
+        form = QFormLayout(self)
+        self.font_size = QSpinBox()
+        self.font_size.setRange(16, 120)
+        self.font_size.setValue(int(style.get("font_size", 54)))
+        self.position = QComboBox()
+        self.position.addItems(["bottom", "center", "top"])
+        self.position.setCurrentText(style.get("position", "bottom"))
+        self.btn_color = QPushButton(self._color)
+        self.btn_color.clicked.connect(self.pick_color)
+        form.addRow("Font size", self.font_size)
+        form.addRow("Position", self.position)
+        form.addRow("Color", self.btn_color)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def pick_color(self):
+        color = QColorDialog.getColor(QColor(self._color), self)
+        if color.isValid():
+            self._color = color.name()
+            self.btn_color.setText(self._color)
+
+    def values(self):
+        return {"font_size": self.font_size.value(),
+                "position": self.position.currentText(),
+                "color": self._color}
 
 
 class MediaBin(QListWidget):
@@ -485,6 +522,8 @@ class TimelineEditorView(QWidget):
             ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
+            ("Caption Style", self.caption_style),
+            ("Edit Caption", self.edit_caption),
             ("Undo", self.undo), ("Redo", self.redo),
             ("Restore", self.restore_autosave),
             ("Apply", self.apply_edits), ("Export", self.export_video),
@@ -686,6 +725,34 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.set_timeline(self.timeline)
+
+    def caption_style(self):
+        if self.project is None:
+            return
+        style = dict(self.project.settings.get("caption_style") or {})
+        dialog = CaptionStyleDialog(style, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.project.settings["caption_style"] = dialog.values()
+        self.timelineApplied.emit()
+
+    def edit_caption(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "caption":
+            QMessageBox.information(
+                self, "Caption", "Select a caption clip first.")
+            return
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Edit caption", "Caption text:", clip.text)
+        if not ok:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.text = text.strip()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Edit caption"),
+                           self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def edit_effects(self):

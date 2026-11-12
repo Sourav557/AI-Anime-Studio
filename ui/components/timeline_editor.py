@@ -903,7 +903,7 @@ class MediaBin(QListWidget):
         self.setDragEnabled(True)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
         self.setMinimumHeight(90)
-        self.setMaximumHeight(140)
+        self.setMaximumHeight(120)
         self.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSpacing(4)

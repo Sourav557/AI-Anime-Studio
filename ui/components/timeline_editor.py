@@ -8,12 +8,16 @@ import subprocess
 import tempfile
 import wave
 
-from PySide6.QtCore import QPoint, QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
+from PySide6.QtCore import (
+    QMimeData, QPoint, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal,
+)
+from PySide6.QtGui import (
+    QColor, QDrag, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut,
+)
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
-    QMessageBox, QPushButton, QScrollArea, QSlider, QStackedLayout,
-    QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout,
+    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
+    QPushButton, QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -28,6 +32,49 @@ RULER_H = 26
 TRACK_H = 62
 TRACK_GAP = 6
 PPS = 52.0
+
+
+class MediaBin(QListWidget):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setViewMode(QListWidget.IconMode)
+        self.setIconSize(QSize(96, 54))
+        self.setGridSize(QSize(124, 86))
+        self.setResizeMode(QListWidget.Adjust)
+        self.setDragEnabled(True)
+        self.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.setFixedHeight(132)
+        self.setSpacing(4)
+
+    def add_media(self, path: str):
+        path = os.path.abspath(path)
+        for index in range(self.count()):
+            if self.item(index).data(Qt.UserRole) == path:
+                return
+        item = QListWidgetItem(os.path.basename(path))
+        item.setData(Qt.UserRole, path)
+        item.setToolTip(path)
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                item.setIcon(QIcon(pixmap.scaled(
+                    96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+        self.addItem(item)
+
+    def startDrag(self, actions):
+        item = self.currentItem()
+        if item is None:
+            return
+        path = item.data(Qt.UserRole)
+        if not path:
+            return
+        mime = QMimeData()
+        mime.setUrls([QUrl.fromLocalFile(path)])
+        mime.setText(path)
+        drag = QDrag(self)
+        drag.setMimeData(mime)
+        drag.exec(Qt.CopyAction)
 
 
 class TimelineRenderWorker(QThread):
@@ -83,6 +130,7 @@ class TimelineCanvas(QWidget):
     selected = Signal(object)
     playheadMoved = Signal(float)
     editFinished = Signal(object, object, str)
+    mediaDropped = Signal(str, float, int)
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -94,8 +142,9 @@ class TimelineCanvas(QWidget):
         self._drag = None
         self._before = None
         self._wave_cache = {}
-        self.setMinimumHeight(260)
+        self.setMinimumHeight(300)
         self.setMouseTracking(True)
+        self.setAcceptDrops(True)
 
     def set_timeline(self, timeline):
         self.timeline = timeline
@@ -206,6 +255,36 @@ class TimelineCanvas(QWidget):
             half = max(1, peak * rect.height() * 0.35)
             painter.drawLine(int(x), int(center - half), int(x), int(center + half))
 
+    def _snap(self, seconds: float, clip=None):
+        candidates = [0.0, self.playhead]
+        for other in self.timeline.clips:
+            if clip is not None and other.id == clip.id:
+                continue
+            candidates.extend([other.start, other.end])
+        threshold = 8.0 / max(1.0, self.pps)
+        nearest = min(candidates, key=lambda value: abs(value - seconds))
+        return nearest if abs(nearest - seconds) <= threshold else seconds
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls() or event.mimeData().hasText():
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        path = ""
+        if event.mimeData().hasUrls():
+            path = event.mimeData().urls()[0].toLocalFile()
+        if not path:
+            path = event.mimeData().text()
+        if not path or not os.path.exists(path):
+            event.ignore()
+            return
+        start = self._snap(max(0.0, (event.position().x() - LEFT_GUTTER) / self.pps))
+        track = max(0, min(3, int((event.position().y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+        self.mediaDropped.emit(path, start, track)
+        event.acceptProposedAction()
+
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
             return
@@ -241,15 +320,15 @@ class TimelineCanvas(QWidget):
         mode, clip, original_x = self._drag
         delta = (event.position().x() - original_x) / self.pps
         if mode == "move":
-            clip.start = max(0.0, clip.start + delta)
+            clip.start = self._snap(max(0.0, clip.start + delta), clip)
             track = int((event.position().y() - RULER_H) // (TRACK_H + TRACK_GAP))
             clip.track = max(0, min(2, track))
             self._drag = (mode, clip, event.position().x())
         elif mode == "trim-left":
-            clip.trim_start(clip.start + delta)
+            clip.trim_start(self._snap(clip.start + delta, clip))
             self._drag = (mode, clip, event.position().x())
         else:
-            clip.trim_end(clip.end + delta)
+            clip.trim_end(self._snap(clip.end + delta, clip))
             self._drag = (mode, clip, event.position().x())
         self.update()
 
@@ -302,6 +381,11 @@ class TimelineEditorView(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(8)
 
+        self.media_bin = MediaBin()
+        self.media_bin.itemDoubleClicked.connect(
+            lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
+        layout.addWidget(self.media_bin)
+
         self.preview = QLabel("Timeline Preview")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(260)
@@ -320,7 +404,8 @@ class TimelineEditorView(QWidget):
         self.track_combo.addItems(["Video", "Overlay"])
         bar.addWidget(self.track_combo)
         for text, slot in (
-            ("+ Clip", self.add_clip), ("+ Audio", self.add_audio),
+            ("+ Media", self.import_media), ("+ Clip", self.add_clip),
+            ("+ Audio", self.add_audio),
             ("+ Caption", self.add_caption), ("Split", self.split_clip),
             ("Delete", self.delete_clip), ("Undo", self.undo),
             ("Redo", self.redo), ("Apply", self.apply_edits),
@@ -344,6 +429,7 @@ class TimelineEditorView(QWidget):
         self.canvas.selected.connect(self.on_selected)
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)
+        self.canvas.mediaDropped.connect(self.on_media_dropped)
         for shortcut, slot in (
             ("Space", self.toggle_playback),
             ("S", self.split_clip),
@@ -370,7 +456,19 @@ class TimelineEditorView(QWidget):
         self.timeline = Timeline.from_project(project)
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.set_timeline(self.timeline)
+        self._populate_media_bin(project.segments)
         self.refresh_preview()
+
+    def _populate_media_bin(self, segments):
+        paths = []
+        for segment in segments:
+            if segment.visual.file:
+                paths.append(segment.visual.file)
+            if segment.audio.file:
+                paths.append(segment.audio.file)
+        for path in paths:
+            if os.path.exists(path):
+                self.media_bin.add_media(path)
 
     def set_project_segments(self, segments):
         fingerprint = self._fingerprint(segments)
@@ -381,6 +479,7 @@ class TimelineEditorView(QWidget):
         self.timeline = Timeline.from_project(temp)
         self._segments_fingerprint = fingerprint
         self.canvas.set_timeline(self.timeline)
+        self._populate_media_bin(segments)
 
     def on_selected(self, clip):
         self.selected_id = clip.id if clip else None
@@ -404,6 +503,7 @@ class TimelineEditorView(QWidget):
             self, "Add media", "", "Media (*.mp4 *.mov *.mkv *.webm *.png *.jpg *.jpeg *.webp)")
         if not path:
             return
+        self.media_bin.add_media(path)
         ext = os.path.splitext(path)[1].lower()
         is_image = ext in (".png", ".jpg", ".jpeg", ".webp")
         duration = 5.0
@@ -430,6 +530,49 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = clip.id
         self.refresh_preview()
 
+    def import_media(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Import media", "",
+            "Media (*.mp4 *.mov *.mkv *.webm *.png *.jpg *.jpeg *.webp *.wav *.mp3 *.m4a)")
+        for path in paths:
+            self.media_bin.add_media(path)
+
+    def _clip_from_path(self, path, start, track):
+        ext = os.path.splitext(path)[1].lower()
+        audio = ext in (".wav", ".mp3", ".m4a", ".flac", ".ogg")
+        image = ext in (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+        try:
+            duration = float(probe(path).get("duration", 0.0) or 3.0)
+        except Exception:
+            duration = 5.0 if image else 3.0
+        if image:
+            duration = 5.0
+        return TimelineClip(
+            source_path=path, start=max(0.0, start),
+            duration=max(0.2, duration),
+            track=2 if audio else max(0, min(1, track)),
+            name=os.path.basename(path),
+            media_type="audio" if audio else ("image" if image else "video"),
+            role="audio" if audio else "video", linked_audio=path if audio else None)
+
+    def add_media_to_timeline(self, path, start=None, track=0):
+        if not path:
+            return
+        clip = self._clip_from_path(
+            path, self.canvas.playhead if start is None else start, track)
+        if self.timeline.overlap_for(clip) is not None:
+            QMessageBox.information(
+                self, "Overlap", "That track already has a clip at this position.")
+            return
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
+        self.refresh_preview()
+
+    def on_media_dropped(self, path, start, track):
+        self.add_media_to_timeline(path, start, track)
+
     def add_caption(self):
         text, ok = QInputDialog.getMultiLineText(
             self, "Add caption", "Caption text:", "")
@@ -447,6 +590,7 @@ class TimelineEditorView(QWidget):
             self, "Add audio", "", "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
         if not path:
             return
+        self.media_bin.add_media(path)
         try:
             duration = float(probe(path).get("duration", 0.0) or 3.0)
         except Exception:

@@ -7,7 +7,8 @@ import tempfile
 from typing import Callable, Optional
 
 from core.editor.audio_curve import (
-    opacity_expression, position_expression, volume_expression,
+    opacity_expression, position_expression, scale_expression,
+    volume_expression,
 )
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
@@ -188,6 +189,7 @@ def render_timeline(timeline: Timeline, output_path: str,
 
     width = int(settings.get("width", _W))
     height = int(settings.get("height", _H))
+    fps = int(settings.get("fps", 30) or 30)
     tmpdir = tempfile.mkdtemp(prefix="assemble_render_")
     try:
         crossfade = max(0.0, float(settings.get("crossfade", 0.0) or 0.0))
@@ -250,6 +252,13 @@ def render_timeline(timeline: Timeline, output_path: str,
             label = f"ov{index}"
             overlay_start = mapped(clip.start)
             overlay_end = mapped(clip.end)
+            scale_filter = ""
+            if clip.scale_keyframes:
+                zoom = scale_expression(
+                    clip.scale_keyframes, clip.duration, fps, 1.0)
+                scale_filter = (
+                    f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2':"
+                    f"y='(ih-ih/zoom)/2':d=1:s={width}x{height}:fps={fps}")
             opacity = ""
             if clip.opacity_keyframes:
                 level = opacity_expression(
@@ -259,7 +268,8 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f"a='alpha(X,Y)*({level})'")
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2{opacity},"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+                f"{scale_filter}{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
             position = "0:0:"

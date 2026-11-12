@@ -50,3 +50,11 @@ def position_expression(keyframes: List[Dict[str, float]], duration: float,
     """FFmpeg overlay x/y expression using `t` (seconds)."""
     return _curve_expression(keyframes, duration, fallback, "t",
                              minimum=None)
+
+
+def scale_expression(keyframes: List[Dict[str, float]], duration: float,
+                     fps: int, fallback: float = 1.0) -> str:
+    """FFmpeg zoompan zoom expression using `on` (output frame number)."""
+    return _curve_expression(
+        keyframes, duration, max(1.0, fallback), f"(on/{max(1, fps)})",
+        minimum=1.0)

@@ -265,6 +265,63 @@ class PositionKeyframesDialog(QDialog):
                 for time_value, x_value, y_value in sorted(points)]
 
 
+class ScaleKeyframesDialog(QDialog):
+    def __init__(self, keyframes, playhead, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Overlay scale keyframes")
+        layout = QVBoxLayout(self)
+        self.list = QListWidget()
+        self.list.setFixedHeight(140)
+        layout.addWidget(self.list)
+        form = QFormLayout()
+        self.time = QDoubleSpinBox()
+        self.time.setRange(0, 3600)
+        self.time.setDecimals(3)
+        self.time.setValue(max(0.0, playhead))
+        self.scale = QDoubleSpinBox()
+        self.scale.setRange(1.0, 3.0)
+        self.scale.setSingleStep(0.05)
+        self.scale.setValue(1.0)
+        form.addRow("Time (s from clip)", self.time)
+        form.addRow("Scale (zoom in)", self.scale)
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        add = QPushButton("Add")
+        add.clicked.connect(self.add_point)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_point)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        for point in keyframes:
+            self._add_row(point["time"], point["value"])
+
+    def _add_row(self, time_value, scale):
+        item = QListWidgetItem(f"{time_value:.3f}s  →  {scale:.2f}x")
+        item.setData(Qt.UserRole, (float(time_value), float(scale)))
+        self.list.addItem(item)
+
+    def add_point(self):
+        self._add_row(self.time.value(), self.scale.value())
+
+    def remove_point(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            self.list.takeItem(row)
+
+    def values(self):
+        points = [self.list.item(i).data(Qt.UserRole)
+                  for i in range(self.list.count())]
+        return [{"time": time_value, "value": scale}
+                for time_value, scale in sorted(points)]
+
+
 class CaptionStyleDialog(QDialog):
     def __init__(self, style, parent=None):
         super().__init__(parent)
@@ -530,6 +587,19 @@ class TimelineCanvas(QWidget):
                              QColor("#ffffff"))
             painter.fillRect(QRectF(rect.right() - 5, rect.top(), 5, rect.height()),
                              QColor("#ffffff"))
+            # keyframe markers
+            marker_sets = (
+                (clip.volume_keyframes, QColor("#ffd166")),
+                (clip.opacity_keyframes, QColor("#06d6a0")),
+                (clip.position_keyframes, QColor("#ef476f")),
+                (clip.scale_keyframes, QColor("#8ecae6")),
+            )
+            for points, color in marker_sets:
+                painter.setBrush(color)
+                painter.setPen(Qt.NoPen)
+                for key in points:
+                    x = LEFT_GUTTER + (clip.start + float(key.get("time", 0.0))) * self.pps
+                    painter.drawEllipse(QPoint(int(x), int(rect.bottom() - 5)), 3, 3)
 
         x = LEFT_GUTTER + self.playhead * self.pps
         painter.setPen(QPen(QColor(c["accent"]), 2))
@@ -772,6 +842,7 @@ class TimelineEditorView(QWidget):
             ("Volume Keys", self.edit_volume_keys),
             ("Opacity Keys", self.edit_opacity_keys),
             ("Position Keys", self.edit_position_keys),
+            ("Scale Keys", self.edit_scale_keys),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
@@ -1016,6 +1087,24 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    def edit_scale_keys(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track != 1:
+            QMessageBox.information(
+                self, "Scale keyframes", "Select an Overlay-track clip first.")
+            return
+        dialog = ScaleKeyframesDialog(
+            clip.scale_keyframes, self.canvas.playhead - clip.start, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.scale_keyframes = dialog.values()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Scale keyframes"),
+                           self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def edit_position_keys(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

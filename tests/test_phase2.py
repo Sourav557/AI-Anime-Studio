@@ -21,9 +21,10 @@ def test_phase2_real_app_screenshots(tmp_path):
     # 1. Real App: Media & Import (Tab 0)
     window = MainWindow()
     window.show()
+    window.init_main_editor()
     app.processEvents()
 
-    window.sidebar.setCurrentRow(0)
+    window.switch_tab(0)
     app.processEvents()
 
     app.setStyleSheet(dark_qss)
@@ -35,7 +36,7 @@ def test_phase2_real_app_screenshots(tmp_path):
     window.grab().save("docs/screenshots/phase-2/media_import_light.png")
 
     # 2. Real App: Script & Segments (Tab 1)
-    window.sidebar.setCurrentRow(1)
+    window.switch_tab(1)
     app.processEvents()
 
     app.setStyleSheet(dark_qss)
@@ -47,7 +48,7 @@ def test_phase2_real_app_screenshots(tmp_path):
     window.grab().save("docs/screenshots/phase-2/script_segments_light.png")
 
     # 3. Real App: Settings (Tab 6)
-    window.sidebar.setCurrentRow(6)
+    window.switch_tab(6)
     app.processEvents()
 
     app.setStyleSheet(dark_qss)

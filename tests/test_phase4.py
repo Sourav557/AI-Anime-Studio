@@ -19,6 +19,7 @@ def test_phase4_pipeline_and_screenshots(tmp_path):
 
     window = MainWindow()
     window.show()
+    window.init_main_editor()
     app.processEvents()
 
     # 1. Dark mode activity panel & pipeline wiring check

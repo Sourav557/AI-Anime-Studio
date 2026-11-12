@@ -89,7 +89,12 @@ class Project:
         return True
 
     def to_dict(self) -> Dict[str, Any]:
-        return dataclasses.asdict(self)
+        data = dataclasses.asdict(self)
+        # Provider credentials live in the OS credential vault, never on disk.
+        for key in ("azure_speech_key", "elevenlabs_key", "openai_key",
+                    "omniroute_api_key"):
+            data.get("settings", {}).pop(key, None)
+        return data
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> "Project":

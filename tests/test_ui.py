@@ -12,10 +12,11 @@ def test_ui_smoke(tmp_path):
 
     window = MainWindow()
     window.show()
+    window.init_main_editor()
 
     # Smoke test switching all tabs/screens
-    for index in range(window.sidebar.count()):
-        window.sidebar.setCurrentRow(index)
+    for index in range(window.stack.count()):
+        window.switch_tab(index)
         app.processEvents()
 
     # Take screenshot of main window

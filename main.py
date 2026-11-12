@@ -19,6 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
+from core.security import (
+    SecretStoreError, hydrate_project_secrets, persist_project_secrets,
+)
 from core.ingest_video import ingest_video
 from core.transcribe import transcribe_project_segments
 from core.ai.analysis import analyze_segments
@@ -305,6 +308,10 @@ class MainWindow(QMainWindow):
         if os.path.exists(self.project_path):
             try:
                 self.project = load_project(self.project_path)
+                migrated = hydrate_project_secrets(
+                    self.project.settings, self.project_path)
+                if migrated:
+                    save_project(self.project, self.project_path)
             except Exception:
                 pass
 
@@ -403,6 +410,10 @@ class MainWindow(QMainWindow):
             try:
                 self.project = load_project(path)
                 self.project_path = os.path.abspath(path)
+                migrated = hydrate_project_secrets(
+                    self.project.settings, self.project_path)
+                if migrated:
+                    save_project(self.project, self.project_path)
                 self._undo_stack.clear()
                 self._redo_stack.clear()
                 from ui.components.home_view import add_recent
@@ -478,6 +489,10 @@ class MainWindow(QMainWindow):
             try:
                 self.project = load_project(path)
                 self.project_path = os.path.abspath(path)
+                migrated = hydrate_project_secrets(
+                    self.project.settings, self.project_path)
+                if migrated:
+                    save_project(self.project, self.project_path)
                 self._undo_stack.clear()
                 self._redo_stack.clear()
                 from ui.components.home_view import add_recent
@@ -1489,6 +1504,10 @@ class MainWindow(QMainWindow):
         try:
             self.project = load_project(path)
             self.project_path = os.path.abspath(path)
+            migrated = hydrate_project_secrets(
+                self.project.settings, self.project_path)
+            if migrated:
+                save_project(self.project, self.project_path)
             self._undo_stack.clear()
             self._redo_stack.clear()
             from ui.components.home_view import add_recent
@@ -1978,7 +1997,13 @@ class MainWindow(QMainWindow):
         self.project.settings["azure_speech_region"] = self.input_azure_region.text().strip()
         self.project.settings["elevenlabs_key"] = self.input_eleven.text()
         self.project.settings["openai_key"] = self.input_openai.text()
+        try:
+            persist_project_secrets(self.project.settings, self.project_path)
+        except SecretStoreError as exc:
+            QMessageBox.critical(self, "Credential storage", str(exc))
+            return
         save_project(self.project, self.project_path)
+        hydrate_project_secrets(self.project.settings, self.project_path)
         if hasattr(self, "page_voice"):
             self.page_voice.project = self.project
             self.page_voice.refresh_voices()

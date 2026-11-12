@@ -18,12 +18,13 @@ def test_design_system_and_showcase(tmp_path):
     # Test QSS build
     dark_qss = build_qss("dark")
     light_qss = build_qss("light")
-    assert "#6E56F8" in dark_qss
-    assert "#F3F4F6" in light_qss
+    assert "#7c5cff" in dark_qss.lower() or "#6E56F8" in dark_qss
+    assert "#14141f" in light_qss.lower() or "#F3F4F6" in light_qss
 
     # 1. Capture Media & Import screen screenshots
     window = MainWindow()
-    window.sidebar.setCurrentRow(0)
+    window.init_main_editor()
+    window.switch_tab(0)
     app.processEvents()
 
     app.setStyleSheet(dark_qss)

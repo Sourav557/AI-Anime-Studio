@@ -9,7 +9,8 @@ import tempfile
 import wave
 
 from PySide6.QtCore import (
-    QMimeData, QPoint, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal,
+    QElapsedTimer, QMimeData, QPoint, QRectF, QSize, Qt, QThread, QTimer,
+    QUrl, Signal,
 )
 from PySide6.QtGui import (
     QColor, QDrag, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut,
@@ -163,6 +164,32 @@ class MediaBin(QListWidget):
         drag = QDrag(self)
         drag.setMimeData(mime)
         drag.exec(Qt.CopyAction)
+
+
+class PreviewAudioWorker(QThread):
+    ready = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, timeline, start, end, parent=None):
+        super().__init__(parent)
+        self.timeline = copy.deepcopy(timeline)
+        self.range_start = start
+        self.range_end = end
+
+    def run(self):
+        from core.editor.preview import render_preview_audio
+        fd, path = tempfile.mkstemp(suffix=".wav", prefix="assemble_preview_")
+        os.close(fd)
+        try:
+            render_preview_audio(self.timeline, self.range_start,
+                                 self.range_end, path)
+            self.ready.emit(path)
+        except Exception as exc:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class ProxyWorker(QThread):
@@ -481,6 +508,12 @@ class TimelineEditorView(QWidget):
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
+        self._play_clock = QElapsedTimer()
+        self._play_start = 0.0
+        self._play_end = 0.0
+        self._audio_worker = None
+        self._preview_audio_temp = None
+        self._preview_sound = None
         self._clipboard = None
         self._frame_cache = {}
         self._pending_frame_key = None
@@ -490,7 +523,7 @@ class TimelineEditorView(QWidget):
         self._autosave_timer.timeout.connect(self.autosave)
         self._autosave_timer.start()
         self.timer = QTimer(self)
-        self.timer.setInterval(80)
+        self.timer.setInterval(33)
         self.timer.timeout.connect(self.on_playback_tick)
         self.init_ui()
         if project is not None:
@@ -1053,6 +1086,8 @@ class TimelineEditorView(QWidget):
         QMessageBox.critical(self, "Export failed", message)
 
     def toggle_audition(self):
+        if self.is_playing:
+            self._stop_playback()
         if self._sound is not None and self._sound.isPlaying():
             self._stop_audition()
             return
@@ -1105,18 +1140,91 @@ class TimelineEditorView(QWidget):
         self._audition_stopped()
 
     def toggle_playback(self):
-        self._stop_audition()
-        self.is_playing = not self.is_playing
-        self.btn_play.setText("⏸ Pause" if self.is_playing else "▶ Play")
         if self.is_playing:
-            self.timer.start()
-        else:
-            self.timer.stop()
+            self._stop_playback()
+            return
+        self._stop_audition()
+        start = self.canvas.playhead
+        end = self.timeline.duration
+        if end <= start + 0.01:
+            start = 0.0
+        if end <= 0.05:
+            QMessageBox.information(self, "Playback", "Add a clip first.")
+            return
+        self._play_start = start
+        self._play_end = end
+        self._play_requested = True
+        has_audio = any(c.role == "audio" for c in self.timeline.clips)
+        if not has_audio:
+            self._begin_playback(None)
+            return
+        self.btn_play.setText("Preparing…")
+        self.btn_play.setEnabled(False)
+        worker = PreviewAudioWorker(self.timeline, start, end, self)
+        worker.ready.connect(self._preview_audio_ready)
+        worker.failed.connect(self._preview_audio_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._audio_worker = worker
+        worker.start()
+
+    def _preview_audio_ready(self, path):
+        self._audio_worker = None
+        if not getattr(self, "_play_requested", False):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            return
+        self._preview_audio_temp = path
+        self._begin_playback(path)
+
+    def _preview_audio_failed(self, _message):
+        self._audio_worker = None
+        if getattr(self, "_play_requested", False):
+            self._begin_playback(None)
+
+    def _begin_playback(self, audio_path):
+        self.btn_play.setEnabled(True)
+        self.is_playing = True
+        self.btn_play.setText("⏸ Pause")
+        self.canvas.playhead = self._play_start
+        if audio_path:
+            if self._preview_sound is None:
+                self._preview_sound = QSoundEffect(self)
+            self._preview_sound.setSource(QUrl.fromLocalFile(audio_path))
+            self._preview_sound.setVolume(0.9)
+            self._preview_sound.play()
+        self._play_clock.start()
+        self.timer.start()
+        self.on_playhead(self._play_start)
+
+    def _stop_playback(self):
+        self._play_requested = False
+        self.timer.stop()
+        self._play_clock.invalidate()
+        self.is_playing = False
+        self.btn_play.setEnabled(True)
+        self.btn_play.setText("▶ Play")
+        if self._preview_sound is not None:
+            self._preview_sound.stop()
+        if self._preview_audio_temp and os.path.exists(self._preview_audio_temp):
+            try:
+                os.remove(self._preview_audio_temp)
+            except OSError:
+                pass
+        self._preview_audio_temp = None
 
     def on_playback_tick(self):
-        self.canvas.playhead += 0.08
-        if self.canvas.playhead > max(0.1, self.timeline.duration):
-            self.canvas.playhead = 0
+        if not self._play_clock.isValid():
+            return
+        seconds = self._play_start + self._play_clock.elapsed() / 1000.0
+        fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
+        seconds = round(seconds * fps) / fps
+        if seconds >= self._play_end:
+            self.canvas.playhead = self._play_end
+            self._stop_playback()
+        else:
+            self.canvas.playhead = seconds
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
 

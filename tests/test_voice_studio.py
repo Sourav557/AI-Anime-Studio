@@ -44,6 +44,16 @@ def test_voice_studio_filters_and_applies():
     view.close()
 
 
+def test_creation_tabs_open_without_key():
+    app = QApplication.instance() or QApplication(sys.argv)
+    view = VoiceStudioView(project=Project())
+    assert view.tab_buttons[1].isEnabled()
+    assert view.tab_buttons[2].isEnabled()
+    assert not view.btn_gen_candidates.isEnabled()
+    assert not view.btn_pick_clone.isEnabled()
+    view.close()
+
+
 def test_voice_preview_can_stop():
     app = QApplication.instance() or QApplication(sys.argv)
     view = VoiceStudioView(project=Project())

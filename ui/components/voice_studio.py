@@ -632,10 +632,17 @@ class VoiceStudioView(QWidget):
     def _refresh_creation_access(self):
         ready = self._provider_ready("ElevenLabs")
         if hasattr(self, "tab_buttons"):
-            self.tab_buttons[1].setEnabled(ready)
-            self.tab_buttons[2].setEnabled(ready)
+            # Keep the pages inspectable; the action buttons carry the gate.
+            self.tab_buttons[1].setEnabled(True)
+            self.tab_buttons[2].setEnabled(True)
+            self.tab_buttons[1].setToolTip(
+                "" if ready else "Add an ElevenLabs API key in Settings to create voices.")
+            self.tab_buttons[2].setToolTip(
+                "" if ready else "Add an ElevenLabs API key in Settings to clone voices.")
         if hasattr(self, "btn_gen_candidates"):
             self.btn_gen_candidates.setEnabled(ready)
+            self.btn_gen_candidates.setToolTip(
+                "" if ready else "Requires an ElevenLabs API key.")
         if hasattr(self, "btn_pick_clone"):
             self.btn_pick_clone.setEnabled(ready)
         if hasattr(self, "btn_clone"):

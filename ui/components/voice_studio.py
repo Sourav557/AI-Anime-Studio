@@ -309,6 +309,7 @@ class SegmentWaveform(QWidget):
 
 class VoiceStudioView(QWidget):
     voiceSelected = Signal(dict)
+    settingsRequested = Signal()
 
     def __init__(self, project=None, theme="dark", parent=None):
         super().__init__(parent)
@@ -474,6 +475,9 @@ class VoiceStudioView(QWidget):
             "Create a voice from this description using ElevenLabs.")
         self.btn_gen_candidates.clicked.connect(self.design_voice)
         d_layout.addWidget(self.btn_gen_candidates)
+        self.btn_design_settings = QPushButton("Open provider settings")
+        self.btn_design_settings.clicked.connect(self.settingsRequested.emit)
+        d_layout.addWidget(self.btn_design_settings)
         d_layout.addStretch()
         self.center_stack.addWidget(design_page)
 
@@ -501,6 +505,9 @@ class VoiceStudioView(QWidget):
         self.btn_clone = QPushButton("Clone Voice")
         self.btn_clone.clicked.connect(self.clone_voice)
         cl_layout.addWidget(self.btn_clone)
+        self.btn_clone_settings = QPushButton("Open provider settings")
+        self.btn_clone_settings.clicked.connect(self.settingsRequested.emit)
+        cl_layout.addWidget(self.btn_clone_settings)
         cl_layout.addStretch()
         self.center_stack.addWidget(clone_page)
 

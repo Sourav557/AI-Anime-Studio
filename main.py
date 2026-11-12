@@ -1020,6 +1020,7 @@ class MainWindow(QMainWindow):
         voice_layout.addWidget(voice_header)
         self.page_voice = VoiceStudioView(project=self.project, theme=self.current_theme)
         self.page_voice.voiceSelected.connect(self.on_voice_selected)
+        self.page_voice.settingsRequested.connect(lambda: self.switch_tab(6))
         voice_layout.addWidget(self.page_voice, 1)
         self.stack.addWidget(voice_page)
 

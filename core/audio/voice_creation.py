@@ -1,14 +1,22 @@
 """ElevenLabs voice design and cloning workflows."""
 from __future__ import annotations
 
+import os
 from typing import List
 
 import requests
+
+_MIME = {
+    ".mp3": "audio/mpeg", ".wav": "audio/wav", ".m4a": "audio/mp4",
+    ".flac": "audio/flac", ".ogg": "audio/ogg",
+}
 
 
 def design_elevenlabs_voice(key: str, description: str, name: str) -> str:
     if not key:
         raise ValueError("ElevenLabs API key is required")
+    if len(description.strip()) < 8:
+        raise ValueError("Describe the voice in at least 8 characters")
     headers = {"xi-api-key": key}
     preview = requests.post(
         "https://api.elevenlabs.io/v1/text-to-voice/design",
@@ -17,6 +25,7 @@ def design_elevenlabs_voice(key: str, description: str, name: str) -> str:
             "voice_description": description,
             "model_id": "eleven_multilingual_ttv_v2",
             "should_enhance": True,
+            "auto_generate_text": True,
         },
         timeout=180,
     )
@@ -53,12 +62,14 @@ def clone_elevenlabs_voice(key: str, name: str, files: List[str]) -> str:
     handles = []
     try:
         for path in files:
-            handles.append(("files", (path.split("/")[-1].split("\\")[-1],
-                                      open(path, "rb"), "audio/mpeg")))
+            mime = _MIME.get(os.path.splitext(path)[1].lower(), "audio/mpeg")
+            handles.append(("files", (os.path.basename(path),
+                                      open(path, "rb"), mime)))
         response = requests.post(
             "https://api.elevenlabs.io/v1/voices/add",
             headers={"xi-api-key": key},
-            data={"name": name, "remove_background_noise": "false"},
+            data={"name": name, "description": "Anime AI Studio clone",
+                  "remove_background_noise": "false"},
             files=handles,
             timeout=300,
         )

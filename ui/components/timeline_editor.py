@@ -13,16 +13,17 @@ from PySide6.QtCore import (
     QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QDrag, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut,
+    QColor, QDrag, QIcon, QKeySequence, QLinearGradient, QPainter, QPen,
+    QPixmap, QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
+    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
+    QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
     QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
-    QSplitter, QStackedLayout, QTabBar, QToolButton, QVBoxLayout, QWidget,
+    QSplitter, QStackedLayout, QTabBar, QTabWidget, QToolButton,
+    QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -356,6 +357,89 @@ class CaptionStyleDialog(QDialog):
         return {"font_size": self.font_size.value(),
                 "position": self.position.currentText(),
                 "color": self._color}
+
+
+class PresetLibraryDialog(QDialog):
+    """Visual cards for effect and transition presets."""
+
+    def __init__(self, view, parent=None):
+        super().__init__(parent)
+        self.view = view
+        self.setWindowTitle("Preset library")
+        self.resize(660, 420)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QTabWidget::pane { border:1px solid #262636; }"
+            "QTabBar::tab { background:#151520; color:#8d8da6;"
+            " padding:7px 18px; }"
+            "QTabBar::tab:selected { color:#fff; background:#24243a; }"
+            "QToolButton#presetCard { background:#151520; color:#e8e8f2;"
+            " border:1px solid #2b2b40; border-radius:9px;"
+            " padding:7px; font-weight:600; }"
+            "QToolButton#presetCard:hover { background:#222238;"
+            " border-color:#7c5cff; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 14px; }")
+
+        tabs = QTabWidget()
+        tabs.addTab(self._page([
+            ("Brighten", "Brighten", "#f6bd60", "#f28482"),
+            ("Cinematic", "Cinematic", "#5e548e", "#9f86c0"),
+            ("Soft fade", "Soft fade", "#52796f", "#84a98c"),
+            ("Punchy", "Punchy", "#e76f51", "#f4a261"),
+            ("Reset", "Reset effects", "#3a3a4a", "#55556a"),
+        ], effect=True), "Effects")
+        tabs.addTab(self._page([
+            ("Fade", "fade", "#457b9d", "#a8dadc"),
+            ("Wipe left", "wipeleft", "#6a4c93", "#8ac926"),
+            ("Wipe right", "wiperight", "#6a4c93", "#ffca3a"),
+            ("Slide left", "slideleft", "#1982c4", "#8ac926"),
+            ("Circle", "circleopen", "#ff595e", "#ffca3a"),
+        ], effect=False), "Transitions")
+        layout = QVBoxLayout(self)
+        layout.addWidget(tabs)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _thumb(self, start, end):
+        pixmap = QPixmap(150, 78)
+        pixmap.fill(Qt.transparent)
+        painter = QPainter(pixmap)
+        gradient = QLinearGradient(0, 0, 150, 78)
+        gradient.setColorAt(0.0, QColor(start))
+        gradient.setColorAt(1.0, QColor(end))
+        painter.setBrush(gradient)
+        painter.setPen(Qt.NoPen)
+        painter.drawRoundedRect(0, 0, 150, 78, 8, 8)
+        painter.end()
+        return QIcon(pixmap)
+
+    def _page(self, cards, effect):
+        page = QWidget()
+        grid = QGridLayout(page)
+        grid.setContentsMargins(14, 14, 14, 14)
+        grid.setSpacing(10)
+        for index, (label, value, start, end) in enumerate(cards):
+            button = QToolButton()
+            button.setObjectName("presetCard")
+            button.setText(label)
+            button.setIcon(self._thumb(start, end))
+            button.setIconSize(QSize(150, 78))
+            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            button.setFixedSize(176, 126)
+            if effect:
+                button.clicked.connect(
+                    lambda checked=False, n=value:
+                    (self.view.apply_effect_preset(n), self.accept()))
+            else:
+                button.clicked.connect(
+                    lambda checked=False, s=value:
+                    (self.view.apply_transition_preset(s), self.accept()))
+            grid.addWidget(button, index // 3, index % 3)
+        grid.setRowStretch(3, 1)
+        return page
 
 
 class MediaBin(QListWidget):
@@ -1011,16 +1095,24 @@ class TimelineEditorView(QWidget):
         library_row = QHBoxLayout()
         effects_btn = QToolButton()
         effects_btn.setText("Effects")
-        effects_btn.setPopupMode(QToolButton.InstantPopup)
+        effects_btn.setPopupMode(QToolButton.MenuButtonPopup)
+        effects_btn.clicked.connect(self.open_preset_library)
         effects_menu = QMenu(effects_btn)
+        effects_menu.addAction("Browse visual library...",
+                               self.open_preset_library)
+        effects_menu.addSeparator()
         for name in self.EFFECT_PRESETS:
             effects_menu.addAction(
                 name, lambda checked=False, n=name: self.apply_effect_preset(n))
         effects_btn.setMenu(effects_menu)
         transitions_btn = QToolButton()
         transitions_btn.setText("Transitions")
-        transitions_btn.setPopupMode(QToolButton.InstantPopup)
+        transitions_btn.setPopupMode(QToolButton.MenuButtonPopup)
+        transitions_btn.clicked.connect(self.open_preset_library)
         transitions_menu = QMenu(transitions_btn)
+        transitions_menu.addAction("Browse visual library...",
+                                   self.open_preset_library)
+        transitions_menu.addSeparator()
         for label, style in (
             ("Fade", "fade"), ("Wipe left", "wipeleft"),
             ("Wipe right", "wiperight"), ("Slide left", "slideleft"),
@@ -1456,6 +1548,9 @@ class TimelineEditorView(QWidget):
                           "saturation": 1.0, "fade_in": 0.0,
                           "fade_out": 0.0},
     }
+
+    def open_preset_library(self):
+        PresetLibraryDialog(self, self).exec()
 
     def apply_effect_preset(self, name):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

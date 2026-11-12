@@ -9,6 +9,29 @@ from core.project import Project, Segment
 logger = logging.getLogger(__name__)
 
 
+def _effect_filters(segment: Segment, duration: float) -> str:
+    """Build eq/fade filters from editor clip effects."""
+    data = getattr(segment, "analysis_data", None) or {}
+    effects = data.get("effects") or {}
+    filters = []
+    brightness = float(effects.get("brightness", 0.0) or 0.0)
+    contrast = float(effects.get("contrast", 1.0) or 1.0)
+    saturation = float(effects.get("saturation", 1.0) or 1.0)
+    if brightness or contrast != 1.0 or saturation != 1.0:
+        filters.append(
+            f"eq=brightness={brightness:.3f}:contrast={contrast:.3f}:"
+            f"saturation={saturation:.3f}")
+    fade_in = max(0.0, float(effects.get("fade_in", 0.0) or 0.0))
+    fade_out = max(0.0, float(effects.get("fade_out", 0.0) or 0.0))
+    if fade_in:
+        filters.append(f"fade=t=in:st=0:d={min(fade_in, duration):.3f}")
+    if fade_out:
+        filters.append(
+            f"fade=t=out:st={max(0.0, duration - fade_out):.3f}:"
+            f"d={min(fade_out, duration):.3f}")
+    return ("," + ",".join(filters)) if filters else ""
+
+
 def _render_settings(project: Project):
     settings = project.settings
     width = int(settings.get("width", 1920))
@@ -56,6 +79,7 @@ def render_long_video(
 
         is_image = seg.visual.type == "image"
         output_duration = max(duration, audio_duration)
+        effects = _effect_filters(seg, output_duration)
         if is_image:
             inputs = ["-loop", "1", "-t", str(output_duration), "-i", clip_path]
             if has_tts:
@@ -63,7 +87,7 @@ def render_long_video(
                 filter_complex = (
                     f"[0:v]trim=start=0:end={output_duration},setpts=PTS-STARTPTS,"
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v];"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{effects}[v];"
                     f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,"
                     f"apad=pad_dur={output_duration}[a]")
                 args = inputs + [
@@ -76,14 +100,14 @@ def render_long_video(
                 filter_complex = (
                     f"[0:v]trim=start=0:end={output_duration},setpts=PTS-STARTPTS,"
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v]")
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{effects}[v]")
                 args = inputs + [
                     "-filter_complex", filter_complex, "-map", "[v]",
                     "-an", "-c:v", "libx264", "-preset", "medium",
                     "-crf", str(crf), "-t", str(output_duration), seg_out]
         elif has_tts:
             filter_complex = (
-                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v];"
+                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{effects}[v];"
                 f"[0:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[orig];"
                 f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo[narr];"
                 f"[orig][narr]sidechaincompress=threshold=0.1:ratio=4:attack=5:release=250[ducked];"
@@ -105,7 +129,7 @@ def render_long_video(
             ]
         else:
             filter_complex = (
-                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v]"
+                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}{effects}[v]"
             )
             args = [
                 "-i", clip_path,

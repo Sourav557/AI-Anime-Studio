@@ -26,6 +26,7 @@ class TimelineClip:
     original_segment: Optional[object] = None
     role: str = "video"
     text: str = ""
+    effects: Dict[str, float] = field(default_factory=dict)
 
     @property
     def end(self) -> float:
@@ -54,7 +55,8 @@ class TimelineClip:
             source_path=self.source_path, start=at, duration=right_duration,
             in_point=self.in_point + (at - self.start), track=self.track,
             name=self.name, media_type=self.media_type, volume=self.volume,
-            linked_audio=self.linked_audio, role=self.role, text=self.text)
+            linked_audio=self.linked_audio, role=self.role, text=self.text,
+            effects=dict(self.effects))
         self.duration = at - self.start
         return right
 
@@ -68,7 +70,7 @@ class TimelineClip:
             "track": self.track, "name": self.name,
             "media_type": self.media_type, "volume": self.volume,
             "linked_audio": self.linked_audio, "role": self.role,
-            "text": self.text,
+            "text": self.text, "effects": dict(self.effects),
         }
 
     @classmethod
@@ -85,6 +87,7 @@ class TimelineClip:
             linked_audio=data.get("linked_audio"),
             role=data.get("role", "video"),
             text=data.get("text", ""),
+            effects=dict(data.get("effects") or {}),
         )
 
 
@@ -172,6 +175,8 @@ class Timeline:
                 segment.visual.start = clip.in_point
                 segment.visual.end = clip.in_point + clip.duration
                 segment.audio.file = clip.linked_audio or segment.audio.file
+                segment.analysis_data = dict(segment.analysis_data or {})
+                segment.analysis_data["effects"] = dict(clip.effects)
                 segments.append(segment)
                 continue
             segments.append(Segment(
@@ -183,6 +188,7 @@ class Timeline:
                     end=clip.in_point + clip.duration,
                 ),
                 audio=Audio(file=clip.linked_audio, duration=None),
+                analysis_data={"effects": dict(clip.effects)},
             ))
         return segments
 

@@ -16,9 +16,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout,
-    QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
-    QPushButton, QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox,
+    QFileDialog, QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QListWidget, QListWidgetItem, QMessageBox, QPushButton, QScrollArea,
+    QSlider, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -35,6 +36,52 @@ RULER_H = 26
 TRACK_H = 62
 TRACK_GAP = 6
 PPS = 52.0
+
+
+class EffectsDialog(QDialog):
+    def __init__(self, effects, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Clip effects")
+        form = QFormLayout(self)
+        self.brightness = QDoubleSpinBox()
+        self.brightness.setRange(-1.0, 1.0)
+        self.brightness.setSingleStep(0.05)
+        self.contrast = QDoubleSpinBox()
+        self.contrast.setRange(0.0, 2.0)
+        self.contrast.setSingleStep(0.05)
+        self.saturation = QDoubleSpinBox()
+        self.saturation.setRange(0.0, 2.0)
+        self.saturation.setSingleStep(0.05)
+        self.fade_in = QDoubleSpinBox()
+        self.fade_in.setRange(0.0, 5.0)
+        self.fade_in.setSingleStep(0.1)
+        self.fade_out = QDoubleSpinBox()
+        self.fade_out.setRange(0.0, 5.0)
+        self.fade_out.setSingleStep(0.1)
+        self.brightness.setValue(float(effects.get("brightness", 0.0)))
+        self.contrast.setValue(float(effects.get("contrast", 1.0)))
+        self.saturation.setValue(float(effects.get("saturation", 1.0)))
+        self.fade_in.setValue(float(effects.get("fade_in", 0.0)))
+        self.fade_out.setValue(float(effects.get("fade_out", 0.0)))
+        form.addRow("Brightness", self.brightness)
+        form.addRow("Contrast", self.contrast)
+        form.addRow("Saturation", self.saturation)
+        form.addRow("Fade in (s)", self.fade_in)
+        form.addRow("Fade out (s)", self.fade_out)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        return {
+            "brightness": self.brightness.value(),
+            "contrast": self.contrast.value(),
+            "saturation": self.saturation.value(),
+            "fade_in": self.fade_in.value(),
+            "fade_out": self.fade_out.value(),
+        }
 
 
 class MediaBin(QListWidget):
@@ -376,6 +423,8 @@ class TimelineEditorView(QWidget):
         self._audition_temp = None
         self._segments_fingerprint = None
         self._clipboard = None
+        self._frame_cache = {}
+        self._pending_frame_key = None
         self._dirty = False
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(1000)
@@ -435,7 +484,7 @@ class TimelineEditorView(QWidget):
             ("+ Caption", self.add_caption), ("Split", self.split_clip),
             ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
-            ("Duplicate", self.duplicate_clip),
+            ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
             ("Undo", self.undo), ("Redo", self.redo),
             ("Restore", self.restore_autosave),
             ("Apply", self.apply_edits), ("Export", self.export_video),
@@ -493,6 +542,7 @@ class TimelineEditorView(QWidget):
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)
         self._dirty = False
+        self._frame_cache.clear()
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
@@ -636,6 +686,23 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.set_timeline(self.timeline)
+
+    def edit_effects(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None:
+            QMessageBox.information(
+                self, "Effects", "Select a video or image clip first.")
+            return
+        dialog = EffectsDialog(clip.effects, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects.update(dialog.values())
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Clip effects"),
+                           self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def duplicate_clip(self):
@@ -877,8 +944,14 @@ class TimelineEditorView(QWidget):
             self.preview.setText("No clip at playhead")
             return
         source_time = clip.in_point + max(0.0, self.canvas.playhead - clip.start)
+        key = (clip.source_path, round(source_time, 3))
+        if key in self._frame_cache:
+            self.preview.setPixmap(self._frame_cache[key].scaled(
+                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            return
         if self._extractor is not None and self._extractor.isRunning():
             return
+        self._pending_frame_key = key
         self._extractor = FrameExtractor(clip.source_path, source_time, self)
         self._extractor.ready.connect(self.on_frame)
         self._extractor.failed.connect(self.on_frame_error)
@@ -887,6 +960,9 @@ class TimelineEditorView(QWidget):
     def on_frame(self, path, _seconds):
         pixmap = QPixmap(path)
         if not pixmap.isNull():
+            if self._pending_frame_key:
+                self._frame_cache[self._pending_frame_key] = pixmap
+                self._pending_frame_key = None
             self.preview.setPixmap(pixmap.scaled(
                 self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 

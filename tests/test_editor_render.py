@@ -4,6 +4,17 @@ import os
 from core.editor.model import Timeline, TimelineClip
 from core.editor.render import render_timeline
 from core.project import Project, Segment, Visual
+from core.render.long_video import _effect_filters
+
+
+def test_effect_filters_include_eq_and_fades():
+    segment = Segment(id=1, analysis_data={"effects": {
+        "brightness": 0.1, "contrast": 1.2, "saturation": 0.8,
+        "fade_in": 0.5, "fade_out": 0.7}})
+    filters = _effect_filters(segment, 3.0)
+    assert "eq=" in filters
+    assert "fade=t=in" in filters
+    assert "fade=t=out" in filters
 
 
 def test_render_overlay_and_caption(tmp_path):

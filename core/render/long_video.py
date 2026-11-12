@@ -54,7 +54,34 @@ def render_long_video(
 
         has_tts = audio_file and os.path.exists(audio_file)
 
-        if has_tts:
+        is_image = seg.visual.type == "image"
+        output_duration = max(duration, audio_duration)
+        if is_image:
+            inputs = ["-loop", "1", "-t", str(output_duration), "-i", clip_path]
+            if has_tts:
+                inputs += ["-i", audio_file]
+                filter_complex = (
+                    f"[0:v]trim=start=0:end={output_duration},setpts=PTS-STARTPTS,"
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v];"
+                    f"[1:a]aformat=sample_rates=44100:channel_layouts=stereo,"
+                    f"apad=pad_dur={output_duration}[a]")
+                args = inputs + [
+                    "-filter_complex", filter_complex,
+                    "-map", "[v]", "-map", "[a]",
+                    "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+                    "-c:a", "aac", "-b:a", "192k", "-t", str(output_duration),
+                    seg_out]
+            else:
+                filter_complex = (
+                    f"[0:v]trim=start=0:end={output_duration},setpts=PTS-STARTPTS,"
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v]")
+                args = inputs + [
+                    "-filter_complex", filter_complex, "-map", "[v]",
+                    "-an", "-c:v", "libx264", "-preset", "medium",
+                    "-crf", str(crf), "-t", str(output_duration), seg_out]
+        elif has_tts:
             filter_complex = (
                 f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v];"
                 f"[0:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[orig];"
@@ -78,21 +105,14 @@ def render_long_video(
             ]
         else:
             filter_complex = (
-                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v];"
-                f"[0:a]atrim=start={start}:end={end},asetpts=PTS-STARTPTS[a]"
+                f"[0:v]trim=start={start}:end={end},setpts=PTS-STARTPTS,scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={fps}[v]"
             )
             args = [
                 "-i", clip_path,
                 "-filter_complex", filter_complex,
-                "-map", "[v]",
-                "-map", "[a]",
-                "-c:v", "libx264",
-                "-preset", "medium",
-                "-crf", str(crf),
-                "-c:a", "aac",
-                "-b:a", "192k",
-                "-t", str(duration),
-                seg_out
+                "-map", "[v]", "-map", "0:a?", "-c:v", "libx264",
+                "-preset", "medium", "-crf", str(crf), "-c:a", "aac",
+                "-b:a", "192k", "-t", str(duration), seg_out
             ]
 
         logger.info(f"Rendering segment {seg.id}/{total_segs}")

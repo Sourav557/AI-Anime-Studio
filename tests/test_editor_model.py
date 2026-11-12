@@ -42,6 +42,27 @@ def test_split_undo():
     assert round(timeline.clips[0].duration, 2) == 10
 
 
+def test_project_audio_and_overlap_rules(tmp_path):
+    from core.project import Project, Segment, Visual, Audio
+    from core.editor.model import Timeline
+    audio = tmp_path / "n.wav"
+    audio.write_bytes(b"x")
+    project = Project(segments=[
+        Segment(id=1, visual=Visual(file="a.mp4", start=0, end=3),
+                audio=Audio(file=str(audio), duration=3)),
+        Segment(id=2, visual=Visual(file="b.mp4", start=0, end=3)),
+    ])
+    timeline = Timeline.from_project(project)
+    assert len(timeline.clips) == 3
+    assert timeline.clips[0].track == 0
+    assert timeline.clips[2].track == 2
+    assert timeline.clips[2].role == "audio"
+    first = timeline.clips[0]
+    second = timeline.clips[1]
+    assert second.start == 3
+    assert not timeline.move(first.id, 2.0)
+
+
 def test_trim_undo():
     timeline = _timeline()
     clip = timeline.clips[0]

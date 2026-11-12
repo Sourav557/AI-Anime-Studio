@@ -24,6 +24,7 @@ class TimelineClip:
     id: int = field(default_factory=lambda: next(_clip_ids))
     linked_audio: Optional[str] = None
     original_segment: Optional[object] = None
+    role: str = "video"
 
     @property
     def end(self) -> float:
@@ -52,7 +53,7 @@ class TimelineClip:
             source_path=self.source_path, start=at, duration=right_duration,
             in_point=self.in_point + (at - self.start), track=self.track,
             name=self.name, media_type=self.media_type, volume=self.volume,
-            linked_audio=self.linked_audio)
+            linked_audio=self.linked_audio, role=self.role)
         self.duration = at - self.start
         return right
 
@@ -73,6 +74,17 @@ class Timeline:
         self.clips.append(clip)
         self._sort()
         return clip
+
+    def overlap_for(self, clip: TimelineClip, start=None, track=None):
+        start = clip.start if start is None else start
+        track = clip.track if track is None else track
+        candidate_end = start + clip.duration
+        for other in self.clips:
+            if other.id == clip.id or other.track != track or other.role == "audio":
+                continue
+            if start < other.end and other.start < candidate_end:
+                return other
+        return None
 
     def remove(self, clip_id: int) -> Optional[TimelineClip]:
         for index, clip in enumerate(self.clips):
@@ -102,14 +114,19 @@ class Timeline:
         if end is not None:
             clip.trim_end(end)
 
-    def move(self, clip_id: int, start: float, track: Optional[int] = None) -> None:
+    def move(self, clip_id: int, start: float, track: Optional[int] = None) -> bool:
         clip = self.find(clip_id)
         if clip is None:
-            return
-        clip.start = max(0.0, start)
-        if track is not None:
-            clip.track = max(0, track)
+            return False
+        new_start = max(0.0, start)
+        new_track = clip.track if track is None else max(0, min(2, track))
+        if clip.role != "audio" and self.overlap_for(
+                clip, new_start, new_track) is not None:
+            return False
+        clip.start = new_start
+        clip.track = new_track
         self._sort()
+        return True
 
     def _sort(self) -> None:
         self.clips.sort(key=lambda clip: (clip.track, clip.start))
@@ -118,7 +135,9 @@ class Timeline:
         """Convert back to the project Segment model."""
         from core.project import Segment, Visual, Audio
         segments = []
-        for index, clip in enumerate(self.clips, 1):
+        for index, clip in enumerate(
+                [clip for clip in self.clips
+                 if clip.role != "audio" and clip.track == 0], 1):
             if clip.original_segment is not None:
                 segment = copy.deepcopy(clip.original_segment)
                 segment.id = index
@@ -156,6 +175,13 @@ class Timeline:
                 media_type="image" if visual.type == "image" else "video",
                 linked_audio=segment.audio.file, original_segment=segment,
             ))
+            if segment.audio.file and os.path.exists(segment.audio.file):
+                audio_duration = float(segment.audio.duration or duration)
+                timeline.add(TimelineClip(
+                    source_path=segment.audio.file, start=cursor,
+                    duration=audio_duration, track=2, media_type="audio",
+                    name=f"Narration {segment.id}", linked_audio=segment.audio.file,
+                    role="audio"))
             cursor += duration
         return timeline
 

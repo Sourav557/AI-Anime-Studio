@@ -1,15 +1,17 @@
 """Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
+import array
 import os
 import subprocess
 import tempfile
+import wave
 
 from PySide6.QtCore import QPoint, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
+    QPushButton, QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -68,6 +70,7 @@ class TimelineCanvas(QWidget):
         self.zoom = 1.0
         self._drag = None
         self._before = None
+        self._wave_cache = {}
         self.setMinimumHeight(260)
         self.setMouseTracking(True)
 
@@ -129,6 +132,8 @@ class TimelineCanvas(QWidget):
             painter.setBrush(fill)
             painter.setPen(QPen(QColor("#ffffff" if selected else c["border"]), 2))
             painter.drawRoundedRect(rect, 5, 5)
+            if clip.role == "audio":
+                self._paint_waveform(painter, clip, rect)
             painter.setPen(QColor("#ffffff"))
             painter.drawText(rect.adjusted(8, 6, -8, -6), Qt.AlignLeft | Qt.AlignTop,
                              clip.name or os.path.basename(clip.source_path))
@@ -147,6 +152,34 @@ class TimelineCanvas(QWidget):
         painter.drawPolygon([
             QPoint(int(x), 0), QPoint(int(x) - 6, 0),
             QPoint(int(x) - 6, 8), QPoint(int(x), 14)])
+
+    def _paint_waveform(self, painter, clip, rect):
+        key = (clip.source_path, int(rect.width()))
+        peaks = self._wave_cache.get(key)
+        if peaks is None:
+            peaks = []
+            try:
+                with wave.open(clip.source_path, "rb") as handle:
+                    frames = handle.getnframes()
+                    sample_width = handle.getsampwidth()
+                    raw = handle.readframes(frames)
+                    if sample_width == 2:
+                        samples = array.array("h", raw)
+                        step = max(1, len(samples) // max(1, int(rect.width())))
+                        for index in range(0, len(samples), step):
+                            chunk = samples[index:index + step]
+                            peaks.append(max(abs(value) for value in chunk) / 32768.0)
+            except Exception:
+                peaks = []
+            self._wave_cache[key] = peaks
+        if not peaks:
+            return
+        painter.setPen(QPen(QColor("#d9f6ff"), 1))
+        center = rect.center().y()
+        for index, peak in enumerate(peaks[:int(rect.width())]):
+            x = rect.left() + index
+            half = max(1, peak * rect.height() * 0.35)
+            painter.drawLine(int(x), int(center - half), int(x), int(center + half))
 
     def mousePressEvent(self, event):
         if event.button() != Qt.LeftButton:
@@ -184,6 +217,8 @@ class TimelineCanvas(QWidget):
         delta = (event.position().x() - original_x) / self.pps
         if mode == "move":
             clip.start = max(0.0, clip.start + delta)
+            track = int((event.position().y() - RULER_H) // (TRACK_H + TRACK_GAP))
+            clip.track = max(0, min(2, track))
             self._drag = (mode, clip, event.position().x())
         elif mode == "trim-left":
             clip.trim_start(clip.start + delta)
@@ -198,6 +233,17 @@ class TimelineCanvas(QWidget):
             return
         before = self._before
         after = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
+        # Reject same-track overlaps for visual clips.
+        for clip in self.timeline.clips:
+            if clip.role != "audio" and self.timeline.overlap_for(clip) is not None:
+                snapshots = {row[0]: row for row in (before or [])}
+                for current in self.timeline.clips:
+                    snapshot = snapshots.get(current.id)
+                    if snapshot:
+                        current.start, current.duration, current.track = (
+                            snapshot[1], snapshot[2], snapshot[3])
+                after = before or after
+                break
         self._drag = None
         self._before = None
         if before and before != after:
@@ -243,8 +289,13 @@ class TimelineEditorView(QWidget):
         self.lbl_time = QLabel("00:00.000")
         self.lbl_time.setStyleSheet("font-family:monospace; font-weight:600;")
         bar.addWidget(self.lbl_time)
+        bar.addWidget(QLabel("Track"))
+        self.track_combo = QComboBox()
+        self.track_combo.addItems(["Video", "Overlay"])
+        bar.addWidget(self.track_combo)
         for text, slot in (
-            ("+ Clip", self.add_clip), ("Split", self.split_clip),
+            ("+ Clip", self.add_clip), ("+ Audio", self.add_audio),
+            ("Split", self.split_clip),
             ("Delete", self.delete_clip), ("Undo", self.undo),
             ("Redo", self.redo), ("Apply", self.apply_edits),
             ("Export", self.export_video),
@@ -339,12 +390,35 @@ class TimelineEditorView(QWidget):
             duration=max(0.2, min(duration, 60.0)),
             name=os.path.basename(path),
             media_type="image" if is_image else "video",
+            track=self.track_combo.currentIndex(),
         )
+        if self.timeline.overlap_for(clip) is not None:
+            QMessageBox.information(
+                self, "Overlap", "That track already has a clip at this position.")
+            return
         self.undo_stack.do(AddClip(clip), self.timeline)
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
         self.refresh_preview()
+
+    def add_audio(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Add audio", "", "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
+        if not path:
+            return
+        try:
+            duration = float(probe(path).get("duration", 0.0) or 3.0)
+        except Exception:
+            duration = 3.0
+        clip = TimelineClip(
+            source_path=path, start=self.timeline.duration,
+            duration=max(0.2, duration), track=2, name=os.path.basename(path),
+            media_type="audio", role="audio", linked_audio=path)
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
 
     def split_clip(self):
         if self.selected_id is None:
@@ -371,6 +445,12 @@ class TimelineEditorView(QWidget):
 
     def apply_edits(self):
         if self.project is not None:
+            if any(clip.role != "audio" and clip.track > 0
+                   for clip in self.timeline.clips):
+                QMessageBox.information(
+                    self, "Timeline",
+                    "Overlay clips are shown in the editor but are not rendered "
+                    "by the current export pipeline yet.")
             self.project.segments = self.timeline.to_segments()
             self._segments_fingerprint = self._fingerprint(self.project.segments)
             self.timelineApplied.emit()
@@ -379,6 +459,12 @@ class TimelineEditorView(QWidget):
     def export_video(self):
         if self.project is None or not self.timeline.clips:
             QMessageBox.information(self, "Export", "Add at least one clip first.")
+            return
+        if any(clip.role != "audio" and clip.track > 0
+               for clip in self.timeline.clips):
+            QMessageBox.information(
+                self, "Export",
+                "Overlay tracks are not supported by the current renderer yet.")
             return
         self.project.segments = self.timeline.to_segments()
         self.timelineApplied.emit()

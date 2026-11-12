@@ -712,20 +712,26 @@ class VoiceStudioView(QWidget):
             self.tab_buttons[2].setToolTip(
                 "" if ready else "Add an ElevenLabs API key in Settings to clone voices.")
         if hasattr(self, "btn_gen_candidates"):
-            self.btn_gen_candidates.setEnabled(ready)
+            self.btn_gen_candidates.setEnabled(True)
             self.btn_gen_candidates.setToolTip(
-                "" if ready else "Requires an ElevenLabs API key.")
+                "Describe a voice and create it with ElevenLabs." if ready
+                else "Click to see how to add the required ElevenLabs API key.")
         if hasattr(self, "btn_pick_clone"):
-            self.btn_pick_clone.setEnabled(ready)
+            self.btn_pick_clone.setEnabled(True)
         if hasattr(self, "btn_clone"):
+            # Keep this actionable so the click can explain a missing key.
             self.btn_clone.setEnabled(
-                ready and bool(getattr(self, "clone_files", []))
+                bool(getattr(self, "clone_files", []))
                 and self.consent_check.isChecked())
 
     def design_voice(self):
         if not self._provider_ready("ElevenLabs"):
             QMessageBox.information(
-                self, "Voice design", "Add an ElevenLabs API key in Settings first.")
+                self, "Voice design requires a key",
+                "Voice design uses ElevenLabs.\n\n"
+                "Open Settings → Provider keys → ElevenLabs API key, "
+                "paste the key, then click Save settings.\n\n"
+                "After saving, press Design & create voice again.")
             return
         description = self.design_text.toPlainText().strip()
         if len(description) < 8:
@@ -765,7 +771,10 @@ class VoiceStudioView(QWidget):
     def clone_voice(self):
         if not self._provider_ready("ElevenLabs"):
             QMessageBox.information(
-                self, "Voice clone", "Add an ElevenLabs API key in Settings first.")
+                self, "Voice clone requires a key",
+                "Voice cloning uses ElevenLabs.\n\n"
+                "Open Settings → Provider keys → ElevenLabs API key, "
+                "paste the key, then click Save settings.")
             return
         if not self.consent_check.isChecked():
             QMessageBox.information(

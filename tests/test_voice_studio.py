@@ -49,8 +49,9 @@ def test_creation_tabs_open_without_key():
     view = VoiceStudioView(project=Project())
     assert view.tab_buttons[1].isEnabled()
     assert view.tab_buttons[2].isEnabled()
-    assert not view.btn_gen_candidates.isEnabled()
-    assert not view.btn_pick_clone.isEnabled()
+    assert view.btn_gen_candidates.isEnabled()
+    assert view.btn_pick_clone.isEnabled()
+    assert not view.btn_clone.isEnabled()
     view.close()
 
 

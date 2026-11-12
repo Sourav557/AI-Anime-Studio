@@ -38,8 +38,8 @@ from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
 RULER_H = 26
-TRACK_H = 62
-TRACK_GAP = 6
+TRACK_H = 54
+TRACK_GAP = 4
 PPS = 52.0
 
 
@@ -856,6 +856,9 @@ class TimelineEditorView(QWidget):
         media_hint = QLabel("Drag items to the timeline")
         media_hint.setObjectName("assembleHint")
         ll.addWidget(media_hint)
+        self.lbl_media_count = QLabel("0 assets")
+        self.lbl_media_count.setObjectName("assembleHint")
+        ll.addWidget(self.lbl_media_count)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.itemDoubleClicked.connect(
@@ -962,7 +965,7 @@ class TimelineEditorView(QWidget):
         rl.addWidget(self.lbl_inspector_help)
         upper.addWidget(right)
         upper.setSizes([260, 740, 300])
-        layout.addWidget(upper, 2)
+        layout.addWidget(upper, 1)
 
         # ---------- timeline ----------
         timeline_panel = QFrame()
@@ -1040,6 +1043,16 @@ class TimelineEditorView(QWidget):
         tl.addWidget(scroll, 1)
         layout.addWidget(timeline_panel, 3)
 
+        footer = QHBoxLayout()
+        self.lbl_status_msg = QLabel("Ready")
+        self.lbl_status_msg.setObjectName("assembleHint")
+        footer.addWidget(self.lbl_status_msg)
+        footer.addStretch()
+        self.lbl_sequence_status = QLabel("0 clips  ·  00:00.000  ·  30 fps")
+        self.lbl_sequence_status.setObjectName("assembleHint")
+        footer.addWidget(self.lbl_sequence_status)
+        layout.addLayout(footer)
+
     @staticmethod
     def _fingerprint(segments):
         return tuple(
@@ -1066,9 +1079,14 @@ class TimelineEditorView(QWidget):
                 paths.append(segment.visual.file)
             if segment.audio.file:
                 paths.append(segment.audio.file)
+        added = 0
         for path in paths:
             if os.path.exists(path):
                 self.media_bin.add_media(path)
+                added += 1
+        if hasattr(self, "lbl_media_count"):
+            self.lbl_media_count.setText(
+                f"{added} asset{'s' if added != 1 else ''}")
 
     def set_project_segments(self, segments):
         fingerprint = self._fingerprint(segments)
@@ -1081,8 +1099,15 @@ class TimelineEditorView(QWidget):
         self._segments_fingerprint = fingerprint
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(segments)
+        self._refresh_inspector()
 
     def _refresh_inspector(self):
+        if hasattr(self, "lbl_sequence_status"):
+            fps = int(self.project.settings.get("fps", 30) or 30) \
+                if self.project else 30
+            self.lbl_sequence_status.setText(
+                f"{len(self.timeline.clips)} clips  ·  "
+                f"{self._format(self.timeline.duration)}  ·  {fps} fps")
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         if clip is None:
             self.lbl_inspector_name.setText("Nothing selected")

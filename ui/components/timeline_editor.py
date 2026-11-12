@@ -14,6 +14,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor, QDrag, QIcon, QKeySequence, QPainter, QPen, QPixmap, QShortcut,
 )
+from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QFileDialog, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QListWidget, QListWidgetItem, QMessageBox,
@@ -21,7 +22,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.editor.commands import (
-    AddClip, DeleteClip, ReplaceTimeline, SplitClip, UndoStack,
+    AddClip, DeleteClip, ReplaceTimeline, RippleDeleteClip, SplitClip,
+    UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.ffmpeg_utils import probe
@@ -368,6 +370,8 @@ class TimelineEditorView(QWidget):
         self.is_playing = False
         self._extractor = None
         self._render_worker = None
+        self._sound = None
+        self._audition_temp = None
         self._segments_fingerprint = None
         self.timer = QTimer(self)
         self.timer.setInterval(80)
@@ -396,6 +400,10 @@ class TimelineEditorView(QWidget):
         self.btn_play = QPushButton("▶ Play")
         self.btn_play.clicked.connect(self.toggle_playback)
         bar.addWidget(self.btn_play)
+        self.btn_audition = QPushButton("Audition")
+        self.btn_audition.setToolTip("Play the selected audio or linked narration.")
+        self.btn_audition.clicked.connect(self.toggle_audition)
+        bar.addWidget(self.btn_audition)
         self.lbl_time = QLabel("00:00.000")
         self.lbl_time.setStyleSheet("font-family:monospace; font-weight:600;")
         bar.addWidget(self.lbl_time)
@@ -407,8 +415,8 @@ class TimelineEditorView(QWidget):
             ("+ Media", self.import_media), ("+ Clip", self.add_clip),
             ("+ Audio", self.add_audio),
             ("+ Caption", self.add_caption), ("Split", self.split_clip),
-            ("Delete", self.delete_clip), ("Undo", self.undo),
-            ("Redo", self.redo), ("Apply", self.apply_edits),
+            ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
+            ("Undo", self.undo), ("Redo", self.redo), ("Apply", self.apply_edits),
             ("Export", self.export_video),
         ):
             button = QPushButton(text)
@@ -434,6 +442,7 @@ class TimelineEditorView(QWidget):
             ("Space", self.toggle_playback),
             ("S", self.split_clip),
             ("Delete", self.delete_clip),
+            ("Shift+Delete", self.ripple_delete),
             ("Ctrl+Z", self.undo),
             ("Ctrl+Shift+Z", self.redo),
         ):
@@ -619,6 +628,14 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = None
         self.canvas.set_timeline(self.timeline)
 
+    def ripple_delete(self):
+        if self.selected_id is None:
+            return
+        self.undo_stack.do(RippleDeleteClip(self.selected_id), self.timeline)
+        self.selected_id = None
+        self.canvas.selected_id = None
+        self.canvas.set_timeline(self.timeline)
+
     def undo(self):
         self.undo_stack.undo(self.timeline)
         self.canvas.set_timeline(self.timeline)
@@ -676,7 +693,60 @@ class TimelineEditorView(QWidget):
         self.btn_export.setText("Export")
         QMessageBox.critical(self, "Export failed", message)
 
+    def toggle_audition(self):
+        if self._sound is not None and self._sound.isPlaying():
+            self._stop_audition()
+            return
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        source = None
+        if clip is not None:
+            source = clip.linked_audio or (
+                clip.source_path if clip.role == "audio" else None)
+        if not source or not os.path.exists(source):
+            QMessageBox.information(
+                self, "Audition", "Select an audio clip or a clip with narration.")
+            return
+        # Always transcode to PCM WAV: some .wav files are actually MP3 data
+        # and QSoundEffect refuses to decode them.
+        fd, wav = tempfile.mkstemp(suffix=".wav", prefix="assemble_audio_")
+        os.close(fd)
+        try:
+            from core.ffmpeg_utils import run_ffmpeg
+            run_ffmpeg(["-i", source, "-ar", "48000", "-ac", "1",
+                        "-c:a", "pcm_s16le", "-y", wav])
+            self._audition_temp = wav
+        except Exception as exc:
+            QMessageBox.warning(self, "Audition", str(exc))
+            return
+        if self._sound is None:
+            self._sound = QSoundEffect(self)
+            self._sound.playingChanged.connect(self._audition_changed)
+        self._sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav)))
+        self._sound.setVolume(0.9)
+        self._sound.play()
+        self.btn_audition.setText("Stop")
+
+    def _audition_changed(self):
+        if self._sound is not None and not self._sound.isPlaying():
+            self.btn_audition.setText("Audition")
+            self._audition_stopped()
+
+    def _audition_stopped(self):
+        if self._audition_temp and os.path.exists(self._audition_temp):
+            try:
+                os.remove(self._audition_temp)
+            except OSError:
+                pass
+        self._audition_temp = None
+
+    def _stop_audition(self):
+        if self._sound is not None:
+            self._sound.stop()
+        self.btn_audition.setText("Audition")
+        self._audition_stopped()
+
     def toggle_playback(self):
+        self._stop_audition()
         self.is_playing = not self.is_playing
         self.btn_play.setText("⏸ Pause" if self.is_playing else "▶ Play")
         if self.is_playing:

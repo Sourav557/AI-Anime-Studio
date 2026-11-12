@@ -106,6 +106,34 @@ class MoveClip(Command):
 
 
 @dataclass
+class RippleDeleteClip(Command):
+    clip_id: int
+    label = "Ripple delete"
+    _removed: Optional[TimelineClip] = None
+    _shift: Optional[float] = None
+
+    def execute(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip is None:
+            return
+        self._shift = clip.duration
+        removed_end = clip.end
+        self._removed = timeline.remove(self.clip_id)
+        for other in timeline.clips:
+            if other.track == clip.track and other.start >= removed_end:
+                other.start = max(0.0, other.start - self._shift)
+        timeline._sort()
+
+    def undo(self, timeline):
+        if self._removed:
+            timeline.add(self._removed)
+            for other in timeline.clips:
+                if other.id != self._removed.id and other.start >= self._removed.start:
+                    other.start += self._shift or 0.0
+            timeline._sort()
+
+
+@dataclass
 class ReplaceTimeline(Command):
     """Coalesced undo for interactive drag/trim operations."""
     before: list

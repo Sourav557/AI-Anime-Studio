@@ -1,5 +1,7 @@
 """Tests for the native Assemble timeline model and commands."""
-from core.editor.commands import DeleteClip, SplitClip, TrimClip, UndoStack
+from core.editor.commands import (
+    DeleteClip, RippleDeleteClip, SplitClip, TrimClip, UndoStack,
+)
 from core.editor.model import Timeline, TimelineClip
 
 
@@ -61,6 +63,19 @@ def test_project_audio_and_overlap_rules(tmp_path):
     second = timeline.clips[1]
     assert second.start == 3
     assert not timeline.move(first.id, 2.0)
+
+
+def test_ripple_delete_shifts_later_clips():
+    timeline = _timeline()
+    first = timeline.clips[0]
+    timeline.add(TimelineClip("b.mp4", start=10, duration=3))
+    stack = UndoStack()
+    stack.do(RippleDeleteClip(first.id), timeline)
+    assert len(timeline.clips) == 1
+    assert timeline.clips[0].start == 0
+    stack.undo(timeline)
+    assert len(timeline.clips) == 2
+    assert timeline.clips[1].start == 10
 
 
 def test_trim_undo():

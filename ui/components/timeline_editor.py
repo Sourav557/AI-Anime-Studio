@@ -1,5 +1,5 @@
 """Timeline Editor widget with polished preview border and placeholder text."""
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QSlider, QScrollArea, QFrame, QSizePolicy, QStackedLayout
 )
@@ -139,8 +139,6 @@ class TimelineCanvas(QWidget):
 
 
 class TimelineEditorView(QWidget):
-    kdenliveRequested = Signal()
-
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
         self.theme_name = theme
@@ -203,11 +201,6 @@ class TimelineEditorView(QWidget):
         self.zoom_slider.setFixedWidth(120)
         self.zoom_slider.valueChanged.connect(self.on_zoom_changed)
         ctrl_bar.addWidget(self.zoom_slider)
-        self.btn_kdenlive = QPushButton("Open in Kdenlive")
-        self.btn_kdenlive.setToolTip(
-            "Export this assembly as a .kdenlive project and open it in Kdenlive.")
-        self.btn_kdenlive.clicked.connect(self.kdenliveRequested.emit)
-        ctrl_bar.addWidget(self.btn_kdenlive)
         t_layout.addLayout(ctrl_bar)
 
         self.scroll_area = QScrollArea()

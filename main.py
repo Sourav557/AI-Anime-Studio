@@ -7,7 +7,6 @@ import traceback
 import asyncio
 import zipfile
 import json
-import subprocess
 from pathlib import Path
 from PySide6.QtCore import Qt, Signal, QThread, QTimer, QUrl
 from PySide6.QtGui import QIcon, QPixmap, QAction, QKeySequence, QShortcut, QDesktopServices
@@ -1051,7 +1050,6 @@ class MainWindow(QMainWindow):
             "Inspect the assembled sequence, reframe, and check timing.")
         timeline_layout.addWidget(timeline_header)
         self.page_timeline = TimelineEditorView(theme=self.current_theme)
-        self.page_timeline.kdenliveRequested.connect(self.open_in_kdenlive)
         timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
 
@@ -1539,34 +1537,6 @@ class MainWindow(QMainWindow):
     def clear_cache(self):
         shutil.rmtree("logs/cache", ignore_errors=True)
         self.statusbar.showMessage("Cache cleared")
-
-    def open_in_kdenlive(self):
-        if not self.project.segments:
-            QMessageBox.information(
-                self, "Kdenlive", "Generate or import segments before opening Kdenlive.")
-            return
-        from core.export.kdenlive import find_kdenlive, write_kdenlive_project
-        base = os.path.splitext(os.path.abspath(self.project_path))[0]
-        output = base + "_assemble.kdenlive"
-        try:
-            write_kdenlive_project(self.project, output)
-        except Exception as exc:
-            QMessageBox.critical(self, "Kdenlive export", str(exc))
-            return
-        executable = find_kdenlive()
-        if not executable:
-            QMessageBox.information(
-                self, "Kdenlive project exported",
-                f"Saved the Kdenlive project:\n{output}\n\n"
-                "Kdenlive is not installed. Install it from kdenlive.org, then "
-                "open this .kdenlive file.")
-            return
-        try:
-            subprocess.Popen([executable, output], close_fds=True)
-            self.statusbar.showMessage("Opened assembly in Kdenlive")
-        except Exception as exc:
-            QMessageBox.critical(
-                self, "Kdenlive", f"Could not launch Kdenlive:\n{exc}")
 
     def open_output_folder(self, folder="."):
         target = os.path.abspath(folder)

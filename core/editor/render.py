@@ -7,9 +7,9 @@ import tempfile
 from typing import Callable, Optional
 
 from core.editor.model import Timeline
-from core.ffmpeg_utils import run_ffmpeg
-from core.project import Project, Audio
-from core.render.long_video import render_long_video
+from core.ffmpeg_utils import probe, run_ffmpeg
+from core.project import Segment
+from core.render.long_video import _effect_filters
 
 _W, _H = 1080, 1920
 
@@ -60,6 +60,88 @@ def _write_captions(clips, path: str, width: int, height: int,
         handle.write("\n".join(lines))
 
 
+def _render_normalized_clip(clip, index: int, settings: dict,
+                            directory: str) -> str:
+    """Render one base clip to a video-only normalized MP4."""
+    width = int(settings.get("width", _W))
+    height = int(settings.get("height", _H))
+    fps = int(settings.get("fps", 30) or 30)
+    output = os.path.join(directory, f"clip_{index}.mp4")
+    effects = _effect_filters(
+        Segment(id=index, analysis_data={"effects": clip.effects}),
+        clip.duration)
+    if clip.media_type == "image":
+        inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
+                  "-i", clip.source_path]
+    else:
+        inputs = ["-ss", f"{clip.in_point:.3f}", "-t",
+                  f"{clip.duration:.3f}", "-i", clip.source_path]
+    video_filter = (
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+        f"fps={fps},format=yuv420p{effects}")
+    args = inputs + [
+        "-vf", video_filter, "-an", "-c:v", "libx264", "-preset",
+        "medium", "-crf", "20", "-t", f"{clip.duration:.3f}", "-y", output]
+    run_ffmpeg(args)
+    return output
+
+
+def _render_base_track(base_clips, settings: dict, directory: str,
+                       on_progress=None) -> str:
+    """Render a base track, optionally with global crossfade transitions."""
+    normalized = []
+    for index, clip in enumerate(base_clips):
+        if not clip.source_path or not os.path.exists(clip.source_path):
+            raise FileNotFoundError(f"Clip media not found: {clip.source_path}")
+        normalized.append(_render_normalized_clip(
+            clip, index, settings, directory))
+        if on_progress:
+            on_progress(((index + 1) / max(1, len(base_clips))) * 45.0)
+
+    if len(normalized) == 1:
+        return normalized[0]
+
+    crossfade = max(0.0, float(settings.get("crossfade", 0.0) or 0.0))
+    output = os.path.join(directory, "base.mp4")
+    inputs = []
+    for path in normalized:
+        inputs += ["-i", path]
+    if crossfade <= 0.01:
+        filters = "".join(
+            f"[{index}:v]" for index in range(len(normalized))) + \
+            f"concat=n={len(normalized)}:v=1:a=0[v]"
+        args = inputs + [
+            "-filter_complex", filters, "-map", "[v]", "-an",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-pix_fmt", "yuv420p", "-y", output]
+        run_ffmpeg(args)
+        return output
+
+    durations = [c.duration for c in base_clips]
+    filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]
+    current = "v0"
+    total = durations[0]
+    for index in range(1, len(normalized)):
+        filters.append(
+            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]")
+        transition = min(crossfade, durations[index - 1] * 0.45,
+                         durations[index] * 0.45)
+        offset = max(0.0, total - transition)
+        next_label = f"x{index}"
+        filters.append(
+            f"[{current}][v{index}]xfade=transition=fade:"
+            f"duration={transition:.3f}:offset={offset:.3f}[{next_label}]")
+        current = next_label
+        total = total + durations[index] - transition
+    args = inputs + [
+        "-filter_complex", ";".join(filters), "-map", f"[{current}]",
+        "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+        "-pix_fmt", "yuv420p", "-t", f"{total:.3f}", "-y", output]
+    run_ffmpeg(args)
+    return output
+
+
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None) -> str:
@@ -73,16 +155,11 @@ def render_timeline(timeline: Timeline, output_path: str,
     height = int(settings.get("height", _H))
     tmpdir = tempfile.mkdtemp(prefix="assemble_render_")
     try:
-        base_project = Project(
-            name="assemble render", settings=dict(settings),
-            segments=timeline.to_segments())
-        for segment in base_project.segments:
-            # Timeline audio is mixed separately from the Audio track.
-            segment.audio = Audio(file=None, duration=None)
-        base_path = os.path.join(tmpdir, "base.mp4")
-        render_long_video(
-            base_project, base_path,
-            on_progress=(lambda value: on_progress(value * 0.7)) if on_progress else None)
+        base_path = _render_base_track(
+            base_clips, settings, tmpdir,
+            on_progress=(lambda value: on_progress(value * 0.7))
+            if on_progress else None)
+        base_duration = float(probe(base_path).get("duration", 0.0) or 0.0)
 
         overlays = [c for c in timeline.clips
                     if c.role == "video" and c.track == 1]
@@ -159,7 +236,7 @@ def render_timeline(timeline: Timeline, output_path: str,
         args = inputs + [
             "-filter_complex", ";".join(filters), "-map", f"[{current}]",
             *audio_map, "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-            "-c:a", "aac", "-b:a", "192k", "-t", f"{timeline.duration:.3f}",
+            "-c:a", "aac", "-b:a", "192k", "-t", f"{base_duration:.3f}",
             "-y", output_path,
         ]
         run_ffmpeg(args)

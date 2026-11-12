@@ -522,6 +522,7 @@ class TimelineEditorView(QWidget):
             ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
+            ("Transition", self.set_transition),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
             ("Undo", self.undo), ("Redo", self.redo),
@@ -726,6 +727,18 @@ class TimelineEditorView(QWidget):
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
         self.canvas.set_timeline(self.timeline)
+
+    def set_transition(self):
+        if self.project is None:
+            return
+        current = float(self.project.settings.get("crossfade", 0.0) or 0.0)
+        value, ok = QInputDialog.getDouble(
+            self, "Crossfade", "Crossfade duration in seconds (0 = cuts):",
+            current, 0.0, 3.0, 2)
+        if not ok:
+            return
+        self.project.settings["crossfade"] = value
+        self.timelineApplied.emit()
 
     def caption_style(self):
         if self.project is None:

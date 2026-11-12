@@ -29,6 +29,26 @@ def test_caption_style_is_used(tmp_path):
     assert "Dialogue:" in content
 
 
+def test_crossfade_render(tmp_path):
+    image = os.path.abspath("docs/screenshots/app_running.png")
+    project = Project(
+        name="crossfade",
+        settings={"width": 320, "height": 568, "fps": 15,
+                  "quality_preset": "Draft", "crossfade": 0.5},
+        segments=[
+            Segment(id=1, visual=Visual(type="image", file=image, start=0, end=2)),
+            Segment(id=2, visual=Visual(type="image", file=image, start=0, end=2)),
+        ],
+    )
+    timeline = Timeline.from_project(project)
+    output = tmp_path / "crossfade.mp4"
+    render_timeline(timeline, str(output), project.settings)
+    assert output.exists()
+    from core.ffmpeg_utils import probe
+    duration = float(probe(str(output))["duration"])
+    assert 3.0 < duration < 4.2
+
+
 def test_render_overlay_and_caption(tmp_path):
     image = os.path.abspath("docs/screenshots/app_running.png")
     project = Project(

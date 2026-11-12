@@ -14,7 +14,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor, QDrag, QIcon, QKeySequence, QLinearGradient, QPainter, QPen,
-    QPixmap, QShortcut,
+    QPixmap, QPolygon, QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
@@ -357,6 +357,165 @@ class CaptionStyleDialog(QDialog):
         return {"font_size": self.font_size.value(),
                 "position": self.position.currentText(),
                 "color": self._color}
+
+
+class CurveCanvas(QWidget):
+    """Interactive polyline for keyframe time/value editing."""
+    changed = Signal()
+
+    def __init__(self, points, duration, minimum, maximum, parent=None):
+        super().__init__(parent)
+        self.points = points
+        self.duration = max(0.1, duration)
+        self.minimum = minimum
+        self.maximum = maximum
+        self.selected = -1
+        self.setObjectName("curveCanvas")
+        self.setStyleSheet("QWidget#curveCanvas { background:#101018; }")
+        self.setMinimumSize(420, 210)
+        self.setMouseTracking(True)
+
+    def _position(self, point):
+        pad = 18
+        width = max(1, self.width() - pad * 2)
+        height = max(1, self.height() - pad * 2)
+        x = pad + (max(0.0, min(self.duration, float(point["time"])))
+                   / self.duration) * width
+        span = self.maximum - self.minimum
+        value = max(self.minimum, min(self.maximum, float(point["value"])))
+        y = pad + height - ((value - self.minimum) / span) * height
+        return QPoint(int(x), int(y))
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillRect(self.rect(), QColor("#101018"))
+        painter.setPen(QPen(QColor("#262636"), 1))
+        for index in range(1, 5):
+            y = int(self.height() * index / 5)
+            painter.drawLine(18, y, self.width() - 18, y)
+        painter.setPen(QPen(QColor("#7c5cff"), 2))
+        if len(self.points) > 1:
+            painter.drawPolyline(QPolygon([
+                self._position(point) for point in self.points]))
+        for index, point in enumerate(self.points):
+            position = self._position(point)
+            painter.setBrush(QColor("#22d3ee" if index == self.selected
+                                    else "#7c5cff"))
+            painter.setPen(QPen(QColor("#ffffff"), 1))
+            painter.drawEllipse(position, 5, 5)
+        painter.setPen(QColor("#77778f"))
+        painter.drawText(20, self.height() - 4,
+                         f"{self.minimum:g} – {self.maximum:g}")
+
+    def _hit(self, position):
+        for index, point in enumerate(self.points):
+            if (self._position(point) - position).manhattanLength() <= 14:
+                return index
+        return -1
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.selected = self._hit(event.position().toPoint())
+            self.update()
+
+    def mouseMoveEvent(self, event):
+        if self.selected < 0 or not (event.buttons() & Qt.LeftButton):
+            return
+        pad = 18
+        width = max(1, self.width() - pad * 2)
+        height = max(1, self.height() - pad * 2)
+        x = max(pad, min(self.width() - pad, event.position().x()))
+        y = max(pad, min(self.height() - pad, event.position().y()))
+        self.points[self.selected]["time"] = round(
+            (x - pad) / width * self.duration, 3)
+        span = self.maximum - self.minimum
+        self.points[self.selected]["value"] = round(
+            self.minimum + (1 - (y - pad) / height) * span, 3)
+        self.changed.emit()
+        self.update()
+
+    def add_point(self):
+        middle = (self.minimum + self.maximum) / 2
+        self.points.append({"time": self.duration / 2, "value": middle})
+        self.points.sort(key=lambda point: point["time"])
+        self.selected = len(self.points) - 1
+        self.changed.emit()
+        self.update()
+
+    def remove_point(self):
+        if 0 <= self.selected < len(self.points):
+            self.points.pop(self.selected)
+            self.selected = -1
+            self.changed.emit()
+            self.update()
+
+
+class CurveEditorDialog(QDialog):
+    def __init__(self, clip, parent=None):
+        super().__init__(parent)
+        self.clip = clip
+        self.setWindowTitle("Keyframe curve editor")
+        self.resize(620, 430)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QComboBox { background:#151520; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 14px; }")
+        self.fields = {
+            "Volume": ("volume_keyframes", 0.0, 2.0),
+            "Opacity": ("opacity_keyframes", 0.0, 1.0),
+            "Scale": ("scale_keyframes", 1.0, 3.0),
+        }
+        self._loaded = {}
+        layout = QVBoxLayout(self)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Curve"))
+        self.combo = QComboBox()
+        self.combo.addItems(list(self.fields))
+        row.addWidget(self.combo)
+        row.addStretch()
+        layout.addLayout(row)
+        self.canvas = CurveCanvas([], clip.duration, 0.0, 2.0)
+        layout.addWidget(self.canvas, 1)
+        buttons_row = QHBoxLayout()
+        add = QPushButton("Add point")
+        add.clicked.connect(self.canvas.add_point)
+        remove = QPushButton("Remove point")
+        remove.clicked.connect(self.canvas.remove_point)
+        buttons_row.addWidget(add)
+        buttons_row.addWidget(remove)
+        buttons_row.addStretch()
+        layout.addLayout(buttons_row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.combo.currentTextChanged.connect(self._switch)
+        self._switch(self.combo.currentText())
+
+    def _switch(self, name):
+        old = getattr(self, "_active", None)
+        if old:
+            self._loaded[old] = copy.deepcopy(self.canvas.points)
+        attr, minimum, maximum = self.fields[name]
+        points = self._loaded.get(name)
+        if points is None:
+            points = copy.deepcopy(getattr(self.clip, attr) or [])
+        self.canvas.points = points
+        self.canvas.minimum = minimum
+        self.canvas.maximum = maximum
+        self.canvas.selected = -1
+        self.canvas.update()
+        self._active = name
+
+    def values(self):
+        self._loaded[self.combo.currentText()] = copy.deepcopy(
+            self.canvas.points)
+        attr = self.fields[self.combo.currentText()][0]
+        return attr, self._loaded[self.combo.currentText()]
 
 
 class PresetLibraryDialog(QDialog):
@@ -1201,6 +1360,8 @@ class TimelineEditorView(QWidget):
         keys_menu.addAction("Opacity Keys", self.edit_opacity_keys)
         keys_menu.addAction("Position Keys", self.edit_position_keys)
         keys_menu.addAction("Scale Keys", self.edit_scale_keys)
+        keys_menu.addSeparator()
+        keys_menu.addAction("Curve Editor...", self.edit_curve)
         keys.setMenu(keys_menu)
         rl.addWidget(keys)
         caption_btn = QPushButton("Caption Style")
@@ -1253,6 +1414,7 @@ class TimelineEditorView(QWidget):
             ("Restore Autosave", self.restore_autosave),
         ):
             more_menu.addAction(text, slot)
+        more_menu.addAction("Curve Editor...", self.edit_curve)
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
         tl_header.addSpacing(8)
@@ -1585,6 +1747,25 @@ class TimelineEditorView(QWidget):
         clip.transition_style = style
         after = copy.deepcopy(self.timeline.clips)
         self.undo_stack.do(ReplaceTimeline(before, after, style), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+
+    def edit_curve(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role == "caption":
+            QMessageBox.information(
+                self, "Curve editor", "Select an audio or visual clip first.")
+            return
+        dialog = CurveEditorDialog(clip, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        attr, points = dialog.values()
+        before = copy.deepcopy(self.timeline.clips)
+        setattr(clip, attr, points)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Curve keyframes"),
+                           self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()

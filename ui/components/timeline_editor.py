@@ -519,7 +519,87 @@ class CurveEditorDialog(QDialog):
         return attr, self._loaded[self.combo.currentText()]
 
 
-class ExportDialog(QDialog):
+class AssembleHelpDialog(QDialog):
+    ENTRIES = (
+        ("PLAYBACK", ""),
+        ("Space", "Play or pause the sequence"),
+        (", / .", "Step one frame backward / forward"),
+        ("Drag ruler", "Scrub the playhead"),
+        ("EDITING", ""),
+        ("S", "Split the selected clip at the playhead"),
+        ("Delete", "Delete the selected clip"),
+        ("Shift+Delete", "Ripple delete and close the gap"),
+        ("Ctrl+Z", "Undo"),
+        ("Ctrl+Shift+Z", "Redo"),
+        ("Ctrl+C / Ctrl+V", "Copy / paste a clip"),
+        ("Ctrl+D", "Duplicate a clip"),
+        ("Drag clip edge", "Trim the in or out point"),
+        ("Drag clip", "Move the clip; snaps to nearby edges"),
+        ("TRACKS", ""),
+        ("V", "Click the track header to show or hide visuals"),
+        ("M", "Click the Audio header to mute or unmute"),
+        ("L", "Click the track header to lock or unlock editing"),
+        ("Drag keyframe dot", "Retime a keyframe on the timeline"),
+        ("EXPORT", ""),
+        ("Export Video", "Choose resolution, frame rate, quality and path"),
+        ("F1", "Open this Assemble help"),
+    )
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Assemble help")
+        self.resize(580, 560)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLineEdit { background:#151520; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:7px 10px; }"
+            "QListWidget { background:#101018; color:#c9c9d8;"
+            " border:1px solid #262636; border-radius:6px; }"
+            "QListWidget::item { padding:6px 8px; }"
+            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 14px; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("Assemble help")
+        title.setStyleSheet("font-size:17px; font-weight:700;")
+        layout.addWidget(title)
+        subtitle = QLabel(
+            "Search a shortcut or action. Hover controls for the same hints.")
+        subtitle.setStyleSheet("color:#8d8da6;")
+        layout.addWidget(subtitle)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search shortcuts and actions...")
+        self.search.textChanged.connect(self._filter)
+        layout.addWidget(self.search)
+        self.list = QListWidget()
+        for keys, description in self.ENTRIES:
+            if not description:
+                item = QListWidgetItem(keys)
+                item.setFlags(Qt.NoItemFlags)
+                item.setForeground(QColor("#7c5cff"))
+                font = item.font()
+                font.setBold(True)
+                item.setFont(font)
+            else:
+                item = QListWidgetItem(f"{keys:<18}  {description}")
+            self.list.addItem(item)
+        layout.addWidget(self.list, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _filter(self, query):
+        query = query.strip().lower()
+        for index in range(self.list.count()):
+            item = self.list.item(index)
+            is_header = item.flags() == Qt.NoItemFlags
+            item.setHidden(bool(query) and (
+                is_header or query not in item.text().lower()))
+
+
+class PresetLibraryDialog(QDialog):
     RESOLUTIONS = {
         "Vertical 1080 × 1920": (1080, 1920),
         "Vertical 720 × 1280": (720, 1280),
@@ -1307,6 +1387,12 @@ class TimelineEditorView(QWidget):
         header.addSpacing(12)
         header.addWidget(subtitle)
         header.addStretch()
+        help_btn = QPushButton("?")
+        help_btn.setFixedWidth(32)
+        help_btn.setIcon(icon("help", "#d8d8e6", 15))
+        help_btn.setToolTip("Assemble help and shortcuts (F1)")
+        help_btn.clicked.connect(self.open_help)
+        header.addWidget(help_btn)
         for label, slot, icon_name, tip in (
             ("Undo", self.undo, "undo", "Undo the last edit (Ctrl+Z)"),
             ("Redo", self.redo, "redo", "Redo the last edit (Ctrl+Shift+Z)"),
@@ -1382,6 +1468,7 @@ class TimelineEditorView(QWidget):
         library_row = QHBoxLayout()
         effects_btn = QToolButton()
         effects_btn.setText("Effects")
+        effects_btn.setToolTip("Apply an effect preset to the selected clip")
         effects_btn.setPopupMode(QToolButton.MenuButtonPopup)
         effects_btn.clicked.connect(self.open_preset_library)
         effects_menu = QMenu(effects_btn)
@@ -1394,6 +1481,7 @@ class TimelineEditorView(QWidget):
         effects_btn.setMenu(effects_menu)
         transitions_btn = QToolButton()
         transitions_btn.setText("Transitions")
+        transitions_btn.setToolTip("Add a transition from the previous clip")
         transitions_btn.setPopupMode(QToolButton.MenuButtonPopup)
         transitions_btn.clicked.connect(self.open_preset_library)
         transitions_menu = QMenu(transitions_btn)
@@ -1591,6 +1679,7 @@ class TimelineEditorView(QWidget):
             ("Ctrl+D", self.duplicate_clip),
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
+            ("F1", self.open_help),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,
@@ -1887,6 +1976,9 @@ class TimelineEditorView(QWidget):
             if not candidate.isNull():
                 return candidate
         return None
+
+    def open_help(self):
+        AssembleHelpDialog(self).exec()
 
     def open_preset_library(self):
         PresetLibraryDialog(self, self, self.preset_preview()).exec()

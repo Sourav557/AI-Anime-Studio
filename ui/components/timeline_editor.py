@@ -20,8 +20,9 @@ from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
-    QHBoxLayout, QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
+    QSizePolicy, QSlider, QSpinBox,
     QSplitter, QStackedLayout, QTabBar, QTabWidget, QToolButton,
     QVBoxLayout, QWidget,
 )
@@ -516,6 +517,95 @@ class CurveEditorDialog(QDialog):
             self.canvas.points)
         attr = self.fields[self.combo.currentText()][0]
         return attr, self._loaded[self.combo.currentText()]
+
+
+class ExportDialog(QDialog):
+    RESOLUTIONS = {
+        "Vertical 1080 × 1920": (1080, 1920),
+        "Vertical 720 × 1280": (720, 1280),
+        "Landscape 1920 × 1080": (1920, 1080),
+        "Landscape 1280 × 720": (1280, 720),
+    }
+
+    def __init__(self, settings, default_output, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Export video")
+        self.resize(460, 330)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLineEdit, QComboBox, QSpinBox { background:#151520;"
+            " color:#e8e8f2; border:1px solid #303044;"
+            " border-radius:5px; padding:5px 8px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:7px 14px; }"
+            "QPushButton#exportPrimary { background:#7c5cff;"
+            " border:none; font-weight:600; }")
+        form = QFormLayout(self)
+        self.output = QLineEdit(default_output)
+        browse_row = QHBoxLayout()
+        browse_row.addWidget(self.output, 1)
+        browse = QPushButton("Browse")
+        browse.clicked.connect(self._browse)
+        browse_row.addWidget(browse)
+        form.addRow("Output", browse_row)
+        width = int(settings.get("width", 1080))
+        height = int(settings.get("height", 1920))
+        self._project_size = (width, height)
+        self.resolution = QComboBox()
+        self.resolution.addItem(f"Project ({width} × {height})")
+        self.resolution.addItems(list(self.RESOLUTIONS))
+        for index, (_, size) in enumerate(self.RESOLUTIONS.items(), 1):
+            if size == (width, height):
+                self.resolution.setCurrentIndex(index)
+                break
+        form.addRow("Resolution", self.resolution)
+        self.fps = QSpinBox()
+        self.fps.setRange(15, 60)
+        self.fps.setValue(int(settings.get("fps", 30) or 30))
+        form.addRow("Frame rate", self.fps)
+        self.quality = QComboBox()
+        self.quality.addItems(["Draft", "Standard", "High"])
+        preset = settings.get("quality_preset", "Standard")
+        self.quality.setCurrentText(
+            preset if preset in ("Draft", "Standard", "High") else "Standard")
+        form.addRow("Quality", self.quality)
+        note = QLabel("H.264 MP4 · AAC · timeline duration")
+        note.setStyleSheet("color:#77778f;")
+        form.addRow("Format", note)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        ok = buttons.button(QDialogButtonBox.Ok)
+        ok.setText("Export")
+        ok.setObjectName("exportPrimary")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def _browse(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save export", self.output.text(), "MP4 (*.mp4)")
+        if path:
+            self.output.setText(path)
+
+    def output_path(self):
+        path = self.output.text().strip()
+        if path and not path.lower().endswith(".mp4"):
+            path += ".mp4"
+        return path
+
+    def values(self):
+        text = self.resolution.currentText()
+        if text.startswith("Project"):
+            width, height = self._project_size
+        else:
+            width, height = self.RESOLUTIONS[text]
+        return {
+            "width": width,
+            "height": height,
+            "fps": self.fps.value(),
+            "quality_preset": self.quality.currentText(),
+        }
 
 
 class PresetLibraryDialog(QDialog):
@@ -2077,14 +2167,24 @@ class TimelineEditorView(QWidget):
             return
         if self._render_worker is not None:
             return
-        output, _ = QFileDialog.getSaveFileName(
-            self, "Export timeline", "out_editor.mp4", "MP4 (*.mp4)")
+        if self.project_path:
+            base = os.path.splitext(os.path.basename(self.project_path))[0]
+            default_output = os.path.join(
+                os.path.dirname(self.project_path), base + "_export.mp4")
+        else:
+            default_output = os.path.abspath("out_editor.mp4")
+        dialog = ExportDialog(self.project.settings, default_output, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        output = dialog.output_path()
         if not output:
             return
+        settings = dict(self.project.settings)
+        settings.update(dialog.values())
         self.btn_export.setEnabled(False)
         self.btn_export.setText("Rendering…")
         worker = TimelineRenderWorker(
-            self.timeline, output, self.project.settings, self)
+            self.timeline, output, settings, self)
         worker.progress.connect(self._render_progress)
         worker.done.connect(self._render_done)
         worker.failed.connect(self._render_failed)
@@ -2098,7 +2198,7 @@ class TimelineEditorView(QWidget):
     def _render_done(self, path):
         self._render_worker = None
         self.btn_export.setEnabled(True)
-        self.btn_export.setText("Export")
+        self.btn_export.setText("Export Video")
         if self.project_path:
             clear_autosave(self.project_path)
         QMessageBox.information(self, "Export", f"Rendered:\n{path}")
@@ -2106,7 +2206,7 @@ class TimelineEditorView(QWidget):
     def _render_failed(self, message):
         self._render_worker = None
         self.btn_export.setEnabled(True)
-        self.btn_export.setText("Export")
+        self.btn_export.setText("Export Video")
         QMessageBox.critical(self, "Export failed", message)
 
     def toggle_audition(self):

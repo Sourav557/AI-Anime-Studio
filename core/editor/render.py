@@ -64,6 +64,16 @@ def _write_captions(clips, path: str, width: int, height: int,
         handle.write("\n".join(lines))
 
 
+def _video_encode(settings: dict):
+    quality = str(settings.get("quality_preset", "Standard"))
+    preset = {"Draft": "veryfast", "High": "slow"}.get(quality, "medium")
+    crf = {"Draft": 28, "High": 16}.get(quality, 20)
+    if settings.get("crf") is not None:
+        crf = int(settings["crf"])
+    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
+            "-pix_fmt", "yuv420p"]
+
+
 def _render_normalized_clip(clip, index: int, settings: dict,
                             directory: str) -> str:
     """Render one base clip to a video-only normalized MP4."""
@@ -85,8 +95,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
         f"fps={fps},format=yuv420p{effects}")
     args = inputs + [
-        "-vf", video_filter, "-an", "-c:v", "libx264", "-preset",
-        "medium", "-crf", "20", "-t", f"{clip.duration:.3f}", "-y", output]
+        "-vf", video_filter, "-an", *_video_encode(settings),
+        "-t", f"{clip.duration:.3f}", "-y", output]
     run_ffmpeg(args)
     return output
 
@@ -142,8 +152,7 @@ def _render_base_track(base_clips, settings: dict, directory: str,
             f"concat=n={len(normalized)}:v=1:a=0[v]"
         args = inputs + [
             "-filter_complex", filters, "-map", "[v]", "-an",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-            "-pix_fmt", "yuv420p", "-y", output]
+            *_video_encode(settings), "-y", output]
         run_ffmpeg(args)
         return output
 
@@ -172,8 +181,7 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         current = next_label
     args = inputs + [
         "-filter_complex", ";".join(filters), "-map", f"[{current}]",
-        "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-        "-pix_fmt", "yuv420p", "-t", f"{total:.3f}", "-y", output]
+        "-an", *_video_encode(settings), "-t", f"{total:.3f}", "-y", output]
     run_ffmpeg(args)
     return output
 
@@ -324,7 +332,7 @@ def render_timeline(timeline: Timeline, output_path: str,
 
         args = inputs + [
             "-filter_complex", ";".join(filters), "-map", f"[{current}]",
-            *audio_map, "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            *audio_map, *_video_encode(settings),
             "-c:a", "aac", "-b:a", "192k", "-t", f"{base_duration:.3f}",
             "-y", output_path,
         ]

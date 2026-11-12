@@ -30,6 +30,28 @@ class AddClip(Command):
 
 
 @dataclass
+class DuplicateClip(Command):
+    source_id: int
+    start: float
+    track: int
+    label = "Duplicate clip"
+    _created: Optional[TimelineClip] = None
+
+    def execute(self, timeline):
+        source = timeline.find(self.source_id)
+        if source is None:
+            return
+        self._created = TimelineClip.from_dict(source.to_dict())
+        self._created.start = max(0.0, self.start)
+        self._created.track = max(0, self.track)
+        timeline.add(self._created)
+
+    def undo(self, timeline):
+        if self._created:
+            timeline.remove(self._created.id)
+
+
+@dataclass
 class DeleteClip(Command):
     clip_id: int
     label = "Delete clip"

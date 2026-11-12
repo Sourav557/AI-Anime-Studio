@@ -22,10 +22,11 @@ from PySide6.QtWidgets import (
 )
 
 from core.editor.commands import (
-    AddClip, DeleteClip, ReplaceTimeline, RippleDeleteClip, SplitClip,
-    UndoStack,
+    AddClip, DeleteClip, DuplicateClip, ReplaceTimeline, RippleDeleteClip,
+    SplitClip, UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
+from core.editor.storage import clear_autosave, load_timeline, save_timeline
 from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
 
@@ -360,9 +361,10 @@ class TimelineEditorView(QWidget):
     timelineApplied = Signal()
     exportRequested = Signal()
 
-    def __init__(self, project=None, theme="dark", parent=None):
+    def __init__(self, project=None, project_path=None, theme="dark", parent=None):
         super().__init__(parent)
         self.project = project
+        self.project_path = project_path
         self.theme_name = theme
         self.timeline = Timeline()
         self.undo_stack = UndoStack()
@@ -373,6 +375,12 @@ class TimelineEditorView(QWidget):
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
+        self._clipboard = None
+        self._dirty = False
+        self._autosave_timer = QTimer(self)
+        self._autosave_timer.setInterval(1000)
+        self._autosave_timer.timeout.connect(self.autosave)
+        self._autosave_timer.start()
         self.timer = QTimer(self)
         self.timer.setInterval(80)
         self.timer.timeout.connect(self.on_playback_tick)
@@ -400,6 +408,12 @@ class TimelineEditorView(QWidget):
         self.btn_play = QPushButton("▶ Play")
         self.btn_play.clicked.connect(self.toggle_playback)
         bar.addWidget(self.btn_play)
+        for label, slot in (("◀", lambda: self.step_frame(-1)),
+                            ("▶", lambda: self.step_frame(1))):
+            button = QPushButton(label)
+            button.setFixedWidth(30)
+            button.clicked.connect(slot)
+            bar.addWidget(button)
         self.btn_audition = QPushButton("Audition")
         self.btn_audition.setToolTip("Play the selected audio or linked narration.")
         self.btn_audition.clicked.connect(self.toggle_audition)
@@ -411,27 +425,35 @@ class TimelineEditorView(QWidget):
         self.track_combo = QComboBox()
         self.track_combo.addItems(["Video", "Overlay"])
         bar.addWidget(self.track_combo)
+        bar.addStretch()
+        layout.addLayout(bar)
+
+        edit_bar = QHBoxLayout()
         for text, slot in (
             ("+ Media", self.import_media), ("+ Clip", self.add_clip),
             ("+ Audio", self.add_audio),
             ("+ Caption", self.add_caption), ("Split", self.split_clip),
             ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
-            ("Undo", self.undo), ("Redo", self.redo), ("Apply", self.apply_edits),
-            ("Export", self.export_video),
+            ("Copy", self.copy_clip), ("Paste", self.paste_clip),
+            ("Duplicate", self.duplicate_clip),
+            ("Undo", self.undo), ("Redo", self.redo),
+            ("Restore", self.restore_autosave),
+            ("Apply", self.apply_edits), ("Export", self.export_video),
         ):
             button = QPushButton(text)
             button.clicked.connect(slot)
             if text == "Export":
                 self.btn_export = button
-            bar.addWidget(button)
-        bar.addStretch()
-        bar.addWidget(QLabel("Zoom"))
+            edit_bar.addWidget(button)
+        edit_bar.addStretch()
+        edit_bar.addWidget(QLabel("Zoom"))
         self.zoom = QSlider(Qt.Horizontal)
         self.zoom.setRange(40, 220)
         self.zoom.setValue(100)
+        self.zoom.setFixedWidth(120)
         self.zoom.valueChanged.connect(self.on_zoom)
-        bar.addWidget(self.zoom)
-        layout.addLayout(bar)
+        edit_bar.addWidget(self.zoom)
+        layout.addLayout(edit_bar)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
         self.canvas.selected.connect(self.on_selected)
@@ -445,6 +467,11 @@ class TimelineEditorView(QWidget):
             ("Shift+Delete", self.ripple_delete),
             ("Ctrl+Z", self.undo),
             ("Ctrl+Shift+Z", self.redo),
+            ("Ctrl+C", self.copy_clip),
+            ("Ctrl+V", self.paste_clip),
+            ("Ctrl+D", self.duplicate_clip),
+            (",", lambda: self.step_frame(-1)),
+            (".", lambda: self.step_frame(1)),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,
@@ -460,9 +487,12 @@ class TimelineEditorView(QWidget):
             (seg.visual.file, seg.visual.start, seg.visual.end, seg.audio.file)
             for seg in segments)
 
-    def set_project(self, project):
+    def set_project(self, project, project_path=None):
         self.project = project
+        if project_path:
+            self.project_path = project_path
         self.timeline = Timeline.from_project(project)
+        self._dirty = False
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
@@ -486,6 +516,7 @@ class TimelineEditorView(QWidget):
         from core.project import Project
         temp = Project(name="assemble", segments=list(segments))
         self.timeline = Timeline.from_project(temp)
+        self._dirty = False
         self._segments_fingerprint = fingerprint
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(segments)
@@ -505,6 +536,7 @@ class TimelineEditorView(QWidget):
 
     def on_canvas_edit(self, before, after, label):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def add_clip(self):
@@ -534,6 +566,7 @@ class TimelineEditorView(QWidget):
                 self, "Overlap", "That track already has a clip at this position.")
             return
         self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
@@ -574,6 +607,7 @@ class TimelineEditorView(QWidget):
                 self, "Overlap", "That track already has a clip at this position.")
             return
         self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
@@ -581,6 +615,69 @@ class TimelineEditorView(QWidget):
 
     def on_media_dropped(self, path, start, track):
         self.add_media_to_timeline(path, start, track)
+
+    def copy_clip(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None:
+            return
+        self._clipboard = clip.to_dict()
+
+    def paste_clip(self):
+        if not self._clipboard:
+            return
+        clip = TimelineClip.from_dict(self._clipboard)
+        clip.start = self.canvas.playhead
+        clip.track = self.track_combo.currentIndex() if clip.role == "video" else clip.track
+        if self.timeline.overlap_for(clip) is not None:
+            # Move past the conflicting clip instead of failing silently.
+            clip.start = max((c.end for c in self.timeline.clips
+                              if c.track == clip.track), default=clip.start)
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
+        self.canvas.set_timeline(self.timeline)
+
+    def duplicate_clip(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None:
+            return
+        start = clip.end + 0.1
+        self.undo_stack.do(
+            DuplicateClip(clip.id, start, clip.track), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+
+    def step_frame(self, direction):
+        fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
+        self.canvas.playhead = max(
+            0.0, self.canvas.playhead + direction / fps)
+        self.on_playhead(self.canvas.playhead)
+        self.canvas.update()
+
+    def _touch(self):
+        self._dirty = True
+
+    def autosave(self):
+        if self._dirty and self.project_path and self.timeline.clips:
+            try:
+                save_timeline(self.timeline, self.project_path)
+                self._dirty = False
+            except Exception:
+                pass
+
+    def restore_autosave(self):
+        if not self.project_path:
+            return
+        timeline = load_timeline(self.project_path)
+        if timeline is None:
+            QMessageBox.information(self, "Restore", "No autosave found.")
+            return
+        self.timeline = timeline
+        self._dirty = False
+        self.canvas.set_timeline(timeline)
+        self._segments_fingerprint = None
+        self.refresh_preview()
 
     def add_caption(self):
         text, ok = QInputDialog.getMultiLineText(
@@ -592,6 +689,7 @@ class TimelineEditorView(QWidget):
             track=3, name="Caption", media_type="caption", role="caption",
             text=text.strip())
         self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def add_audio(self):
@@ -609,6 +707,7 @@ class TimelineEditorView(QWidget):
             duration=max(0.2, duration), track=2, name=os.path.basename(path),
             media_type="audio", role="audio", linked_audio=path)
         self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
@@ -618,12 +717,14 @@ class TimelineEditorView(QWidget):
             return
         at = self.canvas.playhead
         self.undo_stack.do(SplitClip(self.selected_id, at), self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def delete_clip(self):
         if self.selected_id is None:
             return
         self.undo_stack.do(DeleteClip(self.selected_id), self.timeline)
+        self._touch()
         self.selected_id = None
         self.canvas.selected_id = None
         self.canvas.set_timeline(self.timeline)
@@ -632,16 +733,19 @@ class TimelineEditorView(QWidget):
         if self.selected_id is None:
             return
         self.undo_stack.do(RippleDeleteClip(self.selected_id), self.timeline)
+        self._touch()
         self.selected_id = None
         self.canvas.selected_id = None
         self.canvas.set_timeline(self.timeline)
 
     def undo(self):
         self.undo_stack.undo(self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def redo(self):
         self.undo_stack.redo(self.timeline)
+        self._touch()
         self.canvas.set_timeline(self.timeline)
 
     def apply_edits(self):
@@ -654,6 +758,9 @@ class TimelineEditorView(QWidget):
                     "the base Video track into comic_project.json.")
             self.project.segments = self.timeline.to_segments()
             self._segments_fingerprint = self._fingerprint(self.project.segments)
+            if self.project_path:
+                clear_autosave(self.project_path)
+            self._dirty = False
             self.timelineApplied.emit()
             QMessageBox.information(self, "Timeline", "Edits applied to the project.")
 
@@ -685,6 +792,8 @@ class TimelineEditorView(QWidget):
         self._render_worker = None
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export")
+        if self.project_path:
+            clear_autosave(self.project_path)
         QMessageBox.information(self, "Export", f"Rendered:\n{path}")
 
     def _render_failed(self, message):

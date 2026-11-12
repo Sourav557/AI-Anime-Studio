@@ -61,6 +61,32 @@ class TimelineClip:
     def overlaps(self, other: "TimelineClip") -> bool:
         return self.track == other.track and self.start < other.end and other.start < self.end
 
+    def to_dict(self) -> dict:
+        return {
+            "source_path": self.source_path, "start": self.start,
+            "duration": self.duration, "in_point": self.in_point,
+            "track": self.track, "name": self.name,
+            "media_type": self.media_type, "volume": self.volume,
+            "linked_audio": self.linked_audio, "role": self.role,
+            "text": self.text,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "TimelineClip":
+        return cls(
+            source_path=data.get("source_path", ""),
+            start=float(data.get("start", 0.0)),
+            duration=float(data.get("duration", 1.0)),
+            in_point=float(data.get("in_point", 0.0)),
+            track=int(data.get("track", 0)),
+            name=data.get("name", ""),
+            media_type=data.get("media_type", "video"),
+            volume=float(data.get("volume", 1.0)),
+            linked_audio=data.get("linked_audio"),
+            role=data.get("role", "video"),
+            text=data.get("text", ""),
+        )
+
 
 @dataclass
 class Timeline:
@@ -202,3 +228,14 @@ class Timeline:
     def missing_media(self) -> List[str]:
         return [clip.source_path for clip in self.clips
                 if clip.source_path and not os.path.exists(clip.source_path)]
+
+    def to_dict(self) -> dict:
+        return {"name": self.name,
+                "clips": [clip.to_dict() for clip in self.clips]}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Timeline":
+        timeline = cls(name=data.get("name", "Recovered"))
+        for item in data.get("clips", []):
+            timeline.add(TimelineClip.from_dict(item))
+        return timeline

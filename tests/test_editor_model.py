@@ -1,7 +1,8 @@
 """Tests for the native Assemble timeline model and commands."""
 from core.editor.commands import (
-    DeleteClip, RippleDeleteClip, SplitClip, TrimClip, UndoStack,
+    DeleteClip, DuplicateClip, RippleDeleteClip, SplitClip, TrimClip, UndoStack,
 )
+from core.editor.storage import load_timeline, save_timeline
 from core.editor.model import Timeline, TimelineClip
 
 
@@ -76,6 +77,19 @@ def test_ripple_delete_shifts_later_clips():
     stack.undo(timeline)
     assert len(timeline.clips) == 2
     assert timeline.clips[1].start == 10
+
+
+def test_duplicate_and_autosave_roundtrip(tmp_path):
+    timeline = _timeline()
+    first = timeline.clips[0]
+    stack = UndoStack()
+    stack.do(DuplicateClip(first.id, 10, 0), timeline)
+    assert len(timeline.clips) == 2
+    project_path = tmp_path / "project.json"
+    save_timeline(timeline, str(project_path))
+    restored = load_timeline(str(project_path))
+    assert len(restored.clips) == 2
+    assert restored.clips[1].start == 10
 
 
 def test_trim_undo():

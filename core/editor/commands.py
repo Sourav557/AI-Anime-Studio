@@ -177,6 +177,12 @@ class UndoStack:
         self._redo: List[Command] = []
         self.limit = limit
 
+    def can_undo(self) -> bool:
+        return bool(self._undo)
+
+    def can_redo(self) -> bool:
+        return bool(self._redo)
+
     def do(self, command: Command, timeline: Timeline) -> None:
         command.execute(timeline)
         self._undo.append(command)

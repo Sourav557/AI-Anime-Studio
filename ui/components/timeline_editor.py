@@ -1621,6 +1621,10 @@ class TimelineEditorView(QWidget):
             button.setIcon(icon(icon_name, "#d8d8e6", 15))
             button.setToolTip(tip)
             button.clicked.connect(slot)
+            if label == "Undo":
+                self.btn_undo = button
+            elif label == "Redo":
+                self.btn_redo = button
             header.addWidget(button)
         self.btn_export = QPushButton("Export Video")
         self.btn_export.setIcon(icon("external", "#ffffff", 15))
@@ -2018,6 +2022,7 @@ class TimelineEditorView(QWidget):
         self.lbl_sequence_status.setObjectName("assembleHint")
         footer.addWidget(self.lbl_sequence_status)
         layout.addLayout(footer)
+        self._update_history_buttons()
 
     @staticmethod
     def _fingerprint(segments):
@@ -2662,6 +2667,12 @@ class TimelineEditorView(QWidget):
 
     def _touch(self):
         self._dirty = True
+        self._update_history_buttons()
+
+    def _update_history_buttons(self):
+        if hasattr(self, "btn_undo"):
+            self.btn_undo.setEnabled(self.undo_stack.can_undo())
+            self.btn_redo.setEnabled(self.undo_stack.can_redo())
 
     def autosave(self):
         if self._dirty and self.project_path and self.timeline.clips:

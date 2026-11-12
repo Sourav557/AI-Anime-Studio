@@ -3,7 +3,9 @@ from types import SimpleNamespace
 
 from PySide6.QtWidgets import QApplication
 
-from core.audio.provider_voices import fetch_azure_voices, fetch_elevenlabs_voices
+from core.audio.provider_voices import (
+    fetch_azure_voices, fetch_elevenlabs_voices, fetch_openai_voices,
+)
 from core.project import Project
 
 
@@ -27,6 +29,12 @@ def test_azure_voice_parse(monkeypatch):
     voices = fetch_azure_voices("key", "eastus")
     assert voices[0]["provider"] == "Azure"
     assert voices[0]["language"] == "English (US)"
+
+
+def test_openai_fixed_voices():
+    voices = fetch_openai_voices("key")
+    assert len(voices) >= 6
+    assert voices[0]["provider"] == "OpenAI"
 
 
 def test_elevenlabs_voice_parse(monkeypatch):

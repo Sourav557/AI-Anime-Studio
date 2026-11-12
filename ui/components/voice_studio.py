@@ -15,19 +15,23 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget,
-    QTextEdit, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSplitter,
+    QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
 from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
 from core.audio.provider_voices import (
-    fetch_azure_voices, fetch_elevenlabs_voices,
+    fetch_azure_voices, fetch_elevenlabs_voices, fetch_openai_voices,
 )
+from core.audio.tts_openai import OpenAITTSEngine
 from core.audio.voice_catalog import (
     LANGUAGE_CHOICES, VOICE_CATALOG, sample_text, voices_for,
+)
+from core.audio.voice_creation import (
+    clone_elevenlabs_voice, design_elevenlabs_voice,
 )
 from core.ffmpeg_utils import run_ffmpeg
 from ui.theme.tokens import TOKENS
@@ -339,7 +343,8 @@ class VoiceStudioView(QWidget):
         f_layout.setSpacing(6)
         f_layout.addWidget(QLabel("Provider"))
         self.provider_filter = QComboBox()
-        self.provider_filter.addItems(["All providers", "Edge", "Azure", "ElevenLabs"])
+        self.provider_filter.addItems(
+            ["All providers", "Edge", "Azure", "OpenAI", "ElevenLabs"])
         self.provider_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.provider_filter)
         f_layout.addWidget(QLabel("Language"))
@@ -388,9 +393,7 @@ class VoiceStudioView(QWidget):
             t_btn.setCheckable(True)
             t_btn.setChecked(idx == 0)
             if t_name in ("Voice Design", "Voice Clone"):
-                t_btn.setEnabled(False)
-                t_btn.setToolTip(
-                    "Requires a commercial voice-design/provider connection; not enabled.")
+                t_btn.setToolTip("Requires an ElevenLabs API key.")
             t_btn.clicked.connect(lambda checked, i=idx: self.switch_center_tab(i))
             tab_bar_layout.addWidget(t_btn)
             self.tab_buttons.append(t_btn)
@@ -432,10 +435,10 @@ class VoiceStudioView(QWidget):
         self.design_text.setPlaceholderText("e.g. Warm, deep male narrator voice with a calm British accent for dramatic anime recaps...")
         d_layout.addWidget(self.design_text)
 
-        self.btn_gen_candidates = QPushButton("Voice design · coming soon")
-        self.btn_gen_candidates.setEnabled(False)
+        self.btn_gen_candidates = QPushButton("Design & create voice")
         self.btn_gen_candidates.setToolTip(
-            "Voice design requires a commercial voice-design provider and is not enabled.")
+            "Create a voice from this description using ElevenLabs.")
+        self.btn_gen_candidates.clicked.connect(self.design_voice)
         d_layout.addWidget(self.btn_gen_candidates)
         d_layout.addStretch()
         self.center_stack.addWidget(design_page)
@@ -451,9 +454,18 @@ class VoiceStudioView(QWidget):
         cl_layout.addWidget(drop_zone)
 
         self.consent_check = QCheckBox("I confirm I have authorization and consent to clone this voice.")
+        self.consent_check.stateChanged.connect(self._refresh_creation_access)
         cl_layout.addWidget(self.consent_check)
+        self.btn_pick_clone = QPushButton("Choose reference audio…")
+        self.btn_pick_clone.clicked.connect(self.choose_clone_files)
+        cl_layout.addWidget(self.btn_pick_clone)
+        self.clone_files = []
+        self.lbl_clone_files = QLabel("No reference audio selected")
+        self.lbl_clone_files.setObjectName("fieldHint")
+        cl_layout.addWidget(self.lbl_clone_files)
 
         self.btn_clone = QPushButton("Clone Voice")
+        self.btn_clone.clicked.connect(self.clone_voice)
         cl_layout.addWidget(self.btn_clone)
         cl_layout.addStretch()
         self.center_stack.addWidget(clone_page)
@@ -559,9 +571,11 @@ class VoiceStudioView(QWidget):
         if hasattr(self, "provider_status"):
             edge = "ready"
             azure = "ready" if self._provider_ready("Azure") else "key required"
+            openai = "ready" if self._provider_ready("OpenAI") else "key required"
             eleven = "ready" if self._provider_ready("ElevenLabs") else "key required"
             self.provider_status.setText(
-                f"Edge: {edge} · Azure: {azure} · ElevenLabs: {eleven}")
+                f"Edge: {edge} · Azure: {azure} · OpenAI: {openai} · ElevenLabs: {eleven}")
+        self._refresh_creation_access()
 
     def import_provider_voices(self):
         imported = []
@@ -573,6 +587,12 @@ class VoiceStudioView(QWidget):
                     self.project.settings.get("azure_speech_region", "")))
             except Exception as exc:
                 errors.append(f"Azure: {exc}")
+        if self._provider_ready("OpenAI"):
+            try:
+                imported.extend(fetch_openai_voices(
+                    self.project.settings.get("openai_key", "")))
+            except Exception as exc:
+                errors.append(f"OpenAI: {exc}")
         if self._provider_ready("ElevenLabs"):
             try:
                 imported.extend(fetch_elevenlabs_voices(
@@ -609,6 +629,93 @@ class VoiceStudioView(QWidget):
                 self, "Voice import",
                 f"Imported {len(imported)} provider voice(s).")
 
+    def _refresh_creation_access(self):
+        ready = self._provider_ready("ElevenLabs")
+        if hasattr(self, "tab_buttons"):
+            self.tab_buttons[1].setEnabled(ready)
+            self.tab_buttons[2].setEnabled(ready)
+        if hasattr(self, "btn_gen_candidates"):
+            self.btn_gen_candidates.setEnabled(ready)
+        if hasattr(self, "btn_pick_clone"):
+            self.btn_pick_clone.setEnabled(ready)
+        if hasattr(self, "btn_clone"):
+            self.btn_clone.setEnabled(
+                ready and bool(getattr(self, "clone_files", []))
+                and self.consent_check.isChecked())
+
+    def design_voice(self):
+        if not self._provider_ready("ElevenLabs"):
+            QMessageBox.information(
+                self, "Voice design", "Add an ElevenLabs API key in Settings first.")
+            return
+        description = self.design_text.toPlainText().strip()
+        if len(description) < 8:
+            QMessageBox.information(
+                self, "Voice design", "Describe the voice in more detail first.")
+            return
+        name, ok = QInputDialog.getText(
+            self, "Voice design", "Name this voice:", text="Custom Narrator")
+        if not ok or not name.strip():
+            return
+        try:
+            voice_id = design_elevenlabs_voice(
+                self.project.settings.get("elevenlabs_key", ""),
+                description, name.strip())
+            self.provider_voices.append({
+                "id": voice_id, "name": name.strip(), "locale": "en-US",
+                "language": "English (US)", "gender": "Neutral",
+                "style": "Designed", "provider": "ElevenLabs",
+            })
+            if self.project:
+                self.project.settings["provider_voice_cache"] = self.provider_voices
+            self.refresh_voices()
+            QMessageBox.information(
+                self, "Voice design", f"Created voice {name.strip()} ({voice_id}).")
+        except Exception as exc:
+            QMessageBox.critical(self, "Voice design failed", str(exc))
+
+    def choose_clone_files(self):
+        files, _ = QFileDialog.getOpenFileNames(
+            self, "Reference audio", "", "Audio (*.mp3 *.wav *.m4a *.flac)")
+        if files:
+            self.clone_files = files
+            self.lbl_clone_files.setText(
+                f"{len(files)} file(s): " + ", ".join(os.path.basename(p) for p in files))
+            self._refresh_creation_access()
+
+    def clone_voice(self):
+        if not self._provider_ready("ElevenLabs"):
+            QMessageBox.information(
+                self, "Voice clone", "Add an ElevenLabs API key in Settings first.")
+            return
+        if not self.consent_check.isChecked():
+            QMessageBox.information(
+                self, "Voice clone", "Confirm you have consent before cloning.")
+            return
+        if not self.clone_files:
+            QMessageBox.information(self, "Voice clone", "Choose reference audio first.")
+            return
+        name, ok = QInputDialog.getText(
+            self, "Voice clone", "Name the cloned voice:", text="My Narrator")
+        if not ok or not name.strip():
+            return
+        try:
+            voice_id = clone_elevenlabs_voice(
+                self.project.settings.get("elevenlabs_key", ""),
+                name.strip(), self.clone_files)
+            self.provider_voices.append({
+                "id": voice_id, "name": name.strip(), "locale": "en-US",
+                "language": "English (US)", "gender": "Neutral",
+                "style": "Cloned", "provider": "ElevenLabs",
+            })
+            if self.project:
+                self.project.settings["provider_voice_cache"] = self.provider_voices
+            self.refresh_voices()
+            QMessageBox.information(
+                self, "Voice clone", f"Cloned voice created ({voice_id}).")
+        except Exception as exc:
+            QMessageBox.critical(self, "Voice clone failed", str(exc))
+
     def _provider_ready(self, provider):
         provider = (provider or "").lower()
         if provider in ("", "edge", "edge-tts"):
@@ -622,6 +729,10 @@ class VoiceStudioView(QWidget):
         if provider == "elevenlabs":
             key = (self.project.settings.get("elevenlabs_key")
                    if self.project else None) or os.environ.get("ELEVENLABS_API_KEY")
+            return bool(key)
+        if provider == "openai":
+            key = (self.project.settings.get("openai_key")
+                   if self.project else None) or os.environ.get("OPENAI_API_KEY")
             return bool(key)
         return False
 
@@ -673,6 +784,12 @@ class VoiceStudioView(QWidget):
             if not key:
                 raise ValueError("ElevenLabs preview needs ELEVENLABS_API_KEY.")
             return ElevenLabsTTSEngine(key)
+        if provider == "openai":
+            key = (self.project.settings.get("openai_key")
+                   if self.project else None) or os.environ.get("OPENAI_API_KEY")
+            if not key:
+                raise ValueError("OpenAI preview needs OPENAI_API_KEY.")
+            return OpenAITTSEngine(key)
         return EdgeTTSEngine()
 
     def _on_playing_changed(self):

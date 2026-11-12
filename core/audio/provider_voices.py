@@ -44,6 +44,30 @@ def fetch_azure_voices(key: str, region: str) -> List[Dict[str, str]]:
     return [voice for voice in result if voice["id"]]
 
 
+_OPENAI_VOICES = [
+    ("alloy", "Alloy", "Neutral"), ("ash", "Ash", "Male"),
+    ("ballad", "Ballad", "Male"), ("coral", "Coral", "Female"),
+    ("echo", "Echo", "Male"), ("fable", "Fable", "Neutral"),
+    ("nova", "Nova", "Female"), ("onyx", "Onyx", "Male"),
+    ("sage", "Sage", "Female"), ("shimmer", "Shimmer", "Female"),
+    ("verse", "Verse", "Male"),
+]
+
+
+def fetch_openai_voices(key: str) -> List[Dict[str, str]]:
+    if not key:
+        raise ValueError("OpenAI API key is required")
+    return [{
+        "id": voice_id,
+        "name": f"{name} (OpenAI)",
+        "locale": "en-US",
+        "language": "English (US)",
+        "gender": gender,
+        "style": "Conversational",
+        "provider": "OpenAI",
+    } for voice_id, name, gender in _OPENAI_VOICES]
+
+
 def fetch_elevenlabs_voices(key: str) -> List[Dict[str, str]]:
     if not key:
         raise ValueError("ElevenLabs API key is required")

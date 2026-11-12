@@ -6,6 +6,7 @@ import os
 from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
 from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
+from core.audio.tts_openai import OpenAITTSEngine
 from core.project import Project
 
 
@@ -24,6 +25,12 @@ def build_tts_engine(project: Project):
             raise ValueError(
                 "Azure TTS requires AZURE_SPEECH_KEY and AZURE_SPEECH_REGION.")
         return AzureTTSEngine(key, region)
+    if provider in ("openai", "open-ai"):
+        key = (project.settings.get("openai_key")
+               or os.environ.get("OPENAI_API_KEY"))
+        if not key:
+            raise ValueError("OpenAI TTS requires OPENAI_API_KEY.")
+        return OpenAITTSEngine(key)
     if provider in ("elevenlabs", "eleven-labs", "11labs"):
         key = (project.settings.get("elevenlabs_key")
                or os.environ.get("ELEVENLABS_API_KEY"))

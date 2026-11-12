@@ -21,8 +21,8 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout,
     QInputDialog, QLabel, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPushButton, QScrollArea, QSlider, QSpinBox,
-    QStackedLayout, QToolButton, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSlider, QSpinBox,
+    QSplitter, QStackedLayout, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -32,6 +32,7 @@ from core.editor.commands import (
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
 from core.editor.storage import clear_autosave, load_timeline, save_timeline
+from ui.theme.icons import icon
 from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
 
@@ -366,7 +367,9 @@ class MediaBin(QListWidget):
         self.setResizeMode(QListWidget.Adjust)
         self.setDragEnabled(True)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.setFixedHeight(132)
+        self.setMinimumHeight(180)
+        self.setSizePolicy(
+            QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSpacing(4)
 
     def add_media(self, path: str):
@@ -778,57 +781,213 @@ class TimelineEditorView(QWidget):
 
     def init_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setContentsMargins(14, 10, 14, 12)
         layout.setSpacing(8)
 
+        self.setObjectName("assembleRoot")
+        self.setStyleSheet(
+            "QWidget#assembleRoot { background:#08080d; }"
+            "QFrame#assemblePanel { background:#0d0d14;"
+            " border:1px solid #242433; border-radius:10px; }"
+            "QFrame#assemblePanel QLabel { color:#c9c9d8; }"
+            "QLabel#assembleTitle { font-size:15px; font-weight:700;"
+            " letter-spacing:1px; color:#f2f2f8; }"
+            "QLabel#panelTitle { font-size:10px; font-weight:700;"
+            " letter-spacing:1.5px; color:#8d8da6; }"
+            "QLabel#assembleHint { color:#77778f; font-size:11px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 11px; }"
+            "QPushButton:hover { background:#27273a; border-color:#4b4b68; }"
+            "QPushButton:pressed { background:#15151f; }"
+            "QToolButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 11px; }"
+            "QToolButton:hover { background:#27273a; }"
+            "QComboBox { background:#151520; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
+            "QListWidget#mediaBin { background:#101018; color:#d8d8e6;"
+            " border:none; border-radius:6px; }"
+            "QListWidget#mediaBin::item { border-radius:4px; padding:3px; }"
+            "QListWidget#mediaBin::item:selected { background:#2b2448;"
+            " color:#ffffff; }"
+            "QPushButton#assemblePrimary { background:#7c5cff; color:#fff;"
+            " border:none; border-radius:6px; padding:7px 14px;"
+            " font-weight:600; }"
+            "QPushButton#assemblePrimary:hover { background:#8d73ff; }")
+
+        # ---------- top bar ----------
+        header = QHBoxLayout()
+        title = QLabel("ASSEMBLE")
+        title.setObjectName("assembleTitle")
+        title.setMinimumHeight(22)
+        header.addWidget(title)
+        subtitle = QLabel("Sequence 01  ·  Edit, refine, export")
+        subtitle.setObjectName("assembleHint")
+        header.addSpacing(12)
+        header.addWidget(subtitle)
+        header.addStretch()
+        for label, slot, icon_name in (
+            ("Undo", self.undo, "undo"), ("Redo", self.redo, "redo"),
+            ("Apply", self.apply_edits, "check")):
+            button = QPushButton(label)
+            button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.clicked.connect(slot)
+            header.addWidget(button)
+        self.btn_export = QPushButton("Export Video")
+        self.btn_export.setIcon(icon("external", "#ffffff", 15))
+        self.btn_export.setObjectName("assemblePrimary")
+        self.btn_export.clicked.connect(self.export_video)
+        header.addWidget(self.btn_export)
+        layout.addLayout(header)
+
+        # ---------- upper work area ----------
+        upper = QSplitter(Qt.Horizontal)
+        upper.setHandleWidth(6)
+
+        left = QFrame()
+        left.setObjectName("assemblePanel")
+        ll = QVBoxLayout(left)
+        ll.setContentsMargins(12, 10, 12, 10)
+        ll.setSpacing(7)
+        media_title = QLabel("MEDIA LIBRARY")
+        media_title.setObjectName("panelTitle")
+        ll.addWidget(media_title)
+        media_hint = QLabel("Drag items to the timeline")
+        media_hint.setObjectName("assembleHint")
+        ll.addWidget(media_hint)
         self.media_bin = MediaBin()
+        self.media_bin.setObjectName("mediaBin")
         self.media_bin.itemDoubleClicked.connect(
             lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
-        layout.addWidget(self.media_bin)
+        ll.addWidget(self.media_bin, 1)
+        import_row = QHBoxLayout()
+        import_btn = QPushButton("Import")
+        import_btn.setIcon(icon("folder", "#d8d8e6", 15))
+        import_btn.clicked.connect(self.import_media)
+        add_btn = QPushButton("Add to Timeline")
+        add_btn.setIcon(icon("plus", "#d8d8e6", 15))
+        add_btn.clicked.connect(lambda: self.add_media_to_timeline(
+            self.media_bin.currentItem().data(Qt.UserRole)
+            if self.media_bin.currentItem() else ""))
+        import_row.addWidget(import_btn)
+        import_row.addWidget(add_btn)
+        ll.addLayout(import_row)
+        upper.addWidget(left)
 
+        center = QFrame()
+        center.setObjectName("assemblePanel")
+        cl = QVBoxLayout(center)
+        cl.setContentsMargins(12, 10, 12, 10)
+        cl.setSpacing(7)
+        monitor_row = QHBoxLayout()
+        monitor_title = QLabel("PROGRAM MONITOR")
+        monitor_title.setObjectName("panelTitle")
+        monitor_row.addWidget(monitor_title)
+        monitor_row.addStretch()
+        self.lbl_monitor = QLabel("Fit")
+        self.lbl_monitor.setObjectName("assembleHint")
+        monitor_row.addWidget(self.lbl_monitor)
+        cl.addLayout(monitor_row)
         self.preview = QLabel("Timeline Preview")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(260)
-        self.preview.setStyleSheet("background:#05050a; color:#777; border-radius:8px;")
-        layout.addWidget(self.preview, 1)
-
-        bar = QHBoxLayout()
-        self.btn_play = QPushButton("▶ Play")
+        self.preview.setStyleSheet(
+            "background:#05050a; color:#777; border-radius:6px;")
+        cl.addWidget(self.preview, 1)
+        transport = QHBoxLayout()
+        self.btn_play = QPushButton("Play")
+        self.btn_play.setIcon(icon("play", "#d8d8e6", 15))
         self.btn_play.clicked.connect(self.toggle_playback)
-        bar.addWidget(self.btn_play)
-        for label, slot in (("◀", lambda: self.step_frame(-1)),
-                            ("▶", lambda: self.step_frame(1))):
+        transport.addWidget(self.btn_play)
+        for label, slot in (("Prev", lambda: self.step_frame(-1)),
+                            ("Next", lambda: self.step_frame(1))):
             button = QPushButton(label)
-            button.setFixedWidth(30)
             button.clicked.connect(slot)
-            bar.addWidget(button)
+            transport.addWidget(button)
         self.btn_audition = QPushButton("Audition")
-        self.btn_audition.setToolTip("Play the selected audio or linked narration.")
         self.btn_audition.clicked.connect(self.toggle_audition)
-        bar.addWidget(self.btn_audition)
+        transport.addWidget(self.btn_audition)
+        transport.addStretch()
         self.lbl_time = QLabel("00:00.000")
-        self.lbl_time.setStyleSheet("font-family:monospace; font-weight:600;")
-        bar.addWidget(self.lbl_time)
-        bar.addWidget(QLabel("Track"))
+        self.lbl_time.setStyleSheet(
+            "font-family:Consolas,monospace; font-weight:600; color:#c9c9dc;")
+        transport.addWidget(self.lbl_time)
+        cl.addLayout(transport)
+        upper.addWidget(center)
+
+        right = QFrame()
+        right.setObjectName("assemblePanel")
+        rl = QVBoxLayout(right)
+        rl.setContentsMargins(12, 10, 12, 10)
+        rl.setSpacing(8)
+        inspector_title = QLabel("INSPECTOR")
+        inspector_title.setObjectName("panelTitle")
+        rl.addWidget(inspector_title)
+        self.lbl_inspector_name = QLabel("Nothing selected")
+        self.lbl_inspector_name.setStyleSheet(
+            "font-size:13px; font-weight:700; color:#f2f2f8;")
+        rl.addWidget(self.lbl_inspector_name)
+        self.lbl_inspector_details = QLabel(
+            "Select a clip to edit effects, transitions and keyframes.")
+        self.lbl_inspector_details.setObjectName("assembleHint")
+        self.lbl_inspector_details.setWordWrap(True)
+        rl.addWidget(self.lbl_inspector_details)
+        for label, slot, icon_name in (
+            ("Effects", self.edit_effects, "sparkles"),
+            ("Transition", self.set_clip_transition, "activity"),
+        ):
+            button = QPushButton(label)
+            button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.clicked.connect(slot)
+            rl.addWidget(button)
+        keys = QToolButton()
+        keys.setText("Keyframes")
+        keys.setPopupMode(QToolButton.InstantPopup)
+        keys_menu = QMenu(keys)
+        keys_menu.addAction("Volume Keys", self.edit_volume_keys)
+        keys_menu.addAction("Opacity Keys", self.edit_opacity_keys)
+        keys_menu.addAction("Position Keys", self.edit_position_keys)
+        keys_menu.addAction("Scale Keys", self.edit_scale_keys)
+        keys.setMenu(keys_menu)
+        rl.addWidget(keys)
+        caption_btn = QPushButton("Caption Style")
+        caption_btn.clicked.connect(self.caption_style)
+        rl.addWidget(caption_btn)
+        rl.addStretch()
+        self.lbl_inspector_help = QLabel(
+            "Tip: drag clip edges to trim. Shift+Delete ripple deletes.")
+        self.lbl_inspector_help.setObjectName("assembleHint")
+        self.lbl_inspector_help.setWordWrap(True)
+        rl.addWidget(self.lbl_inspector_help)
+        upper.addWidget(right)
+        upper.setSizes([260, 740, 300])
+        layout.addWidget(upper, 2)
+
+        # ---------- timeline ----------
+        timeline_panel = QFrame()
+        timeline_panel.setObjectName("assemblePanel")
+        tl = QVBoxLayout(timeline_panel)
+        tl.setContentsMargins(10, 8, 10, 8)
+        tl.setSpacing(6)
+        tl_header = QHBoxLayout()
+        tl_title = QLabel("TIMELINE")
+        tl_title.setObjectName("panelTitle")
+        tl_title.setMinimumWidth(72)
+        tl_header.addWidget(tl_title)
+        tl_header.addWidget(QLabel("Target track"))
         self.track_combo = QComboBox()
         self.track_combo.addItems(["Video", "Overlay"])
-        bar.addWidget(self.track_combo)
-        bar.addStretch()
-        layout.addLayout(bar)
-
-        edit_bar = QHBoxLayout()
+        tl_header.addWidget(self.track_combo)
+        tl_header.addStretch()
         for text, slot in (
-            ("+ Media", self.import_media), ("+ Clip", self.add_clip),
-            ("+ Audio", self.add_audio), ("+ Caption", self.add_caption),
-            ("Split", self.split_clip), ("Delete", self.delete_clip),
-            ("Ripple Delete", self.ripple_delete),
-            ("Undo", self.undo), ("Redo", self.redo),
-            ("Apply", self.apply_edits),
+            ("Clip", self.add_clip), ("Audio", self.add_audio),
+            ("Caption", self.add_caption), ("Split", self.split_clip),
+            ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
         ):
             button = QPushButton(text)
             button.clicked.connect(slot)
-            edit_bar.addWidget(button)
-
+            tl_header.addWidget(button)
         self.btn_more = QToolButton()
         self.btn_more.setText("More...")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
@@ -836,34 +995,23 @@ class TimelineEditorView(QWidget):
         for text, slot in (
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip),
-            ("Effects", self.edit_effects),
             ("Transition (all clips)", self.set_transition),
-            ("Clip Transition", self.set_clip_transition),
-            ("Volume Keys", self.edit_volume_keys),
-            ("Opacity Keys", self.edit_opacity_keys),
-            ("Position Keys", self.edit_position_keys),
-            ("Scale Keys", self.edit_scale_keys),
             ("Proxies", self.build_proxies),
-            ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
             ("Restore Autosave", self.restore_autosave),
         ):
             more_menu.addAction(text, slot)
         self.btn_more.setMenu(more_menu)
-        edit_bar.addWidget(self.btn_more)
-
-        self.btn_export = QPushButton("Export")
-        self.btn_export.clicked.connect(self.export_video)
-        edit_bar.addWidget(self.btn_export)
-        edit_bar.addStretch()
-        edit_bar.addWidget(QLabel("Zoom"))
+        tl_header.addWidget(self.btn_more)
+        tl_header.addSpacing(8)
+        tl_header.addWidget(QLabel("Zoom"))
         self.zoom = QSlider(Qt.Horizontal)
         self.zoom.setRange(40, 220)
         self.zoom.setValue(100)
         self.zoom.setFixedWidth(120)
         self.zoom.valueChanged.connect(self.on_zoom)
-        edit_bar.addWidget(self.zoom)
-        layout.addLayout(edit_bar)
+        tl_header.addWidget(self.zoom)
+        tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
         self.canvas.selected.connect(self.on_selected)
@@ -889,7 +1037,8 @@ class TimelineEditorView(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.canvas)
-        layout.addWidget(scroll, 1)
+        tl.addWidget(scroll, 1)
+        layout.addWidget(timeline_panel, 3)
 
     @staticmethod
     def _fingerprint(segments):
@@ -907,6 +1056,7 @@ class TimelineEditorView(QWidget):
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
+        self._refresh_inspector()
         self.refresh_preview()
 
     def _populate_media_bin(self, segments):
@@ -932,8 +1082,26 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(segments)
 
+    def _refresh_inspector(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None:
+            self.lbl_inspector_name.setText("Nothing selected")
+            self.lbl_inspector_details.setText(
+                "Select a clip to edit effects, transitions and keyframes.")
+            return
+        role = {"video": "Video", "caption": "Caption",
+                "audio": "Audio"}.get(clip.role, clip.role.title())
+        self.lbl_inspector_name.setText(clip.name or role)
+        keys = (len(clip.volume_keyframes) + len(clip.opacity_keyframes)
+                + len(clip.position_keyframes) + len(clip.scale_keyframes))
+        self.lbl_inspector_details.setText(
+            f"{role}  ·  Track {clip.track}\n"
+            f"Start {self._format(clip.start)}  ·  Duration {clip.duration:.2f}s\n"
+            f"Keyframes: {keys}")
+
     def on_selected(self, clip):
         self.selected_id = clip.id if clip else None
+        self._refresh_inspector()
 
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
@@ -949,6 +1117,7 @@ class TimelineEditorView(QWidget):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
 
     def add_clip(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -1576,6 +1745,14 @@ class TimelineEditorView(QWidget):
             return
         source_time = clip.in_point + max(0.0, self.canvas.playhead - clip.start)
         key = (clip.source_path, round(source_time, 3))
+        if clip.media_type == "image" and os.path.exists(clip.source_path):
+            pixmap = QPixmap(clip.source_path)
+            if not pixmap.isNull():
+                self._frame_cache[key] = pixmap
+                self.preview.setPixmap(pixmap.scaled(
+                    self.preview.size(), Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+                return
         if key in self._frame_cache:
             self.preview.setPixmap(self._frame_cache[key].scaled(
                 self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
@@ -1604,9 +1781,6 @@ class TimelineEditorView(QWidget):
     def update_theme(self, theme):
         self.theme_name = theme
         self.canvas.theme_name = theme
-        c = TOKENS["color"][theme]
-        self.setStyleSheet(f"background:{c['bg_base']};")
-        self.preview.setStyleSheet(
-            f"background:{c['bg_base']}; color:{c['text_secondary']};"
-            f" border:1px solid {c['border']}; border-radius:8px;")
+        # Keep the editor's dark NLE surface; only the canvas palette follows
+        # the application theme.
         self.canvas.update()

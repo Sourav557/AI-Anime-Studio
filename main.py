@@ -507,6 +507,10 @@ class MainWindow(QMainWindow):
             app.setStyleSheet(build_component_qss(self.current_theme))
         self.centralWidget().deleteLater()
         self.init_main_editor()
+        # A freshly installed central widget can remain hidden until shown
+        # explicitly when replacing the home screen at runtime.
+        if self.centralWidget() is not None:
+            self.centralWidget().show()
 
     def init_main_editor(self):
         self.statusbar = self.statusBar()
@@ -1043,12 +1047,8 @@ class MainWindow(QMainWindow):
         timeline_page = QWidget()
         timeline_page.setObjectName("pageRoot")
         timeline_layout = QVBoxLayout(timeline_page)
-        timeline_layout.setContentsMargins(24, 18, 24, 20)
-        timeline_layout.setSpacing(12)
-        timeline_header = PageHeader(
-            "Timeline",
-            "Inspect the assembled sequence, reframe, and check timing.")
-        timeline_layout.addWidget(timeline_header)
+        timeline_layout.setContentsMargins(0, 0, 0, 0)
+        timeline_layout.setSpacing(0)
         self.page_timeline = TimelineEditorView(
             project=self.project, project_path=self.project_path,
             theme=self.current_theme)
@@ -1135,7 +1135,7 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "stack"):
             self.init_main_editor()
         names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
-                 4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Timeline"}
+                 4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Assemble"}
         self.stack.setCurrentIndex(index)
         self.stage_rail.set_current(index)
         if hasattr(self, "statusbar"):

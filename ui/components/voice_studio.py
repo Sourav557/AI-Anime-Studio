@@ -316,6 +316,7 @@ class VoiceStudioView(QWidget):
         self.theme_name = theme
         self.selected_voice = None
         self._sound = None
+        self._pending_play = False
         self._playing_voice_id = None
         self._preview_worker = None
         self._loading_voice_id = None
@@ -327,7 +328,25 @@ class VoiceStudioView(QWidget):
         if self._sound is None:
             self._sound = QSoundEffect(self)
             self._sound.playingChanged.connect(self._on_playing_changed)
+            self._sound.statusChanged.connect(self._on_sound_status)
         return self._sound
+
+    def _on_sound_status(self):
+        if self._sound is None:
+            return
+        if self._sound.status() == QSoundEffect.Status.Ready and self._pending_play:
+            self._pending_play = False
+            self._sound.play()
+        elif self._sound.status() == QSoundEffect.Status.Error:
+            self._pending_play = False
+            self._stop_loading()
+            self._playing_voice_id = None
+            for card in self.voice_cards:
+                card.set_playing(False)
+            self.waveform.stop_animation()
+            QMessageBox.warning(
+                self, "Audio preview",
+                "Windows could not open the preview audio device or WAV file.")
 
     def init_ui(self):
         main_layout = QHBoxLayout(self)
@@ -919,6 +938,7 @@ class VoiceStudioView(QWidget):
         if self._preview_worker is not None:
             self._preview_worker = None
         self._stop_loading()
+        self._pending_play = False
         if self._sound is not None:
             self._sound.stop()
         self._playing_voice_id = None
@@ -935,9 +955,12 @@ class VoiceStudioView(QWidget):
         self.btn_stop_preview.setEnabled(True)
         self.waveform.start_animation()
         sound = self._ensure_sound()
+        self._pending_play = True
         sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
         sound.setVolume(0.9)
-        sound.play()
+        if sound.isLoaded():
+            self._pending_play = False
+            sound.play()
 
     def _on_preview_ready(self, voice_id, wav_path):
         if self._loading_voice_id != voice_id:

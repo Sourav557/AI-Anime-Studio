@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import array
+import copy
 import os
 import subprocess
 import tempfile
@@ -10,8 +11,9 @@ import wave
 from PySide6.QtCore import QPoint, QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (
-    QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox,
-    QPushButton, QScrollArea, QSlider, QStackedLayout, QVBoxLayout, QWidget,
+    QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog, QLabel,
+    QMessageBox, QPushButton, QScrollArea, QSlider, QStackedLayout,
+    QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -26,6 +28,27 @@ RULER_H = 26
 TRACK_H = 62
 TRACK_GAP = 6
 PPS = 52.0
+
+
+class TimelineRenderWorker(QThread):
+    progress = Signal(float)
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, timeline, output_path, settings, parent=None):
+        super().__init__(parent)
+        self.timeline = copy.deepcopy(timeline)
+        self.output_path = output_path
+        self.settings = dict(settings)
+
+    def run(self):
+        try:
+            from core.editor.render import render_timeline
+            render_timeline(self.timeline, self.output_path, self.settings,
+                            on_progress=self.progress.emit)
+            self.done.emit(self.output_path)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class FrameExtractor(QThread):
@@ -107,12 +130,12 @@ class TimelineCanvas(QWidget):
         painter.setPen(QColor(c["border"]))
         painter.drawLine(0, RULER_H, self.width(), RULER_H)
 
-        for track in range(3):
+        for track in range(4):
             y = RULER_H + track * (TRACK_H + TRACK_GAP)
             painter.fillRect(0, y, self.width(), TRACK_H,
                              QColor(c["bg_elevated"]))
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(10, y + 24, ["Video", "Overlay", "Audio"][track])
+            painter.drawText(10, y + 24, ["Video", "Overlay", "Audio", "Captions"][track])
 
         # ruler
         painter.setPen(QColor(c["text_secondary"]))
@@ -135,8 +158,10 @@ class TimelineCanvas(QWidget):
             if clip.role == "audio":
                 self._paint_waveform(painter, clip, rect)
             painter.setPen(QColor("#ffffff"))
-            painter.drawText(rect.adjusted(8, 6, -8, -6), Qt.AlignLeft | Qt.AlignTop,
-                             clip.name or os.path.basename(clip.source_path))
+            painter.drawText(
+                rect.adjusted(8, 6, -8, -6), Qt.AlignLeft | Qt.AlignTop,
+                (clip.text if clip.role == "caption" else
+                 (clip.name or os.path.basename(clip.source_path))))
             painter.drawText(rect.adjusted(8, 26, -8, -6), Qt.AlignLeft | Qt.AlignTop,
                              f"{clip.duration:.1f}s")
             # trim handles
@@ -263,6 +288,7 @@ class TimelineEditorView(QWidget):
         self.selected_id = None
         self.is_playing = False
         self._extractor = None
+        self._render_worker = None
         self._segments_fingerprint = None
         self.timer = QTimer(self)
         self.timer.setInterval(80)
@@ -295,13 +321,15 @@ class TimelineEditorView(QWidget):
         bar.addWidget(self.track_combo)
         for text, slot in (
             ("+ Clip", self.add_clip), ("+ Audio", self.add_audio),
-            ("Split", self.split_clip),
+            ("+ Caption", self.add_caption), ("Split", self.split_clip),
             ("Delete", self.delete_clip), ("Undo", self.undo),
             ("Redo", self.redo), ("Apply", self.apply_edits),
             ("Export", self.export_video),
         ):
             button = QPushButton(text)
             button.clicked.connect(slot)
+            if text == "Export":
+                self.btn_export = button
             bar.addWidget(button)
         bar.addStretch()
         bar.addWidget(QLabel("Zoom"))
@@ -402,6 +430,18 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = clip.id
         self.refresh_preview()
 
+    def add_caption(self):
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Add caption", "Caption text:", "")
+        if not ok or not text.strip():
+            return
+        clip = TimelineClip(
+            source_path="", start=self.canvas.playhead, duration=3.0,
+            track=3, name="Caption", media_type="caption", role="caption",
+            text=text.strip())
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self.canvas.set_timeline(self.timeline)
+
     def add_audio(self):
         path, _ = QFileDialog.getOpenFileName(
             self, "Add audio", "", "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
@@ -449,8 +489,8 @@ class TimelineEditorView(QWidget):
                    for clip in self.timeline.clips):
                 QMessageBox.information(
                     self, "Timeline",
-                    "Overlay clips are shown in the editor but are not rendered "
-                    "by the current export pipeline yet.")
+                    "Overlay clips export from the editor, but Apply writes only "
+                    "the base Video track into comic_project.json.")
             self.project.segments = self.timeline.to_segments()
             self._segments_fingerprint = self._fingerprint(self.project.segments)
             self.timelineApplied.emit()
@@ -460,15 +500,37 @@ class TimelineEditorView(QWidget):
         if self.project is None or not self.timeline.clips:
             QMessageBox.information(self, "Export", "Add at least one clip first.")
             return
-        if any(clip.role != "audio" and clip.track > 0
-               for clip in self.timeline.clips):
-            QMessageBox.information(
-                self, "Export",
-                "Overlay tracks are not supported by the current renderer yet.")
+        if self._render_worker is not None:
             return
-        self.project.segments = self.timeline.to_segments()
-        self.timelineApplied.emit()
-        self.exportRequested.emit()
+        output, _ = QFileDialog.getSaveFileName(
+            self, "Export timeline", "out_editor.mp4", "MP4 (*.mp4)")
+        if not output:
+            return
+        self.btn_export.setEnabled(False)
+        self.btn_export.setText("Rendering…")
+        worker = TimelineRenderWorker(
+            self.timeline, output, self.project.settings, self)
+        worker.progress.connect(self._render_progress)
+        worker.done.connect(self._render_done)
+        worker.failed.connect(self._render_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._render_worker = worker
+        worker.start()
+
+    def _render_progress(self, value):
+        self.btn_export.setText(f"Rendering {value:.0f}%")
+
+    def _render_done(self, path):
+        self._render_worker = None
+        self.btn_export.setEnabled(True)
+        self.btn_export.setText("Export")
+        QMessageBox.information(self, "Export", f"Rendered:\n{path}")
+
+    def _render_failed(self, message):
+        self._render_worker = None
+        self.btn_export.setEnabled(True)
+        self.btn_export.setText("Export")
+        QMessageBox.critical(self, "Export failed", message)
 
     def toggle_playback(self):
         self.is_playing = not self.is_playing

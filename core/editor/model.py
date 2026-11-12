@@ -25,6 +25,7 @@ class TimelineClip:
     linked_audio: Optional[str] = None
     original_segment: Optional[object] = None
     role: str = "video"
+    text: str = ""
 
     @property
     def end(self) -> float:
@@ -53,7 +54,7 @@ class TimelineClip:
             source_path=self.source_path, start=at, duration=right_duration,
             in_point=self.in_point + (at - self.start), track=self.track,
             name=self.name, media_type=self.media_type, volume=self.volume,
-            linked_audio=self.linked_audio, role=self.role)
+            linked_audio=self.linked_audio, role=self.role, text=self.text)
         self.duration = at - self.start
         return right
 
@@ -137,7 +138,7 @@ class Timeline:
         segments = []
         for index, clip in enumerate(
                 [clip for clip in self.clips
-                 if clip.role != "audio" and clip.track == 0], 1):
+                 if clip.role not in ("audio", "caption") and clip.track == 0], 1):
             if clip.original_segment is not None:
                 segment = copy.deepcopy(clip.original_segment)
                 segment.id = index
@@ -182,6 +183,19 @@ class Timeline:
                     duration=audio_duration, track=2, media_type="audio",
                     name=f"Narration {segment.id}", linked_audio=segment.audio.file,
                     role="audio"))
+            for dialogue in getattr(segment, "dialogue", []):
+                text = (getattr(dialogue, "text", "") or "").strip()
+                if not text:
+                    continue
+                d_start_time = max(0.0, float(dialogue.start or 0.0))
+                d_end_time = max(d_start_time + 0.1,
+                                 float(dialogue.end or d_start_time + 0.1))
+                d_start = cursor + d_start_time
+                d_end = cursor + d_end_time
+                timeline.add(TimelineClip(
+                    "", start=d_start, duration=d_end - d_start, track=3,
+                    media_type="caption", role="caption", text=text,
+                    name="Caption"))
             cursor += duration
         return timeline
 

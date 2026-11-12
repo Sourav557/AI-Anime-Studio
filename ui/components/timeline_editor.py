@@ -203,6 +203,68 @@ class OpacityKeyframesDialog(QDialog):
                 for time_value, opacity in sorted(points)]
 
 
+class PositionKeyframesDialog(QDialog):
+    def __init__(self, keyframes, playhead, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Overlay position keyframes")
+        layout = QVBoxLayout(self)
+        self.list = QListWidget()
+        self.list.setFixedHeight(150)
+        layout.addWidget(self.list)
+        form = QFormLayout()
+        self.time = QDoubleSpinBox()
+        self.time.setRange(0, 3600)
+        self.time.setDecimals(3)
+        self.time.setValue(max(0.0, playhead))
+        self.x = QDoubleSpinBox()
+        self.x.setRange(-3000, 3000)
+        self.x.setDecimals(0)
+        self.y = QDoubleSpinBox()
+        self.y.setRange(-3000, 3000)
+        self.y.setDecimals(0)
+        form.addRow("Time (s from clip)", self.time)
+        form.addRow("X offset", self.x)
+        form.addRow("Y offset", self.y)
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        add = QPushButton("Add")
+        add.clicked.connect(self.add_point)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_point)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        for point in keyframes:
+            self._add_row(point["time"], point.get("x", 0), point.get("y", 0))
+
+    def _add_row(self, time_value, x_value, y_value):
+        item = QListWidgetItem(
+            f"{time_value:.3f}s  →  x={x_value:.0f}, y={y_value:.0f}")
+        item.setData(Qt.UserRole, (float(time_value), float(x_value),
+                                   float(y_value)))
+        self.list.addItem(item)
+
+    def add_point(self):
+        self._add_row(self.time.value(), self.x.value(), self.y.value())
+
+    def remove_point(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            self.list.takeItem(row)
+
+    def values(self):
+        points = [self.list.item(i).data(Qt.UserRole)
+                  for i in range(self.list.count())]
+        return [{"time": time_value, "x": x_value, "y": y_value}
+                for time_value, x_value, y_value in sorted(points)]
+
+
 class CaptionStyleDialog(QDialog):
     def __init__(self, style, parent=None):
         super().__init__(parent)
@@ -709,6 +771,7 @@ class TimelineEditorView(QWidget):
             ("Clip Transition", self.set_clip_transition),
             ("Volume Keys", self.edit_volume_keys),
             ("Opacity Keys", self.edit_opacity_keys),
+            ("Position Keys", self.edit_position_keys),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
@@ -953,6 +1016,26 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    def edit_position_keys(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track != 1:
+            QMessageBox.information(
+                self, "Position keyframes",
+                "Select an Overlay-track clip first.")
+            return
+        dialog = PositionKeyframesDialog(
+            clip.position_keyframes,
+            self.canvas.playhead - clip.start, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.position_keyframes = dialog.values()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Position keyframes"),
+                           self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def edit_opacity_keys(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

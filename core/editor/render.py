@@ -6,7 +6,9 @@ import shutil
 import tempfile
 from typing import Callable, Optional
 
-from core.editor.audio_curve import opacity_expression, volume_expression
+from core.editor.audio_curve import (
+    opacity_expression, position_expression, volume_expression,
+)
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
@@ -260,8 +262,23 @@ def render_timeline(timeline: Timeline, output_path: str,
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
+            position = "0:0:"
+            if clip.position_keyframes:
+                x_points = [
+                    {"time": overlay_start + float(k["time"]),
+                     "value": float(k.get("x", 0.0))}
+                    for k in clip.position_keyframes]
+                y_points = [
+                    {"time": overlay_start + float(k["time"]),
+                     "value": float(k.get("y", 0.0))}
+                    for k in clip.position_keyframes]
+                x_expr = position_expression(
+                    x_points, overlay_end, 0.0)
+                y_expr = position_expression(
+                    y_points, overlay_end, 0.0)
+                position = f"x='{x_expr}':y='{y_expr}':"
             filters.append(
-                f"[{current}][{label}]overlay=0:0:"
+                f"[{current}][{label}]overlay={position}"
                 f"enable='between(t,{overlay_start:.3f},{overlay_end:.3f})'[{next_label}]")
             current = next_label
             next_input += 1

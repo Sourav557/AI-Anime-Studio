@@ -5,10 +5,15 @@ from typing import Dict, List
 
 
 def _curve_expression(keyframes: List[Dict[str, float]], duration: float,
-                      fallback: float, variable: str) -> str:
+                      fallback: float, variable: str,
+                      minimum: float | None = 0.0) -> str:
+    def value(raw):
+        number = float(raw)
+        return number if minimum is None else max(minimum, number)
+
     points = sorted(
         (max(0.0, min(float(k.get("time", 0.0)), duration)),
-         max(0.0, float(k.get("value", fallback))))
+         value(k.get("value", fallback)))
         for k in keyframes)
     if not points:
         return f"{fallback:.3f}"
@@ -38,3 +43,10 @@ def opacity_expression(keyframes: List[Dict[str, float]], duration: float,
                        fallback: float = 1.0) -> str:
     """FFmpeg geq alpha expression using `T` (seconds)."""
     return _curve_expression(keyframes, duration, fallback, "T")
+
+
+def position_expression(keyframes: List[Dict[str, float]], duration: float,
+                        fallback: float = 0.0) -> str:
+    """FFmpeg overlay x/y expression using `t` (seconds)."""
+    return _curve_expression(keyframes, duration, fallback, "t",
+                             minimum=None)

@@ -87,6 +87,8 @@ def test_render_overlay_and_caption(tmp_path):
         image, start=0.5, duration=0.8, track=1, media_type="image")
     overlay.opacity_keyframes = [
         {"time": 0.0, "value": 0.0}, {"time": 0.6, "value": 1.0}]
+    overlay.position_keyframes = [
+        {"time": 0.0, "x": 0, "y": 0}, {"time": 0.5, "x": 30, "y": 20}]
     timeline.add(overlay)
     timeline.add(TimelineClip(
         "", start=0.2, duration=1.0, track=3,

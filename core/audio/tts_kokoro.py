@@ -1,36 +1,46 @@
-"""Kokoro-82M local TTS adapter (optional dependency)."""
+"""Kokoro-82M local TTS adapter using the torch-free ONNX runtime."""
 from __future__ import annotations
 
 import asyncio
 import os
+import wave
+
+import numpy as np
 
 from core.audio.tts_base import TTSEngine
-from core.ffmpeg_utils import probe, run_ffmpeg
+from core.ffmpeg_utils import probe
 from core.audio.voice_catalog import KOKORO_VOICES
 
 _LANG = {
-    "a": "en-US", "b": "en-GB", "j": "ja-JP", "z": "zh-CN",
-    "e": "es-ES", "f": "fr-FR", "h": "hi-IN", "i": "it-IT", "p": "pt-BR",
+    "a": "en-us", "b": "en-gb", "j": "ja", "z": "cmn",
+    "e": "es", "f": "fr-fr", "h": "hi", "i": "it", "p": "pt-br",
 }
+
+
+def model_paths():
+    model = os.environ.get("KOKORO_MODEL", "models/kokoro/kokoro-v1.0.onnx")
+    voices = os.environ.get("KOKORO_VOICES", "models/kokoro/voices-v1.0.bin")
+    return model, voices
+
+
+def kokoro_available() -> bool:
+    try:
+        import kokoro_onnx  # noqa: F401
+    except ImportError:
+        return False
+    model, voices = model_paths()
+    return os.path.exists(model) and os.path.exists(voices)
 
 
 class KokoroTTSEngine(TTSEngine):
     def __init__(self):
-        try:
-            import kokoro  # noqa: F401
-            import soundfile  # noqa: F401
-        except ImportError as exc:
+        if not kokoro_available():
             raise RuntimeError(
-                "Kokoro is not installed. Run: pip install kokoro soundfile"
-            ) from exc
-        self._pipelines = {}
-
-    def _pipeline(self, voice: str):
-        from kokoro import KPipeline
-        lang_code = voice[0] if voice[:1] in _LANG else "a"
-        if lang_code not in self._pipelines:
-            self._pipelines[lang_code] = KPipeline(lang_code=lang_code)
-        return self._pipelines[lang_code]
+                "Kokoro ONNX is not ready. Install kokoro-onnx and place "
+                "kokoro-v1.0.onnx + voices-v1.0.bin in models/kokoro/.")
+        from kokoro_onnx import Kokoro
+        model, voices = model_paths()
+        self._kokoro = Kokoro(model, voices)
 
     async def synthesize(self, text: str, output_path: str,
                          voice: str = "af_heart", rate: str = "-4%",
@@ -39,32 +49,22 @@ class KokoroTTSEngine(TTSEngine):
             self._synthesize_sync, text, output_path, voice)
 
     def _synthesize_sync(self, text: str, output_path: str, voice: str) -> float:
-        import numpy as np
-        import soundfile as sf
-        pipeline = self._pipeline(voice)
-        chunks = []
-        for _gs, _ps, audio in pipeline(text, voice=voice, speed=1.0):
-            chunks.append(audio)
-        if not chunks:
+        lang = _LANG.get(voice[:1], "en-us")
+        samples, sample_rate = self._kokoro.create(
+            text, voice=voice, speed=1.0, lang=lang)
+        if samples is None or len(samples) == 0:
             raise RuntimeError("Kokoro returned no audio")
-        audio = np.concatenate(chunks)
         wav_path = output_path if output_path.lower().endswith(".wav") else output_path + ".tmp.wav"
         os.makedirs(os.path.dirname(os.path.abspath(wav_path)), exist_ok=True)
-        sf.write(wav_path, audio, 24000)
+        pcm = np.clip(samples, -1.0, 1.0)
+        pcm = (pcm * 32767).astype(np.int16)
+        with wave.open(wav_path, "wb") as handle:
+            handle.setnchannels(1)
+            handle.setsampwidth(2)
+            handle.setframerate(int(sample_rate))
+            handle.writeframes(pcm.tobytes())
         if wav_path != output_path:
+            from core.ffmpeg_utils import run_ffmpeg
             run_ffmpeg(["-i", wav_path, "-y", output_path])
             os.remove(wav_path)
         return float(probe(output_path).get("duration", 0.0))
-
-
-def kokoro_available() -> bool:
-    try:
-        import kokoro  # noqa: F401
-        import soundfile  # noqa: F401
-        return True
-    except ImportError:
-        return False
-
-
-def kokoro_voices():
-    return list(KOKORO_VOICES)

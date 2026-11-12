@@ -1,6 +1,14 @@
 # Optional free/local TTS engines.
 # Install only what you need; these are not required for Edge/OpenAI/Azure.
-kokoro>=0.9
-soundfile>=0.12
-piper-tts>=1.2
-melotts>=0.1
+
+# Kokoro-82M via ONNX (no PyTorch required)
+kokoro-onnx>=0.6.1
+espeakng-loader>=0.2.4
+phonemizer>=3.4
+
+# Piper: the standalone Windows binary is preferred.
+# pip install piper-tts
+
+# MeloTTS is NOT supported in this Python 3.12 environment:
+# its upstream requirement is torch<2.0 and a Python <= 3.10/3.11 runtime.
+# Use Kokoro or Piper for local voices instead.

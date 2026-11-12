@@ -16,6 +16,12 @@ samples/*.ass
 .env
 .env.*
 models/
+tools/piper/
+piper_install.log
+pytest_full.log
+pytest_final.log
+qa_*.wav
+qa_*.mp3
 benchmarks/media/
 logs/training/
 

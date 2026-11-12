@@ -13,29 +13,50 @@ as the final commercial narration engine.
 
 ## Kokoro-82M
 
-Apache-2.0 model, ~50 voices, runs on CPU.
+Apache-2.0 model, ~50 voices, runs on CPU. This installation uses the
+torch-free ONNX runtime.
 
 ```powershell
-venv\Scripts\pip install kokoro soundfile
+venv\Scripts\pip install kokoro-onnx espeakng-loader phonemizer
 ```
 
-Then restart the app. Provider: `Kokoro`.
+Download:
+
+```text
+https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/kokoro-v1.0.onnx
+https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.1/voices-v1.0.bin
+```
+
+Place both in `models/kokoro/`.
+
+Verified locally with `af_heart`: 2.92 s of audio.
 
 ## Piper
 
 MIT engine, many community voices, CPU only.
 
-```powershell
-venv\Scripts\pip install piper-tts
-```
-
-Download an `.onnx` voice plus its `.onnx.json` config into `models/piper/`.
+Preferred installation on Windows: the standalone binary.
 
 ```text
-Settings → Voice → Piper voice model
+https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip
 ```
 
-Provider: `Piper`.
+Extract so the executable is:
+
+```text
+tools/piper/piper/piper.exe
+```
+
+Download a voice and its config:
+
+```text
+https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx
+https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json
+```
+
+Place both in `models/piper/`.
+
+Verified locally with `en_US-lessac-medium`: 2.73 s of audio.
 
 ## Qwen3-TTS 0.6B
 
@@ -65,13 +86,12 @@ POST /v1/audio/speech
 
 ## MeloTTS
 
-MIT, lightweight multilingual.
+MIT, lightweight multilingual — **not compatible with this Python 3.12 app
+environment**. Upstream requires `torch<2.0` and dependencies that do not build
+here. Use Kokoro or Piper for local voices.
 
-```powershell
-venv\Scripts\pip install melotts
-```
-
-Provider: `MeloTTS`.
+Provider remains visible only under **Show unavailable providers** and cannot
+synthesize until a compatible Python 3.10/3.11 environment is provided.
 
 ## Commercial-use warning
 

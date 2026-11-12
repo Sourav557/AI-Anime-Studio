@@ -1,5 +1,7 @@
 """Voice Studio: multilingual catalog, previews and narrator selection."""
 import asyncio
+import hashlib
+import math
 import os
 
 try:
@@ -7,7 +9,7 @@ try:
 except ImportError:
     keyring = None
 
-from PySide6.QtCore import Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit,
@@ -26,6 +28,30 @@ from core.audio.voice_catalog import (
 )
 from core.ffmpeg_utils import run_ffmpeg
 from ui.theme.tokens import TOKENS
+
+class PreviewWorker(QThread):
+    ready = Signal(str, str)
+    failed = Signal(str)
+
+    def __init__(self, engine, voice_id, text, mp3_path, wav_path, parent=None):
+        super().__init__(parent)
+        self.engine = engine
+        self.voice_id = voice_id
+        self.text = text
+        self.mp3_path = mp3_path
+        self.wav_path = wav_path
+
+    def run(self):
+        try:
+            asyncio.run(self.engine.synthesize(
+                self.text, self.mp3_path, voice=self.voice_id,
+                rate="-4%", pitch="+0Hz", style="documentary"))
+            run_ffmpeg(["-i", self.mp3_path, "-ar", "48000",
+                        "-ac", "1", "-y", self.wav_path])
+            self.ready.emit(self.voice_id, self.wav_path)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
 
 class VoiceCard(QWidget):
     selected = Signal(object)
@@ -133,6 +159,12 @@ class VoiceCard(QWidget):
         self.btn_play.setText("■" if playing else "▶")
         self.btn_play.setToolTip("Stop preview" if playing else "Preview voice")
 
+    def set_loading(self, glyph="◐"):
+        if self.is_playing:
+            return
+        self.btn_play.setText(glyph)
+        self.btn_play.setToolTip("Preparing preview…")
+
     def set_selected(self, selected: bool):
         self.is_selected = selected
         self.update_theme(self.theme_name)
@@ -148,7 +180,22 @@ class SegmentWaveform(QWidget):
         super().__init__(parent)
         self.setFixedHeight(70)
         self.theme_name = theme
+        self._phase = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(70)
+        self._timer.timeout.connect(self._tick)
         self.update_theme(theme)
+
+    def _tick(self):
+        self._phase += 0.25
+        self.update()
+
+    def start_animation(self):
+        self._timer.start()
+
+    def stop_animation(self):
+        self._timer.stop()
+        self.update()
 
     def update_theme(self, theme: str):
         self.theme_name = theme
@@ -162,13 +209,12 @@ class SegmentWaveform(QWidget):
         c = TOKENS["color"][self.theme_name]
         painter.setPen(QPen(QColor(c["accent"]), 2))
 
-        import random
-        random.seed(42)
         w = self.width()
         h = self.height()
         step = 4
-        for x in range(10, w - 10, step):
-            bar_h = random.randint(10, int(h * 0.7))
+        for index, x in enumerate(range(10, w - 10, step)):
+            oscillation = abs(math.sin(self._phase + index * 0.35))
+            bar_h = 10 + int((h * 0.7 - 10) * (0.35 + 0.65 * oscillation))
             painter.drawLine(x, (h - bar_h) // 2, x, (h + bar_h) // 2)
 
 
@@ -182,6 +228,12 @@ class VoiceStudioView(QWidget):
         self.selected_voice = None
         self._sound = None
         self._playing_voice_id = None
+        self._preview_worker = None
+        self._loading_voice_id = None
+        self._loading_frame = 0
+        self._loading_timer = QTimer(self)
+        self._loading_timer.setInterval(120)
+        self._loading_timer.timeout.connect(self._tick_loading)
         self.provider_voices = list(
             (project.settings.get("provider_voice_cache", []) if project else []))
         self.init_ui()
@@ -553,17 +605,74 @@ class VoiceStudioView(QWidget):
             self._playing_voice_id = None
             for card in self.voice_cards:
                 card.set_playing(False)
+            self.waveform.stop_animation()
             if hasattr(self, "btn_stop_preview"):
                 self.btn_stop_preview.setEnabled(False)
 
+    def _start_loading(self, voice_id):
+        self._loading_voice_id = voice_id
+        self._loading_frame = 0
+        self._loading_timer.start()
+        for card in self.voice_cards:
+            if card.voice_data.get("id") == voice_id:
+                card.set_loading("◐")
+
+    def _tick_loading(self):
+        if not self._loading_voice_id:
+            self._loading_timer.stop()
+            return
+        frames = "◐◓◑◒"
+        glyph = frames[self._loading_frame % len(frames)]
+        self._loading_frame += 1
+        for card in self.voice_cards:
+            if card.voice_data.get("id") == self._loading_voice_id:
+                card.set_loading(glyph)
+
+    def _stop_loading(self):
+        self._loading_timer.stop()
+        loading = self._loading_voice_id
+        self._loading_voice_id = None
+        for card in self.voice_cards:
+            if card.voice_data.get("id") == loading and not card.is_playing:
+                card.btn_play.setText("▶")
+                card.btn_play.setToolTip("Preview voice")
+
     def stop_preview(self, *_args):
+        if self._preview_worker is not None:
+            self._preview_worker = None
+        self._stop_loading()
         if self._sound is not None:
             self._sound.stop()
         self._playing_voice_id = None
+        self.waveform.stop_animation()
         for card in self.voice_cards:
             card.set_playing(False)
         if hasattr(self, "btn_stop_preview"):
             self.btn_stop_preview.setEnabled(False)
+
+    def _play_cached(self, voice_id, wav_path):
+        self._playing_voice_id = voice_id
+        for card in self.voice_cards:
+            card.set_playing(card.voice_data.get("id") == voice_id)
+        self.btn_stop_preview.setEnabled(True)
+        self.waveform.start_animation()
+        sound = self._ensure_sound()
+        sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
+        sound.setVolume(0.9)
+        sound.play()
+
+    def _on_preview_ready(self, voice_id, wav_path):
+        if self._loading_voice_id != voice_id:
+            return
+        self._stop_loading()
+        self._play_cached(voice_id, wav_path)
+
+    def _on_preview_failed(self, message):
+        if not self._loading_voice_id:
+            return
+        self._stop_loading()
+        self._preview_worker = None
+        QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {message}")
 
     def play_voice_sample(self, voice_data):
         voice_id = voice_data.get("id", "en-US-AndrewNeural")
@@ -577,26 +686,26 @@ class VoiceStudioView(QWidget):
             return
         self.stop_preview()
         os.makedirs("qa_voice_previews", exist_ok=True)
-        mp3_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.mp3"
-        wav_path = f"qa_voice_previews/{voice_id.replace('-', '_')}.wav"
         text = sample_text(voice_data)
+        digest = hashlib.md5(text.encode("utf-8")).hexdigest()[:8]
+        stem = f"{voice_id.replace('-', '_')}_{digest}"
+        mp3_path = f"qa_voice_previews/{stem}.mp3"
+        wav_path = f"qa_voice_previews/{stem}.wav"
+        if os.path.exists(wav_path):
+            self._play_cached(voice_id, wav_path)
+            return
         try:
             engine = self._preview_engine(voice_data)
-            asyncio.run(engine.synthesize(
-                text, mp3_path, voice=voice_id, rate="-4%", pitch="+0Hz",
-                style=voice_data.get("style", "documentary").lower()))
-            run_ffmpeg(["-i", mp3_path, "-ar", "48000", "-ac", "1", "-y", wav_path])
-            self._playing_voice_id = voice_id
-            for card in self.voice_cards:
-                card.set_playing(card.voice_data.get("id") == voice_id)
-            self.btn_stop_preview.setEnabled(True)
-            sound = self._ensure_sound()
-            sound.setSource(QUrl.fromLocalFile(os.path.abspath(wav_path)))
-            sound.setVolume(0.9)
-            sound.play()
         except Exception as exc:
-            self.stop_preview()
-            QMessageBox.warning(self, "TTS Preview", f"Failed to synthesize preview: {exc}")
+            QMessageBox.information(self, "TTS Preview", str(exc))
+            return
+        self._start_loading(voice_id)
+        worker = PreviewWorker(engine, voice_id, text, mp3_path, wav_path, self)
+        worker.ready.connect(self._on_preview_ready)
+        worker.failed.connect(self._on_preview_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._preview_worker = worker
+        worker.start()
 
     def _apply_selected_voice(self):
         if not self.selected_voice:

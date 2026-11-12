@@ -537,6 +537,7 @@ class TimelineCanvas(QWidget):
         self.playhead = 0.0
         self.zoom = 1.0
         self._drag = None
+        self._drag_keyframe = None
         self._before = None
         self._wave_cache = {}
         self.setMinimumHeight(300)
@@ -568,6 +569,29 @@ class TimelineCanvas(QWidget):
                 continue
             if self._clip_rect(clip).contains(point):
                 return clip
+        return None
+
+    def _keyframe_at(self, point):
+        for clip in reversed(self.timeline.clips):
+            if clip.track in self.timeline.hidden_tracks:
+                continue
+            rect = self._clip_rect(clip)
+            if not rect.contains(point):
+                continue
+            if abs(point.y() - rect.bottom()) > 12:
+                continue
+            groups = (
+                ("volume_keyframes", clip.volume_keyframes),
+                ("opacity_keyframes", clip.opacity_keyframes),
+                ("position_keyframes", clip.position_keyframes),
+                ("scale_keyframes", clip.scale_keyframes),
+            )
+            for attr, points in groups:
+                for index, key in enumerate(points):
+                    x = LEFT_GUTTER + (
+                        clip.start + float(key.get("time", 0.0))) * self.pps
+                    if abs(point.x() - x) <= 5:
+                        return clip, attr, index
         return None
 
     def paintEvent(self, event):
@@ -762,7 +786,14 @@ class TimelineCanvas(QWidget):
             self.update()
             return
         rect = self._clip_rect(clip)
-        self._before = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
+        hit = self._keyframe_at(point)
+        if hit is not None:
+            self._before = copy.deepcopy(self.timeline.clips)
+            self._drag_keyframe = (hit[0], hit[1], hit[2], point.x())
+            self._drag = None
+            self.update()
+            return
+        self._before = copy.deepcopy(self.timeline.clips)
         if abs(point.x() - rect.left()) < 8:
             self._drag = ("trim-left", clip, point.x())
         elif abs(point.x() - rect.right()) < 8:
@@ -772,6 +803,16 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event):
+        if self._drag_keyframe is not None:
+            clip, attr, index, original_x = self._drag_keyframe
+            points = getattr(clip, attr)
+            if index < len(points):
+                time_value = (event.position().x() - LEFT_GUTTER) / self.pps
+                time_value -= clip.start
+                points[index]["time"] = round(
+                    max(0.0, min(clip.duration, time_value)), 3)
+                self.update()
+            return
         if self._drag is None:
             return
         mode, clip, original_x = self._drag
@@ -790,20 +831,24 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
+        if self._drag_keyframe is not None:
+            before = self._before
+            after = copy.deepcopy(self.timeline.clips)
+            self._drag_keyframe = None
+            self._before = None
+            if before and before != after:
+                self.editFinished.emit(before, after, "Move keyframe")
+            return
         if self._drag is None:
             return
         before = self._before
-        after = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
+        after = copy.deepcopy(self.timeline.clips)
         # Reject same-track overlaps for visual clips.
         for clip in self.timeline.clips:
             if clip.role != "audio" and self.timeline.overlap_for(clip) is not None:
-                snapshots = {row[0]: row for row in (before or [])}
-                for current in self.timeline.clips:
-                    snapshot = snapshots.get(current.id)
-                    if snapshot:
-                        current.start, current.duration, current.track = (
-                            snapshot[1], snapshot[2], snapshot[3])
-                after = before or after
+                if before:
+                    self.timeline.clips = copy.deepcopy(before)
+                    after = copy.deepcopy(before)
                 break
         self._drag = None
         self._before = None

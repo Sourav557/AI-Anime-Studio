@@ -465,8 +465,13 @@ class VoiceStudioView(QWidget):
         design_page = QWidget()
         d_layout = QVBoxLayout(design_page)
         d_layout.addWidget(QLabel("<b>AI Voice Synthesizer / Designer</b>"))
-        self.design_badge = QLabel("Coming soon · ElevenLabs key required")
-        self.design_badge.setObjectName("chipWarning")
+        self.design_badge = QLabel("COMING SOON — ElevenLabs API key required")
+        self.design_badge.setObjectName("comingSoonBadge")
+        self.design_badge.setWordWrap(True)
+        self.design_badge.setMinimumHeight(38)
+        self.design_badge.setStyleSheet(
+            "background:#2b2110; color:#fbbf24; border:1px solid #fbbf24;"
+            " border-radius:8px; padding:8px 10px; font-weight:600;")
         d_layout.addWidget(self.design_badge)
         d_layout.addWidget(QLabel("Describe the voice (tone, age, accent, emotion):"))
         self.design_text = QTextEdit()
@@ -488,8 +493,13 @@ class VoiceStudioView(QWidget):
         clone_page = QWidget()
         cl_layout = QVBoxLayout(clone_page)
         cl_layout.addWidget(QLabel("<b>Zero-Shot Voice Cloning</b>"))
-        self.clone_badge = QLabel("Coming soon · ElevenLabs key required")
-        self.clone_badge.setObjectName("chipWarning")
+        self.clone_badge = QLabel("COMING SOON — ElevenLabs API key required")
+        self.clone_badge.setObjectName("comingSoonBadge")
+        self.clone_badge.setWordWrap(True)
+        self.clone_badge.setMinimumHeight(38)
+        self.clone_badge.setStyleSheet(
+            "background:#2b2110; color:#fbbf24; border:1px solid #fbbf24;"
+            " border-radius:8px; padding:8px 10px; font-weight:600;")
         cl_layout.addWidget(self.clone_badge)
         drop_zone = QLabel("Drag & Drop 5-30s reference audio clip here (.wav / .mp3)")
         drop_zone.setAlignment(Qt.AlignCenter)
@@ -719,12 +729,17 @@ class VoiceStudioView(QWidget):
                 "" if ready else "Add an ElevenLabs API key in Settings to clone voices.")
         if hasattr(self, "design_badge"):
             self.design_badge.setText(
-                "Available · ElevenLabs connected" if ready
-                else "Coming soon · ElevenLabs key required")
+                "AVAILABLE — ElevenLabs connected" if ready
+                else "COMING SOON — ElevenLabs API key required")
         if hasattr(self, "clone_badge"):
             self.clone_badge.setText(
-                "Available · ElevenLabs connected" if ready
-                else "Coming soon · ElevenLabs key required")
+                "AVAILABLE — ElevenLabs connected" if ready
+                else "COMING SOON — ElevenLabs API key required")
+        if hasattr(self, "tab_buttons"):
+            self.tab_buttons[1].setText(
+                "Voice Design" if ready else "Voice Design · Soon")
+            self.tab_buttons[2].setText(
+                "Voice Clone" if ready else "Voice Clone · Soon")
         if hasattr(self, "btn_gen_candidates"):
             self.btn_gen_candidates.setEnabled(True)
             self.btn_gen_candidates.setToolTip(

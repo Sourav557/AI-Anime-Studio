@@ -545,6 +545,7 @@ class TimelineEditorView(QWidget):
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
             ("Transition", self.set_transition),
+            ("Clip Transition", self.set_clip_transition),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
@@ -789,6 +790,46 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    def set_clip_transition(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track != 0:
+            QMessageBox.information(
+                self, "Transition", "Select a Video-track clip first.")
+            return
+        base = sorted((c for c in self.timeline.clips
+                       if c.role == "video" and c.track == 0),
+                      key=lambda c: c.start)
+        index = next((i for i, c in enumerate(base) if c.id == clip.id), 0)
+        if index == 0:
+            QMessageBox.information(
+                self, "Transition", "The first clip has no previous clip.")
+            return
+        default = (clip.transition if clip.transition is not None
+                   else (float(self.project.settings.get("crossfade", 0.0))
+                         if self.project else 0.0))
+        duration, ok = QInputDialog.getDouble(
+            self, "Clip transition",
+            "Transition from the previous clip (seconds, 0 = cut):",
+            default, 0.0, 3.0, 2)
+        if not ok:
+            return
+        styles = ["fade", "wipeleft", "wiperight", "slideleft",
+                  "slideright", "circleopen", "pixelize"]
+        style, ok = QInputDialog.getItem(
+            self, "Transition style", "Style:", styles,
+            max(0, styles.index(clip.transition_style)
+                if clip.transition_style in styles else 0), False)
+        if not ok:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.transition = duration
+        clip.transition_style = style
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Clip transition"),
+                           self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def set_transition(self):
         if self.project is None:

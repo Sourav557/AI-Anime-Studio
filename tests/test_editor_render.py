@@ -35,10 +35,20 @@ def test_crossfade_time_mapping():
     first = TimelineClip("a.mp4", start=0, duration=2)
     second = TimelineClip("b.mp4", start=2, duration=2)
     plan = _transition_plan([first, second], 0.5)
-    assert plan == [0.5]
+    assert plan[0]["duration"] == 0.5
+    assert plan[0]["style"] == "fade"
     assert _map_time(1.0, [first, second], plan) == 1.0
     assert _map_time(2.0, [first, second], plan) == 1.5
     assert _map_time(3.5, [first, second], plan) == 3.0
+
+
+def test_per_clip_transition_style():
+    first = TimelineClip("a.mp4", start=0, duration=2)
+    second = TimelineClip("b.mp4", start=2, duration=2,
+                          transition=0.8, transition_style="wipeleft")
+    plan = _transition_plan([first, second], 0.5)
+    assert plan[0]["duration"] == 0.8
+    assert plan[0]["style"] == "wipeleft"
 
 
 def test_crossfade_render(tmp_path):

@@ -90,10 +90,15 @@ def _render_normalized_clip(clip, index: int, settings: dict,
 def _transition_plan(base_clips, crossfade: float):
     plan = []
     for index in range(1, len(base_clips)):
+        clip = base_clips[index]
+        requested = crossfade if clip.transition is None else clip.transition
         duration_before = base_clips[index - 1].duration
-        duration_after = base_clips[index].duration
-        plan.append(max(0.0, min(crossfade, duration_before * 0.45,
-                                  duration_after * 0.45)))
+        duration_after = clip.duration
+        plan.append({
+            "duration": max(0.0, min(requested, duration_before * 0.45,
+                                     duration_after * 0.45)),
+            "style": clip.transition_style or "fade",
+        })
     return plan
 
 
@@ -101,7 +106,7 @@ def _map_time(seconds: float, base_clips, plan) -> float:
     shift = 0.0
     for index, transition in enumerate(plan, 1):
         if seconds >= base_clips[index].start:
-            shift += transition
+            shift += transition["duration"]
     return max(0.0, seconds - shift)
 
 
@@ -125,7 +130,9 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     inputs = []
     for path in normalized:
         inputs += ["-i", path]
-    if crossfade <= 0.01:
+    plan = plan if plan is not None else _transition_plan(
+        base_clips, crossfade)
+    if not any(entry["duration"] > 0.01 for entry in plan):
         filters = "".join(
             f"[{index}:v]" for index in range(len(normalized))) + \
             f"concat=n={len(normalized)}:v=1:a=0[v]"
@@ -137,22 +144,28 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         return output
 
     durations = [c.duration for c in base_clips]
-    plan = plan if plan is not None else _transition_plan(
-        base_clips, crossfade)
     filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]
     current = "v0"
     total = durations[0]
     for index in range(1, len(normalized)):
         filters.append(
             f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]")
-        transition = plan[index - 1] if index - 1 < len(plan) else 0.0
-        offset = max(0.0, total - transition)
+        entry = plan[index - 1] if index - 1 < len(plan) else {
+            "duration": 0.0, "style": "fade"}
+        transition = entry["duration"]
+        style = entry["style"] or "fade"
         next_label = f"x{index}"
-        filters.append(
-            f"[{current}][v{index}]xfade=transition=fade:"
-            f"duration={transition:.3f}:offset={offset:.3f}[{next_label}]")
+        if transition <= 0.01:
+            filters.append(
+                f"[{current}][v{index}]concat=n=2:v=1:a=0[{next_label}]")
+            total += durations[index]
+        else:
+            offset = max(0.0, total - transition)
+            filters.append(
+                f"[{current}][v{index}]xfade=transition={style}:"
+                f"duration={transition:.3f}:offset={offset:.3f}[{next_label}]")
+            total = total + durations[index] - transition
         current = next_label
-        total = total + durations[index] - transition
     args = inputs + [
         "-filter_complex", ";".join(filters), "-map", f"[{current}]",
         "-an", "-c:v", "libx264", "-preset", "medium", "-crf", "20",

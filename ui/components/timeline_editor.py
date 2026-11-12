@@ -611,9 +611,10 @@ class ExportDialog(QDialog):
 class PresetLibraryDialog(QDialog):
     """Visual cards for effect and transition presets."""
 
-    def __init__(self, view, parent=None):
+    def __init__(self, view, parent=None, preview=None):
         super().__init__(parent)
         self.view = view
+        self.preview = preview
         self.setWindowTitle("Preset library")
         self.resize(660, 420)
         self.setStyleSheet(
@@ -638,34 +639,57 @@ class PresetLibraryDialog(QDialog):
             ("Soft fade", "Soft fade", "#52796f", "#84a98c"),
             ("Punchy", "Punchy", "#e76f51", "#f4a261"),
             ("Reset", "Reset effects", "#3a3a4a", "#55556a"),
-        ], effect=True), "Effects")
+        ], effect=True, preview=self.preview), "Effects")
         tabs.addTab(self._page([
             ("Fade", "fade", "#457b9d", "#a8dadc"),
             ("Wipe left", "wipeleft", "#6a4c93", "#8ac926"),
             ("Wipe right", "wiperight", "#6a4c93", "#ffca3a"),
             ("Slide left", "slideleft", "#1982c4", "#8ac926"),
             ("Circle", "circleopen", "#ff595e", "#ffca3a"),
-        ], effect=False), "Transitions")
+        ], effect=False, preview=self.preview), "Transitions")
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
+        buttons.setStyleSheet(
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 14px; }")
         layout.addWidget(buttons)
 
-    def _thumb(self, start, end):
+    def _thumb(self, start, end, preview=None):
         pixmap = QPixmap(150, 78)
         pixmap.fill(Qt.transparent)
         painter = QPainter(pixmap)
-        gradient = QLinearGradient(0, 0, 150, 78)
-        gradient.setColorAt(0.0, QColor(start))
-        gradient.setColorAt(1.0, QColor(end))
-        painter.setBrush(gradient)
-        painter.setPen(Qt.NoPen)
-        painter.drawRoundedRect(0, 0, 150, 78, 8, 8)
+        if preview is not None and not preview.isNull():
+            frame = preview.scaled(
+                150, 78, Qt.KeepAspectRatioByExpanding,
+                Qt.SmoothTransformation)
+            source_x = max(0, (frame.width() - 150) // 2)
+            source_y = max(0, (frame.height() - 78) // 2)
+            painter.drawPixmap(
+                0, 0, frame, source_x, source_y, 150, 78)
+            tint = QLinearGradient(0, 0, 150, 78)
+            color_a = QColor(start)
+            color_b = QColor(end)
+            color_a.setAlpha(105)
+            color_b.setAlpha(55)
+            tint.setColorAt(0.0, color_a)
+            tint.setColorAt(1.0, color_b)
+            painter.setBrush(tint)
+            painter.setPen(Qt.NoPen)
+            painter.drawRoundedRect(0, 0, 150, 78, 8, 8)
+        else:
+            gradient = QLinearGradient(0, 0, 150, 78)
+            gradient.setColorAt(0.0, QColor(start))
+            gradient.setColorAt(1.0, QColor(end))
+            painter.setBrush(gradient)
+            painter.setPen(Qt.NoPen)
+            painter.drawRoundedRect(0, 0, 150, 78, 8, 8)
         painter.end()
         return QIcon(pixmap)
 
-    def _page(self, cards, effect):
+    def _page(self, cards, effect, preview=None):
         page = QWidget()
         grid = QGridLayout(page)
         grid.setContentsMargins(14, 14, 14, 14)
@@ -674,7 +698,7 @@ class PresetLibraryDialog(QDialog):
             button = QToolButton()
             button.setObjectName("presetCard")
             button.setText(label)
-            button.setIcon(self._thumb(start, end))
+            button.setIcon(self._thumb(start, end, preview))
             button.setIconSize(QSize(150, 78))
             button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             button.setFixedSize(176, 126)
@@ -1801,8 +1825,19 @@ class TimelineEditorView(QWidget):
                           "fade_out": 0.0},
     }
 
+    def preset_preview(self):
+        pixmap = self.preview.pixmap()
+        if pixmap is not None and not pixmap.isNull():
+            return pixmap
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is not None and clip.media_type == "image":
+            candidate = QPixmap(clip.source_path)
+            if not candidate.isNull():
+                return candidate
+        return None
+
     def open_preset_library(self):
-        PresetLibraryDialog(self, self).exec()
+        PresetLibraryDialog(self, self, self.preset_preview()).exec()
 
     def apply_effect_preset(self, name):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

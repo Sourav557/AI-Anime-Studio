@@ -52,6 +52,8 @@ def test_creation_tabs_open_without_key():
     assert view.btn_gen_candidates.isEnabled()
     assert view.btn_pick_clone.isEnabled()
     assert not view.btn_clone.isEnabled()
+    assert "Coming soon" in view.design_badge.text()
+    assert "Coming soon" in view.clone_badge.text()
     view.close()
 
 

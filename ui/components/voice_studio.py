@@ -465,6 +465,9 @@ class VoiceStudioView(QWidget):
         design_page = QWidget()
         d_layout = QVBoxLayout(design_page)
         d_layout.addWidget(QLabel("<b>AI Voice Synthesizer / Designer</b>"))
+        self.design_badge = QLabel("Coming soon · ElevenLabs key required")
+        self.design_badge.setObjectName("chipWarning")
+        d_layout.addWidget(self.design_badge)
         d_layout.addWidget(QLabel("Describe the voice (tone, age, accent, emotion):"))
         self.design_text = QTextEdit()
         self.design_text.setPlaceholderText("e.g. Warm, deep male narrator voice with a calm British accent for dramatic anime recaps...")
@@ -485,6 +488,9 @@ class VoiceStudioView(QWidget):
         clone_page = QWidget()
         cl_layout = QVBoxLayout(clone_page)
         cl_layout.addWidget(QLabel("<b>Zero-Shot Voice Cloning</b>"))
+        self.clone_badge = QLabel("Coming soon · ElevenLabs key required")
+        self.clone_badge.setObjectName("chipWarning")
+        cl_layout.addWidget(self.clone_badge)
         drop_zone = QLabel("Drag & Drop 5-30s reference audio clip here (.wav / .mp3)")
         drop_zone.setAlignment(Qt.AlignCenter)
         drop_zone.setFixedHeight(100)
@@ -711,11 +717,19 @@ class VoiceStudioView(QWidget):
                 "" if ready else "Add an ElevenLabs API key in Settings to create voices.")
             self.tab_buttons[2].setToolTip(
                 "" if ready else "Add an ElevenLabs API key in Settings to clone voices.")
+        if hasattr(self, "design_badge"):
+            self.design_badge.setText(
+                "Available · ElevenLabs connected" if ready
+                else "Coming soon · ElevenLabs key required")
+        if hasattr(self, "clone_badge"):
+            self.clone_badge.setText(
+                "Available · ElevenLabs connected" if ready
+                else "Coming soon · ElevenLabs key required")
         if hasattr(self, "btn_gen_candidates"):
             self.btn_gen_candidates.setEnabled(True)
             self.btn_gen_candidates.setToolTip(
                 "Describe a voice and create it with ElevenLabs." if ready
-                else "Click to see how to add the required ElevenLabs API key.")
+                else "Coming soon. Click to see how to add the required ElevenLabs API key.")
         if hasattr(self, "btn_pick_clone"):
             self.btn_pick_clone.setEnabled(True)
         if hasattr(self, "btn_clone"):

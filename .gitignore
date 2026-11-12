@@ -17,8 +17,6 @@ samples/*.ass
 .env.*
 models/
 tools/piper/
-external/
-opencut_docker.log
 piper_install.log
 pytest_full.log
 pytest_final.log

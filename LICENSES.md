@@ -18,5 +18,3 @@
 - MeloTTS: MIT (optional, local)
 - Qwen3-TTS: Apache 2.0 (optional, local/self-hosted)
 - Coqui XTTS v2: CPML non-commercial (NOT used)
-- OpenCut editor (embedded web UI): MIT
-- Qt WebEngine / Chromium: LGPL/BSD-style; review Qt notices before distribution

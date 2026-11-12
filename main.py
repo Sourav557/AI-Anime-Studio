@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
     QMessageBox, QProgressBar, QLineEdit, QComboBox,
     QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit, QHeaderView,
-    QFrame, QSizePolicy, QDialog, QTabWidget
+    QFrame, QSizePolicy, QDialog
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
@@ -49,7 +49,6 @@ from ui.components.activity_panel import ActivityPanel
 from ui.components.command_palette import CommandPalette
 from ui.components.voice_studio import VoiceStudioView
 from ui.components.timeline_editor import TimelineEditorView
-from ui.components.opencut_editor import OpenCutEditor
 from ui.components.asset_board import AssetBoardView
 from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
@@ -1051,12 +1050,7 @@ class MainWindow(QMainWindow):
             "Inspect the assembled sequence, reframe, and check timing.")
         timeline_layout.addWidget(timeline_header)
         self.page_timeline = TimelineEditorView(theme=self.current_theme)
-        self.assemble_tabs = QTabWidget()
-        self.assemble_tabs.addTab(self.page_timeline, "Timeline")
-        self.page_opencut = OpenCutEditor()
-        self.assemble_tabs.addTab(self.page_opencut, "OpenCut Editor")
-        self.assemble_tabs.setCurrentIndex(1)
-        timeline_layout.addWidget(self.assemble_tabs, 1)
+        timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
 
         body_layout.addWidget(self.stack, 1)

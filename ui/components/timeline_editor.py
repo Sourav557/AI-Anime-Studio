@@ -1307,15 +1307,19 @@ class TimelineEditorView(QWidget):
         header.addSpacing(12)
         header.addWidget(subtitle)
         header.addStretch()
-        for label, slot, icon_name in (
-            ("Undo", self.undo, "undo"), ("Redo", self.redo, "redo"),
-            ("Apply", self.apply_edits, "check")):
+        for label, slot, icon_name, tip in (
+            ("Undo", self.undo, "undo", "Undo the last edit (Ctrl+Z)"),
+            ("Redo", self.redo, "redo", "Redo the last edit (Ctrl+Shift+Z)"),
+            ("Apply", self.apply_edits, "check",
+             "Apply the Video track back to the project")):
             button = QPushButton(label)
             button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.setToolTip(tip)
             button.clicked.connect(slot)
             header.addWidget(button)
         self.btn_export = QPushButton("Export Video")
         self.btn_export.setIcon(icon("external", "#ffffff", 15))
+        self.btn_export.setToolTip("Choose resolution, frame rate and quality")
         self.btn_export.setObjectName("assemblePrimary")
         self.btn_export.clicked.connect(self.export_video)
         header.addWidget(self.btn_export)
@@ -1339,6 +1343,11 @@ class TimelineEditorView(QWidget):
         self.lbl_media_count = QLabel("0 assets")
         self.lbl_media_count.setObjectName("assembleHint")
         ll.addWidget(self.lbl_media_count)
+        self.lbl_media_empty = QLabel(
+            "No media yet.\nUse Import to add video, audio, or images.")
+        self.lbl_media_empty.setObjectName("assembleHint")
+        self.lbl_media_empty.setWordWrap(True)
+        ll.addWidget(self.lbl_media_empty)
         self.library_tabs = QTabBar()
         for label in ("All", "Video", "Audio", "Images"):
             self.library_tabs.addTab(label)
@@ -1349,16 +1358,21 @@ class TimelineEditorView(QWidget):
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.itemDoubleClicked.connect(
             lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
+        self.media_bin.model().rowsInserted.connect(
+            lambda *_: self._update_media_empty())
         filters = ("all", "video", "audio", "images")
         self.library_tabs.currentChanged.connect(
-            lambda index: self.media_bin.set_filter(filters[index]))
+            lambda index: (self.media_bin.set_filter(filters[index]),
+                           self._update_media_empty()))
         ll.addWidget(self.media_bin, 1)
         import_row = QHBoxLayout()
         import_btn = QPushButton("Import")
         import_btn.setIcon(icon("folder", "#d8d8e6", 15))
+        import_btn.setToolTip("Import video, audio or comic images")
         import_btn.clicked.connect(self.import_media)
         add_btn = QPushButton("Add to Timeline")
         add_btn.setIcon(icon("plus", "#d8d8e6", 15))
+        add_btn.setToolTip("Add the selected media at the playhead")
         add_btn.clicked.connect(lambda: self.add_media_to_timeline(
             self.media_bin.currentItem().data(Qt.UserRole)
             if self.media_bin.currentItem() else ""))
@@ -1423,14 +1437,19 @@ class TimelineEditorView(QWidget):
         transport = QHBoxLayout()
         self.btn_play = QPushButton("Play")
         self.btn_play.setIcon(icon("play", "#d8d8e6", 15))
+        self.btn_play.setToolTip("Play or pause the sequence (Space)")
         self.btn_play.clicked.connect(self.toggle_playback)
         transport.addWidget(self.btn_play)
-        for label, slot in (("Prev", lambda: self.step_frame(-1)),
-                            ("Next", lambda: self.step_frame(1))):
+        for label, slot, tip in (
+            ("Prev", lambda: self.step_frame(-1), "Previous frame (,)"),
+            ("Next", lambda: self.step_frame(1), "Next frame (.)"),
+        ):
             button = QPushButton(label)
+            button.setToolTip(tip)
             button.clicked.connect(slot)
             transport.addWidget(button)
         self.btn_audition = QPushButton("Audition")
+        self.btn_audition.setToolTip("Audition the selected clip's narration")
         self.btn_audition.clicked.connect(self.toggle_audition)
         transport.addWidget(self.btn_audition)
         transport.addStretch()
@@ -1458,16 +1477,20 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setObjectName("assembleHint")
         self.lbl_inspector_details.setWordWrap(True)
         rl.addWidget(self.lbl_inspector_details)
-        for label, slot, icon_name in (
-            ("Effects", self.edit_effects, "sparkles"),
-            ("Transition", self.set_clip_transition, "activity"),
+        for label, slot, icon_name, tip in (
+            ("Edit Effects", self.edit_effects, "sparkles",
+             "Brightness, contrast, saturation and fades"),
+            ("Add Transition", self.set_clip_transition, "activity",
+             "Choose a transition from the previous clip"),
         ):
             button = QPushButton(label)
             button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.setToolTip(tip)
             button.clicked.connect(slot)
             rl.addWidget(button)
         keys = QToolButton()
         keys.setText("Keyframes")
+        keys.setToolTip("Edit volume, opacity, position and scale keyframes")
         keys.setPopupMode(QToolButton.InstantPopup)
         keys_menu = QMenu(keys)
         keys_menu.addAction("Volume Keys", self.edit_volume_keys)
@@ -1483,6 +1506,7 @@ class TimelineEditorView(QWidget):
         rl.addWidget(caption_btn)
         rl.addStretch()
         self.lbl_inspector_help = QLabel(
+            "Track headers: V visible · M mute · L lock\n"
             "Tip: drag clip edges to trim. Shift+Delete ripple deletes.")
         self.lbl_inspector_help.setObjectName("assembleHint")
         self.lbl_inspector_help.setWordWrap(True)
@@ -1505,18 +1529,24 @@ class TimelineEditorView(QWidget):
         tl_header.addWidget(QLabel("Target track"))
         self.track_combo = QComboBox()
         self.track_combo.addItems(["Video", "Overlay"])
+        self.track_combo.setToolTip("Target visual track for new media")
         tl_header.addWidget(self.track_combo)
         tl_header.addStretch()
-        for text, slot in (
-            ("Clip", self.add_clip), ("Audio", self.add_audio),
-            ("Caption", self.add_caption), ("Split", self.split_clip),
-            ("Delete", self.delete_clip), ("Ripple Delete", self.ripple_delete),
+        for text, slot, tip in (
+            ("Add Clip", self.add_clip, "Add a video or image clip"),
+            ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
+            ("Add Caption", self.add_caption, "Add a caption at the playhead"),
+            ("Split", self.split_clip, "Split the selected clip (S)"),
+            ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
+            ("Ripple Delete", self.ripple_delete,
+             "Delete and close the gap (Shift+Delete)"),
         ):
             button = QPushButton(text)
+            button.setToolTip(tip)
             button.clicked.connect(slot)
             tl_header.addWidget(button)
         self.btn_more = QToolButton()
-        self.btn_more.setText("More...")
+        self.btn_more.setText("Tools")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.btn_more)
         for text, slot in (
@@ -1529,6 +1559,7 @@ class TimelineEditorView(QWidget):
         ):
             more_menu.addAction(text, slot)
         more_menu.addAction("Curve Editor...", self.edit_curve)
+        self.btn_more.setToolTip("Clipboard, proxies, captions and recovery")
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
         tl_header.addSpacing(8)
@@ -1537,6 +1568,7 @@ class TimelineEditorView(QWidget):
         self.zoom.setRange(40, 220)
         self.zoom.setValue(100)
         self.zoom.setFixedWidth(120)
+        self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
         tl.addLayout(tl_header)
@@ -1573,6 +1605,12 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg = QLabel("Ready")
         self.lbl_status_msg.setObjectName("assembleHint")
         footer.addWidget(self.lbl_status_msg)
+        footer.addSpacing(18)
+        shortcuts = QLabel(
+            "Space Play   ·   S Split   ·   Del Delete   ·   "
+            "Shift+Del Ripple   ·   Drag edges to trim")
+        shortcuts.setObjectName("assembleHint")
+        footer.addWidget(shortcuts)
         footer.addStretch()
         self.lbl_sequence_status = QLabel("0 clips  ·  00:00.000  ·  30 fps")
         self.lbl_sequence_status.setObjectName("assembleHint")
@@ -1600,6 +1638,19 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self.refresh_preview()
 
+    def _update_media_empty(self):
+        if not hasattr(self, "lbl_media_empty"):
+            return
+        visible = any(not self.media_bin.item(i).isHidden()
+                      for i in range(self.media_bin.count()))
+        if self.media_bin.count() == 0:
+            self.lbl_media_empty.setText(
+                "No media yet.\nUse Import to add video, audio, or images.")
+        else:
+            self.lbl_media_empty.setText(
+                "No items in this filter.\nChoose another library tab.")
+        self.lbl_media_empty.setVisible(not visible)
+
     def _populate_media_bin(self, segments):
         paths = []
         for segment in segments:
@@ -1615,6 +1666,7 @@ class TimelineEditorView(QWidget):
         if hasattr(self, "lbl_media_count"):
             self.lbl_media_count.setText(
                 f"{added} asset{'s' if added != 1 else ''}")
+        self._update_media_empty()
 
     def set_project_segments(self, segments):
         fingerprint = self._fingerprint(segments)

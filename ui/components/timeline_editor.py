@@ -34,7 +34,7 @@ from core.editor.commands import (
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
 from core.editor.storage import clear_autosave, load_timeline, save_timeline
-from ui.theme.icons import icon
+from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
 
@@ -902,11 +902,13 @@ class MediaBin(QListWidget):
         self.setResizeMode(QListWidget.Adjust)
         self.setDragEnabled(True)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.setMinimumHeight(180)
+        self.setMinimumHeight(90)
+        self.setMaximumHeight(140)
         self.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSpacing(4)
         self.filter_kind = "all"
+        self.search_text = ""
 
     @staticmethod
     def _category(path: str) -> str:
@@ -917,13 +919,24 @@ class MediaBin(QListWidget):
             return "audio"
         return "video"
 
-    def set_filter(self, kind: str):
-        self.filter_kind = kind
+    def _apply_visibility(self):
+        query = self.search_text.lower()
         for index in range(self.count()):
             item = self.item(index)
-            visible = (kind == "all"
-                       or self._category(item.data(Qt.UserRole)) == kind)
+            visible = (self.filter_kind == "all"
+                       or self._category(item.data(Qt.UserRole))
+                       == self.filter_kind)
+            if query:
+                visible = visible and query in item.text().lower()
             item.setHidden(not visible)
+
+    def set_filter(self, kind: str):
+        self.filter_kind = kind
+        self._apply_visibility()
+
+    def set_search(self, text: str):
+        self.search_text = text
+        self._apply_visibility()
 
     def add_media(self, path: str):
         path = os.path.abspath(path)
@@ -943,8 +956,7 @@ class MediaBin(QListWidget):
                 item.setIcon(QIcon(pixmap.scaled(
                     96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
         self.addItem(item)
-        if self.filter_kind != "all" and self._category(path) != self.filter_kind:
-            item.setHidden(True)
+        self._apply_visibility()
 
     def startDrag(self, actions):
         item = self.currentItem()
@@ -1137,56 +1149,95 @@ class TimelineCanvas(QWidget):
         painter.setPen(QColor(c["border"]))
         painter.drawLine(0, RULER_H, self.width(), RULER_H)
 
+        track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
+        track_icons = ("film", "layers", "music", "captions")
         for track in range(4):
             y = RULER_H + track * (TRACK_H + TRACK_GAP)
             painter.fillRect(0, y, self.width(), TRACK_H,
                              QColor(c["bg_elevated"]))
+            painter.fillRect(0, y, LEFT_GUTTER, TRACK_H, QColor("#101018"))
+            painter.fillRect(0, y, 3, TRACK_H, QColor(track_colors[track]))
+            painter.drawPixmap(
+                9, y + (TRACK_H - 14) // 2,
+                icon_pixmap(track_icons[track], track_colors[track], 14))
+            painter.setPen(QColor(c["text_primary"]))
+            painter.drawText(28, y + 19, ["Video", "Overlay", "Audio", "Captions"][track])
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(10, y + 22, ["Video", "Overlay", "Audio", "Captions"][track])
+            painter.drawText(28, y + 33, f"T{track + 1}")
+            muted = track in (self.timeline.muted_tracks if track == 2
+                              else self.timeline.hidden_tracks)
+            locked = track in self.timeline.locked_tracks
             controls = (
-                ("M" if track == 2 else "V",
-                 track in (self.timeline.muted_tracks if track == 2
-                           else self.timeline.hidden_tracks)),
-                ("L", track in self.timeline.locked_tracks),
+                ("volume" if track == 2 and muted else
+                 ("volume-x" if track == 2 else
+                  ("eye-off" if muted else "eye")), muted),
+                ("lock" if locked else "unlock", locked),
             )
-            for index, (label, active) in enumerate(controls):
-                x = 52 + index * 16
+            for index, (name, active) in enumerate(controls):
+                x = LEFT_GUTTER - 44 + index * 22
                 painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(c["accent"] if active else c["border"]))
-                painter.drawRoundedRect(QRectF(x, y + 8, 13, 16), 3, 3)
-                painter.setPen(QColor("#ffffff" if active else c["text_secondary"]))
-                painter.drawText(
-                    QRectF(x, y + 8, 13, 16), Qt.AlignCenter, label)
+                painter.setBrush(QColor(c["accent"] if active else "#202030"))
+                painter.drawRoundedRect(QRectF(x, y + 12, 18, 18), 4, 4)
+                painter.drawPixmap(
+                    x + 3, y + 15,
+                    icon_pixmap(name, "#ffffff" if active
+                                else c["text_secondary"], 12))
 
         # ruler
         painter.setPen(QColor(c["text_secondary"]))
         max_seconds = max(30, int(self.timeline.duration) + 10)
-        for second in range(0, max_seconds + 1, 5):
+        for second in range(0, max_seconds + 1):
             x = LEFT_GUTTER + second * self.pps
             if x > self.width():
                 break
-            painter.drawLine(int(x), RULER_H - 6, int(x), RULER_H)
-            painter.drawText(int(x) + 3, 14, f"{second}s")
+            major = second % 5 == 0
+            painter.drawLine(int(x), RULER_H - (9 if major else 4), int(x), RULER_H)
+            if major:
+                painter.drawText(int(x) + 3, 14, f"{second}s")
 
         for clip in self.timeline.clips:
             if clip.track in self.timeline.hidden_tracks:
                 continue
             rect = self._clip_rect(clip)
             selected = clip.id == self.selected_id
-            fill = QColor(c["accent"] if clip.track == 0 else c["info"])
-            fill.setAlpha(220 if selected else 150)
-            painter.setBrush(fill)
-            painter.setPen(QPen(QColor("#ffffff" if selected else c["border"]), 2))
-            painter.drawRoundedRect(rect, 5, 5)
+            base_color = QColor("#7c5cff" if clip.track == 0 else
+                                ("#0ea5a4" if clip.track == 2 else "#0e7490"))
+            gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            gradient.setColorAt(0.0, base_color.lighter(125))
+            gradient.setColorAt(1.0, base_color.darker(145))
+            painter.setBrush(gradient)
+            painter.setPen(QPen(QColor("#a78bfa" if selected else c["border"]),
+                                2 if selected else 1))
+            painter.drawRoundedRect(rect, 4, 4)
+            painter.fillRect(QRectF(rect.left(), rect.top(), rect.width(), 3),
+                             QColor(c["accent"] if clip.track == 0 else
+                                    ("#2dd4bf" if clip.track == 2 else "#22d3ee")))
             if clip.role == "audio":
                 self._paint_waveform(painter, clip, rect)
+            text_left = rect.left() + 8
+            if clip.role != "audio" and clip.media_type == "image":
+                thumb = QPixmap(clip.source_path)
+                if not thumb.isNull():
+                    thumb = thumb.scaled(
+                        38, max(20, int(rect.height()) - 8),
+                        Qt.KeepAspectRatioByExpanding,
+                        Qt.SmoothTransformation)
+                    painter.drawPixmap(
+                        int(rect.left() + 4), int(rect.top() + 4), thumb)
+                    painter.setPen(QPen(QColor("#0b0b14"), 1))
+                    painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
+                                     thumb.width(), thumb.height())
+                    text_left = rect.left() + 48
             painter.setPen(QColor("#ffffff"))
             painter.drawText(
-                rect.adjusted(8, 6, -8, -6), Qt.AlignLeft | Qt.AlignTop,
+                QRectF(text_left, rect.top() + 5, rect.width() - (text_left - rect.left()) - 6, 18),
+                Qt.AlignLeft | Qt.AlignVCenter,
                 (clip.text if clip.role == "caption" else
                  (clip.name or os.path.basename(clip.source_path))))
-            painter.drawText(rect.adjusted(8, 26, -8, -6), Qt.AlignLeft | Qt.AlignTop,
-                             f"{clip.duration:.1f}s")
+            painter.setPen(QColor("#d8d8e6"))
+            painter.drawText(
+                QRectF(text_left, rect.bottom() - 18, rect.width() - (text_left - rect.left()) - 6, 14),
+                Qt.AlignLeft | Qt.AlignVCenter, f"{clip.duration:.1f}s")
             # trim handles
             painter.fillRect(QRectF(rect.left(), rect.top(), 5, rect.height()),
                              QColor("#ffffff"))
@@ -1294,7 +1345,7 @@ class TimelineCanvas(QWidget):
         if point.x() < LEFT_GUTTER:
             track = max(0, min(3, int(
                 (point.y() - RULER_H) // (TRACK_H + TRACK_GAP))))
-            if 52 <= point.x() <= 65:
+            if LEFT_GUTTER - 44 <= point.x() <= LEFT_GUTTER - 24:
                 if track == 2:
                     self.timeline.muted_tracks ^= {2}
                 else:
@@ -1302,7 +1353,7 @@ class TimelineCanvas(QWidget):
                 self.trackStateChanged.emit()
                 self.update()
                 return
-            if 68 <= point.x() <= 81:
+            if LEFT_GUTTER - 22 <= point.x() <= LEFT_GUTTER - 2:
                 self.timeline.locked_tracks ^= {track}
                 self.trackStateChanged.emit()
                 self.update()
@@ -1458,6 +1509,9 @@ class TimelineEditorView(QWidget):
             "QToolButton:hover { background:#27273a; }"
             "QComboBox { background:#151520; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
+            "QLineEdit#mediaSearch { background:#101018; color:#e8e8f2;"
+            " border:1px solid #262636; border-radius:5px;"
+            " padding:5px 8px; }"
             "QTabBar { background:transparent; }"
             "QTabBar::tab { background:transparent; color:#77778f;"
             " padding:5px 9px; border-bottom:2px solid transparent; }"
@@ -1532,6 +1586,11 @@ class TimelineEditorView(QWidget):
         self.lbl_media_empty.setObjectName("assembleHint")
         self.lbl_media_empty.setWordWrap(True)
         ll.addWidget(self.lbl_media_empty)
+        self.media_search = QLineEdit()
+        self.media_search.setPlaceholderText("Search media...")
+        self.media_search.setObjectName("mediaSearch")
+        self.media_search.setClearButtonEnabled(True)
+        ll.addWidget(self.media_search)
         self.library_tabs = QTabBar()
         for label in ("All", "Video", "Audio", "Images"):
             self.library_tabs.addTab(label)
@@ -1544,11 +1603,13 @@ class TimelineEditorView(QWidget):
             lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
         self.media_bin.model().rowsInserted.connect(
             lambda *_: self._update_media_empty())
+        self.media_search.textChanged.connect(self.media_bin.set_search)
+        self.media_search.textChanged.connect(
+            lambda *_: self._update_media_empty())
         filters = ("all", "video", "audio", "images")
         self.library_tabs.currentChanged.connect(
             lambda index: (self.media_bin.set_filter(filters[index]),
                            self._update_media_empty()))
-        ll.addWidget(self.media_bin, 1)
         import_row = QHBoxLayout()
         import_btn = QPushButton("Import")
         import_btn.setIcon(icon("folder", "#d8d8e6", 15))
@@ -1563,10 +1624,11 @@ class TimelineEditorView(QWidget):
         import_row.addWidget(import_btn)
         import_row.addWidget(add_btn)
         ll.addLayout(import_row)
+        ll.addWidget(self.media_bin, 1)
         self.btn_tour = QPushButton("Take a quick tour")
         self.btn_tour.setToolTip("Four short steps for first-time editors")
         self.btn_tour.clicked.connect(self.open_tour)
-        ll.addWidget(self.btn_tour)
+        self.btn_tour.hide()
         library_row = QHBoxLayout()
         effects_btn = QToolButton()
         effects_btn.setText("Effects")
@@ -1667,6 +1729,38 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setObjectName("assembleHint")
         self.lbl_inspector_details.setWordWrap(True)
         rl.addWidget(self.lbl_inspector_details)
+
+        adjust_title = QLabel("QUICK COLOR")
+        adjust_title.setObjectName("panelTitle")
+        rl.addWidget(adjust_title)
+        self.adjust_sliders = {}
+        for name, minimum, maximum, initial in (
+            ("brightness", -100, 100, 0),
+            ("contrast", 0, 200, 100),
+            ("saturation", 0, 200, 100),
+        ):
+            row = QHBoxLayout()
+            label = QLabel(name.title())
+            label.setFixedWidth(68)
+            label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            slider = QSlider(Qt.Horizontal)
+            slider.setRange(minimum, maximum)
+            slider.setValue(initial)
+            slider.setEnabled(False)
+            value = QLabel(f"{initial}")
+            value.setFixedWidth(30)
+            value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            value.setStyleSheet("color:#c9c9d8; font-size:11px;")
+            slider.valueChanged.connect(
+                lambda v, lbl=value: lbl.setText(str(v)))
+            slider.sliderReleased.connect(
+                lambda n=name: self.apply_inspector_adjust(n))
+            self.adjust_sliders[name] = (slider, value)
+            row.addWidget(label)
+            row.addWidget(slider, 1)
+            row.addWidget(value)
+            rl.addLayout(row)
+
         for label, slot, icon_name, tip in (
             ("Edit Effects", self.edit_effects, "sparkles",
              "Brightness, contrast, saturation and fades"),
@@ -1708,6 +1802,7 @@ class TimelineEditorView(QWidget):
         # ---------- timeline ----------
         timeline_panel = QFrame()
         timeline_panel.setObjectName("assemblePanel")
+        timeline_panel.setMinimumHeight(300)
         tl = QVBoxLayout(timeline_panel)
         tl.setContentsMargins(10, 8, 10, 8)
         tl.setSpacing(6)
@@ -1883,11 +1978,28 @@ class TimelineEditorView(QWidget):
                 f"{len(self.timeline.clips)} clips  ·  "
                 f"{self._format(self.timeline.duration)}  ·  {fps} fps")
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        for slider, label in getattr(self, "adjust_sliders", {}).values():
+            slider.setEnabled(False)
         if clip is None:
             self.lbl_inspector_name.setText("Nothing selected")
             self.lbl_inspector_details.setText(
                 "Select a clip to edit effects, transitions and keyframes.")
             return
+        if clip.role == "video":
+            values = {
+                "brightness": int(round(
+                    float(clip.effects.get("brightness", 0.0)) * 100)),
+                "contrast": int(round(
+                    float(clip.effects.get("contrast", 1.0)) * 100)),
+                "saturation": int(round(
+                    float(clip.effects.get("saturation", 1.0)) * 100)),
+            }
+            for name, (slider, label) in self.adjust_sliders.items():
+                slider.blockSignals(True)
+                slider.setValue(values[name])
+                slider.blockSignals(False)
+                label.setText(str(values[name]))
+                slider.setEnabled(True)
         role = {"video": "Video", "caption": "Caption",
                 "audio": "Audio"}.get(clip.role, clip.role.title())
         self.lbl_inspector_name.setText(clip.name or role)
@@ -2127,6 +2239,22 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
+
+    def apply_inspector_adjust(self, name):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        slider, _ = self.adjust_sliders[name]
+        if name == "brightness":
+            clip.effects["brightness"] = slider.value() / 100.0
+        else:
+            clip.effects[name] = slider.value() / 100.0
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, f"Adjust {name}"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def edit_curve(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

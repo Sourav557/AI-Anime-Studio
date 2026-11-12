@@ -183,7 +183,8 @@ def render_timeline(timeline: Timeline, output_path: str,
                     on_progress: Optional[Callable[[float], None]] = None) -> str:
     """Render video, independent audio, overlays and captions."""
     base_clips = [c for c in timeline.clips
-                  if c.role not in ("audio", "caption") and c.track == 0]
+                  if c.role not in ("audio", "caption") and c.track == 0
+                  and 0 not in timeline.hidden_tracks]
     if not base_clips:
         raise ValueError("Timeline has no video clips on the Video track.")
 
@@ -203,10 +204,12 @@ def render_timeline(timeline: Timeline, output_path: str,
         def mapped(seconds):
             return _map_time(seconds, base_clips, plan)
 
-        overlays = [c for c in timeline.clips
-                    if c.role == "video" and c.track == 1]
-        captions = [c for c in timeline.clips if c.role == "caption"]
-        audio_clips = [c for c in timeline.clips if c.role == "audio"]
+        overlays = [] if 1 in timeline.hidden_tracks else [
+            c for c in timeline.clips if c.role == "video" and c.track == 1]
+        captions = [] if 3 in timeline.hidden_tracks else [
+            c for c in timeline.clips if c.role == "caption"]
+        audio_clips = [] if 2 in timeline.muted_tracks else [
+            c for c in timeline.clips if c.role == "audio"]
         if not overlays and not captions and not audio_clips:
             shutil.copyfile(base_path, output_path)
             if on_progress:

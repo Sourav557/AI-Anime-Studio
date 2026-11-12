@@ -503,6 +503,7 @@ class TimelineCanvas(QWidget):
     playheadMoved = Signal(float)
     editFinished = Signal(object, object, str)
     mediaDropped = Signal(str, float, int)
+    trackStateChanged = Signal()
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -539,6 +540,8 @@ class TimelineCanvas(QWidget):
 
     def _clip_at(self, point):
         for clip in reversed(self.timeline.clips):
+            if clip.track in self.timeline.hidden_tracks:
+                continue
             if self._clip_rect(clip).contains(point):
                 return clip
         return None
@@ -556,7 +559,21 @@ class TimelineCanvas(QWidget):
             painter.fillRect(0, y, self.width(), TRACK_H,
                              QColor(c["bg_elevated"]))
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(10, y + 24, ["Video", "Overlay", "Audio", "Captions"][track])
+            painter.drawText(10, y + 22, ["Video", "Overlay", "Audio", "Captions"][track])
+            controls = (
+                ("M" if track == 2 else "V",
+                 track in (self.timeline.muted_tracks if track == 2
+                           else self.timeline.hidden_tracks)),
+                ("L", track in self.timeline.locked_tracks),
+            )
+            for index, (label, active) in enumerate(controls):
+                x = 52 + index * 16
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(c["accent"] if active else c["border"]))
+                painter.drawRoundedRect(QRectF(x, y + 8, 13, 16), 3, 3)
+                painter.setPen(QColor("#ffffff" if active else c["text_secondary"]))
+                painter.drawText(
+                    QRectF(x, y + 8, 13, 16), Qt.AlignCenter, label)
 
         # ruler
         painter.setPen(QColor(c["text_secondary"]))
@@ -569,6 +586,8 @@ class TimelineCanvas(QWidget):
             painter.drawText(int(x) + 3, 14, f"{second}s")
 
         for clip in self.timeline.clips:
+            if clip.track in self.timeline.hidden_tracks:
+                continue
             rect = self._clip_rect(clip)
             selected = clip.id == self.selected_id
             fill = QColor(c["accent"] if clip.track == 0 else c["info"])
@@ -679,6 +698,22 @@ class TimelineCanvas(QWidget):
             self.playheadMoved.emit(self.playhead)
             self.update()
             return
+        if point.x() < LEFT_GUTTER:
+            track = max(0, min(3, int(
+                (point.y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+            if 52 <= point.x() <= 65:
+                if track == 2:
+                    self.timeline.muted_tracks ^= {2}
+                else:
+                    self.timeline.hidden_tracks ^= {track}
+                self.trackStateChanged.emit()
+                self.update()
+                return
+            if 68 <= point.x() <= 81:
+                self.timeline.locked_tracks ^= {track}
+                self.trackStateChanged.emit()
+                self.update()
+                return
         clip = self._clip_at(point)
         if clip is None:
             self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
@@ -689,6 +724,9 @@ class TimelineCanvas(QWidget):
             return
         self.selected_id = clip.id
         self.selected.emit(clip)
+        if clip.track in self.timeline.locked_tracks:
+            self.update()
+            return
         rect = self._clip_rect(clip)
         self._before = [(c.id, c.start, c.duration, c.track) for c in self.timeline.clips]
         if abs(point.x() - rect.left()) < 8:
@@ -1021,6 +1059,7 @@ class TimelineEditorView(QWidget):
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)
         self.canvas.mediaDropped.connect(self.on_media_dropped)
+        self.canvas.trackStateChanged.connect(self.on_track_state)
         for shortcut, slot in (
             ("Space", self.toggle_playback),
             ("S", self.split_clip),
@@ -1137,6 +1176,11 @@ class TimelineEditorView(QWidget):
 
     def _format(self, seconds):
         return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
+
+    def on_track_state(self):
+        self._touch()
+        self._refresh_inspector()
+        self.refresh_preview()
 
     def on_canvas_edit(self, before, after, label):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
@@ -1688,7 +1732,8 @@ class TimelineEditorView(QWidget):
         self._play_start = start
         self._play_end = end
         self._play_requested = True
-        has_audio = any(c.role == "audio" for c in self.timeline.clips)
+        has_audio = (2 not in self.timeline.muted_tracks
+                     and any(c.role == "audio" for c in self.timeline.clips))
         if not has_audio:
             self._begin_playback(None)
             return
@@ -1763,8 +1808,10 @@ class TimelineEditorView(QWidget):
         self.canvas.update()
 
     def refresh_preview(self):
-        clip = next((c for c in self.timeline.clips
-                     if c.track == 0 and c.start <= self.canvas.playhead <= c.end), None)
+        hidden = 0 in self.timeline.hidden_tracks
+        clip = None if hidden else next(
+            (c for c in self.timeline.clips
+             if c.track == 0 and c.start <= self.canvas.playhead <= c.end), None)
         if clip is None:
             self.preview.setText("No clip at playhead")
             return

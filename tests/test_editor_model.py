@@ -79,6 +79,19 @@ def test_ripple_delete_shifts_later_clips():
     assert timeline.clips[1].start == 10
 
 
+def test_track_states_roundtrip(tmp_path):
+    timeline = _timeline()
+    timeline.muted_tracks = {2}
+    timeline.hidden_tracks = {1}
+    timeline.locked_tracks = {0}
+    project_path = tmp_path / "project.json"
+    save_timeline(timeline, str(project_path))
+    restored = load_timeline(str(project_path))
+    assert restored.muted_tracks == {2}
+    assert restored.hidden_tracks == {1}
+    assert restored.locked_tracks == {0}
+
+
 def test_duplicate_and_autosave_roundtrip(tmp_path):
     timeline = _timeline()
     first = timeline.clips[0]

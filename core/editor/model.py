@@ -5,7 +5,7 @@ import copy
 import itertools
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set
 
 
 _clip_ids = itertools.count(1)
@@ -123,6 +123,9 @@ class TimelineClip:
 class Timeline:
     clips: List[TimelineClip] = field(default_factory=list)
     name: str = "Untitled"
+    muted_tracks: Set[int] = field(default_factory=set)
+    hidden_tracks: Set[int] = field(default_factory=set)
+    locked_tracks: Set[int] = field(default_factory=set)
 
     @property
     def duration(self) -> float:
@@ -264,12 +267,20 @@ class Timeline:
                 if clip.source_path and not os.path.exists(clip.source_path)]
 
     def to_dict(self) -> dict:
-        return {"name": self.name,
-                "clips": [clip.to_dict() for clip in self.clips]}
+        return {
+            "name": self.name,
+            "clips": [clip.to_dict() for clip in self.clips],
+            "muted_tracks": sorted(self.muted_tracks),
+            "hidden_tracks": sorted(self.hidden_tracks),
+            "locked_tracks": sorted(self.locked_tracks),
+        }
 
     @classmethod
     def from_dict(cls, data: dict) -> "Timeline":
         timeline = cls(name=data.get("name", "Recovered"))
+        timeline.muted_tracks = {int(v) for v in data.get("muted_tracks", [])}
+        timeline.hidden_tracks = {int(v) for v in data.get("hidden_tracks", [])}
+        timeline.locked_tracks = {int(v) for v in data.get("locked_tracks", [])}
         for item in data.get("clips", []):
             timeline.add(TimelineClip.from_dict(item))
         return timeline

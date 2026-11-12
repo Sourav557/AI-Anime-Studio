@@ -160,7 +160,7 @@ class ReplaceTimeline(Command):
     """Coalesced undo for interactive drag/trim operations."""
     before: list
     after: list
-    label = "Edit timeline"
+    label: str = "Edit timeline"
 
     def execute(self, timeline):
         timeline.clips = list(self.after)

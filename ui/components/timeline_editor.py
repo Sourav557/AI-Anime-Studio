@@ -963,6 +963,31 @@ class TimelineEditorView(QWidget):
         import_row.addWidget(import_btn)
         import_row.addWidget(add_btn)
         ll.addLayout(import_row)
+        library_row = QHBoxLayout()
+        effects_btn = QToolButton()
+        effects_btn.setText("Effects")
+        effects_btn.setPopupMode(QToolButton.InstantPopup)
+        effects_menu = QMenu(effects_btn)
+        for name in self.EFFECT_PRESETS:
+            effects_menu.addAction(
+                name, lambda checked=False, n=name: self.apply_effect_preset(n))
+        effects_btn.setMenu(effects_menu)
+        transitions_btn = QToolButton()
+        transitions_btn.setText("Transitions")
+        transitions_btn.setPopupMode(QToolButton.InstantPopup)
+        transitions_menu = QMenu(transitions_btn)
+        for label, style in (
+            ("Fade", "fade"), ("Wipe left", "wipeleft"),
+            ("Wipe right", "wiperight"), ("Slide left", "slideleft"),
+            ("Circle open", "circleopen"),
+        ):
+            transitions_menu.addAction(
+                label, lambda checked=False, s=style:
+                self.apply_transition_preset(s))
+        transitions_btn.setMenu(transitions_menu)
+        library_row.addWidget(effects_btn)
+        library_row.addWidget(transitions_btn)
+        ll.addLayout(library_row)
         upper.addWidget(left)
 
         center = QFrame()
@@ -1376,6 +1401,53 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    EFFECT_PRESETS = {
+        "Brighten": {"brightness": 0.12},
+        "Cinematic": {"contrast": 1.12, "saturation": 0.88},
+        "Soft fade": {"fade_in": 0.4, "fade_out": 0.4},
+        "Punchy": {"contrast": 1.2, "saturation": 1.15},
+        "Reset effects": {"brightness": 0.0, "contrast": 1.0,
+                          "saturation": 1.0, "fade_in": 0.0,
+                          "fade_out": 0.0},
+    }
+
+    def apply_effect_preset(self, name):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track not in (0, 1):
+            QMessageBox.information(
+                self, "Effects", "Select a video or overlay clip first.")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects.update(self.EFFECT_PRESETS[name])
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, name), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+
+    def apply_transition_preset(self, style):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track != 0:
+            QMessageBox.information(
+                self, "Transitions", "Select a Video-track clip first.")
+            return
+        base = sorted((c for c in self.timeline.clips
+                       if c.role == "video" and c.track == 0),
+                      key=lambda c: c.start)
+        index = next((i for i, c in enumerate(base) if c.id == clip.id), 0)
+        if index == 0:
+            QMessageBox.information(
+                self, "Transitions", "The first clip has no previous clip.")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.transition = 0.5
+        clip.transition_style = style
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, style), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
 
     def edit_scale_keys(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

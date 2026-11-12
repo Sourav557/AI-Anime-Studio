@@ -6,6 +6,7 @@ import shutil
 import tempfile
 from typing import Callable, Optional
 
+from core.editor.audio_curve import volume_expression
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
@@ -224,11 +225,13 @@ def render_timeline(timeline: Timeline, output_path: str,
             audio_duration = max(0.05, mapped_end - mapped_start)
             delay = int(mapped_start * 1000)
             label = f"a{index}"
+            gain = volume_expression(
+                clip.volume_keyframes, audio_duration, clip.volume)
             filters.append(
                 f"[{next_input}:a]atrim=start={max(0.0, clip.in_point):.3f}:"
                 f"end={max(0.0, clip.in_point) + audio_duration:.3f},"
                 f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
-                f"volume={clip.volume:.2f}[{label}]")
+                f"volume='{gain}':eval=frame[{label}]")
             audio_labels.append(label)
             next_input += 1
 

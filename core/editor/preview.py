@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 
+from core.editor.audio_curve import volume_expression
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
 
@@ -31,21 +32,27 @@ def render_preview_audio(timeline: Timeline, start: float, end: float,
         if duration <= 0.02:
             continue
         delay = int((visible_start - start) * 1000)
-        clips.append((clip, source_start, duration, delay))
+        offset = visible_start - clip.start
+        curve = [
+            {"time": max(0.0, float(k.get("time", 0.0)) - offset),
+             "value": float(k.get("value", clip.volume))}
+            for k in clip.volume_keyframes]
+        clips.append((clip, source_start, duration, delay, curve))
     if not clips:
         raise ValueError("No audible clips in this range.")
 
     inputs = []
     filters = []
     labels = []
-    for index, (clip, source_start, duration, delay) in enumerate(clips):
+    for index, (clip, source_start, duration, delay, curve) in enumerate(clips):
         inputs += ["-i", clip.source_path]
         label = f"a{index + 1}"
+        gain = volume_expression(curve, duration, clip.volume)
         filters.append(
             f"[{index}:a]atrim=start={max(0.0, source_start):.3f}:"
             f"end={max(0.0, source_start) + duration:.3f},"
             f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
-            f"volume={clip.volume:.2f}[{label}]")
+            f"volume='{gain}':eval=frame[{label}]")
         labels.append(label)
     if len(labels) == 1:
         filters.append(f"[{labels[0]}]anull[aout]")

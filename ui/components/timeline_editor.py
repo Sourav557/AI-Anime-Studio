@@ -88,6 +88,64 @@ class EffectsDialog(QDialog):
         }
 
 
+class VolumeKeyframesDialog(QDialog):
+    def __init__(self, keyframes, playhead, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Volume keyframes")
+        self.playhead = playhead
+        layout = QVBoxLayout(self)
+        self.list = QListWidget()
+        self.list.setFixedHeight(140)
+        layout.addWidget(self.list)
+        form = QFormLayout()
+        self.time = QDoubleSpinBox()
+        self.time.setRange(0, 3600)
+        self.time.setDecimals(3)
+        self.time.setValue(max(0.0, playhead))
+        self.value = QDoubleSpinBox()
+        self.value.setRange(0, 2)
+        self.value.setDecimals(2)
+        self.value.setValue(1.0)
+        form.addRow("Time (s from clip)", self.time)
+        form.addRow("Volume", self.value)
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        add = QPushButton("Add")
+        add.clicked.connect(self.add_point)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_point)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        for point in keyframes:
+            self._add_row(point["time"], point["value"])
+
+    def _add_row(self, time_value, volume):
+        item = QListWidgetItem(f"{time_value:.3f}s  →  {volume:.2f}")
+        item.setData(Qt.UserRole, (float(time_value), float(volume)))
+        self.list.addItem(item)
+
+    def add_point(self):
+        self._add_row(self.time.value(), self.value.value())
+
+    def remove_point(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            self.list.takeItem(row)
+
+    def values(self):
+        points = [self.list.item(i).data(Qt.UserRole)
+                  for i in range(self.list.count())]
+        return [{"time": time_value, "value": volume}
+                for time_value, volume in sorted(points)]
+
+
 class CaptionStyleDialog(QDialog):
     def __init__(self, style, parent=None):
         super().__init__(parent)
@@ -579,6 +637,7 @@ class TimelineEditorView(QWidget):
             ("Duplicate", self.duplicate_clip), ("Effects", self.edit_effects),
             ("Transition", self.set_transition),
             ("Clip Transition", self.set_clip_transition),
+            ("Volume Keys", self.edit_volume_keys),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
@@ -823,6 +882,25 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    def edit_volume_keys(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or not (clip.role == "audio" or clip.linked_audio):
+            QMessageBox.information(
+                self, "Volume keyframes",
+                "Select an audio clip or a clip with narration.")
+            return
+        dialog = VolumeKeyframesDialog(
+            clip.volume_keyframes, self.canvas.playhead - clip.start, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.volume_keyframes = dialog.values()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Volume keyframes"),
+                           self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def set_clip_transition(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

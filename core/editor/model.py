@@ -29,6 +29,7 @@ class TimelineClip:
     effects: Dict[str, float] = field(default_factory=dict)
     transition: Optional[float] = None
     transition_style: str = "fade"
+    volume_keyframes: List[Dict[str, float]] = field(default_factory=list)
 
     @property
     def end(self) -> float:
@@ -59,7 +60,8 @@ class TimelineClip:
             name=self.name, media_type=self.media_type, volume=self.volume,
             linked_audio=self.linked_audio, role=self.role, text=self.text,
             effects=dict(self.effects), transition=self.transition,
-            transition_style=self.transition_style)
+            transition_style=self.transition_style,
+            volume_keyframes=copy.deepcopy(self.volume_keyframes))
         self.duration = at - self.start
         return right
 
@@ -76,6 +78,7 @@ class TimelineClip:
             "text": self.text, "effects": dict(self.effects),
             "transition": self.transition,
             "transition_style": self.transition_style,
+            "volume_keyframes": copy.deepcopy(self.volume_keyframes),
         }
 
     @classmethod
@@ -96,6 +99,8 @@ class TimelineClip:
             transition=(None if data.get("transition") is None
                         else float(data.get("transition"))),
             transition_style=data.get("transition_style", "fade"),
+            volume_keyframes=copy.deepcopy(
+                data.get("volume_keyframes") or []),
         )
 
 

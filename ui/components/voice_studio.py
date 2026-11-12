@@ -24,12 +24,20 @@ from core.audio.tts_azure import AzureTTSEngine
 from core.audio.tts_edge import EdgeTTSEngine
 from core.audio.tts_elevenlabs import ElevenLabsTTSEngine
 from core.audio.provider_voices import (
-    fetch_azure_voices, fetch_elevenlabs_voices, fetch_openai_voices,
+    fetch_azure_voices, fetch_edge_voices, fetch_elevenlabs_voices,
+    fetch_openai_voices,
 )
 from core.audio.tts_openai import OpenAITTSEngine
 from core.audio.voice_catalog import (
-    LANGUAGE_CHOICES, VOICE_CATALOG, sample_text, voices_for,
+    LANGUAGE_CHOICES, LOCAL_VOICE_CATALOG, VOICE_CATALOG, sample_text,
+    voices_for,
 )
+from core.audio.tts_kokoro import KokoroTTSEngine, kokoro_available
+from core.audio.tts_melotts import MeloTTSEngine, melo_available
+from core.audio.tts_piper import (
+    PiperTTSEngine, discover_piper_models, piper_available,
+)
+from core.audio.tts_qwen import QwenTTSEngine
 from core.audio.voice_creation import (
     clone_elevenlabs_voice, design_elevenlabs_voice,
 )
@@ -343,8 +351,10 @@ class VoiceStudioView(QWidget):
         f_layout.setSpacing(6)
         f_layout.addWidget(QLabel("Provider"))
         self.provider_filter = QComboBox()
-        self.provider_filter.addItems(
-            ["All providers", "Edge", "Azure", "OpenAI", "ElevenLabs"])
+        self.provider_filter.addItems([
+            "All providers", "Edge", "Kokoro", "Piper", "Qwen3",
+            "MeloTTS", "Azure", "OpenAI", "ElevenLabs",
+        ])
         self.provider_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.provider_filter)
         f_layout.addWidget(QLabel("Language"))
@@ -366,9 +376,14 @@ class VoiceStudioView(QWidget):
         f_layout.addWidget(self.provider_status)
         self.btn_import_voices = QPushButton("Import provider voices")
         self.btn_import_voices.setToolTip(
-            "Fetch Azure/ElevenLabs voice catalogs using configured API keys.")
+            "Fetch Azure/OpenAI/ElevenLabs voice catalogs using configured API keys.")
         self.btn_import_voices.clicked.connect(self.import_provider_voices)
         f_layout.addWidget(self.btn_import_voices)
+        self.btn_import_edge = QPushButton("Import all Edge voices")
+        self.btn_import_edge.setToolTip(
+            "Load the full free Edge neural catalog (300+ voices).")
+        self.btn_import_edge.clicked.connect(self.import_all_edge_voices)
+        f_layout.addWidget(self.btn_import_edge)
 
         c1_layout.addLayout(f_layout)
         c1_layout.addStretch()
@@ -561,7 +576,9 @@ class VoiceStudioView(QWidget):
         gender = self.gender_filter.currentText() if hasattr(self, "gender_filter") else "All genders"
         provider = self.provider_filter.currentText() if hasattr(self, "provider_filter") else "All providers"
         query = self.search_input.text() if hasattr(self, "search_input") else ""
-        catalog = list(VOICE_CATALOG) + list(self.provider_voices)
+        catalog = (
+            list(VOICE_CATALOG) + list(LOCAL_VOICE_CATALOG)
+            + list(self.provider_voices))
         filtered = voices_for(
             language=language, gender=gender, query=query,
             provider=provider, catalog=catalog)
@@ -573,9 +590,47 @@ class VoiceStudioView(QWidget):
             azure = "ready" if self._provider_ready("Azure") else "key required"
             openai = "ready" if self._provider_ready("OpenAI") else "key required"
             eleven = "ready" if self._provider_ready("ElevenLabs") else "key required"
+            kokoro = "ready" if self._provider_ready("Kokoro") else "not installed"
+            melo = "ready" if self._provider_ready("MeloTTS") else "not installed"
+            qwen = "ready" if self._provider_ready("Qwen3") else "server missing"
+            piper = "ready" if self._provider_ready("Piper") else "model missing"
             self.provider_status.setText(
-                f"Edge: {edge} · Azure: {azure} · OpenAI: {openai} · ElevenLabs: {eleven}")
+                f"Edge: {edge} · Kokoro: {kokoro} · Piper: {piper}\n"
+                f"Qwen3: {qwen} · Melo: {melo}\n"
+                f"Azure: {azure} · OpenAI: {openai} · ElevenLabs: {eleven}")
         self._refresh_creation_access()
+
+    def _add_languages(self, voices):
+        self.language_filter.blockSignals(True)
+        existing_languages = {
+            self.language_filter.itemText(index)
+            for index in range(self.language_filter.count())}
+        for language in sorted(
+                {voice["language"] for voice in voices},
+                key=lambda value: value.lower()):
+            if language not in existing_languages:
+                self.language_filter.addItem(language)
+        self.language_filter.blockSignals(False)
+
+    def import_all_edge_voices(self):
+        try:
+            voices = fetch_edge_voices()
+        except Exception as exc:
+            QMessageBox.warning(self, "Edge voice import", str(exc))
+            return
+        existing = (
+            {voice["id"] for voice in VOICE_CATALOG}
+            | {voice["id"] for voice in self.provider_voices})
+        new_voices = [voice for voice in voices if voice["id"] not in existing]
+        self.provider_voices.extend(new_voices)
+        if self.project is not None:
+            self.project.settings["provider_voice_cache"] = self.provider_voices
+        self._add_languages(new_voices)
+        self.refresh_voices()
+        QMessageBox.information(
+            self, "Edge voice import",
+            f"Imported {len(new_voices)} additional Edge voices "
+            f"({len(voices)} available).")
 
     def import_provider_voices(self):
         imported = []
@@ -607,16 +662,7 @@ class VoiceStudioView(QWidget):
                 voice for voice in imported if voice["id"] not in existing)
             if self.project is not None:
                 self.project.settings["provider_voice_cache"] = self.provider_voices
-            self.language_filter.blockSignals(True)
-            existing_languages = {
-                self.language_filter.itemText(index)
-                for index in range(self.language_filter.count())}
-            for language in sorted(
-                    {voice["language"] for voice in imported},
-                    key=lambda value: value.lower()):
-                if language not in existing_languages:
-                    self.language_filter.addItem(language)
-            self.language_filter.blockSignals(False)
+            self._add_languages(imported)
             self.refresh_voices()
         if errors:
             QMessageBox.warning(self, "Voice import", "\n".join(errors))
@@ -741,6 +787,21 @@ class VoiceStudioView(QWidget):
             key = (self.project.settings.get("openai_key")
                    if self.project else None) or os.environ.get("OPENAI_API_KEY")
             return bool(key)
+        if provider == "kokoro":
+            return kokoro_available()
+        if provider == "piper":
+            if not piper_available():
+                return False
+            explicit = ((self.project.settings.get("piper_model_path")
+                         if self.project else None)
+                        or os.environ.get("PIPER_MODEL"))
+            return bool(explicit or discover_piper_models())
+        if provider == "melotts":
+            return melo_available()
+        if provider == "qwen3":
+            return bool(
+                (self.project.settings.get("qwen_tts_url") if self.project else None)
+                or os.environ.get("QWEN_TTS_URL"))
         return False
 
     def populate_voices(self, voices):
@@ -797,6 +858,38 @@ class VoiceStudioView(QWidget):
             if not key:
                 raise ValueError("OpenAI preview needs OPENAI_API_KEY.")
             return OpenAITTSEngine(key)
+        if provider == "kokoro":
+            return KokoroTTSEngine()
+        if provider == "piper":
+            path = ((self.project.settings.get("piper_model_path")
+                     if self.project else None)
+                    or os.environ.get("PIPER_MODEL"))
+            if not path:
+                models = discover_piper_models()
+                if not models:
+                    raise ValueError(
+                        "Piper model missing. Put an .onnx voice in models/piper "
+                        "or set piper_model_path.")
+                path = models[0]
+            return PiperTTSEngine(path)
+        if provider == "melotts":
+            language = "EN"
+            locale = str(voice_data.get("locale", "en-US")).lower()
+            if locale.startswith("es"):
+                language = "ES"
+            elif locale.startswith("fr"):
+                language = "FR"
+            elif locale.startswith("zh"):
+                language = "ZH"
+            elif locale.startswith("ja"):
+                language = "JP"
+            elif locale.startswith("ko"):
+                language = "KR"
+            return MeloTTSEngine(language)
+        if provider == "qwen3":
+            return QwenTTSEngine(
+                (self.project.settings.get("qwen_tts_url")
+                 if self.project else None))
         return EdgeTTSEngine()
 
     def _on_playing_changed(self):

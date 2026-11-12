@@ -52,8 +52,52 @@ VOICE_CATALOG: List[Dict[str, str]] = [
     {"id": "th-TH-NiwatNeural", "name": "Niwat", "locale": "th-TH", "language": "Thai", "gender": "Male", "style": "Narrative", "provider": "Edge"},
 ]
 
+KOKORO_VOICES: List[Dict[str, str]] = [
+    {"id": "af_heart", "name": "Heart (Kokoro)", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Warm", "provider": "Kokoro"},
+    {"id": "af_bella", "name": "Bella (Kokoro)", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Expressive", "provider": "Kokoro"},
+    {"id": "af_nicole", "name": "Nicole (Kokoro)", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Soft", "provider": "Kokoro"},
+    {"id": "am_michael", "name": "Michael (Kokoro)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "am_puck", "name": "Puck (Kokoro)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Playful", "provider": "Kokoro"},
+    {"id": "bf_emma", "name": "Emma (Kokoro)", "locale": "en-GB", "language": "English (UK)", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "bm_george", "name": "George (Kokoro)", "locale": "en-GB", "language": "English (UK)", "gender": "Male", "style": "Documentary", "provider": "Kokoro"},
+    {"id": "jf_alpha", "name": "Alpha (Kokoro)", "locale": "ja-JP", "language": "Japanese", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "jm_kumo", "name": "Kumo (Kokoro)", "locale": "ja-JP", "language": "Japanese", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "zf_xiaobei", "name": "Xiaobei (Kokoro)", "locale": "zh-CN", "language": "Chinese (Mandarin)", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "zm_yunxi", "name": "Yunxi (Kokoro)", "locale": "zh-CN", "language": "Chinese (Mandarin)", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "ff_siwis", "name": "Siwis (Kokoro)", "locale": "fr-FR", "language": "French", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "hf_alpha", "name": "Alpha (Kokoro Hindi)", "locale": "hi-IN", "language": "Hindi", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "hm_omega", "name": "Omega (Kokoro Hindi)", "locale": "hi-IN", "language": "Hindi", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "if_sara", "name": "Sara (Kokoro)", "locale": "it-IT", "language": "Italian", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "im_nicola", "name": "Nicola (Kokoro)", "locale": "it-IT", "language": "Italian", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "pf_dora", "name": "Dora (Kokoro)", "locale": "pt-BR", "language": "Portuguese (Brazil)", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "pm_alex", "name": "Alex (Kokoro)", "locale": "pt-BR", "language": "Portuguese (Brazil)", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+    {"id": "ef_dora", "name": "Dora (Kokoro ES)", "locale": "es-ES", "language": "Spanish (Spain)", "gender": "Female", "style": "Natural", "provider": "Kokoro"},
+    {"id": "em_alex", "name": "Alex (Kokoro ES)", "locale": "es-ES", "language": "Spanish (Spain)", "gender": "Male", "style": "Narrative", "provider": "Kokoro"},
+]
+
+MELO_VOICES: List[Dict[str, str]] = [
+    {"id": "EN-US", "name": "Melo US", "locale": "en-US", "language": "English (US)", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "EN-BR", "name": "Melo British", "locale": "en-GB", "language": "English (UK)", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "EN-AU", "name": "Melo Australian", "locale": "en-AU", "language": "English (AU)", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "ES", "name": "Melo Spanish", "locale": "es-ES", "language": "Spanish (Spain)", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "FR", "name": "Melo French", "locale": "fr-FR", "language": "French", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "ZH", "name": "Melo Chinese", "locale": "zh-CN", "language": "Chinese (Mandarin)", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "JP", "name": "Melo Japanese", "locale": "ja-JP", "language": "Japanese", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+    {"id": "KR", "name": "Melo Korean", "locale": "ko-KR", "language": "Korean", "gender": "Female", "style": "Natural", "provider": "MeloTTS"},
+]
+
+QWEN_VOICES: List[Dict[str, str]] = [
+    {"id": "Aiden", "name": "Aiden (Qwen)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Clear", "provider": "Qwen3"},
+    {"id": "Ryan", "name": "Ryan (Qwen)", "locale": "en-US", "language": "English (US)", "gender": "Male", "style": "Warm", "provider": "Qwen3"},
+    {"id": "Vivien", "name": "Vivien (Qwen)", "locale": "zh-CN", "language": "Chinese (Mandarin)", "gender": "Female", "style": "Bright", "provider": "Qwen3"},
+    {"id": "Soji", "name": "Soji (Qwen)", "locale": "ja-JP", "language": "Japanese", "gender": "Male", "style": "Calm", "provider": "Qwen3"},
+    {"id": "Dylan", "name": "Dylan (Qwen)", "locale": "ko-KR", "language": "Korean", "gender": "Male", "style": "Articulate", "provider": "Qwen3"},
+]
+
+LOCAL_VOICE_CATALOG: List[Dict[str, str]] = KOKORO_VOICES + MELO_VOICES + QWEN_VOICES
+
 LANGUAGE_CHOICES = ["All languages"] + sorted(
-    {item["language"] for item in VOICE_CATALOG},
+    {item["language"] for item in VOICE_CATALOG + LOCAL_VOICE_CATALOG},
     key=lambda value: value.lower(),
 )
 

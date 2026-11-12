@@ -1,0 +1,6 @@
+# Optional free/local TTS engines.
+# Install only what you need; these are not required for Edge/OpenAI/Azure.
+kokoro>=0.9
+soundfile>=0.12
+piper-tts>=1.2
+melotts>=0.1

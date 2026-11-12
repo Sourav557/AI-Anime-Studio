@@ -13,3 +13,8 @@
 - ollama: MIT
 - pillow: HPND / MIT
 - srt: MIT
+- Kokoro-82M model: Apache 2.0 (optional, local)
+- piper-tts: MIT (optional, local); individual voices may have separate terms
+- MeloTTS: MIT (optional, local)
+- Qwen3-TTS: Apache 2.0 (optional, local/self-hosted)
+- Coqui XTTS v2: CPML non-commercial (NOT used)

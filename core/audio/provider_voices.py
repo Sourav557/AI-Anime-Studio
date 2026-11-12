@@ -20,6 +20,28 @@ def _language(locale: str) -> str:
     return _LOCALE_LANGUAGES.get(locale, locale or "Unknown")
 
 
+async def _edge_voice_list() -> List[Dict[str, str]]:
+    import edge_tts
+    result = []
+    for item in await edge_tts.list_voices():
+        locale = item.get("Locale", "")
+        result.append({
+            "id": item.get("ShortName", ""),
+            "name": item.get("FriendlyName", "").replace("Microsoft ", "").replace(" Online (Natural) - ", " — ") or item.get("ShortName", ""),
+            "locale": locale,
+            "language": _language(locale),
+            "gender": item.get("Gender", "Neutral"),
+            "style": "Neural",
+            "provider": "Edge",
+        })
+    return [voice for voice in result if voice["id"]]
+
+
+def fetch_edge_voices() -> List[Dict[str, str]]:
+    import asyncio
+    return asyncio.run(_edge_voice_list())
+
+
 def fetch_azure_voices(key: str, region: str) -> List[Dict[str, str]]:
     if not key or not region:
         raise ValueError("Azure Speech key and region are required")

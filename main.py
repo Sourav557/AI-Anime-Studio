@@ -953,6 +953,16 @@ class MainWindow(QMainWindow):
         vc_layout.addWidget(QLabel("TTS voice id"))
         self.input_voice = QLineEdit(self.project.settings.get("voice", "en-US-ChristopherNeural"))
         vc_layout.addWidget(self.input_voice)
+        vc_layout.addWidget(QLabel("Piper voice model (.onnx)"))
+        self.input_piper_model = QLineEdit(
+            self.project.settings.get("piper_model_path", ""))
+        self.input_piper_model.setPlaceholderText("models/piper/en_US-voice.onnx")
+        vc_layout.addWidget(self.input_piper_model)
+        vc_layout.addWidget(QLabel("Qwen3-TTS local server URL"))
+        self.input_qwen_url = QLineEdit(
+            self.project.settings.get("qwen_tts_url", ""))
+        self.input_qwen_url.setPlaceholderText("http://127.0.0.1:8002")
+        vc_layout.addWidget(self.input_qwen_url)
         sb_layout.addWidget(voice_card)
 
         keys_card = QFrame()
@@ -1951,6 +1961,8 @@ class MainWindow(QMainWindow):
         self.project.settings["panel_model_path"] = self.input_panel_model.text().strip()
         self.project.settings["panel_command"] = self.input_panel_command.text().strip()
         self.project.settings["voice"] = self.input_voice.text()
+        self.project.settings["piper_model_path"] = self.input_piper_model.text().strip()
+        self.project.settings["qwen_tts_url"] = self.input_qwen_url.text().strip()
         self.project.settings["quality_preset"] = self.combo_preset.currentText()
         width, height, aspect = self.combo_resolution.currentData()
         self.project.settings["width"] = width

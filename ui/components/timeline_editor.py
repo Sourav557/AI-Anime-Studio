@@ -146,6 +146,63 @@ class VolumeKeyframesDialog(QDialog):
                 for time_value, volume in sorted(points)]
 
 
+class OpacityKeyframesDialog(QDialog):
+    def __init__(self, keyframes, playhead, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Overlay opacity keyframes")
+        layout = QVBoxLayout(self)
+        self.list = QListWidget()
+        self.list.setFixedHeight(140)
+        layout.addWidget(self.list)
+        form = QFormLayout()
+        self.time = QDoubleSpinBox()
+        self.time.setRange(0, 3600)
+        self.time.setDecimals(3)
+        self.time.setValue(max(0.0, playhead))
+        self.value = QDoubleSpinBox()
+        self.value.setRange(0.0, 1.0)
+        self.value.setDecimals(2)
+        self.value.setValue(1.0)
+        form.addRow("Time (s from clip)", self.time)
+        form.addRow("Opacity", self.value)
+        layout.addLayout(form)
+        row = QHBoxLayout()
+        add = QPushButton("Add")
+        add.clicked.connect(self.add_point)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_point)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        for point in keyframes:
+            self._add_row(point["time"], point["value"])
+
+    def _add_row(self, time_value, opacity):
+        item = QListWidgetItem(f"{time_value:.3f}s  →  {opacity:.2f}")
+        item.setData(Qt.UserRole, (float(time_value), float(opacity)))
+        self.list.addItem(item)
+
+    def add_point(self):
+        self._add_row(self.time.value(), self.value.value())
+
+    def remove_point(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            self.list.takeItem(row)
+
+    def values(self):
+        points = [self.list.item(i).data(Qt.UserRole)
+                  for i in range(self.list.count())]
+        return [{"time": time_value, "value": opacity}
+                for time_value, opacity in sorted(points)]
+
+
 class CaptionStyleDialog(QDialog):
     def __init__(self, style, parent=None):
         super().__init__(parent)
@@ -638,6 +695,7 @@ class TimelineEditorView(QWidget):
             ("Transition", self.set_transition),
             ("Clip Transition", self.set_clip_transition),
             ("Volume Keys", self.edit_volume_keys),
+            ("Opacity Keys", self.edit_opacity_keys),
             ("Proxies", self.build_proxies),
             ("Caption Style", self.caption_style),
             ("Edit Caption", self.edit_caption),
@@ -882,6 +940,25 @@ class TimelineEditorView(QWidget):
         except OSError:
             return clip.source_path
         return proxy if os.path.exists(proxy) else clip.source_path
+
+    def edit_opacity_keys(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or clip.track != 1:
+            QMessageBox.information(
+                self, "Opacity keyframes",
+                "Select an Overlay-track clip first.")
+            return
+        dialog = OpacityKeyframesDialog(
+            clip.opacity_keyframes, self.canvas.playhead - clip.start, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.opacity_keyframes = dialog.values()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(before, after, "Opacity keyframes"),
+                           self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
 
     def edit_volume_keys(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

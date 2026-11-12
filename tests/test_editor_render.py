@@ -83,8 +83,11 @@ def test_render_overlay_and_caption(tmp_path):
             type="image", file=image, start=0, end=2))],
     )
     timeline = Timeline.from_project(project)
-    timeline.add(TimelineClip(
-        image, start=0.5, duration=0.8, track=1, media_type="image"))
+    overlay = TimelineClip(
+        image, start=0.5, duration=0.8, track=1, media_type="image")
+    overlay.opacity_keyframes = [
+        {"time": 0.0, "value": 0.0}, {"time": 0.6, "value": 1.0}]
+    timeline.add(overlay)
     timeline.add(TimelineClip(
         "", start=0.2, duration=1.0, track=3,
         media_type="caption", role="caption", text="Editor caption"))

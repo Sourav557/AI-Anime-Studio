@@ -6,7 +6,7 @@ import shutil
 import tempfile
 from typing import Callable, Optional
 
-from core.editor.audio_curve import volume_expression
+from core.editor.audio_curve import opacity_expression, volume_expression
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
@@ -248,9 +248,16 @@ def render_timeline(timeline: Timeline, output_path: str,
             label = f"ov{index}"
             overlay_start = mapped(clip.start)
             overlay_end = mapped(clip.end)
+            opacity = ""
+            if clip.opacity_keyframes:
+                level = opacity_expression(
+                    clip.opacity_keyframes, clip.duration, 1.0)
+                opacity = (
+                    f",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
+                    f"a='alpha(X,Y)*({level})'")
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
             filters.append(

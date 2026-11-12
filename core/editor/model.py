@@ -30,6 +30,7 @@ class TimelineClip:
     transition: Optional[float] = None
     transition_style: str = "fade"
     volume_keyframes: List[Dict[str, float]] = field(default_factory=list)
+    opacity_keyframes: List[Dict[str, float]] = field(default_factory=list)
 
     @property
     def end(self) -> float:
@@ -61,7 +62,8 @@ class TimelineClip:
             linked_audio=self.linked_audio, role=self.role, text=self.text,
             effects=dict(self.effects), transition=self.transition,
             transition_style=self.transition_style,
-            volume_keyframes=copy.deepcopy(self.volume_keyframes))
+            volume_keyframes=copy.deepcopy(self.volume_keyframes),
+            opacity_keyframes=copy.deepcopy(self.opacity_keyframes))
         self.duration = at - self.start
         return right
 
@@ -79,6 +81,7 @@ class TimelineClip:
             "transition": self.transition,
             "transition_style": self.transition_style,
             "volume_keyframes": copy.deepcopy(self.volume_keyframes),
+            "opacity_keyframes": copy.deepcopy(self.opacity_keyframes),
         }
 
     @classmethod
@@ -101,6 +104,8 @@ class TimelineClip:
             transition_style=data.get("transition_style", "fade"),
             volume_keyframes=copy.deepcopy(
                 data.get("volume_keyframes") or []),
+            opacity_keyframes=copy.deepcopy(
+                data.get("opacity_keyframes") or []),
         )
 
 

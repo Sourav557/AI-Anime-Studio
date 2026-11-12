@@ -1,7 +1,7 @@
 """Tests for keyframed audio volume."""
 import os
 
-from core.editor.audio_curve import volume_expression
+from core.editor.audio_curve import opacity_expression, volume_expression
 from core.editor.model import Timeline
 from core.editor.preview import render_preview_audio
 from core.ffmpeg_utils import probe
@@ -13,6 +13,12 @@ def test_volume_expression_shape():
         [{"time": 0, "value": 0.2}, {"time": 1, "value": 1.0}], 2.0)
     assert "if(lt(t,1.000)" in expression
     assert "0.200" in expression
+
+
+def test_opacity_expression_uses_geq_time():
+    expression = opacity_expression(
+        [{"time": 0, "value": 0.0}, {"time": 1, "value": 1.0}], 2.0)
+    assert "lt(T,1.000)" in expression
 
 
 def test_keyframed_preview_audio(tmp_path):

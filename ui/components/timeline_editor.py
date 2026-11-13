@@ -36,7 +36,8 @@ from PySide6.QtWidgets import (
     QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
-    QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget,
+    QTabBar, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -1076,8 +1077,8 @@ class SequenceSettingsDialog(QDialog):
         form.addRow("Default crossfade", self.crossfade)
         layout.addLayout(form)
         note = QLabel(
-            "Output width, height, frame rate and crossfade are shared by all "
-            "sequences in this project.")
+            "Output width, height, frame rate and crossfade are saved with "
+            "this sequence. Switching sequences loads its own format.")
         note.setWordWrap(True)
         note.setStyleSheet("color:#77778f; font-size:11px;")
         layout.addWidget(note)
@@ -1780,28 +1781,51 @@ class MediaCardDelegate(QStyledItemDelegate):
         return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
 
 
-class BinDropList(QListWidget):
-    """Drop target for assigning media to a user bin."""
+class BinDropList(QTreeWidget):
+    """Hierarchical drop target for assigning media to a user bin."""
 
     mediaDropped = Signal(str, str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setHeaderHidden(True)
         self.setAcceptDrops(True)
         self.setDragDropMode(QAbstractItemView.DropOnly)
-        self.setFixedHeight(86)
+        self.setFixedHeight(104)
         self.setStyleSheet(
-            "QListWidget { background:#101018; color:#d8d8e6;"
+            "QTreeWidget { background:#101018; color:#d8d8e6;"
             " border:1px solid #24243a; border-radius:5px; }"
-            "QListWidget::item { padding:4px; }"
-            "QListWidget::item:selected { background:#2b2448; }")
+            "QTreeWidget::item { padding:3px; }"
+            "QTreeWidget::item:selected { background:#2b2448; }")
+
+    def set_bins(self, names):
+        self.clear()
+        root = QTreeWidgetItem(["Unassigned"])
+        root.setData(0, Qt.UserRole, "")
+        self.addTopLevelItem(root)
+        nodes = {}
+        for name in names:
+            parts = [part for part in name.split("/") if part]
+            parent_path = ""
+            for part in parts:
+                path = f"{parent_path}/{part}".strip("/")
+                if path not in nodes:
+                    item = QTreeWidgetItem([part])
+                    item.setData(0, Qt.UserRole, path)
+                    if parent_path:
+                        nodes[parent_path].addChild(item)
+                    else:
+                        self.addTopLevelItem(item)
+                    nodes[path] = item
+                parent_path = path
+        self.expandAll()
 
     def dropEvent(self, event):
         item = self.itemAt(event.position().toPoint())
         if item is None:
             event.ignore()
             return
-        bin_name = item.text()
+        bin_name = item.data(0, Qt.UserRole) or ""
         source = event.source()
         path = ""
         if isinstance(source, MediaBin) and source.currentItem() is not None:
@@ -1811,8 +1835,7 @@ class BinDropList(QListWidget):
             if urls:
                 path = urls[0].toLocalFile()
         if path:
-            self.mediaDropped.emit(path, "" if bin_name == "Unassigned"
-                                   else bin_name)
+            self.mediaDropped.emit(path, bin_name)
             event.acceptProposedAction()
         else:
             event.ignore()
@@ -3408,7 +3431,8 @@ class TimelineEditorView(QWidget):
                 self.apply_transition_preset(s))
         transitions_btn.setMenu(transitions_menu)
         new_bin = QPushButton("New Bin")
-        new_bin.setToolTip("Create a media bin and right-click media to assign it")
+        new_bin.setToolTip(
+            "Create a media bin; use Parent/Child for nested bins")
         new_bin.clicked.connect(self.new_media_bin)
         library_row.addWidget(effects_btn)
         library_row.addWidget(transitions_btn)
@@ -4719,10 +4743,38 @@ class TimelineEditorView(QWidget):
             return
         name = self.timeline.name or "Sequence"
         self.sequence_store[self.active_sequence_id] = {
-            "name": name, "timeline": self.timeline.to_dict()}
+            "name": name, "timeline": self.timeline.to_dict(),
+            "settings": {
+                "width": int(self.project.settings.get("width", 1080)),
+                "height": int(self.project.settings.get("height", 1920)),
+                "fps": int(self.project.settings.get("fps", 30) or 30),
+                "crossfade": float(
+                    self.project.settings.get("crossfade", 0.0) or 0.0),
+            }}
         if self.project is not None:
             self.project.settings["sequences"] = self.sequence_store
             self.project.settings["active_sequence"] = self.active_sequence_id
+
+    def _apply_sequence_output(self, settings):
+        if not settings:
+            return
+        self.project.settings["width"] = int(settings.get("width", 1080))
+        self.project.settings["height"] = int(settings.get("height", 1920))
+        self.project.settings["resolution"] = (
+            f"{self.project.settings['width']}x"
+            f"{self.project.settings['height']}")
+        self.project.settings["fps"] = int(settings.get("fps", 30) or 30)
+        self.project.settings["crossfade"] = float(
+            settings.get("crossfade", 0.0) or 0.0)
+        width = self.project.settings["width"]
+        height = self.project.settings["height"]
+        fps = self.project.settings["fps"]
+        self.canvas.default_transition = self.project.settings["crossfade"]
+        if hasattr(self, "lbl_format"):
+            self.lbl_format.setText(f"{width} x {height} | {fps} fps")
+            self.lbl_aspect.setText(
+                "9:16" if height > width
+                else ("16:9" if width > height else "1:1"))
 
     def sequence_map(self):
         self._store_active_sequence()
@@ -4757,12 +4809,22 @@ class TimelineEditorView(QWidget):
         if active not in self.sequence_store:
             active = next(iter(self.sequence_store))
         self.active_sequence_id = active
+        defaults = {
+            "width": int(project.settings.get("width", 1080)),
+            "height": int(project.settings.get("height", 1920)),
+            "fps": int(project.settings.get("fps", 30) or 30),
+            "crossfade": float(project.settings.get("crossfade", 0.0) or 0.0),
+        }
+        for data in self.sequence_store.values():
+            data.setdefault("settings", dict(defaults))
         data = self.sequence_store[active].get("timeline")
         if isinstance(data, dict):
             self.timeline = Timeline.from_dict(data)
             self.timeline.name = self.sequence_store[active].get(
                 "name", self.timeline.name)
             project.segments = self.timeline.to_segments()
+        self._apply_sequence_output(
+            self.sequence_store[active].get("settings"))
         self._refresh_sequence_tabs()
 
     def _load_sequence(self, sequence_id):
@@ -4777,8 +4839,11 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = set()
         self.canvas.playhead = 0.0
         self.canvas.set_timeline(self.timeline)
+        self.refresh_nested_thumbnails()
         self.project.segments = self.timeline.to_segments()
         self.project.settings["active_sequence"] = sequence_id
+        self._apply_sequence_output(
+            self.sequence_store[sequence_id].get("settings"))
         self._segments_fingerprint = self._fingerprint(self.project.segments)
         self._refresh_inspector()
         self.refresh_caption_list()
@@ -4813,7 +4878,14 @@ class TimelineEditorView(QWidget):
         self._sequence_counter += 1
         timeline = Timeline(name=name)
         self.sequence_store[sequence_id] = {
-            "name": name, "timeline": timeline.to_dict()}
+            "name": name, "timeline": timeline.to_dict(),
+            "settings": {
+                "width": int(self.project.settings.get("width", 1080)),
+                "height": int(self.project.settings.get("height", 1920)),
+                "fps": int(self.project.settings.get("fps", 30) or 30),
+                "crossfade": float(
+                    self.project.settings.get("crossfade", 0.0) or 0.0),
+            }}
         self._refresh_sequence_tabs()
         self._load_sequence(sequence_id)
 
@@ -4852,6 +4924,35 @@ class TimelineEditorView(QWidget):
         else:
             self._refresh_sequence_tabs()
 
+    def _first_visual_source(self, sequence_id, depth=0):
+        if depth > 4:
+            return ""
+        data = self.sequence_store.get(sequence_id, {})
+        timeline = Timeline.from_dict(data.get("timeline", {}))
+        for clip in timeline.clips:
+            if clip.media_type == "sequence" and clip.sequence_id:
+                nested = self._first_visual_source(
+                    clip.sequence_id, depth + 1)
+                if nested:
+                    return nested
+            if (clip.role == "video" and clip.source_path
+                    and clip.media_type in ("image", "video")
+                    and os.path.exists(clip.source_path)):
+                return clip.source_path
+        return ""
+
+    def refresh_nested_thumbnails(self):
+        changed = False
+        for clip in self.timeline.clips:
+            if clip.media_type != "sequence" or not clip.sequence_id:
+                continue
+            source = self._first_visual_source(clip.sequence_id)
+            if source and source != clip.source_path:
+                clip.source_path = source
+                changed = True
+        if changed:
+            self.canvas.update()
+
     def insert_nested_sequence(self):
         choices = [
             data.get("name", sequence_id)
@@ -4876,7 +4977,8 @@ class TimelineEditorView(QWidget):
                 self, "Nested sequence", "That sequence is empty.")
             return
         clip = TimelineClip(
-            source_path="", start=self.canvas.playhead,
+            source_path=self._first_visual_source(sequence_id),
+            start=self.canvas.playhead,
             duration=max(0.2, child.duration), track=0,
             name=name, media_type="sequence", role="video",
             sequence_id=sequence_id)
@@ -4889,30 +4991,25 @@ class TimelineEditorView(QWidget):
     def open_sequence_settings(self):
         if self.project is None or not self.sequence_store:
             return
+        current = self.sequence_store[self.active_sequence_id]
         dialog = SequenceSettingsDialog(
-            self.sequence_store[self.active_sequence_id].get(
-                "name", "Sequence"), self.project.settings, self)
+            current.get("name", "Sequence"),
+            current.get("settings", self.project.settings), self)
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.values()
         self.timeline.name = values["name"]
-        self.sequence_store[self.active_sequence_id]["name"] = values["name"]
-        self.project.settings["width"] = values["width"]
-        self.project.settings["height"] = values["height"]
-        self.project.settings["resolution"] = (
-            f"{values['width']}x{values['height']}")
-        self.project.settings["fps"] = values["fps"]
-        self.project.settings["crossfade"] = values["crossfade"]
-        self.canvas.default_transition = values["crossfade"]
-        self.lbl_format.setText(
-            f"{values['width']} x {values['height']} | {values['fps']} fps")
-        self.lbl_aspect.setText(
-            "9:16" if values["height"] > values["width"]
-            else ("16:9" if values["width"] > values["height"] else "1:1"))
+        current["name"] = values["name"]
+        current["settings"] = {
+            "width": values["width"], "height": values["height"],
+            "fps": values["fps"], "crossfade": values["crossfade"],
+        }
+        self._apply_sequence_output(current["settings"])
         self._store_active_sequence()
         self._refresh_sequence_tabs()
         self._touch()
         self.canvas.update()
+        self.project.settings["sequences"] = self.sequence_store
         self.lbl_status_msg.setText("Sequence settings updated")
 
     def open_nested_sequence(self):
@@ -5067,10 +5164,7 @@ class TimelineEditorView(QWidget):
         self.media_bin.set_bins(mapping)
         self.media_bin.set_bin_filter(self.bin_combo.currentData())
         if hasattr(self, "bin_list"):
-            self.bin_list.clear()
-            self.bin_list.addItem("Unassigned")
-            for name in self._bin_names():
-                self.bin_list.addItem(name)
+            self.bin_list.set_bins(self._bin_names())
 
     def new_media_bin(self):
         if self.project is None:

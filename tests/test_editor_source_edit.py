@@ -65,6 +65,19 @@ def test_caption_list_and_user_bins():
     app.processEvents()
 
 
+def test_hierarchical_bin_tree():
+    app, view = _view()
+    view.project.settings["media_bins_order"] = ["Parent/Child"]
+    view.refresh_bin_combo()
+    assert view.bin_list.topLevelItemCount() == 2
+    parent = view.bin_list.topLevelItem(1)
+    assert parent.text(0) == "Parent"
+    assert parent.childCount() == 1
+    assert parent.child(0).text(0) == "Child"
+    view.close()
+    app.processEvents()
+
+
 def test_insert_source_shifts_later_footage():
     app, view = _view()
     view.canvas.playhead = 2.0

@@ -56,8 +56,9 @@ Editable Captions list with seek/edit/delete
 User-created media bins with assignment and filtering
 Sequence tabs with independent timelines and context-menu rename/delete
 Nested sequence clips with Open Nested Sequence tab switching
-Sequence Settings dialog (name plus shared output format)
-Drag media onto the bin list to assign it
+Sequence Settings dialog with per-sequence output settings
+Drag media onto the hierarchical bin tree to assign it
+Nested clips show the first visual from the child sequence as a thumbnail
 ```
 
 Source Monitor:
@@ -118,7 +119,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 
 ```text
 Clip roles and color labels
-Per-sequence output settings (currently shared project settings)
+Live re-render of nested clip thumbnails when child content changes
 ```
 
 ### P1 — Depth

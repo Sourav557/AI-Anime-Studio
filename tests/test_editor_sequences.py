@@ -43,6 +43,23 @@ def test_open_nested_sequence_switches_tabs():
     app.processEvents()
 
 
+def test_per_sequence_output_settings():
+    app = QApplication.instance() or QApplication([])
+    view = TimelineEditorView(project=Project(
+        settings={"width": 320, "height": 568, "fps": 15}))
+    view._store_active_sequence()
+    view.add_sequence()
+    view.sequence_store[view.active_sequence_id]["settings"] = {
+        "width": 1920, "height": 1080, "fps": 30, "crossfade": 0.5}
+    view._load_sequence(view.active_sequence_id)
+    assert view.project.settings["width"] == 1920
+    assert view.project.settings["fps"] == 30
+    view.sequence_tabs.setCurrentIndex(0)
+    assert view.project.settings["width"] == 320
+    view.close()
+    app.processEvents()
+
+
 def test_nested_sequence_flattens_and_renders(tmp_path):
     child = Timeline(name="Child")
     child.add(TimelineClip(

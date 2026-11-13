@@ -278,6 +278,27 @@ def render_timeline(timeline: Timeline, output_path: str,
                 f"end={max(0.0, clip.in_point) + audio_duration:.3f},"
                 f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
                 f"volume='{gain}':eval=frame[{label}]")
+            if getattr(clip, "duck", False):
+                intervals = [
+                    (mapped(other.start), mapped(other.end))
+                    for other in audio_clips
+                    if other.id != clip.id
+                    and mapped(other.start) < mapped_end
+                    and mapped(other.end) > mapped_start
+                ]
+                if intervals:
+                    level = max(
+                        0.0, min(1.0, float(clip.duck_level or 0.35)))
+                    expression = "1"
+                    for start, end in intervals:
+                        expression = (
+                            f"if(between(t,{start:.3f},{end:.3f}),"
+                            f"{level:.3f},{expression})")
+                    ducked = f"{label}_duck"
+                    filters.append(
+                        f"[{label}]volume='{expression}':eval=frame"
+                        f"[{ducked}]")
+                    label = ducked
             audio_labels.append(label)
             next_input += 1
 

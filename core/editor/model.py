@@ -40,6 +40,8 @@ class TimelineClip:
     opacity: float = 1.0
     speed: float = 1.0
     blend_mode: str = "normal"
+    duck: bool = False
+    duck_level: float = 0.35
 
     @property
     def end(self) -> float:
@@ -77,7 +79,8 @@ class TimelineClip:
             scale_keyframes=copy.deepcopy(self.scale_keyframes),
             position_x=self.position_x, position_y=self.position_y,
             scale=self.scale, rotation=self.rotation, opacity=self.opacity,
-            speed=self.speed, blend_mode=self.blend_mode)
+            speed=self.speed, blend_mode=self.blend_mode,
+            duck=self.duck, duck_level=self.duck_level)
         self.duration = at - self.start
         return right
 
@@ -102,6 +105,7 @@ class TimelineClip:
             "scale": self.scale, "rotation": self.rotation,
             "opacity": self.opacity, "speed": self.speed,
             "blend_mode": self.blend_mode,
+            "duck": self.duck, "duck_level": self.duck_level,
         }
 
     @classmethod
@@ -137,6 +141,9 @@ class TimelineClip:
             opacity=float(data.get("opacity", 1.0) or 1.0),
             speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
             blend_mode=str(data.get("blend_mode", "normal")),
+            duck=bool(data.get("duck", False)),
+            duck_level=max(0.0, min(1.0, float(
+                data.get("duck_level", 0.35) or 0.35))),
         )
 
 

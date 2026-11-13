@@ -23,7 +23,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Transform/color controls | Yes | Yes | Yes | Yes, three-way color balance |
 | Blend modes | Yes | Yes | Yes | Yes, full-frame overlay blends |
 | Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
-| Audio ducking | Partial | Yes | Yes | Partial/missing |
+| Audio ducking | Partial | Yes | Yes | Yes, per-clip depth and overlap envelope |
 | Safe-area guides | Yes | Yes | Yes | Yes |
 | JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
 | Motion tracking | Yes | Yes | Partial | No |
@@ -69,6 +69,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
 - Three-way color balance for shadows, midtones, and highlights
+- Audio ducking under overlapping audio, with adjustable depth
 - Freeze Frame at Playhead, captured from the selected visual clip
 - Screen/multiply/add/overlay/softlight/difference/darken/lighten blends
 - Title-safe/action-safe monitor overlay

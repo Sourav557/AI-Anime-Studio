@@ -22,7 +22,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QAbstractItemView, QColorDialog, QComboBox, QDialog, QDialogButtonBox,
+    QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
@@ -2623,6 +2624,23 @@ class TimelineEditorView(QWidget):
         edit_layout.addWidget(self.audio_volume_row)
         self.audio_volume_row.hide()
 
+        self.duck_row = QWidget()
+        duck_layout = QHBoxLayout(self.duck_row)
+        duck_layout.setContentsMargins(0, 0, 0, 0)
+        self.duck_check = QCheckBox("Duck under other audio")
+        self.duck_check.toggled.connect(self.apply_ducking)
+        self.duck_depth = QDoubleSpinBox()
+        self.duck_depth.setRange(0.05, 1.0)
+        self.duck_depth.setSingleStep(0.05)
+        self.duck_depth.setDecimals(2)
+        self.duck_depth.setSuffix("x")
+        self.duck_depth.setKeyboardTracking(False)
+        self.duck_depth.editingFinished.connect(self.apply_ducking)
+        duck_layout.addWidget(self.duck_check, 1)
+        duck_layout.addWidget(self.duck_depth)
+        edit_layout.addWidget(self.duck_row)
+        self.duck_row.hide()
+
         self.caption_row = QWidget()
         caption_layout = QVBoxLayout(self.caption_row)
         caption_layout.setContentsMargins(0, 0, 0, 0)
@@ -3061,6 +3079,8 @@ class TimelineEditorView(QWidget):
             self.speed_container.hide()
         if hasattr(self, "audio_volume_row"):
             self.audio_volume_row.hide()
+        if hasattr(self, "duck_row"):
+            self.duck_row.hide()
         if hasattr(self, "caption_row"):
             self.caption_row.hide()
         if hasattr(self, "btn_inspector_effects"):
@@ -3106,11 +3126,18 @@ class TimelineEditorView(QWidget):
         if clip.role == "caption":
             self.caption_text.setText(clip.text)
         self.audio_volume_row.setVisible(clip.role == "audio")
+        self.duck_row.setVisible(clip.role == "audio")
         if clip.role == "audio":
             self.audio_volume.blockSignals(True)
             self.audio_volume.setValue(int(round(clip.volume * 100)))
             self.audio_volume.blockSignals(False)
             self.audio_volume_value.setText(str(self.audio_volume.value()))
+            self.duck_check.blockSignals(True)
+            self.duck_depth.blockSignals(True)
+            self.duck_check.setChecked(clip.duck)
+            self.duck_depth.setValue(clip.duck_level)
+            self.duck_check.blockSignals(False)
+            self.duck_depth.blockSignals(False)
         if clip.role == "video":
             values = {
                 "brightness": int(round(
@@ -3411,6 +3438,21 @@ class TimelineEditorView(QWidget):
             ReplaceTimeline(before, after, "Adjust volume"), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+
+    def apply_ducking(self, _value=None):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "audio":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.duck = self.duck_check.isChecked()
+        clip.duck_level = self.duck_depth.value()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Audio ducking"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(
+            "Ducking enabled" if clip.duck else "Ducking disabled")
 
     def apply_transform(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

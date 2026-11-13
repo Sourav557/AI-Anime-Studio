@@ -1132,6 +1132,7 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(root_widget)
         self.stage_rail.set_current(0)
         self.stack.setCurrentIndex(0)
+        self._set_activity_visible(False)
         self._setup_statusbar()
         self._refresh_project_summary()
         self._refresh_seo_fields()

@@ -62,7 +62,7 @@ from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
 RULER_H = 26
-TRACK_H = 44
+TRACK_H = 48
 TRACK_GAP = 2
 PPS = 52.0
 
@@ -1854,6 +1854,7 @@ class TimelineCanvas(QWidget):
         self.default_transition = 0.0
         self.playhead = 0.0
         self.zoom = 1.0
+        self.snap_enabled = True
         self._drag = None
         self._drag_keyframe = None
         self._before = None
@@ -2026,7 +2027,8 @@ class TimelineCanvas(QWidget):
             painter.drawText(28, y + height // 2 - 2,
                              ["Video", "Overlay", "Audio", "Captions"][track])
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(28, y + height // 2 + 12, f"T{track + 1}")
+            painter.drawText(28, y + height // 2 + 12,
+                             ["V1", "O1", "A1", "C1"][track])
             painter.setPen(QPen(QColor("#202030"), 1))
             painter.drawLine(0, y + height, self.width(), y + height)
             muted = track in (self.timeline.muted_tracks if track == 2
@@ -2047,6 +2049,17 @@ class TimelineCanvas(QWidget):
                     x + 3, y + 15,
                     icon_pixmap(name, "#ffffff" if active
                                 else c["text_secondary"], 12))
+
+        if not self.timeline.clips:
+            painter.setPen(QColor(c["text_secondary"]))
+            font = painter.font()
+            font.setPixelSize(13)
+            painter.setFont(font)
+            painter.drawText(
+                QRectF(LEFT_GUTTER + 24, RULER_H + 30,
+                       max(200, self.width() - LEFT_GUTTER - 48), 80),
+                Qt.AlignCenter,
+                "Drop media here or use Add Clip / Add Audio / Add Caption")
 
         # ruler
         painter.setPen(QColor(c["text_secondary"]))
@@ -2391,6 +2404,9 @@ class TimelineCanvas(QWidget):
             painter.drawLine(int(x), int(center - half), int(x), int(center + half))
 
     def _snap(self, seconds: float, clip=None):
+        if not self.snap_enabled:
+            self.snap_guide = None
+            return seconds
         candidates = [0.0, self.playhead]
         for other in self.timeline.clips:
             if clip is not None and other.id == clip.id:
@@ -2736,7 +2752,12 @@ class TimelineEditorView(QWidget):
             "QPushButton#assemblePrimary { background:#7c5cff; color:#fff;"
             " border:none; border-radius:6px; padding:7px 14px;"
             " font-weight:600; }"
-            "QPushButton#assemblePrimary:hover { background:#8d73ff; }")
+            "QPushButton#assemblePrimary:hover { background:#8d73ff; }"
+            "QTabBar#workspaceTabs::tab { color:#8d8da6; background:transparent;"
+            " padding:7px 13px; margin-right:2px; border-radius:6px; }"
+            "QTabBar#workspaceTabs::tab:selected { color:#ffffff;"
+            " background:#241d3d; }"
+            "QTabBar#workspaceTabs::tab:hover { color:#d8d8e6; }")
 
         # ---------- top bar ----------
         header = QHBoxLayout()
@@ -2744,16 +2765,33 @@ class TimelineEditorView(QWidget):
         title.setObjectName("assembleTitle")
         title.setMinimumHeight(22)
         header.addWidget(title)
-        subtitle = QLabel("Sequence 01  --  Edit, refine, export")
-        subtitle.setObjectName("assembleHint")
+        self.workspace_tabs = QTabBar()
+        self.workspace_tabs.setDrawBase(False)
+        self.workspace_tabs.setExpanding(False)
+        for name in ("Edit", "Color", "Audio", "Delivery"):
+            self.workspace_tabs.addTab(name)
+        self.workspace_tabs.setObjectName("workspaceTabs")
+        self.workspace_tabs.setToolTip(
+            "Workspace layout: Edit, Color, Audio, Delivery")
+        self.workspace_tabs.currentChanged.connect(self.apply_workspace)
+        for index, key in enumerate(
+                ("Ctrl+Alt+1", "Ctrl+Alt+2", "Ctrl+Alt+3", "Ctrl+Alt+4")):
+            QShortcut(
+                QKeySequence(key), self, context=Qt.WidgetWithChildrenShortcut,
+                activated=lambda i=index: self.workspace_tabs.setCurrentIndex(i))
         header.addSpacing(12)
-        header.addWidget(subtitle)
-        self.lbl_format = QLabel("1080 -- 1920  --  30 fps")
+        header.addWidget(self.workspace_tabs)
+        self.lbl_format = QLabel("1080 x 1920 | 30 fps")
         self.lbl_format.setObjectName("formatBadge")
         self.lbl_format.setToolTip("Project resolution and frame rate")
         header.addSpacing(10)
         header.addWidget(self.lbl_format)
         header.addStretch()
+        self.btn_focus = QPushButton("Focus")
+        self.btn_focus.setCheckable(True)
+        self.btn_focus.setToolTip("Focus the Program Monitor; hide side panels and timeline")
+        self.btn_focus.toggled.connect(self.toggle_focus_monitor)
+        header.addWidget(self.btn_focus)
         help_btn = QPushButton("?")
         help_btn.setFixedWidth(32)
         help_btn.setIcon(icon("help", "#d8d8e6", 15))
@@ -2892,6 +2930,7 @@ class TimelineEditorView(QWidget):
         library_row.addWidget(transitions_btn)
         ll.addLayout(library_row)
         upper.addWidget(left)
+        self.library_panel = left
 
         center = QFrame()
         center.setObjectName("assemblePanel")
@@ -2919,6 +2958,9 @@ class TimelineEditorView(QWidget):
             "and transitions")
         self.btn_composite.clicked.connect(self.build_composite_preview)
         monitor_row.addWidget(self.btn_composite)
+        self.lbl_aspect = QLabel("9:16")
+        self.lbl_aspect.setObjectName("formatBadge")
+        monitor_row.addWidget(self.lbl_aspect)
         self.lbl_monitor = QLabel("Fit")
         self.lbl_monitor.setObjectName("assembleHint")
         monitor_row.addWidget(self.lbl_monitor)
@@ -2927,7 +2969,8 @@ class TimelineEditorView(QWidget):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
-            "background:#05050a; color:#777; border-radius:6px;")
+            "background:#05050a; color:#777; border:1px solid #24243a;"
+            " border-radius:4px;")
         self.preview.installEventFilter(self)
         self.safe_overlay = SafeAreaOverlay(self.preview)
         self.safe_overlay.setGeometry(self.preview.rect())
@@ -2942,30 +2985,47 @@ class TimelineEditorView(QWidget):
         self._scope_timer.timeout.connect(self.update_scopes)
         cl.addWidget(self.preview, 1)
         transport = QHBoxLayout()
+        go_start = QPushButton("|<")
+        go_start.setFixedWidth(34)
+        go_start.setToolTip("Go to sequence start (Home)")
+        go_start.clicked.connect(self.go_start)
+        transport.addWidget(go_start)
+        prev_frame = QPushButton("<")
+        prev_frame.setFixedWidth(30)
+        prev_frame.setToolTip("Previous frame (,)")
+        prev_frame.clicked.connect(lambda: self.step_frame(-1))
+        transport.addWidget(prev_frame)
         self.btn_play = QPushButton("Play")
         self.btn_play.setIcon(icon("play", "#d8d8e6", 15))
         self.btn_play.setToolTip("Play or pause the sequence (Space)")
         self.btn_play.clicked.connect(self.toggle_playback)
         transport.addWidget(self.btn_play)
-        for label, slot, tip in (
-            ("Prev", lambda: self.step_frame(-1), "Previous frame (,)"),
-            ("Next", lambda: self.step_frame(1), "Next frame (.)"),
-        ):
-            button = QPushButton(label)
-            button.setToolTip(tip)
-            button.clicked.connect(slot)
-            transport.addWidget(button)
+        next_frame = QPushButton(">")
+        next_frame.setFixedWidth(30)
+        next_frame.setToolTip("Next frame (.)")
+        next_frame.clicked.connect(lambda: self.step_frame(1))
+        transport.addWidget(next_frame)
+        go_end = QPushButton(">|")
+        go_end.setFixedWidth(34)
+        go_end.setToolTip("Go to sequence end (End)")
+        go_end.clicked.connect(self.go_end)
+        transport.addWidget(go_end)
+        stop = QPushButton("Stop")
+        stop.setToolTip("Stop playback without moving the playhead")
+        stop.clicked.connect(self.transport_stop)
+        transport.addWidget(stop)
         self.btn_audition = QPushButton("Audition")
         self.btn_audition.setToolTip("Audition the selected clip's narration")
         self.btn_audition.clicked.connect(self.toggle_audition)
         transport.addWidget(self.btn_audition)
         transport.addStretch()
-        self.lbl_time = QLabel("00:00.000")
+        self.lbl_time = QLabel("00:00:00:00")
         self.lbl_time.setStyleSheet(
             "font-family:Consolas,monospace; font-weight:600; color:#c9c9dc;")
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
+        self.monitor_panel = center
 
         right = QFrame()
         right.setObjectName("assemblePanel")
@@ -3315,8 +3375,13 @@ class TimelineEditorView(QWidget):
         inspector_scroll.setWidget(inspector_body)
         right_outer.addWidget(inspector_scroll)
         upper.addWidget(right)
-        upper.setSizes([260, 740, 300])
-        layout.addWidget(upper, 1)
+        self.inspector_panel = right
+        self.upper_splitter = upper
+        upper.setSizes([270, 900, 300])
+        upper.setStretchFactor(0, 0)
+        upper.setStretchFactor(1, 1)
+        upper.setStretchFactor(2, 0)
+        layout.addWidget(upper, 3)
 
         # ---------- timeline ----------
         timeline_panel = QFrame()
@@ -3374,6 +3439,26 @@ class TimelineEditorView(QWidget):
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
         tl_header.addSpacing(8)
+        self.btn_snap = QPushButton("Snap")
+        self.btn_snap.setCheckable(True)
+        self.btn_snap.setChecked(True)
+        self.btn_snap.setToolTip("Snap edits to clip edges, markers and playhead")
+        self.btn_snap.toggled.connect(self.set_snap)
+        tl_header.addWidget(self.btn_snap)
+        self.btn_fit = QPushButton("Fit")
+        self.btn_fit.setToolTip("Fit the whole sequence in the timeline")
+        self.btn_fit.clicked.connect(self.fit_timeline)
+        tl_header.addWidget(self.btn_fit)
+        zoom_out = QPushButton("-")
+        zoom_out.setFixedWidth(26)
+        zoom_out.setToolTip("Zoom out")
+        zoom_out.clicked.connect(lambda: self.zoom.setValue(self.zoom.value() - 15))
+        tl_header.addWidget(zoom_out)
+        zoom_in = QPushButton("+")
+        zoom_in.setFixedWidth(26)
+        zoom_in.setToolTip("Zoom in")
+        zoom_in.clicked.connect(lambda: self.zoom.setValue(self.zoom.value() + 15))
+        tl_header.addWidget(zoom_in)
         tl_header.addWidget(QLabel("Zoom"))
         self.zoom = QSlider(Qt.Horizontal)
         self.zoom.setRange(40, 220)
@@ -3405,6 +3490,8 @@ class TimelineEditorView(QWidget):
             ("Ctrl+D", self.duplicate_clip),
             ("Ctrl+A", self.select_all_clips),
             ("M", self.add_marker),
+            ("Home", self.go_start),
+            ("End", self.go_end),
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
@@ -3420,6 +3507,7 @@ class TimelineEditorView(QWidget):
         scroll.verticalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())
         tl.addWidget(scroll, 1)
+        self.timeline_frame = timeline_panel
         layout.addWidget(timeline_panel, 3)
 
         footer = QHBoxLayout()
@@ -3428,12 +3516,12 @@ class TimelineEditorView(QWidget):
         footer.addWidget(self.lbl_status_msg)
         footer.addSpacing(18)
         shortcuts = QLabel(
-            "Space Play   |   J/K/L Reverse-Stop-Forward   |   S Split   |   "
-            "Del Delete   |   Shift+Del Ripple   |   Drag edges to trim")
+            "Space Play | J/K/L Shuttle | S Split | Del Delete | "
+            "Shift+Del Ripple | Ctrl+Alt+1-4 Workspaces | F1 Help")
         shortcuts.setObjectName("assembleHint")
         footer.addWidget(shortcuts)
         footer.addStretch()
-        self.lbl_sequence_status = QLabel("0 clips  --  00:00.000  --  30 fps")
+        self.lbl_sequence_status = QLabel("0 clips | 00:00:00:00 | 30 fps")
         self.lbl_sequence_status.setObjectName("assembleHint")
         footer.addWidget(self.lbl_sequence_status)
         layout.addLayout(footer)
@@ -3473,10 +3561,21 @@ class TimelineEditorView(QWidget):
         width = int(project.settings.get("width", 1080))
         height = int(project.settings.get("height", 1920))
         fps = int(project.settings.get("fps", 30) or 30)
-        self.lbl_format.setText(f"{width} -- {height}  --  {fps} fps")
+        self.lbl_format.setText(f"{width} x {height} | {fps} fps")
+        self.lbl_aspect.setText(
+            "9:16" if height > width else ("16:9" if width > height else "1:1"))
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
         self._refresh_inspector()
+        saved_name = str(project.settings.get("assemble_workspace", "Edit"))
+        saved_workspace = next(
+            (index for index in range(self.workspace_tabs.count())
+             if self.workspace_tabs.tabText(index) == saved_name), 0)
+        if saved_workspace > 0:
+            self.workspace_tabs.blockSignals(True)
+            self.workspace_tabs.setCurrentIndex(saved_workspace)
+            self.workspace_tabs.blockSignals(False)
+            self.apply_workspace(saved_workspace)
         self._load_timeline_thumbnails()
         self.refresh_preview()
         offline = missing_files(self.timeline)
@@ -3746,8 +3845,8 @@ class TimelineEditorView(QWidget):
             fps = int(self.project.settings.get("fps", 30) or 30) \
                 if self.project else 30
             self.lbl_sequence_status.setText(
-                f"{len(self.timeline.clips)} clips  --  "
-                f"{self._format(self.timeline.duration)}  --  {fps} fps")
+                f"{len(self.timeline.clips)} clips | "
+                f"{self._format(self.timeline.duration)} | {fps} fps")
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         for slider, label in getattr(self, "adjust_sliders", {}).values():
             slider.setEnabled(False)
@@ -3781,8 +3880,14 @@ class TimelineEditorView(QWidget):
             self.btn_inspector_effects.hide()
             self.btn_inspector_transition.hide()
         if clip is None:
-            self.lbl_inspector_name.setText("Nothing selected")
+            width = int(self.project.settings.get("width", 1080))
+            height = int(self.project.settings.get("height", 1920))
+            fps = int(self.project.settings.get("fps", 30) or 30)
+            self.lbl_inspector_name.setText("Sequence 01")
             self.lbl_inspector_details.setText(
+                f"{width} x {height} | {fps} fps\n"
+                f"Duration {self._format(self.timeline.duration)} | "
+                f"{len(self.timeline.clips)} clips\n\n"
                 "Select a clip to edit effects, transitions and keyframes.")
             return
         self.btn_inspector_effects.setVisible(clip.role == "video")
@@ -3881,8 +3986,8 @@ class TimelineEditorView(QWidget):
         keys = (len(clip.volume_keyframes) + len(clip.opacity_keyframes)
                 + len(clip.position_keyframes) + len(clip.scale_keyframes))
         self.lbl_inspector_details.setText(
-            f"{role}  --  Track {clip.track}\n"
-            f"Start {self._format(clip.start)}  --  Duration {clip.duration:.2f}s\n"
+            f"{role} | Track {clip.track}\n"
+            f"Start {self._format(clip.start)} | Duration {clip.duration:.2f}s\n"
             f"Keyframes: {keys}")
 
     def on_selected(self, clip):
@@ -3897,8 +4002,74 @@ class TimelineEditorView(QWidget):
         self.canvas.set_zoom(value)
         self.canvas._sync_thumbnail_labels()
 
+    def set_snap(self, enabled):
+        self.canvas.snap_enabled = bool(enabled)
+        self.canvas.update()
+
+    def fit_timeline(self):
+        duration = max(0.5, float(self.timeline.duration))
+        available = max(200.0, self.canvas.width() - LEFT_GUTTER - 24)
+        value = int((available / (duration * PPS)) * 100)
+        self.zoom.setValue(max(40, min(220, value)))
+
+    def apply_workspace(self, index):
+        if getattr(self, "_focus_mode", False):
+            self.btn_focus.setChecked(False)
+        name = self.workspace_tabs.tabText(index)
+        self._workspace = name
+        if self.project is not None:
+            self.project.settings["assemble_workspace"] = name
+        if name == "Color":
+            self.library_panel.hide()
+            self.inspector_panel.show()
+            self.timeline_frame.show()
+            self.upper_splitter.setSizes([0, 1200, 320])
+            self.btn_scopes.setChecked(True)
+            self.inspector_tabs.setCurrentIndex(0)
+        elif name == "Audio":
+            self.library_panel.hide()
+            self.inspector_panel.show()
+            self.timeline_frame.show()
+            self.upper_splitter.setSizes([0, 760, 320])
+            self.inspector_tabs.setCurrentIndex(0)
+        elif name == "Delivery":
+            self.library_panel.hide()
+            self.inspector_panel.show()
+            self.timeline_frame.show()
+            self.upper_splitter.setSizes([0, 900, 320])
+            self.inspector_tabs.setCurrentIndex(3)
+        else:
+            self.library_panel.show()
+            self.inspector_panel.show()
+            self.timeline_frame.show()
+            self.upper_splitter.setSizes([270, 900, 300])
+        self.lbl_status_msg.setText(f"{name} workspace")
+
+    def toggle_focus_monitor(self, checked):
+        self._focus_mode = bool(checked)
+        if checked:
+            self.library_panel.hide()
+            self.inspector_panel.hide()
+            self.timeline_frame.hide()
+            self.upper_splitter.setSizes([0, 1400, 0])
+            self.btn_focus.setText("Exit Focus")
+        else:
+            self.library_panel.show()
+            self.inspector_panel.show()
+            self.timeline_frame.show()
+            self.upper_splitter.setSizes([270, 900, 300])
+            self.btn_focus.setText("Focus")
+
     def _format(self, seconds):
-        return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
+        fps = max(1, int(self.project.settings.get("fps", 30) or 30)
+                  if self.project else 30)
+        total_frames = max(0, int(round(float(seconds) * fps)))
+        frames = total_frames % fps
+        total_seconds = total_frames // fps
+        hours = total_seconds // 3600
+        minutes = (total_seconds % 3600) // 60
+        secs = total_seconds % 60
+        return f"{hours:02d}:{minutes:02d}:{secs:02d}:{frames:02d}"
 
     def on_track_state(self):
         self._touch()
@@ -4862,6 +5033,23 @@ class TimelineEditorView(QWidget):
         if self.is_playing:
             self._stop_playback()
         self.lbl_status_msg.setText("Playback stopped")
+
+    def go_start(self):
+        self._stop_playback()
+        self.canvas.playhead = 0.0
+        self.on_playhead(0.0)
+        self.canvas.update()
+
+    def go_end(self):
+        self._stop_playback()
+        self.canvas.playhead = self.timeline.duration
+        self.on_playhead(self.canvas.playhead)
+        self.canvas.update()
+
+    def transport_stop(self):
+        self._stop_playback()
+        self.canvas.update()
+        self.lbl_status_msg.setText("Stopped")
 
     def transport_play(self):
         if not self.is_playing:

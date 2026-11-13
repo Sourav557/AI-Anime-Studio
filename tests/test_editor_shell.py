@@ -60,6 +60,9 @@ def test_pipeline_and_activity_can_be_hidden_and_restored(editor, qapp):
     assert editor.stage_rail.isVisible()
     assert not editor.pipeline_handle.isVisible()
 
+    assert not editor.activity_panel.isVisible()
+    editor.activity_handle.click()
+    qapp.processEvents()
     assert editor.activity_panel.isVisible()
     editor.activity_panel.btn_collapse.click()
     qapp.processEvents()
@@ -83,6 +86,7 @@ def test_pipeline_and_activity_can_be_hidden_and_restored(editor, qapp):
 
 
 def test_asset_board_focus_collapses_activity(editor, qapp):
+    editor._set_activity_visible(True)
     editor.switch_tab(0)
     editor.switch_ingest_subview(1)
     qapp.processEvents()
@@ -112,11 +116,24 @@ def test_theme_and_activity_actions(editor):
     editor.handle_menu_action("view.theme")
     assert editor.current_theme == "dark"
 
-    assert editor.activity_panel.isVisible()
-    editor.handle_menu_action("view.activity")
     assert not editor.activity_panel.isVisible()
     editor.handle_menu_action("view.activity")
     assert editor.activity_panel.isVisible()
+    editor.handle_menu_action("view.activity")
+    assert not editor.activity_panel.isVisible()
+
+
+def test_workspaces_and_focus_monitor(editor):
+    editor.handle_menu_action("view.assemble")
+    view = editor.page_timeline
+    view.workspace_tabs.setCurrentIndex(1)
+    assert not view.library_panel.isVisible()
+    view.workspace_tabs.setCurrentIndex(0)
+    assert view.library_panel.isVisible()
+    view.btn_focus.setChecked(True)
+    assert not view.timeline_frame.isVisible()
+    view.btn_focus.setChecked(False)
+    assert view.timeline_frame.isVisible()
 
 
 def test_generate_and_export_actions(editor):

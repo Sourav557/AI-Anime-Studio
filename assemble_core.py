@@ -8,7 +8,10 @@ from __future__ import annotations
 
 import os
 import sys
+import traceback
 from pathlib import Path
+
+from core.crash_reporting import exception_report
 
 
 def _configure_bundled_ffmpeg():
@@ -106,7 +109,17 @@ class AssembleCoreWindow(QMainWindow):
             "components for reliable packaging.")
 
 
+def _crash_hook(exc_type, exc_value, exc_tb):
+    report = exception_report(exc_type, exc_value, exc_tb)
+    trace = "".join(
+        traceback.format_exception(exc_type, exc_value, exc_tb))
+    QMessageBox.critical(
+        None, "Anime AI Studio",
+        trace + (f"\n\nCrash report:\n{report}" if report else ""))
+
+
 def main():
+    sys.excepthook = _crash_hook
     app = QApplication(sys.argv)
     app.setApplicationName("Anime AI Studio")
     app.setOrganizationName("Anime AI Studio")

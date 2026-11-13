@@ -2,7 +2,10 @@
 from core.editor.commands import (
     DeleteClip, DuplicateClip, RippleDeleteClip, SplitClip, TrimClip, UndoStack,
 )
-from core.editor.storage import load_timeline, save_timeline
+from core.editor.storage import (
+    crashed_session, load_timeline, mark_session_clean,
+    mark_session_started, recovery_candidates, save_timeline,
+)
 from core.editor.model import Timeline, TimelineClip
 
 
@@ -97,6 +100,19 @@ def test_track_states_roundtrip(tmp_path):
     assert restored.locked_tracks == {0}
     assert restored.track_heights == {0: 64}
     assert [item["name"] for item in restored.markers] == ["Hook", "Reveal"]
+
+
+def test_recovery_candidates_and_crash_marker(tmp_path):
+    timeline = _timeline()
+    project_path = tmp_path / "project.json"
+    save_timeline(timeline, str(project_path), create_version=True)
+    candidates = recovery_candidates(str(project_path))
+    assert candidates
+    assert any(item["label"] == "Latest autosave" for item in candidates)
+    mark_session_started(str(project_path))
+    assert crashed_session(str(project_path)) is not None
+    mark_session_clean(str(project_path))
+    assert crashed_session(str(project_path)) is None
 
 
 def test_duplicate_and_autosave_roundtrip(tmp_path):

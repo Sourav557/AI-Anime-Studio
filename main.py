@@ -1,4 +1,4 @@
-﻿"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
+"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
 import copy
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
+from core.crash_reporting import exception_report
 from core.security import (
     SecretStoreError, hydrate_project_secrets, persist_project_secrets,
 )
@@ -2035,7 +2036,10 @@ class MainWindow(QMainWindow):
 
 def exception_hook(exctype, value, tb):
     msg = "".join(traceback.format_exception(exctype, value, tb))
+    report = exception_report(exctype, value, tb, str(APP_ROOT))
     print(msg, file=sys.stderr)
+    if report:
+        msg += f"\n\nCrash report written to:\n{report}"
     QMessageBox.critical(None, "Critical Error", msg)
 
 if __name__ == "__main__":

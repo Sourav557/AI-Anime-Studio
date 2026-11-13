@@ -39,7 +39,11 @@ from core.editor.commands import (
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
-from core.editor.storage import clear_autosave, load_timeline, save_timeline
+from core.editor.storage import (
+    clear_autosave, crashed_session, load_timeline, load_timeline_file,
+    mark_session_clean, mark_session_started, recovery_candidates,
+    save_timeline,
+)
 from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
@@ -2356,6 +2360,7 @@ class TimelineEditorView(QWidget):
         self._frame_cache = {}
         self._pending_frame_key = None
         self._dirty = False
+        self._autosave_count = 0
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(1000)
         self._autosave_timer.timeout.connect(self.autosave)
@@ -3105,6 +3110,23 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self._load_timeline_thumbnails()
         self.refresh_preview()
+        if self.project_path:
+            crashed = crashed_session(self.project_path)
+            mark_session_started(self.project_path)
+            if crashed:
+                self._crashed_session = crashed
+                QTimer.singleShot(600, self.offer_recovery)
+
+    def offer_recovery(self):
+        if not self.project_path or not recovery_candidates(self.project_path):
+            return
+        answer = QMessageBox.question(
+            self, "Recover project",
+            "The previous session did not close cleanly.\n\n"
+            "Restore the newest autosave?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer == QMessageBox.Yes:
+            self.restore_autosave()
 
     def _load_timeline_thumbnails(self):
         requests = []
@@ -4340,7 +4362,10 @@ class TimelineEditorView(QWidget):
     def autosave(self):
         if self._dirty and self.project_path and self.timeline.clips:
             try:
-                save_timeline(self.timeline, self.project_path)
+                self._autosave_count += 1
+                save_timeline(
+                    self.timeline, self.project_path,
+                    create_version=self._autosave_count % 30 == 0)
                 self._dirty = False
             except Exception:
                 pass
@@ -4348,15 +4373,31 @@ class TimelineEditorView(QWidget):
     def restore_autosave(self):
         if not self.project_path:
             return
-        timeline = load_timeline(self.project_path)
-        if timeline is None:
+        candidates = recovery_candidates(self.project_path)
+        if not candidates:
             QMessageBox.information(self, "Restore", "No autosave found.")
+            return
+        labels = [
+            f"{item['label']}  -  "
+            f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(item['mtime']))}"
+            for item in candidates
+        ]
+        chosen, ok = QInputDialog.getItem(
+            self, "Restore autosave", "Recovery point:", labels, 0, False)
+        if not ok:
+            return
+        item = candidates[labels.index(chosen)]
+        try:
+            timeline = load_timeline_file(item["path"])
+        except Exception as exc:
+            QMessageBox.critical(self, "Restore", str(exc))
             return
         self.timeline = timeline
         self._dirty = False
         self.canvas.set_timeline(timeline)
         self._segments_fingerprint = None
         self.refresh_preview()
+        self.lbl_status_msg.setText("Autosave restored")
 
     def add_caption(self):
         text, ok = QInputDialog.getMultiLineText(
@@ -4750,6 +4791,14 @@ class TimelineEditorView(QWidget):
     def closeEvent(self, event):
         if hasattr(self, "_scope_timer"):
             self._scope_timer.stop()
+        if self.project_path:
+            try:
+                if self._dirty and self.timeline.clips:
+                    save_timeline(self.timeline, self.project_path,
+                                  create_version=True)
+                mark_session_clean(self.project_path)
+            except Exception:
+                pass
         self.timer.stop()
         self._stop_playback()
         self._stop_audition()

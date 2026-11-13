@@ -3225,6 +3225,7 @@ class TimelineEditorView(QWidget):
         self._overlay_images = {}
         self._peak_cache = {}
         self._meter_values = {}
+        self._preview_timeline_cache = None
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -4255,6 +4256,7 @@ class TimelineEditorView(QWidget):
         if project_path:
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)
+        self._preview_timeline_cache = None
         self._initialize_sequences(project)
         self._preview_dirty = True
         if self._preview_video and os.path.exists(self._preview_video):
@@ -4856,6 +4858,8 @@ class TimelineEditorView(QWidget):
                 "quality_preset": self.project.settings.get(
                     "quality_preset", "Standard (1080p)"),
                 "encoder": self.project.settings.get("encoder", "libx264"),
+                "export_presets": dict(
+                    self.project.settings.get("export_presets", {})),
             }}
         if self.project is not None:
             self.project.settings["sequences"] = self.sequence_store
@@ -4876,6 +4880,8 @@ class TimelineEditorView(QWidget):
             "quality_preset", "Standard (1080p)")
         self.project.settings["encoder"] = settings.get(
             "encoder", "libx264")
+        self.project.settings["export_presets"] = dict(
+            settings.get("export_presets", {}))
         width = self.project.settings["width"]
         height = self.project.settings["height"]
         fps = self.project.settings["fps"]
@@ -4927,6 +4933,8 @@ class TimelineEditorView(QWidget):
             "quality_preset": project.settings.get(
                 "quality_preset", "Standard (1080p)"),
             "encoder": project.settings.get("encoder", "libx264"),
+            "export_presets": dict(
+                project.settings.get("export_presets", {})),
         }
         for data in self.sequence_store.values():
             data.setdefault("settings", dict(defaults))
@@ -4942,6 +4950,7 @@ class TimelineEditorView(QWidget):
 
     def _load_sequence(self, sequence_id):
         self.active_sequence_id = sequence_id
+        self._preview_timeline_cache = None
         data = self.sequence_store[sequence_id].get("timeline", {})
         self.timeline = Timeline.from_dict(data)
         self.timeline.name = self.sequence_store[sequence_id].get(
@@ -5001,6 +5010,8 @@ class TimelineEditorView(QWidget):
                 "quality_preset": self.project.settings.get(
                     "quality_preset", "Standard (1080p)"),
                 "encoder": self.project.settings.get("encoder", "libx264"),
+                "export_presets": dict(
+                    self.project.settings.get("export_presets", {})),
             }}
         self._refresh_sequence_tabs()
         self._load_sequence(sequence_id)
@@ -6473,6 +6484,7 @@ class TimelineEditorView(QWidget):
                  if clip.source_path})
         if hasattr(self, "caption_list"):
             self.refresh_caption_list()
+        self._preview_timeline_cache = None
         if self.sequence_store:
             self._store_active_sequence()
 
@@ -6832,6 +6844,7 @@ class TimelineEditorView(QWidget):
         if dialog.exec() != QDialog.Accepted:
             return
         self.project.settings["export_presets"] = dialog.presets
+        self._store_active_sequence()
         output = dialog.output_path()
         if not output:
             return
@@ -7095,7 +7108,8 @@ class TimelineEditorView(QWidget):
             return
         self.btn_play.setText("Preparing-----")
         self.btn_play.setEnabled(False)
-        worker = PreviewAudioWorker(self.timeline, start, end, self)
+        worker = PreviewAudioWorker(
+            self.preview_timeline(), start, end, self)
         worker.ready.connect(self._preview_audio_ready)
         worker.failed.connect(self._preview_audio_failed)
         worker.finished.connect(worker.deleteLater)
@@ -7257,10 +7271,15 @@ class TimelineEditorView(QWidget):
         self.prefetch_playback()
 
     def preview_timeline(self):
+        if self._preview_timeline_cache is not None:
+            return self._preview_timeline_cache
         if any(clip.media_type == "sequence" and clip.sequence_id
                for clip in self.timeline.clips):
             from core.editor.render import flatten_sequences
-            return flatten_sequences(self.timeline, self.sequence_map())
+            self._preview_timeline_cache = flatten_sequences(
+                self.timeline, self.sequence_map())
+            return self._preview_timeline_cache
+        self._preview_timeline_cache = self.timeline
         return self.timeline
 
     def _current_video_clip(self):
@@ -7337,11 +7356,12 @@ class TimelineEditorView(QWidget):
             self.preview.size(), Qt.KeepAspectRatio,
             Qt.SmoothTransformation))
 
-    def _compose_stream_frame(self, image, seconds):
-        overlays = [clip for clip in self.timeline.clips
+    def _compose_stream_frame(self, image, seconds, timeline=None):
+        timeline = timeline or self.preview_timeline()
+        overlays = [clip for clip in timeline.clips
                     if clip.role == "video" and clip.track == 1
                     and clip.start <= seconds <= clip.end]
-        captions = [clip for clip in self.timeline.clips
+        captions = [clip for clip in timeline.clips
                     if clip.role == "caption"
                     and clip.start <= seconds <= clip.end]
         if not overlays and not captions:

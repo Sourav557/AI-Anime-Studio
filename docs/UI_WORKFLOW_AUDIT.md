@@ -59,8 +59,8 @@ Nested sequence clips with Open Nested Sequence tab switching
 Sequence Settings with per-sequence format, quality and encoder presets
 Hierarchical bins with rename, move, delete and child-bin creation
 Drag media onto the hierarchical bin tree to assign it
-Nested clips show a child thumbnail, NESTED monitor badge and live child frames
-Named export presets with save/delete and apply in the Export dialog
+Nested clips show live child frames, child audio preview, and merged child overlays/captions
+Sequence-local named export presets with save/delete/apply
 ```
 
 Source Monitor:
@@ -121,7 +121,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 
 ```text
 Clip roles and color labels
-Nested preview with audio and composite overlays
+Fully composited nested preview during video playback
 ```
 
 ### P1 — Depth

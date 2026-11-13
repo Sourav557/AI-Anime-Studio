@@ -51,12 +51,16 @@ def test_per_sequence_output_settings():
     view.add_sequence()
     view.sequence_store[view.active_sequence_id]["settings"] = {
         "width": 1920, "height": 1080, "fps": 30, "crossfade": 0.5,
-        "quality_preset": "High (CRF 18)", "encoder": "h264_nvenc"}
+        "quality_preset": "High (CRF 18)", "encoder": "h264_nvenc",
+        "export_presets": {"Fast": {"width": 720, "height": 1280,
+                                    "fps": 24, "quality_preset": "Draft",
+                                    "encoder": "libx264"}}}
     view._load_sequence(view.active_sequence_id)
     assert view.project.settings["width"] == 1920
     assert view.project.settings["fps"] == 30
     assert view.project.settings["quality_preset"] == "High (CRF 18)"
     assert view.project.settings["encoder"] == "h264_nvenc"
+    assert "Fast" in view.project.settings["export_presets"]
     view.sequence_tabs.setCurrentIndex(0)
     assert view.project.settings["width"] == 320
     view.close()
@@ -78,6 +82,7 @@ def test_nested_preview_timeline_uses_child_clips():
     view.timeline.add(TimelineClip(
         "", start=0, duration=2, track=0, media_type="sequence",
         role="video", sequence_id=child_id))
+    view._touch()
     preview = view.preview_timeline()
     assert any(clip.source_path.endswith("app_running.png")
                for clip in preview.clips)

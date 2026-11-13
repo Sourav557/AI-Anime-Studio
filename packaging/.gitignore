@@ -1,5 +1,3 @@
-packaging/tools/
-packaging/keys/
-packaging/*.log
-build/
-dist/
+tools/
+keys/
+*.log

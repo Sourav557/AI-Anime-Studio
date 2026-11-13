@@ -25,3 +25,4 @@ qa_*.mp3
 benchmarks/media/
 logs/training/
 
+.venv-clean/

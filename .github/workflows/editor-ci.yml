@@ -23,7 +23,7 @@ jobs:
           python -m pip install -r requirements-build.txt
       - name: Editor tests
         run: |
-          python -m pytest -q tests/test_editor_model.py tests/test_editor_render.py tests/test_editor_golden.py tests/test_editor_shell.py tests/test_crash_reporting.py tests/test_editor_performance.py tests/test_editor_relink.py
+          python -m pytest -q tests/test_editor_model.py tests/test_editor_render.py tests/test_editor_golden.py tests/test_crash_reporting.py tests/test_editor_performance.py tests/test_editor_relink.py
       - name: Build core executable
         run: python -m PyInstaller --noconfirm --clean packaging\assemble_core.spec
       - name: Hash artifact
@@ -37,3 +37,21 @@ jobs:
           name: AnimeAIStudioAssembleCore
           path: dist\AnimeAIStudioAssembleCore
           retention-days: 7
+
+  full-app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Install full dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pytest==8.3.4
+      - name: Full app shell tests
+        run: python -m pytest -q tests/test_editor_shell.py

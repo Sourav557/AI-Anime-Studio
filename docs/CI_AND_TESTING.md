@@ -50,12 +50,33 @@ Budgets and measured values are documented in:
 
 [PERFORMANCE_BUDGETS.md](PERFORMANCE_BUDGETS.md)
 
+## Clean-environment result
+
+A fresh non-Conda Python 3.11 environment was created with `uv`:
+
+```text
+.venv-clean
+```
+
+Pinned dependencies installed successfully. The editor-only gate passed:
+
+```text
+20 passed
+```
+
+The core executable also built successfully from that environment, was signed,
+installed, and launched.
+
+Shell tests require the full AI app dependencies; they are in a separate CI job.
+
 ## Current local evidence
 
 ```text
-CI-equivalent suite: 32 passed
-Golden-frame test:    1 passed
-Performance tests:    2 passed
+Editor gate:          20 passed in clean venv
+Local full gate:      32 passed
+Core clean build:     succeeded
+Signed Setup install: succeeded
+Launch smoke test:    responsive
 PowerShell syntax:    valid
 CI YAML:              valid
 ```

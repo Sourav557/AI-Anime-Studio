@@ -364,7 +364,7 @@ Still open:
 ```text
 True continuous decoder (prefetch is a stopgap)
 Export queue with true pause/resume (cancel/resume-by-cache exists)
-CI execution on a hosted runner (workflow added, not run here)
+Hosted CI execution (workflow added; clean local env verified)
 Motion tracking
 Synchronized multicam
 Color management/LUTs

@@ -33,7 +33,8 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSlider, QSpinBox, QStyle, QStyledItemDelegate,
+    QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
+    QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
     QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
@@ -1001,6 +1002,205 @@ class AssembleHelpDialog(QDialog):
                 is_header or query not in item.text().lower()))
 
 
+class MulticamViewerDialog(QDialog):
+    """Pick an angle from a thumbnail grid; the caller cuts at the playhead."""
+
+    def __init__(self, paths, start, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Multicam Viewer")
+        self.resize(720, 500)
+        self.paths = list(paths)
+        self.selected_index = -1
+        self._workers = []
+        layout = QVBoxLayout(self)
+        title = QLabel("Choose an angle")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+        grid = QGridLayout()
+        for index, path in enumerate(self.paths):
+            card = QFrame()
+            card.setObjectName("panelCard")
+            card_layout = QVBoxLayout(card)
+            preview = QLabel("Loading...")
+            preview.setAlignment(Qt.AlignCenter)
+            preview.setMinimumSize(300, 150)
+            preview.setStyleSheet(
+                "background:#05050a; border:1px solid #24243a;"
+                " border-radius:4px; color:#777;")
+            button = QPushButton(f"Angle {index + 1}")
+            button.clicked.connect(
+                lambda checked=False, i=index: self._choose(i))
+            card_layout.addWidget(preview)
+            card_layout.addWidget(button)
+            grid.addWidget(card, index // 2, index % 2)
+            worker = FrameExtractor(path, start, self)
+            worker.ready.connect(
+                lambda frame_path, _seconds, label=preview:
+                self._thumb_ready(label, frame_path))
+            worker.finished.connect(worker.deleteLater)
+            self._workers.append(worker)
+            worker.start()
+        layout.addLayout(grid)
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        layout.addWidget(close, 0, Qt.AlignRight)
+
+    def _thumb_ready(self, label, path):
+        pixmap = QPixmap(path)
+        if not pixmap.isNull():
+            label.setPixmap(pixmap.scaled(
+                label.size(), Qt.KeepAspectRatio,
+                Qt.SmoothTransformation))
+
+    def _choose(self, index):
+        self.selected_index = index
+        self.accept()
+
+
+class SourceMonitorDialog(QDialog):
+    """Scrub a source and choose insert or overwrite at the playhead."""
+
+    def __init__(self, path, project_settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Source Monitor")
+        self.resize(760, 620)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#d8d8e6; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }"
+            "QPushButton#assemblePrimary { background:#7c5cff;"
+            " border:none; color:#ffffff; }"
+            "QSlider::groove:horizontal { height:4px; background:#24243a;"
+            " border-radius:2px; }"
+            "QSlider::handle:horizontal { width:12px; margin:-5px 0;"
+            " background:#9b82ff; border-radius:6px; }")
+        self.path = path
+        self.mode = "insert"
+        try:
+            self.duration = max(
+                0.1, float(probe(path).get("duration", 0.0) or 0.0))
+        except Exception:
+            self.duration = 5.0
+        self._frame_timer = QTimer(self)
+        self._frame_timer.setSingleShot(True)
+        self._frame_timer.setInterval(120)
+        self._frame_timer.timeout.connect(self._request_frame)
+        self._generation = 0
+        self._worker = None
+        self._temp_frame = None
+        layout = QVBoxLayout(self)
+        header = QHBoxLayout()
+        name = QLabel(os.path.basename(path))
+        name.setStyleSheet("font-size:14px; font-weight:700; color:#f2f2f8;")
+        header.addWidget(name)
+        header.addStretch()
+        header.addWidget(QLabel(
+            f"{int(project_settings.get('width', 1080))} x "
+            f"{int(project_settings.get('height', 1920))}"))
+        layout.addLayout(header)
+        self.preview = QLabel("Loading source...")
+        self.preview.setAlignment(Qt.AlignCenter)
+        self.preview.setMinimumHeight(360)
+        self.preview.setStyleSheet(
+            "background:#05050a; color:#888; border:1px solid #24243a;"
+            " border-radius:4px;")
+        layout.addWidget(self.preview, 1)
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, int(self.duration * 1000))
+        self.slider.valueChanged.connect(self._scrub)
+        layout.addWidget(self.slider)
+        self.time_label = QLabel("00:00:00:00")
+        self.time_label.setAlignment(Qt.AlignRight)
+        self.time_label.setStyleSheet(
+            "font-family:Consolas,monospace; color:#c9c9dc;")
+        layout.addWidget(self.time_label)
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        insert = QPushButton("Insert at Playhead")
+        insert.setObjectName("assemblePrimary")
+        insert.clicked.connect(lambda: self._finish("insert"))
+        overwrite = QPushButton("Overwrite at Playhead")
+        overwrite.clicked.connect(lambda: self._finish("overwrite"))
+        cancel = QPushButton("Close")
+        cancel.clicked.connect(self.reject)
+        buttons.addWidget(insert)
+        buttons.addWidget(overwrite)
+        buttons.addWidget(cancel)
+        layout.addLayout(buttons)
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            pixmap = QPixmap(path)
+            if not pixmap.isNull():
+                self.preview.setPixmap(pixmap.scaled(
+                    self.preview.size(), Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+        else:
+            QTimer.singleShot(0, self._request_frame)
+
+    def _scrub(self, value):
+        self.time_label.setText(self._timecode(value / 1000.0))
+        self._frame_timer.start()
+
+    def _timecode(self, seconds):
+        fps = 30
+        frames = int(round(seconds * fps))
+        return (f"{frames // (fps * 3600):02d}:"
+                f"{(frames // (fps * 60)) % 60:02d}:"
+                f"{(frames // fps) % 60:02d}:{frames % fps:02d}")
+
+    def _request_frame(self):
+        self._generation += 1
+        generation = self._generation
+        worker = FrameExtractor(
+            self.path, self.slider.value() / 1000.0, self)
+        worker.ready.connect(
+            lambda frame_path, _seconds, gen=generation:
+            self._frame_ready(frame_path, gen))
+        worker.failed.connect(
+            lambda message, gen=generation:
+            self._frame_failed(message, gen))
+        worker.finished.connect(worker.deleteLater)
+        self._worker = worker
+        worker.start()
+
+    def _frame_ready(self, frame_path, generation):
+        if generation != self._generation:
+            return
+        pixmap = QPixmap(frame_path)
+        if not pixmap.isNull():
+            self.preview.setPixmap(pixmap.scaled(
+                self.preview.size(), Qt.KeepAspectRatio,
+                Qt.SmoothTransformation))
+        if (frame_path != self.path and self._temp_frame
+                and self._temp_frame != frame_path):
+            try:
+                os.remove(self._temp_frame)
+            except OSError:
+                pass
+        if frame_path != self.path:
+            self._temp_frame = frame_path
+
+    def _frame_failed(self, message, generation):
+        if generation == self._generation:
+            self.preview.setText(f"Source preview unavailable\n{message}")
+
+    def _finish(self, mode):
+        self.mode = mode
+        self.accept()
+
+    def closeEvent(self, event):
+        if self._worker is not None:
+            self._worker.requestInterruption()
+            self._worker.wait(500)
+        if self._temp_frame:
+            try:
+                os.remove(self._temp_frame)
+            except OSError:
+                pass
+        super().closeEvent(event)
+
+
 class ExportDialog(QDialog):
     RESOLUTIONS = {
         "Vertical 1080 -- 1920": (1080, 1920),
@@ -1411,6 +1611,7 @@ class MediaBin(QListWidget):
         self.setSpacing(4)
         self.filter_kind = "all"
         self.search_text = ""
+        self.used_paths = set()
 
     @staticmethod
     def _category(path: str) -> str:
@@ -1425,9 +1626,12 @@ class MediaBin(QListWidget):
         query = self.search_text.lower()
         for index in range(self.count()):
             item = self.item(index)
-            visible = (self.filter_kind == "all"
-                       or self._category(item.data(Qt.UserRole))
-                       == self.filter_kind)
+            if self.filter_kind == "unused":
+                visible = item.data(Qt.UserRole) not in self.used_paths
+            else:
+                visible = (self.filter_kind == "all"
+                           or self._category(item.data(Qt.UserRole))
+                           == self.filter_kind)
             if query:
                 visible = visible and query in item.text().lower()
             item.setHidden(not visible)
@@ -1435,6 +1639,11 @@ class MediaBin(QListWidget):
     def set_filter(self, kind: str):
         self.filter_kind = kind
         self._apply_visibility()
+
+    def set_used(self, paths):
+        self.used_paths = set(paths)
+        if self.filter_kind == "unused":
+            self._apply_visibility()
 
     def set_search(self, text: str):
         self.search_text = text
@@ -2857,7 +3066,7 @@ class TimelineEditorView(QWidget):
         self.media_search.setClearButtonEnabled(True)
         ll.addWidget(self.media_search)
         self.library_tabs = QTabBar()
-        for label in ("All", "Video", "Audio", "Images"):
+        for label in ("All", "Video", "Audio", "Images", "Unused"):
             self.library_tabs.addTab(label)
         self.library_tabs.setExpanding(False)
         self.library_tabs.setDrawBase(False)
@@ -2865,13 +3074,13 @@ class TimelineEditorView(QWidget):
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.itemDoubleClicked.connect(
-            lambda item: self.add_media_to_timeline(item.data(Qt.UserRole)))
+            lambda item: self.open_source_monitor(item.data(Qt.UserRole)))
         self.media_bin.model().rowsInserted.connect(
             lambda *_: self._update_media_empty())
         self.media_search.textChanged.connect(self.media_bin.set_search)
         self.media_search.textChanged.connect(
             lambda *_: self._update_media_empty())
-        filters = ("all", "video", "audio", "images")
+        filters = ("all", "video", "audio", "images", "unused")
         self.library_tabs.currentChanged.connect(
             lambda index: (self.media_bin.set_filter(filters[index]),
                            self._update_media_empty()))
@@ -2886,8 +3095,14 @@ class TimelineEditorView(QWidget):
         add_btn.clicked.connect(lambda: self.add_media_to_timeline(
             self.media_bin.currentItem().data(Qt.UserRole)
             if self.media_bin.currentItem() else ""))
+        source_btn = QPushButton("Source")
+        source_btn.setToolTip("Open the selected media in the Source Monitor")
+        source_btn.clicked.connect(lambda: self.open_source_monitor(
+            self.media_bin.currentItem().data(Qt.UserRole)
+            if self.media_bin.currentItem() else ""))
         import_row.addWidget(import_btn)
         import_row.addWidget(add_btn)
+        import_row.addWidget(source_btn)
         ll.addLayout(import_row)
         ll.addWidget(self.media_bin, 1)
         self.btn_tour = QPushButton("Take a quick tour")
@@ -3077,9 +3292,48 @@ class TimelineEditorView(QWidget):
         info_layout = QVBoxLayout(info_page)
         info_layout.setContentsMargins(0, 8, 0, 0)
         info_layout.setSpacing(6)
+        mixer_page = QWidget()
+        mixer_page.setStyleSheet("background:transparent;")
+        mixer_layout = QVBoxLayout(mixer_page)
+        mixer_layout.setContentsMargins(0, 8, 0, 0)
+        mixer_layout.setSpacing(6)
+        mixer_title = QLabel("AUDIO MIXER")
+        mixer_title.setObjectName("panelTitle")
+        mixer_layout.addWidget(mixer_title)
+        self.mixer_rows = {}
+        for key, label in (("bus_dialogue", "Dialogue"),
+                           ("bus_music", "Music"),
+                           ("bus_effects", "Effects")):
+            row = QHBoxLayout()
+            name = QLabel(label)
+            name.setFixedWidth(58)
+            name.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            slider = QSlider(Qt.Horizontal)
+            slider.setRange(0, 200)
+            slider.setValue(int(float(
+                self.project.settings.get(key, 1.0)) * 100))
+            slider.setToolTip(f"{label} bus gain")
+            meter = QProgressBar()
+            meter.setRange(0, 100)
+            meter.setValue(0)
+            meter.setTextVisible(False)
+            meter.setFixedWidth(52)
+            meter.setStyleSheet(
+                "QProgressBar { background:#11111b; border:1px solid #2a2a3d;"
+                " border-radius:3px; }"
+                "QProgressBar::chunk { background:#22d3ee; border-radius:2px; }")
+            slider.valueChanged.connect(
+                lambda value, key=key: self.apply_bus_gain(key, value))
+            row.addWidget(name)
+            row.addWidget(slider, 1)
+            row.addWidget(meter)
+            mixer_layout.addLayout(row)
+            self.mixer_rows[key] = (slider, meter)
+        mixer_layout.addStretch()
         self.inspector_tabs.addTab(edit_page, "Edit")
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")
         self.inspector_tabs.addTab(effects_page, "Effects")
+        self.inspector_tabs.addTab(mixer_page, "Mixer")
         self.inspector_tabs.addTab(info_page, "Info")
         edit_page.setMinimumHeight(430)
         motion_page.setMinimumHeight(430)
@@ -3191,6 +3445,11 @@ class TimelineEditorView(QWidget):
             "Align camera angles by waveform cross-correlation")
         self.btn_sync_angles.clicked.connect(self.sync_angles)
         angle_layout.addWidget(self.btn_sync_angles)
+        self.btn_multicam = QPushButton("Viewer")
+        self.btn_multicam.setToolTip(
+            "Open the multicam angle grid and cut at the playhead")
+        self.btn_multicam.clicked.connect(self.open_multicam_viewer)
+        angle_layout.addWidget(self.btn_multicam)
         motion_layout.addWidget(self.angle_row)
         self.angle_row.hide()
         motion_layout.addStretch()
@@ -3250,6 +3509,11 @@ class TimelineEditorView(QWidget):
         self.btn_lut_clear = QPushButton("Clear LUT")
         self.btn_lut_clear.clicked.connect(self.clear_lut)
         edit_layout.addWidget(self.btn_lut_clear)
+        self.btn_curves = QPushButton("Keyframe Curves...")
+        self.btn_curves.setToolTip(
+            "Graph editor for volume, opacity, scale and speed")
+        self.btn_curves.clicked.connect(self.edit_curve)
+        edit_layout.addWidget(self.btn_curves)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -3566,6 +3830,9 @@ class TimelineEditorView(QWidget):
             "9:16" if height > width else ("16:9" if width > height else "1:1"))
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
+        self.media_bin.set_used(
+            {clip.source_path for clip in self.timeline.clips
+             if clip.source_path})
         self._refresh_inspector()
         saved_name = str(project.settings.get("assemble_workspace", "Edit"))
         saved_workspace = next(
@@ -3994,8 +4261,34 @@ class TimelineEditorView(QWidget):
         self.selected_id = clip.id if clip else None
         self._refresh_inspector()
 
+    def apply_bus_gain(self, key, value):
+        if self.project is not None:
+            self.project.settings[key] = value / 100.0
+        self.update_mixer_meters()
+
+    def update_mixer_meters(self):
+        if not hasattr(self, "mixer_rows"):
+            return
+        if not self.is_playing:
+            for _slider, meter in self.mixer_rows.values():
+                meter.setValue(0)
+            return
+        active = [clip for clip in self.timeline.clips
+                  if clip.role == "audio"
+                  and clip.start <= self.canvas.playhead <= clip.end]
+        for key, (slider, meter) in self.mixer_rows.items():
+            bus = key.replace("bus_", "")
+            level = 0.0
+            for clip in active:
+                if getattr(clip, "audio_bus", "dialogue") != bus:
+                    continue
+                level = max(level, float(clip.volume or 0.0))
+            gain = slider.value() / 100.0
+            meter.setValue(int(max(0.0, min(1.0, level * gain)) * 100))
+
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
+        self.update_mixer_meters()
         self.refresh_preview()
 
     def on_zoom(self, value):
@@ -4031,13 +4324,13 @@ class TimelineEditorView(QWidget):
             self.inspector_panel.show()
             self.timeline_frame.show()
             self.upper_splitter.setSizes([0, 760, 320])
-            self.inspector_tabs.setCurrentIndex(0)
+            self.inspector_tabs.setCurrentIndex(3)
         elif name == "Delivery":
             self.library_panel.hide()
             self.inspector_panel.show()
             self.timeline_frame.show()
             self.upper_splitter.setSizes([0, 900, 320])
-            self.inspector_tabs.setCurrentIndex(3)
+            self.inspector_tabs.setCurrentIndex(4)
         else:
             self.library_panel.show()
             self.inspector_panel.show()
@@ -4125,6 +4418,68 @@ class TimelineEditorView(QWidget):
             "Media (*.mp4 *.mov *.mkv *.webm *.png *.jpg *.jpeg *.webp *.wav *.mp3 *.m4a)")
         for path in paths:
             self.media_bin.add_media(path)
+
+    def open_source_monitor(self, path):
+        if not path or not os.path.exists(path):
+            return
+        dialog = SourceMonitorDialog(path, self.project.settings, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.source_edit(path, dialog.mode)
+
+    def source_edit(self, path, mode):
+        at = max(0.0, self.canvas.playhead)
+        track = 0 if self.track_combo.currentIndex() == 0 else 1
+        clip = self._clip_from_path(path, at, track)
+        duration = clip.duration
+        end = at + duration
+        before = copy.deepcopy(self.timeline.clips)
+        if mode == "insert":
+            for other in list(self.timeline.clips):
+                if other.track != track:
+                    continue
+                if other.start < at < other.end:
+                    right = other.split(at)
+                    if right:
+                        right.start += duration
+                        self.timeline.add(right)
+                elif other.start >= at - 0.001:
+                    other.start += duration
+        for other in list(self.timeline.clips):
+            if other.track != track or other.id == clip.id:
+                continue
+            if other.end <= at + 0.001 or other.start >= end - 0.001:
+                continue
+            if other.start < at and other.end > end:
+                right = other.split(end)
+                other.trim_end(at)
+                if right:
+                    self.timeline.add(right)
+            elif other.start < at < other.end:
+                other.trim_end(at)
+            elif other.start < end < other.end:
+                right = other.split(end)
+                if right:
+                    right.start = end
+                    self.timeline.add(right)
+                self.timeline.clips.remove(other)
+            else:
+                self.timeline.clips.remove(other)
+        self.timeline.add(clip)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(
+                before, after,
+                "Insert source" if mode == "insert" else "Overwrite source"),
+            self.timeline)
+        self._touch()
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
+        self.canvas.set_timeline(self.timeline)
+        self._load_timeline_thumbnails()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"Source {mode} at {self._format(at)}")
 
     def _clip_from_path(self, path, start, track):
         ext = os.path.splitext(path)[1].lower()
@@ -4484,6 +4839,17 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self.refresh_preview()
         self.lbl_status_msg.setText(f"{len(clip.angles)} camera angles")
+
+    def open_multicam_viewer(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or len(clip.angles) < 2:
+            QMessageBox.information(
+                self, "Multicam", "Add at least two camera angles first.")
+            return
+        dialog = MulticamViewerDialog(
+            clip.angles, clip.in_point, self)
+        if dialog.exec() == QDialog.Accepted and dialog.selected_index >= 0:
+            self.angle_combo.setCurrentIndex(dialog.selected_index)
 
     def sync_angles(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
@@ -5081,6 +5447,10 @@ class TimelineEditorView(QWidget):
         self._dirty = True
         self._preview_dirty = True
         self._update_history_buttons()
+        if hasattr(self, "media_bin"):
+            self.media_bin.set_used(
+                {clip.source_path for clip in self.timeline.clips
+                 if clip.source_path})
 
     def toggle_scopes(self, enabled):
         if not hasattr(self, "scope_overlay"):

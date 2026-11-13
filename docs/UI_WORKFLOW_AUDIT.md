@@ -47,7 +47,20 @@ Empty-timeline onboarding text
 Activity panel hidden by default with a restore handle
 Larger 48 px tracks
 Refined panel borders and workspace tab styling
+Source Monitor with scrub and Insert/Overwrite edits
+Smart media bin filter: All / Video / Audio / Images / Unused
+Inspector Mixer tab with Dialogue/Music/Effects faders and meters
+Multicam Viewer thumbnail grid
+Keyframe Curves entry point in the inspector
 ```
+
+Source Monitor:
+
+![Source](screenshots/source_monitor.png)
+
+Workflow v3 with mixer:
+
+![Workflow](screenshots/ui_v3_workflow.png)
 
 ## Comparison with professional editors
 
@@ -94,13 +107,10 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ### P0 — Professional workflow block
 
 ```text
-Source monitor + insert/overwrite editing
-Project media bins and smart collections
 Sequence settings panel
 Clip roles and color labels
-Graph editor for keyframes
-Audio mixer with per-bus meters
-Workspace layout persistence
+Graph editor: position X/Y curves missing
+Audio meters: approximate clip-volume meters, not true peak meters
 Caption panel with editable list
 ```
 

@@ -1,0 +1,56 @@
+"""Source monitor insert/overwrite editing tests."""
+import os
+
+from PySide6.QtWidgets import QApplication
+
+from core.editor.model import TimelineClip
+from core.project import Project
+from ui.components.timeline_editor import MediaBin, TimelineEditorView
+
+
+def _view(duration=4):
+    app = QApplication.instance() or QApplication([])
+    view = TimelineEditorView(project=Project(
+        settings={"width": 320, "height": 568, "fps": 30}))
+    view.timeline.add(TimelineClip(
+        "docs/screenshots/app_running.png", start=0, duration=duration,
+        track=0, media_type="image", role="video"))
+    view.canvas.set_timeline(view.timeline)
+    return app, view
+
+
+def test_bin_unused_filter():
+    app = QApplication.instance() or QApplication([])
+    media = MediaBin()
+    media.add_media("docs/screenshots/app_running.png")
+    media.add_media("docs/screenshots/main_workspace.png")
+    media.set_used({os.path.abspath("docs/screenshots/app_running.png")})
+    media.set_filter("unused")
+    hidden = [media.item(i).isHidden() for i in range(media.count())]
+    assert hidden.count(True) == 1
+    media.close()
+    app.processEvents()
+
+
+def test_insert_source_shifts_later_footage():
+    app, view = _view()
+    view.canvas.playhead = 2.0
+    view.source_edit("docs/screenshots/main_workspace.png", "insert")
+    spans = sorted((clip.start, clip.end) for clip in view.timeline.clips)
+    assert (0.0, 2.0) in spans
+    assert (2.0, 7.0) in spans
+    assert (7.0, 9.0) in spans
+    view.close()
+    app.processEvents()
+
+
+def test_overwrite_source_trims_both_edges():
+    app, view = _view(duration=8)
+    view.canvas.playhead = 1.0
+    view.source_edit("docs/screenshots/main_workspace.png", "overwrite")
+    spans = sorted((clip.start, clip.end) for clip in view.timeline.clips)
+    assert (0.0, 1.0) in spans
+    assert (1.0, 6.0) in spans
+    assert (6.0, 8.0) in spans
+    view.close()
+    app.processEvents()

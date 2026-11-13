@@ -10,6 +10,23 @@
 
 ## Build
 
+### Assemble Core (verified lightweight build)
+
+```powershell
+venv\Scripts\python.exe -m PyInstaller --noconfirm --clean packaging\assemble_core.spec
+```
+
+Output:
+
+```text
+dist\AnimeAIStudioAssembleCore\AnimeAIStudioAssembleCore.exe
+```
+
+This build intentionally excludes optional AI/transcription/ML runtimes. It is
+the reliable packaging baseline and has been launched and verified.
+
+### Full studio
+
 ```powershell
 .\packaging\build_windows.ps1
 ```

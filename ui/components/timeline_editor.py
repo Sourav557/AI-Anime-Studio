@@ -1070,11 +1070,22 @@ class SequenceSettingsDialog(QDialog):
         self.crossfade.setSingleStep(0.1)
         self.crossfade.setSuffix(" s")
         self.crossfade.setValue(float(settings.get("crossfade", 0.0)))
+        self.quality = QComboBox()
+        self.quality.addItems([
+            "Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"])
+        self.quality.setCurrentText(
+            settings.get("quality_preset", "Standard (1080p)"))
+        self.encoder = QComboBox()
+        self.encoder.addItems([
+            "libx264", "h264_nvenc", "h264_qsv", "h264_amf"])
+        self.encoder.setCurrentText(settings.get("encoder", "libx264"))
         form.addRow("Sequence name", self.name)
         form.addRow("Width", self.width)
         form.addRow("Height", self.height)
         form.addRow("Frame rate", self.fps)
         form.addRow("Default crossfade", self.crossfade)
+        form.addRow("Export quality", self.quality)
+        form.addRow("Encoder", self.encoder)
         layout.addLayout(form)
         note = QLabel(
             "Output width, height, frame rate and crossfade are saved with "
@@ -1095,6 +1106,8 @@ class SequenceSettingsDialog(QDialog):
             "height": self.height.value(),
             "fps": self.fps.currentData(),
             "crossfade": self.crossfade.value(),
+            "quality_preset": self.quality.currentText(),
+            "encoder": self.encoder.currentText(),
         }
 
 
@@ -3350,6 +3363,8 @@ class TimelineEditorView(QWidget):
         self.bin_list = BinDropList()
         self.bin_list.setToolTip("Drag media here to assign it to a bin")
         self.bin_list.mediaDropped.connect(self.assign_media_bin)
+        self.bin_list.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.bin_list.customContextMenuRequested.connect(self.bin_menu)
         ll.addWidget(self.bin_list)
         self.library_tabs = QTabBar()
         for label in ("All", "Video", "Audio", "Images", "Unused"):
@@ -3470,6 +3485,13 @@ class TimelineEditorView(QWidget):
         self.lbl_aspect = QLabel("9:16")
         self.lbl_aspect.setObjectName("formatBadge")
         monitor_row.addWidget(self.lbl_aspect)
+        self.lbl_nested = QLabel("NESTED")
+        self.lbl_nested.setStyleSheet(
+            "color:#22d3ee; background:#102b30; border:1px solid #1c5963;"
+            " border-radius:6px; padding:2px 7px; font-size:10px;")
+        self.lbl_nested.setToolTip("This clip references another sequence")
+        self.lbl_nested.hide()
+        monitor_row.addWidget(self.lbl_nested)
         self.lbl_monitor = QLabel("Fit")
         self.lbl_monitor.setObjectName("assembleHint")
         monitor_row.addWidget(self.lbl_monitor)
@@ -4720,6 +4742,15 @@ class TimelineEditorView(QWidget):
 
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
+        nested = next(
+            (clip for clip in self.timeline.clips
+             if clip.track == 0 and clip.media_type == "sequence"
+             and clip.start <= seconds < clip.end),
+            None)
+        self.lbl_nested.setVisible(nested is not None)
+        if nested is not None:
+            self.lbl_nested.setText(
+                f"NESTED: {nested.name or nested.sequence_id}")
         self.update_mixer_meters()
         self.refresh_preview()
 
@@ -4750,6 +4781,9 @@ class TimelineEditorView(QWidget):
                 "fps": int(self.project.settings.get("fps", 30) or 30),
                 "crossfade": float(
                     self.project.settings.get("crossfade", 0.0) or 0.0),
+                "quality_preset": self.project.settings.get(
+                    "quality_preset", "Standard (1080p)"),
+                "encoder": self.project.settings.get("encoder", "libx264"),
             }}
         if self.project is not None:
             self.project.settings["sequences"] = self.sequence_store
@@ -4766,6 +4800,10 @@ class TimelineEditorView(QWidget):
         self.project.settings["fps"] = int(settings.get("fps", 30) or 30)
         self.project.settings["crossfade"] = float(
             settings.get("crossfade", 0.0) or 0.0)
+        self.project.settings["quality_preset"] = settings.get(
+            "quality_preset", "Standard (1080p)")
+        self.project.settings["encoder"] = settings.get(
+            "encoder", "libx264")
         width = self.project.settings["width"]
         height = self.project.settings["height"]
         fps = self.project.settings["fps"]
@@ -4814,6 +4852,9 @@ class TimelineEditorView(QWidget):
             "height": int(project.settings.get("height", 1920)),
             "fps": int(project.settings.get("fps", 30) or 30),
             "crossfade": float(project.settings.get("crossfade", 0.0) or 0.0),
+            "quality_preset": project.settings.get(
+                "quality_preset", "Standard (1080p)"),
+            "encoder": project.settings.get("encoder", "libx264"),
         }
         for data in self.sequence_store.values():
             data.setdefault("settings", dict(defaults))
@@ -4885,6 +4926,9 @@ class TimelineEditorView(QWidget):
                 "fps": int(self.project.settings.get("fps", 30) or 30),
                 "crossfade": float(
                     self.project.settings.get("crossfade", 0.0) or 0.0),
+                "quality_preset": self.project.settings.get(
+                    "quality_preset", "Standard (1080p)"),
+                "encoder": self.project.settings.get("encoder", "libx264"),
             }}
         self._refresh_sequence_tabs()
         self._load_sequence(sequence_id)
@@ -5003,6 +5047,8 @@ class TimelineEditorView(QWidget):
         current["settings"] = {
             "width": values["width"], "height": values["height"],
             "fps": values["fps"], "crossfade": values["crossfade"],
+            "quality_preset": values["quality_preset"],
+            "encoder": values["encoder"],
         }
         self._apply_sequence_output(current["settings"])
         self._store_active_sequence()
@@ -5165,6 +5211,102 @@ class TimelineEditorView(QWidget):
         self.media_bin.set_bin_filter(self.bin_combo.currentData())
         if hasattr(self, "bin_list"):
             self.bin_list.set_bins(self._bin_names())
+
+    def bin_menu(self, position):
+        item = self.bin_list.itemAt(position)
+        if item is None:
+            return
+        path = item.data(0, Qt.UserRole) or ""
+        if not path:
+            return
+        menu = QMenu(self)
+        menu.addAction("Rename...", lambda: self.prompt_rename_bin(path))
+        menu.addAction("New Child...", lambda: self.prompt_new_child_bin(path))
+        move = menu.addMenu("Move to")
+        move.addAction("Root", lambda: self.move_bin(path, ""))
+        for name in self._bin_names():
+            if name == path or name.startswith(path + "/"):
+                continue
+            move.addAction(
+                name, lambda target=name: self.move_bin(path, target))
+        menu.addSeparator()
+        menu.addAction("Delete", lambda: self.prompt_delete_bin(path))
+        menu.exec(self.bin_list.viewport().mapToGlobal(position))
+
+    def prompt_rename_bin(self, path):
+        leaf = path.rsplit("/", 1)[-1]
+        name, ok = QInputDialog.getText(
+            self, "Rename bin", "New name:", text=leaf)
+        if ok and name.strip() and name.strip() != leaf:
+            parent = path.rsplit("/", 1)[0] if "/" in path else ""
+            self.rename_bin_path(
+                path, f"{parent}/{name.strip()}".strip("/"))
+
+    def prompt_new_child_bin(self, path):
+        name, ok = QInputDialog.getText(
+            self, "New child bin", "Child name:")
+        if ok and name.strip():
+            self.add_bin_path(f"{path}/{name.strip()}")
+
+    def prompt_delete_bin(self, path):
+        answer = QMessageBox.question(
+            self, "Delete bin",
+            f"Delete bin '{path}' and its children?\n"
+            "Media will move to the parent or Unassigned.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            self.delete_bin_path(path)
+
+    def add_bin_path(self, path):
+        path = "/".join(part for part in path.split("/") if part)
+        if not path:
+            return
+        order = self._bin_names()
+        if path not in order:
+            order.append(path)
+        self.project.settings["media_bins_order"] = order
+        self.refresh_bin_combo()
+
+    def rename_bin_path(self, old, new):
+        if not old or not new or old == new:
+            return
+        order = []
+        for name in self._bin_names():
+            if name == old or name.startswith(old + "/"):
+                name = new + name[len(old):]
+            if name not in order:
+                order.append(name)
+        mapping = dict(self.project.settings.get("media_bins", {}))
+        for path, value in list(mapping.items()):
+            if value == old or value.startswith(old + "/"):
+                mapping[path] = new + value[len(old):]
+        self.project.settings["media_bins_order"] = order
+        self.project.settings["media_bins"] = mapping
+        self.refresh_bin_combo()
+
+    def delete_bin_path(self, path):
+        if not path:
+            return
+        parent = path.rsplit("/", 1)[0] if "/" in path else ""
+        order = [name for name in self._bin_names()
+                 if name != path and not name.startswith(path + "/")]
+        mapping = dict(self.project.settings.get("media_bins", {}))
+        for media_path, value in list(mapping.items()):
+            if value == path or value.startswith(path + "/"):
+                if parent:
+                    mapping[media_path] = parent
+                else:
+                    mapping.pop(media_path, None)
+        self.project.settings["media_bins_order"] = order
+        self.project.settings["media_bins"] = mapping
+        self.refresh_bin_combo()
+
+    def move_bin(self, path, destination):
+        if path == destination or destination.startswith(path + "/"):
+            return
+        leaf = path.rsplit("/", 1)[-1]
+        new = f"{destination}/{leaf}".strip("/")
+        self.rename_bin_path(path, new)
 
     def new_media_bin(self):
         if self.project is None:

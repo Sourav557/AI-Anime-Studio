@@ -78,6 +78,22 @@ def test_hierarchical_bin_tree():
     app.processEvents()
 
 
+def test_bin_rename_and_delete_moves_media():
+    app, view = _view()
+    view.project.settings["media_bins_order"] = [
+        "Parent", "Parent/Child"]
+    image = os.path.abspath("docs/screenshots/main_workspace.png")
+    view.project.settings["media_bins"] = {image: "Parent/Child"}
+    view.rename_bin_path("Parent", "Renamed")
+    assert "Renamed/Child" in view.project.settings["media_bins_order"]
+    assert view.project.settings["media_bins"][image] == "Renamed/Child"
+    view.delete_bin_path("Renamed")
+    assert view.project.settings["media_bins_order"] == []
+    assert image not in view.project.settings["media_bins"]
+    view.close()
+    app.processEvents()
+
+
 def test_insert_source_shifts_later_footage():
     app, view = _view()
     view.canvas.playhead = 2.0

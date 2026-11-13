@@ -50,10 +50,13 @@ def test_per_sequence_output_settings():
     view._store_active_sequence()
     view.add_sequence()
     view.sequence_store[view.active_sequence_id]["settings"] = {
-        "width": 1920, "height": 1080, "fps": 30, "crossfade": 0.5}
+        "width": 1920, "height": 1080, "fps": 30, "crossfade": 0.5,
+        "quality_preset": "High (CRF 18)", "encoder": "h264_nvenc"}
     view._load_sequence(view.active_sequence_id)
     assert view.project.settings["width"] == 1920
     assert view.project.settings["fps"] == 30
+    assert view.project.settings["quality_preset"] == "High (CRF 18)"
+    assert view.project.settings["encoder"] == "h264_nvenc"
     view.sequence_tabs.setCurrentIndex(0)
     assert view.project.settings["width"] == 320
     view.close()

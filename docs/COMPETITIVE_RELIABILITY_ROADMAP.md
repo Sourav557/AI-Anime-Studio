@@ -360,6 +360,7 @@ Cancellable export with cache retained for resume
 Pause/resume export at segment boundaries
 Sequential multi-resolution batch export
 Persistent export queue with resume after restart
+Per-job retries and continue-on-failure policy
 Explicit editor shutdown clears crash marker
 Media relinking by filename across a chosen folder
 ```
@@ -368,7 +369,7 @@ Still open:
 
 ```text
 True continuous decoder (prefetch is a stopgap)
-Queue retry policy and per-job failure continuation
+Automatic background queue retry across app restarts
 Hosted CI execution (workflow added; clean local env verified)
 Motion tracking
 Synchronized multicam

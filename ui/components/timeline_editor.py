@@ -1136,6 +1136,17 @@ class BatchExportDialog(QDialog):
         note.setWordWrap(True)
         note.setStyleSheet("color:#77778f; font-size:11px;")
         layout.addWidget(note)
+        retry_row = QHBoxLayout()
+        retry_row.addWidget(QLabel("Retries per job"))
+        self.retries = QSpinBox()
+        self.retries.setRange(0, 3)
+        self.retries.setValue(0)
+        retry_row.addWidget(self.retries)
+        retry_row.addStretch()
+        layout.addLayout(retry_row)
+        self.continue_check = QCheckBox(
+            "Continue with remaining jobs if one fails")
+        layout.addWidget(self.continue_check)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Ok).setText("Start batch")
@@ -1148,6 +1159,12 @@ class BatchExportDialog(QDialog):
             self, "Batch output folder", self.folder.text())
         if path:
             self.folder.setText(path)
+
+    def retry_count(self):
+        return int(self.retries.value())
+
+    def continue_on_failure(self):
+        return bool(self.continue_check.isChecked())
 
     def jobs(self):
         folder = self.folder.text().strip()
@@ -2485,6 +2502,9 @@ class TimelineEditorView(QWidget):
         self._extractor = None
         self._render_worker = None
         self._export_queue = []
+        self._batch_retry_limit = 0
+        self._batch_retry_index = 0
+        self._batch_continue = False
         self._proxy_worker = None
         self._thumb_worker = None
         self._preview_worker = None
@@ -4736,6 +4756,9 @@ class TimelineEditorView(QWidget):
         settings = dict(self.project.settings)
         settings.update(dialog.values())
         self._export_queue = []
+        self._batch_retry_limit = 0
+        self._batch_retry_index = 0
+        self._batch_continue = False
         self._start_render(output, settings)
 
     def batch_export(self):
@@ -4757,6 +4780,9 @@ class TimelineEditorView(QWidget):
                 self, "Batch export", "Select at least one resolution.")
             return
         self._export_queue = jobs
+        self._batch_retry_limit = dialog.retry_count()
+        self._batch_retry_index = 0
+        self._batch_continue = dialog.continue_on_failure()
         if self.project_path:
             try:
                 save_export_queue(self.project_path, jobs)
@@ -4775,6 +4801,9 @@ class TimelineEditorView(QWidget):
         if self._render_worker is not None:
             return
         self._export_queue = jobs
+        self._batch_retry_limit = 0
+        self._batch_retry_index = 0
+        self._batch_continue = False
         self._start_render(*jobs[0])
         self.lbl_status_msg.setText(
             f"Resuming {len(jobs)} queued export(s)")
@@ -4844,6 +4873,7 @@ class TimelineEditorView(QWidget):
     def _render_done(self, path):
         telemetry.record("export_success")
         self._render_worker = None
+        self._batch_retry_index = 0
         if self._export_queue:
             self._export_queue.pop(0)
             if self._export_queue:
@@ -4872,6 +4902,27 @@ class TimelineEditorView(QWidget):
     def _render_failed(self, message):
         telemetry.record("export_failure")
         self._render_worker = None
+        if self._export_queue:
+            if self._batch_retry_index < self._batch_retry_limit:
+                self._batch_retry_index += 1
+                output, settings = self._export_queue[0]
+                self.lbl_status_msg.setText(
+                    f"Retrying job {self._batch_retry_index}/"
+                    f"{self._batch_retry_limit}")
+                self._start_render(output, settings)
+                return
+            if self._batch_continue and len(self._export_queue) > 1:
+                self._export_queue.pop(0)
+                if self.project_path:
+                    try:
+                        save_export_queue(
+                            self.project_path, self._export_queue)
+                    except OSError:
+                        pass
+                output, settings = self._export_queue[0]
+                self.lbl_status_msg.setText("Skipped failed job")
+                self._start_render(output, settings)
+                return
         self._export_queue = []
         self.btn_pause_export.hide()
         self.btn_cancel_export.hide()

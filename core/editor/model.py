@@ -33,6 +33,11 @@ class TimelineClip:
     opacity_keyframes: List[Dict[str, float]] = field(default_factory=list)
     position_keyframes: List[Dict[str, float]] = field(default_factory=list)
     scale_keyframes: List[Dict[str, float]] = field(default_factory=list)
+    position_x: float = 0.0
+    position_y: float = 0.0
+    scale: float = 1.0
+    rotation: float = 0.0
+    opacity: float = 1.0
 
     @property
     def end(self) -> float:
@@ -67,7 +72,9 @@ class TimelineClip:
             volume_keyframes=copy.deepcopy(self.volume_keyframes),
             opacity_keyframes=copy.deepcopy(self.opacity_keyframes),
             position_keyframes=copy.deepcopy(self.position_keyframes),
-            scale_keyframes=copy.deepcopy(self.scale_keyframes))
+            scale_keyframes=copy.deepcopy(self.scale_keyframes),
+            position_x=self.position_x, position_y=self.position_y,
+            scale=self.scale, rotation=self.rotation, opacity=self.opacity)
         self.duration = at - self.start
         return right
 
@@ -88,6 +95,9 @@ class TimelineClip:
             "opacity_keyframes": copy.deepcopy(self.opacity_keyframes),
             "position_keyframes": copy.deepcopy(self.position_keyframes),
             "scale_keyframes": copy.deepcopy(self.scale_keyframes),
+            "position_x": self.position_x, "position_y": self.position_y,
+            "scale": self.scale, "rotation": self.rotation,
+            "opacity": self.opacity,
         }
 
     @classmethod
@@ -116,6 +126,11 @@ class TimelineClip:
                 data.get("position_keyframes") or []),
             scale_keyframes=copy.deepcopy(
                 data.get("scale_keyframes") or []),
+            position_x=float(data.get("position_x", 0.0) or 0.0),
+            position_y=float(data.get("position_y", 0.0) or 0.0),
+            scale=float(data.get("scale", 1.0) or 1.0),
+            rotation=float(data.get("rotation", 0.0) or 0.0),
+            opacity=float(data.get("opacity", 1.0) or 1.0),
         )
 
 

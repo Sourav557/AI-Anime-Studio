@@ -74,6 +74,33 @@ def _video_encode(settings: dict):
             "-pix_fmt", "yuv420p"]
 
 
+def _static_transform(clip, width: int, height: int) -> str:
+    """Build a static crop/pad/rotate transform for a base clip."""
+    parts = []
+    scale = max(0.5, min(2.5, float(getattr(clip, "scale", 1.0) or 1.0)))
+    rotation = float(getattr(clip, "rotation", 0.0) or 0.0)
+    x = float(getattr(clip, "position_x", 0.0) or 0.0)
+    y = float(getattr(clip, "position_y", 0.0) or 0.0)
+    if abs(scale - 1.0) > 0.001:
+        parts.append(
+            f"scale=trunc(iw*{scale:.4f}/2)*2:"
+            f"trunc(ih*{scale:.4f}/2)*2")
+    if abs(rotation) > 0.001:
+        parts.append(
+            f"rotate={rotation:.3f}*PI/180:ow={width}:oh={height}:"
+            "c=black@0")
+    if abs(x) > 0.001 or abs(y) > 0.001 or scale >= 1.0:
+        if scale >= 1.0:
+            parts.append(
+                f"crop={width}:{height}:(iw-{width})/2-{x:.2f}:"
+                f"(ih-{height})/2-{y:.2f}")
+        else:
+            parts.append(
+                f"pad={width}:{height}:(ow-iw)/2+{x:.2f}:"
+                f"(oh-ih)/2+{y:.2f}:color=black")
+    return ("," + ",".join(parts)) if parts else ""
+
+
 def _render_normalized_clip(clip, index: int, settings: dict,
                             directory: str) -> str:
     """Render one base clip to a video-only normalized MP4."""
@@ -90,10 +117,11 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     else:
         inputs = ["-ss", f"{clip.in_point:.3f}", "-t",
                   f"{clip.duration:.3f}", "-i", clip.source_path]
+    transform = _static_transform(clip, width, height)
     video_filter = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-        f"fps={fps},format=yuv420p{effects}")
+        f"fps={fps}{transform},format=yuv420p{effects}")
     args = inputs + [
         "-vf", video_filter, "-an", *_video_encode(settings),
         "-t", f"{clip.duration:.3f}", "-y", output]
@@ -271,16 +299,22 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2':"
                     f"y='(ih-ih/zoom)/2':d=1:s={width}x{height}:fps={fps}")
             opacity = ""
+            levels = []
             if clip.opacity_keyframes:
-                level = opacity_expression(
-                    clip.opacity_keyframes, clip.duration, 1.0)
+                levels.append(opacity_expression(
+                    clip.opacity_keyframes, clip.duration, 1.0))
+            if abs(float(clip.opacity) - 1.0) > 0.001:
+                levels.append(f"{max(0.0, min(1.0, clip.opacity)):.3f}")
+            if levels:
+                level = "*".join(f"({item})" for item in levels)
                 opacity = (
                     f",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-                    f"a='alpha(X,Y)*({level})'")
+                    f"a='alpha(X,Y)*{level}'")
+            transform = _static_transform(clip, width, height)
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
-                f"{scale_filter}{opacity},"
+                f"{scale_filter}{transform}{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
             position = "0:0:"

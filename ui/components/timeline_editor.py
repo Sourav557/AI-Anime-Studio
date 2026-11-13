@@ -2238,6 +2238,41 @@ class TimelineEditorView(QWidget):
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.inspector_tabs.addTab(info_page, "Info")
 
+        self.transform_container = QWidget()
+        transform_layout = QVBoxLayout(self.transform_container)
+        transform_layout.setContentsMargins(0, 0, 0, 0)
+        transform_layout.setSpacing(4)
+        transform_title = QLabel("TRANSFORM")
+        transform_title.setObjectName("panelTitle")
+        transform_layout.addWidget(transform_title)
+        self.transform_fields = {}
+        for name, minimum, maximum, step, default in (
+            ("Scale", 0.5, 2.5, 0.05, 1.0),
+            ("Position X", -2000, 2000, 10, 0),
+            ("Position Y", -2000, 2000, 10, 0),
+            ("Rotation", -180, 180, 1, 0),
+            ("Opacity", 0.0, 1.0, 0.05, 1.0),
+        ):
+            row = QHBoxLayout()
+            label = QLabel(name)
+            label.setFixedWidth(68)
+            label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            spin = QDoubleSpinBox()
+            spin.setRange(minimum, maximum)
+            spin.setSingleStep(step)
+            spin.setDecimals(2 if step < 1 else 0)
+            spin.setValue(default)
+            spin.setKeyboardTracking(False)
+            spin.editingFinished.connect(self.apply_transform)
+            self.transform_fields[name] = spin
+            row.addWidget(label)
+            row.addWidget(spin, 1)
+            transform_layout.addLayout(row)
+        reset_transform = QPushButton("Reset Transform")
+        reset_transform.clicked.connect(self.reset_transform)
+        transform_layout.addWidget(reset_transform)
+        edit_layout.addWidget(self.transform_container)
+
         self.adjust_container = QWidget()
         adjust_layout = QVBoxLayout(self.adjust_container)
         adjust_layout.setContentsMargins(0, 0, 0, 0)
@@ -2664,6 +2699,8 @@ class TimelineEditorView(QWidget):
             slider.setEnabled(False)
         if hasattr(self, "adjust_container"):
             self.adjust_container.hide()
+        if hasattr(self, "transform_container"):
+            self.transform_container.hide()
         if hasattr(self, "audio_volume_row"):
             self.audio_volume_row.hide()
         if hasattr(self, "caption_row"):
@@ -2679,6 +2716,19 @@ class TimelineEditorView(QWidget):
         self.btn_inspector_effects.setVisible(clip.role == "video")
         self.btn_inspector_transition.setVisible(clip.role == "video")
         self.adjust_container.setVisible(clip.role == "video")
+        self.transform_container.setVisible(clip.role == "video")
+        if clip.role == "video":
+            values = {
+                "Scale": clip.scale,
+                "Position X": clip.position_x,
+                "Position Y": clip.position_y,
+                "Rotation": clip.rotation,
+                "Opacity": clip.opacity,
+            }
+            for name, spin in self.transform_fields.items():
+                spin.blockSignals(True)
+                spin.setValue(values[name])
+                spin.blockSignals(False)
         self.caption_row.setVisible(clip.role == "caption")
         if clip.role == "caption":
             self.caption_text.setText(clip.text)
@@ -2982,6 +3032,30 @@ class TimelineEditorView(QWidget):
             ReplaceTimeline(before, after, "Adjust volume"), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+
+    def apply_transform(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.scale = self.transform_fields["Scale"].value()
+        clip.position_x = self.transform_fields["Position X"].value()
+        clip.position_y = self.transform_fields["Position Y"].value()
+        clip.rotation = self.transform_fields["Rotation"].value()
+        clip.opacity = self.transform_fields["Opacity"].value()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Transform clip"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+
+    def reset_transform(self):
+        for name, value in (
+            ("Scale", 1.0), ("Position X", 0.0), ("Position Y", 0.0),
+            ("Rotation", 0.0), ("Opacity", 1.0),
+        ):
+            self.transform_fields[name].setValue(value)
+        self.apply_transform()
 
     def apply_inspector_adjust(self, name):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

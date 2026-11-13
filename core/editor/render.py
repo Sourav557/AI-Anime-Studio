@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import time
 from typing import Callable, Optional
@@ -162,6 +163,42 @@ def _static_transform(clip, width: int, height: int) -> str:
                 f"pad={width}:{height}:(ow-iw)/2+{x:.2f}:"
                 f"(oh-ih)/2+{y:.2f}:color=black")
     return ("," + ",".join(parts)) if parts else ""
+
+
+def _measure_loudness(timeline: Timeline, duration: float,
+                      directory: str):
+    """Run loudnorm measurement on the mixed preview audio."""
+    try:
+        from core.editor.preview import render_preview_audio
+        fd, wav = tempfile.mkstemp(dir=directory, suffix=".wav")
+        os.close(fd)
+        try:
+            render_preview_audio(timeline, 0.0, duration, wav)
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                return None
+            process = subprocess.run(
+                [ffmpeg, "-hide_banner", "-i", wav,
+                 "-af", "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
+                 "-f", "null", "-"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                check=False)
+            text = process.stderr.decode("utf-8", "replace")
+            start = text.rfind("{")
+            end = text.rfind("}")
+            if start < 0 or end <= start:
+                return None
+            stats = json.loads(text[start:end + 1])
+            if stats.get("input_i") in (None, "-inf", "inf"):
+                return None
+            return stats
+        finally:
+            try:
+                os.remove(wav)
+            except OSError:
+                pass
+    except Exception:
+        return None
 
 
 def _active_angle(clip):
@@ -527,9 +564,20 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f"amix=inputs={len(audio_labels)}:normalize=0[aout]")
             audio_label = "aout"
             if settings.get("normalize_loudness"):
-                filters.append(
-                    "[aout]dynaudnorm=p=0.9:m=10:g=15,"
-                    "alimiter=limit=0.95[aout_norm]")
+                stats = _measure_loudness(timeline, base_duration, tmpdir)
+                if stats:
+                    filters.append(
+                        "[aout]loudnorm=I=-14:TP=-1.5:LRA=11:"
+                        f"measured_I={stats['input_i']}:"
+                        f"measured_TP={stats['input_tp']}:"
+                        f"measured_LRA={stats['input_lra']}:"
+                        f"measured_thresh={stats['input_thresh']}:"
+                        f"offset={stats.get('target_offset', 0.0)}:"
+                        "linear=true[aout_norm]")
+                else:
+                    filters.append(
+                        "[aout]dynaudnorm=p=0.9:m=10:g=15,"
+                        "alimiter=limit=0.95[aout_norm]")
                 audio_label = "aout_norm"
             audio_map = ["-map", f"[{audio_label}]"]
         else:

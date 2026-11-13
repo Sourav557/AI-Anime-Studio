@@ -1645,7 +1645,7 @@ class PlaybackFrameStream(QThread):
     failed = Signal(str)
 
     def __init__(self, source, start, duration, fps, width, height,
-                 rate=1.0, parent=None):
+                 rate=1.0, reverse=False, parent=None):
         super().__init__(parent)
         self.source = source
         self.start_time = max(0.0, float(start))
@@ -1654,6 +1654,7 @@ class PlaybackFrameStream(QThread):
         self.width = max(16, int(width))
         self.height = max(16, int(height))
         self.rate = max(0.25, min(4.0, float(rate)))
+        self.reverse = bool(reverse)
         self._process = None
 
     def stop(self):
@@ -1676,7 +1677,8 @@ class PlaybackFrameStream(QThread):
             "-vf", (f"scale={self.width}:{self.height}:"
                     "force_original_aspect_ratio=decrease,"
                     f"pad={self.width}:{self.height}:(ow-iw)/2:(oh-ih)/2,"
-                    f"fps={self.fps}"),
+                    f"fps={self.fps}"
+                    + (",reverse" if self.reverse else "")),
             "-an", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
         ]
         startup = None
@@ -5485,8 +5487,7 @@ class TimelineEditorView(QWidget):
         self.btn_play.setText("Pause")
         self.canvas.playhead = self._play_start
         self._stream_disabled = False
-        if self._play_direction > 0:
-            self._start_stream()
+        self._start_stream()
         self.prefetch_playback()
         if self._preview_sound is not None:
             self._preview_sound.stop()
@@ -5623,8 +5624,7 @@ class TimelineEditorView(QWidget):
 
     def _start_stream(self):
         self._stop_stream()
-        if (not self.is_playing or self._play_direction < 0
-                or self._preview_video):
+        if not self.is_playing or self._preview_video:
             return
         clip = self._current_video_clip()
         if clip is None or clip.media_type == "image":
@@ -5633,28 +5633,33 @@ class TimelineEditorView(QWidget):
         if not source or not os.path.exists(source):
             return
         local = max(0.0, self.canvas.playhead - clip.start)
-        start = (clip.in_point + self._clip_angle_offset(clip)
-                 + local * clip.speed)
-        duration = max(0.2, (clip.duration - local) / max(0.25, clip.speed))
+        reverse = self._play_direction < 0
+        if reverse:
+            start = clip.in_point + self._clip_angle_offset(clip)
+            duration = max(0.2, min(15.0, local))
+        else:
+            start = (clip.in_point + self._clip_angle_offset(clip)
+                     + local * clip.speed)
+            duration = max(
+                0.2, (clip.duration - local) / max(0.25, clip.speed))
         width, height = self._stream_size()
         worker = PlaybackFrameStream(
             source, start, duration,
             int(self.project.settings.get("fps", 30) or 30),
-            width, height, self._play_rate, self)
+            width, height, self._play_rate, reverse, self)
         worker.frameReady.connect(self._stream_frame)
         worker.failed.connect(self._stream_failed)
         worker.finished.connect(worker.deleteLater)
         self._stream_worker = worker
         self._stream_clip_id = clip.id
         self._stream_start = self.canvas.playhead
-        self._stream_end = clip.end
+        self._stream_end = clip.end if not reverse else clip.start
         worker.start()
 
     def _ensure_stream(self):
         if self._stream_disabled:
             return
-        if (not self.is_playing or self._play_direction < 0
-                or self._preview_video):
+        if not self.is_playing or self._preview_video:
             self._stop_stream()
             return
         clip = self._current_video_clip()
@@ -5663,10 +5668,11 @@ class TimelineEditorView(QWidget):
             return
         worker = self._stream_worker
         if (worker is not None and worker.isRunning()
-                and self._stream_clip_id == clip.id
-                and self._stream_start - 0.05 <= self.canvas.playhead
-                <= self._stream_end + 0.2):
-            return
+                and self._stream_clip_id == clip.id):
+            if self._play_direction < 0 or (
+                    self._stream_start - 0.05 <= self.canvas.playhead
+                    <= self._stream_end + 0.2):
+                return
         self._start_stream()
 
     def _stream_frame(self, image, _seconds):

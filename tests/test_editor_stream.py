@@ -23,3 +23,21 @@ def test_frame_stream_decodes_frames():
     worker.wait(1000)
     assert len(frames) >= 5
     assert frames[0][:2] == (180, 320)
+
+
+def test_reverse_frame_stream_decodes_frames():
+    app = QApplication.instance() or QApplication([])
+    frames = []
+    worker = PlaybackFrameStream(
+        "samples/test.mp4", 0.0, 0.6, 15, 180, 320,
+        rate=1.0, reverse=True)
+    worker.frameReady.connect(lambda image, time_value: frames.append(time_value))
+    worker.start()
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(app.quit)
+    timer.start(1800)
+    app.exec()
+    worker.stop()
+    worker.wait(1000)
+    assert len(frames) >= 4

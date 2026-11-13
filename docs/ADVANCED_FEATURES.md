@@ -18,7 +18,7 @@ Limitations:
 Audio master clock uses QAudioSink.processedUSecs() when an audio device is
 available; otherwise the elapsed timer/QSoundEffect fallback is used
 Image overlays and caption text are painted onto streamed frames
-Reverse playback still uses the prefetch path
+Reverse playback uses FFmpeg `reverse` for up to 15 seconds
 ```
 
 Audio clock falls back silently when no output device is present, so headless
@@ -58,8 +58,8 @@ Export: dynamic loudness normalization
 Limitations:
 
 ```text
-Dynamic normalization plus alimiter true-peak limiting
-Not EBU R128 two-pass loudnorm
+Two-pass EBU R128 loudnorm measurement on the mixed audio
+Silent material falls back to dynaudnorm plus alimiter true-peak limiting
 No sidechain per bus; existing per-clip ducking remains
 ```
 

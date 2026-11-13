@@ -53,23 +53,22 @@ This is a product-engineering comparison, not a claim of feature parity.
 
 ### P1 — Editor depth
 
-1. Blend modes for transformed/positioned overlays
-2. Reversed/ramped speed
-3. Audio ducking with exposed controls
-4. Multicam/scopes remain out of scope for this release
+1. Motion tracking
+2. Synchronized multicam instead of per-clip angle switching
+3. Continuous playback engine
+4. Resumable exports and render cache
 
 ### P2 — Professional workflow
 
-1. Multicam
-2. Scopes and color wheels
-3. Motion tracking
-4. Collaboration/cloud review
+1. Color management and LUTs
+2. Audio buses and loudness normalization
+3. Collaboration/cloud review
+4. Clean-machine release QA and public signing
 
 ## Implemented from this comparison
 
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
-- Speed-ramp curve baked into independent timeline segments
 - Speed-ramp curve baked into independent timeline segments
 - Three-way color balance for shadows, midtones, and highlights
 - Draggable shadows/midtones/highlights color wheels

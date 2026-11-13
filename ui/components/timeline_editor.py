@@ -39,6 +39,10 @@ from core.editor.commands import (
     ReplaceTimelineState, RippleDeleteClip, SplitClip, UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
+from core.editor.export_queue import (
+    clear_queue as clear_export_queue, load_queue as load_export_queue,
+    save_queue as save_export_queue,
+)
 from core.editor.proxy import build_proxy, proxy_path
 from core.editor.relink import apply_mapping, build_mapping, missing_files
 from core.editor.storage import (
@@ -3154,6 +3158,7 @@ class TimelineEditorView(QWidget):
         ):
             more_menu.addAction(text, slot)
         more_menu.addAction("Batch Export...", self.batch_export)
+        more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
@@ -3269,9 +3274,14 @@ class TimelineEditorView(QWidget):
         self._load_timeline_thumbnails()
         self.refresh_preview()
         offline = missing_files(self.timeline)
+        pending_exports = (load_export_queue(self.project_path)
+                           if self.project_path else [])
         if offline:
             self.lbl_status_msg.setText(
                 f"{len(offline)} media file(s) offline - Tools > Relink Missing Media")
+        elif pending_exports:
+            self.lbl_status_msg.setText(
+                f"{len(pending_exports)} queued export(s) - Tools > Resume Batch Export")
         if self.project_path:
             crashed = crashed_session(self.project_path)
             mark_session_started(self.project_path)
@@ -4746,8 +4756,28 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Batch export", "Select at least one resolution.")
             return
-        self._export_queue = jobs[1:]
+        self._export_queue = jobs
+        if self.project_path:
+            try:
+                save_export_queue(self.project_path, jobs)
+            except OSError:
+                pass
         self._start_render(*jobs[0])
+
+    def resume_batch_export(self):
+        if not self.project_path:
+            return
+        jobs = load_export_queue(self.project_path)
+        if not jobs:
+            QMessageBox.information(
+                self, "Batch export", "No pending batch export found.")
+            return
+        if self._render_worker is not None:
+            return
+        self._export_queue = jobs
+        self._start_render(*jobs[0])
+        self.lbl_status_msg.setText(
+            f"Resuming {len(jobs)} queued export(s)")
 
     def _start_render(self, output, settings):
         self.btn_export.setEnabled(False)
@@ -4815,11 +4845,21 @@ class TimelineEditorView(QWidget):
         telemetry.record("export_success")
         self._render_worker = None
         if self._export_queue:
-            output, settings = self._export_queue.pop(0)
-            self.lbl_status_msg.setText(
-                f"Batch: {len(self._export_queue) + 1} job(s) remaining")
-            self._start_render(output, settings)
-            return
+            self._export_queue.pop(0)
+            if self._export_queue:
+                if self.project_path:
+                    try:
+                        save_export_queue(
+                            self.project_path, self._export_queue)
+                    except OSError:
+                        pass
+                output, settings = self._export_queue[0]
+                self.lbl_status_msg.setText(
+                    f"Batch: {len(self._export_queue)} job(s) remaining")
+                self._start_render(output, settings)
+                return
+            if self.project_path:
+                clear_export_queue(self.project_path)
         self.btn_pause_export.hide()
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)

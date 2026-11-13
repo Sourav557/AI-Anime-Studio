@@ -359,6 +359,7 @@ Performance budget tests
 Cancellable export with cache retained for resume
 Pause/resume export at segment boundaries
 Sequential multi-resolution batch export
+Persistent export queue with resume after restart
 Explicit editor shutdown clears crash marker
 Media relinking by filename across a chosen folder
 ```
@@ -367,7 +368,7 @@ Still open:
 
 ```text
 True continuous decoder (prefetch is a stopgap)
-Persistent export queue across app restarts
+Queue retry policy and per-job failure continuation
 Hosted CI execution (workflow added; clean local env verified)
 Motion tracking
 Synchronized multicam

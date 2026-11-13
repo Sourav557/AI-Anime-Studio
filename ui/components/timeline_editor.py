@@ -1060,6 +1060,11 @@ class ExportDialog(QDialog):
         if index >= 0:
             self.encoder.setCurrentIndex(index)
         form.addRow("Encoder", self.encoder)
+        self.normalize = QCheckBox(
+            "Dynamic loudness normalization")
+        self.normalize.setChecked(
+            bool(settings.get("normalize_loudness", False)))
+        form.addRow("Audio", self.normalize)
         note = QLabel("H.264 MP4 -- AAC -- timeline duration")
         note.setStyleSheet("color:#77778f;")
         form.addRow("Format", note)
@@ -1096,6 +1101,7 @@ class ExportDialog(QDialog):
             "fps": self.fps.value(),
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
+            "normalize_loudness": self.normalize.isChecked(),
         }
 
 
@@ -3055,6 +3061,13 @@ class TimelineEditorView(QWidget):
             "Visual shadows, midtones and highlights color wheels")
         self.btn_color_wheels.clicked.connect(self.edit_color_wheels)
         edit_layout.addWidget(self.btn_color_wheels)
+        self.btn_lut = QPushButton("Load LUT...")
+        self.btn_lut.setToolTip("Apply a .cube or .3dl 3D LUT")
+        self.btn_lut.clicked.connect(self.edit_lut)
+        edit_layout.addWidget(self.btn_lut)
+        self.btn_lut_clear = QPushButton("Clear LUT")
+        self.btn_lut_clear.clicked.connect(self.clear_lut)
+        edit_layout.addWidget(self.btn_lut_clear)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -3607,6 +3620,10 @@ class TimelineEditorView(QWidget):
             self.btn_color_wheels.hide()
         if hasattr(self, "btn_track"):
             self.btn_track.hide()
+        if hasattr(self, "btn_lut"):
+            self.btn_lut.hide()
+        if hasattr(self, "btn_lut_clear"):
+            self.btn_lut_clear.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -3632,6 +3649,9 @@ class TimelineEditorView(QWidget):
         self.adjust_container.setVisible(clip.role == "video")
         self.btn_color_balance.setVisible(clip.role == "video")
         self.btn_color_wheels.setVisible(clip.role == "video")
+        self.btn_lut.setVisible(clip.role == "video")
+        self.btn_lut_clear.setVisible(
+            clip.role == "video" and bool(clip.effects.get("lut_path")))
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
         self.angle_row.setVisible(clip.role == "video")
@@ -4237,6 +4257,50 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.lbl_status_msg.setText(
             f"Speed {speed:.2f}-- -- {clip.duration:.2f}s")
+
+    def edit_lut(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Load 3D LUT", "", "LUT (*.cube *.3dl);;All files (*)")
+        if not path:
+            return
+        target = path
+        if self.project_path:
+            directory = os.path.join(
+                os.path.dirname(os.path.abspath(self.project_path)),
+                ".anime_ai_studio", "luts")
+            try:
+                os.makedirs(directory, exist_ok=True)
+                target = os.path.join(directory, os.path.basename(path))
+                if os.path.abspath(path) != os.path.abspath(target):
+                    shutil.copyfile(path, target)
+            except OSError:
+                target = path
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects["lut_path"] = target
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Load LUT"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.lbl_status_msg.setText(
+            f"LUT: {os.path.basename(target)}")
+
+    def clear_lut(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects.pop("lut_path", None)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Clear LUT"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
 
     def edit_color_wheels(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

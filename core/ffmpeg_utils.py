@@ -102,11 +102,11 @@ def run_ffmpeg(
     # Try to extract total duration from args if present (e.g., -t or input duration)
     # Alternatively, progress outputs 'out_time_ms' or 'out_time'
 
+    stderr_chunks = []
+
     def read_stderr(err_pipe):
-        stderr_lines = []
         for line in err_pipe:
-            stderr_lines.append(line)
-        return "".join(stderr_lines)
+            stderr_chunks.append(line)
 
     stderr_thread = threading.Thread(target=read_stderr, args=(process.stderr,))
     stderr_thread.start()
@@ -145,4 +145,6 @@ def run_ffmpeg(
     stderr_thread.join()
 
     if process.returncode != 0:
-        raise FFmpegError(f"FFmpeg failed with exit code {process.returncode}")
+        raise FFmpegError(
+            f"FFmpeg failed with exit code {process.returncode}",
+            "".join(stderr_chunks))

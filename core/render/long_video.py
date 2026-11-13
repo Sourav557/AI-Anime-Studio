@@ -41,6 +41,11 @@ def _effect_filters(segment: Segment, duration: float) -> str:
         filters.append("colorbalance=" + ":".join(
             f"{key}={max(-1.0, min(1.0, value)):.3f}"
             for key, value in balance.items()))
+    lut_path = str(effects.get("lut_path", "") or "")
+    if lut_path and os.path.exists(lut_path):
+        escaped = (lut_path.replace("\\", "/").replace(":", "\\:")
+                   .replace("'", "\\'"))
+        filters.append(f"lut3d=file='{escaped}':interp=tetrahedral")
     fade_in = max(0.0, float(effects.get("fade_in", 0.0) or 0.0))
     fade_out = max(0.0, float(effects.get("fade_out", 0.0) or 0.0))
     if fade_in:

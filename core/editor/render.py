@@ -499,7 +499,12 @@ def render_timeline(timeline: Timeline, output_path: str,
                 filters.append(
                     "".join(f"[{label}]" for label in audio_labels) +
                     f"amix=inputs={len(audio_labels)}:normalize=0[aout]")
-            audio_map = ["-map", "[aout]"]
+            audio_label = "aout"
+            if settings.get("normalize_loudness"):
+                filters.append(
+                    "[aout]dynaudnorm=p=0.9:m=10:g=15[aout_norm]")
+                audio_label = "aout_norm"
+            audio_map = ["-map", f"[{audio_label}]"]
         else:
             audio_map = ["-an"]
 

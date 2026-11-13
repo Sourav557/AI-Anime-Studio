@@ -26,7 +26,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Audio ducking | Partial | Yes | Yes | Yes, per-clip depth and overlap envelope |
 | Safe-area guides | Yes | Yes | Yes | Yes |
 | JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
-| Motion tracking | Yes | Yes | Partial | Template tracking to position keyframes |
+| Motion tracking | Yes | Yes | Yes | Template tracking to position keyframes |
 | Multicam | No | Partial | Yes | Basic angle switching per clip |
 | Scopes | No | Partial | Yes | Live RGB/luma histograms |
 | Color wheels | Yes | Yes | Yes | Yes |
@@ -81,6 +81,9 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Virtualized clip/thumbnail painting for long chapters
 - Rich media cards, transform/color inspector, composite preview
 - Per-user installer/uninstaller and bundled FFmpeg
+- 3D LUT import (`.cube`/`.3dl`) with project-local copies
+- Dynamic loudness normalization on export
+- Template motion tracking to overlay position keyframes
 - Compiled Inno Setup installer, signed with a local development certificate
 
 ## Honest position

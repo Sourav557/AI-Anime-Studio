@@ -1807,6 +1807,33 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setWordWrap(True)
         rl.addWidget(self.lbl_inspector_details)
 
+        self.inspector_tabs = QTabWidget()
+        self.inspector_tabs.setStyleSheet(
+            "QTabWidget::pane { border:none; background:transparent; }"
+            "QTabBar::tab { background:transparent; color:#77778f;"
+            " padding:6px 10px; border-bottom:2px solid transparent; }"
+            "QTabBar::tab:selected { color:#f2f2f8;"
+            " border-bottom:2px solid #7c5cff; }"
+            "QTabBar::tab:hover { color:#d8d8e6; }")
+        edit_page = QWidget()
+        edit_page.setStyleSheet("background:transparent;")
+        edit_layout = QVBoxLayout(edit_page)
+        edit_layout.setContentsMargins(0, 8, 0, 0)
+        edit_layout.setSpacing(6)
+        effects_page = QWidget()
+        effects_page.setStyleSheet("background:transparent;")
+        effects_layout = QVBoxLayout(effects_page)
+        effects_layout.setContentsMargins(0, 8, 0, 0)
+        effects_layout.setSpacing(6)
+        info_page = QWidget()
+        info_page.setStyleSheet("background:transparent;")
+        info_layout = QVBoxLayout(info_page)
+        info_layout.setContentsMargins(0, 8, 0, 0)
+        info_layout.setSpacing(6)
+        self.inspector_tabs.addTab(edit_page, "Edit")
+        self.inspector_tabs.addTab(effects_page, "Effects")
+        self.inspector_tabs.addTab(info_page, "Info")
+
         self.adjust_container = QWidget()
         adjust_layout = QVBoxLayout(self.adjust_container)
         adjust_layout.setContentsMargins(0, 0, 0, 0)
@@ -1841,7 +1868,7 @@ class TimelineEditorView(QWidget):
             row.addWidget(slider, 1)
             row.addWidget(value)
             adjust_layout.addLayout(row)
-        rl.addWidget(self.adjust_container)
+        edit_layout.addWidget(self.adjust_container)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -1861,7 +1888,7 @@ class TimelineEditorView(QWidget):
         audio_row.addWidget(audio_label)
         audio_row.addWidget(self.audio_volume, 1)
         audio_row.addWidget(self.audio_volume_value)
-        rl.addWidget(self.audio_volume_row)
+        edit_layout.addWidget(self.audio_volume_row)
         self.audio_volume_row.hide()
 
         self.caption_row = QWidget()
@@ -1877,7 +1904,8 @@ class TimelineEditorView(QWidget):
         apply_caption = QPushButton("Apply Caption Text")
         apply_caption.clicked.connect(self.apply_caption_text)
         caption_layout.addWidget(apply_caption)
-        rl.addWidget(self.caption_row)
+        edit_layout.addWidget(self.caption_row)
+        edit_layout.addStretch()
         self.caption_row.hide()
 
         for label, slot, icon_name, tip in (
@@ -1894,7 +1922,7 @@ class TimelineEditorView(QWidget):
                 self.btn_inspector_effects = button
             elif label == "Add Transition":
                 self.btn_inspector_transition = button
-            rl.addWidget(button)
+            effects_layout.addWidget(button)
         keys = QToolButton()
         keys.setText("Keyframes")
         keys.setToolTip("Edit volume, opacity, position and scale keyframes")
@@ -1907,17 +1935,19 @@ class TimelineEditorView(QWidget):
         keys_menu.addSeparator()
         keys_menu.addAction("Curve Editor...", self.edit_curve)
         keys.setMenu(keys_menu)
-        rl.addWidget(keys)
+        effects_layout.addWidget(keys)
         caption_btn = QPushButton("Caption Style")
         caption_btn.clicked.connect(self.caption_style)
-        rl.addWidget(caption_btn)
-        rl.addStretch()
+        effects_layout.addWidget(caption_btn)
+        effects_layout.addStretch()
         self.lbl_inspector_help = QLabel(
             "Track headers: V visible · M mute · L lock\n"
             "Tip: drag clip edges to trim. Shift+Delete ripple deletes.")
         self.lbl_inspector_help.setObjectName("assembleHint")
         self.lbl_inspector_help.setWordWrap(True)
-        rl.addWidget(self.lbl_inspector_help)
+        info_layout.addWidget(self.lbl_inspector_help)
+        info_layout.addStretch()
+        rl.addWidget(self.inspector_tabs, 1)
         inspector_scroll = QScrollArea()
         inspector_scroll.setWidgetResizable(True)
         inspector_scroll.setFrameShape(QFrame.NoFrame)

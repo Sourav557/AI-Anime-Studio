@@ -15,10 +15,14 @@ Fallback: proxy/prefetch path if the stream fails
 Limitations:
 
 ```text
-Forward playback only
-Audio is not decoded by the video stream
-Overlays/captions are not composited into the stream
+Audio master clock uses QAudioSink.processedUSecs() when an audio device is
+available; otherwise the elapsed timer/QSoundEffect fallback is used
+Image overlays and caption text are painted onto streamed frames
+Reverse playback still uses the prefetch path
 ```
+
+Audio clock falls back silently when no output device is present, so headless
+tests cannot prove real-device synchronization.
 
 ## Synchronized multicam
 
@@ -29,8 +33,9 @@ in-point, so cuts remain time-aligned.
 Limitations:
 
 ```text
-No automatic waveform alignment
-No per-angle time offset
+Automatic waveform cross-correlation via Sync
+Per-angle offsets stored in angle_offsets
+Render/preview advance each angle by its offset
 ```
 
 ## LUT color management
@@ -53,7 +58,8 @@ Export: dynamic loudness normalization
 Limitations:
 
 ```text
-Dynamic normalization, not EBU R128 two-pass loudnorm
+Dynamic normalization plus alimiter true-peak limiting
+Not EBU R128 two-pass loudnorm
 No sidechain per bus; existing per-clip ducking remains
 ```
 

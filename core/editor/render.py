@@ -164,16 +164,22 @@ def _static_transform(clip, width: int, height: int) -> str:
     return ("," + ",".join(parts)) if parts else ""
 
 
-def _active_source(clip) -> str:
-    """Resolve the selected camera angle, falling back to the clip source."""
+def _active_angle(clip):
     angles = list(getattr(clip, "angles", []) or [])
     if angles:
         index = max(0, min(len(angles) - 1,
                            int(getattr(clip, "angle_index", 0) or 0)))
         path = angles[index]
+        offsets = list(getattr(clip, "angle_offsets", []) or [])
+        offset = float(offsets[index]) if index < len(offsets) else 0.0
         if path and os.path.exists(path):
-            return path
-    return clip.source_path
+            return path, offset
+    return clip.source_path, 0.0
+
+
+def _active_source(clip) -> str:
+    """Resolve the selected camera angle, falling back to the clip source."""
+    return _active_angle(clip)[0]
 
 
 def _render_normalized_clip(clip, index: int, settings: dict,
@@ -188,12 +194,13 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         clip.duration)
     speed = max(0.25, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
     source_duration = clip.duration * speed
-    source_path = _active_source(clip)
+    source_path, angle_offset = _active_angle(clip)
+    source_start = max(0.0, clip.in_point + angle_offset)
     if clip.media_type == "image":
         inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
                   "-i", source_path]
     else:
-        inputs = ["-ss", f"{clip.in_point:.3f}", "-t",
+        inputs = ["-ss", f"{source_start:.3f}", "-t",
                   f"{source_duration:.3f}", "-i", source_path]
     transform = _static_transform(clip, width, height)
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
@@ -521,7 +528,8 @@ def render_timeline(timeline: Timeline, output_path: str,
             audio_label = "aout"
             if settings.get("normalize_loudness"):
                 filters.append(
-                    "[aout]dynaudnorm=p=0.9:m=10:g=15[aout_norm]")
+                    "[aout]dynaudnorm=p=0.9:m=10:g=15,"
+                    "alimiter=limit=0.95[aout_norm]")
                 audio_label = "aout_norm"
             audio_map = ["-map", f"[{audio_label}]"]
         else:

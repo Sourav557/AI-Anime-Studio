@@ -13,8 +13,8 @@ import time
 import wave
 
 from PySide6.QtCore import (
-    QElapsedTimer, QEvent, QMimeData, QPoint, QPointF, QRect, QRectF,
-    QSize, Qt,
+    QBuffer, QByteArray, QElapsedTimer, QEvent, QMimeData, QPoint, QPointF,
+    QRect, QRectF, QSize, Qt,
     QThread, QTimer,
     QUrl, Signal,
 )
@@ -24,7 +24,9 @@ from PySide6.QtGui import (
     QPixmap, QPolygon,
     QShortcut,
 )
-from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtMultimedia import (
+    QAudioFormat, QAudioSink, QMediaDevices, QSoundEffect,
+)
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
     QDialogButtonBox,
@@ -1779,6 +1781,25 @@ class MotionTrackWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class MulticamSyncWorker(QThread):
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, paths, start, duration, parent=None):
+        super().__init__(parent)
+        self.paths = list(paths)
+        self.start = max(0.0, float(start))
+        self.duration = max(0.5, float(duration))
+
+    def run(self):
+        try:
+            from core.editor.multicam import sync_angles
+            offsets = sync_angles(self.paths, self.start, self.duration)
+            self.done.emit(offsets)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class TimelineThumbnailWorker(QThread):
     ready = Signal(str, float, object)
 
@@ -2614,12 +2635,14 @@ class TimelineEditorView(QWidget):
         self._render_worker = None
         self._export_queue = []
         self._track_worker = None
+        self._sync_worker = None
         self._track_pick_active = False
         self._stream_worker = None
         self._stream_clip_id = None
         self._stream_start = 0.0
         self._stream_end = 0.0
         self._stream_disabled = False
+        self._overlay_images = {}
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -2640,6 +2663,9 @@ class TimelineEditorView(QWidget):
         self._audio_worker = None
         self._preview_audio_temp = None
         self._preview_sound = None
+        self._audio_sink = None
+        self._audio_buffer = None
+        self._audio_clock = False
         self._clipboard = None
         self._frame_cache = {}
         self._prefetch_frames = {}
@@ -3098,6 +3124,11 @@ class TimelineEditorView(QWidget):
         angle_layout.addWidget(angle_label)
         angle_layout.addWidget(self.angle_combo, 1)
         angle_layout.addWidget(self.btn_add_angles)
+        self.btn_sync_angles = QPushButton("Sync")
+        self.btn_sync_angles.setToolTip(
+            "Align camera angles by waveform cross-correlation")
+        self.btn_sync_angles.clicked.connect(self.sync_angles)
+        angle_layout.addWidget(self.btn_sync_angles)
         motion_layout.addWidget(self.angle_row)
         self.angle_row.hide()
         motion_layout.addStretch()
@@ -4023,6 +4054,13 @@ class TimelineEditorView(QWidget):
         self._proxy_worker = None
         QMessageBox.warning(self, "Proxies", message)
 
+    def _clip_angle_offset(self, clip):
+        if not clip.angles:
+            return 0.0
+        index = max(0, min(len(clip.angles) - 1, clip.angle_index))
+        offsets = getattr(clip, "angle_offsets", []) or []
+        return float(offsets[index]) if index < len(offsets) else 0.0
+
     def _preview_source(self, clip):
         source = clip.source_path
         if clip.angles:
@@ -4262,6 +4300,8 @@ class TimelineEditorView(QWidget):
                 clip.angles.append(path)
         clip.angle_index = max(0, len(clip.angles) - 1)
         clip.source_path = clip.angles[clip.angle_index]
+        while len(clip.angle_offsets) < len(clip.angles):
+            clip.angle_offsets.append(0.0)
         after = copy.deepcopy(self.timeline.clips)
         self.undo_stack.do(
             ReplaceTimeline(before, after, "Add multicam angles"),
@@ -4271,6 +4311,47 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self.refresh_preview()
         self.lbl_status_msg.setText(f"{len(clip.angles)} camera angles")
+
+    def sync_angles(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or len(clip.angles) < 2:
+            QMessageBox.information(
+                self, "Sync angles", "Add at least two camera angles first.")
+            return
+        if self._sync_worker is not None:
+            return
+        worker = MulticamSyncWorker(
+            clip.angles, clip.in_point,
+            min(30.0, max(1.0, clip.duration * clip.speed)), self)
+        worker.done.connect(self._sync_done)
+        worker.failed.connect(self._sync_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._sync_worker = worker
+        self.lbl_status_msg.setText("Aligning camera angles by audio...")
+        worker.start()
+
+    def _sync_done(self, offsets):
+        self._sync_worker = None
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or not offsets:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.angle_offsets = [round(float(value), 3) for value in offsets]
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Sync camera angles"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(
+            "Angle offsets: " + ", ".join(
+                f"{value:+.2f}s" for value in clip.angle_offsets))
+        self.refresh_preview()
+
+    def _sync_failed(self, message):
+        self._sync_worker = None
+        self.lbl_status_msg.setText("Angle sync failed")
+        QMessageBox.warning(self, "Sync angles", message)
 
     def begin_tracking(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
@@ -4322,7 +4403,8 @@ class TimelineEditorView(QWidget):
         if clip is None or not clip.source_path:
             return
         local_time = max(0.0, self.canvas.playhead - clip.start)
-        start = clip.in_point + local_time * clip.speed
+        start = (clip.in_point + self._clip_angle_offset(clip)
+                 + local_time * clip.speed)
         remaining = max(0.3, clip.duration - local_time)
         worker = MotionTrackWorker(
             self._preview_source(clip), start, remaining, (x, y), self)
@@ -5409,11 +5491,12 @@ class TimelineEditorView(QWidget):
         if self._preview_sound is not None:
             self._preview_sound.stop()
         if audio_path and self._play_direction > 0 and self._play_rate == 1.0:
-            if self._preview_sound is None:
-                self._preview_sound = QSoundEffect(self)
-            self._preview_sound.setSource(QUrl.fromLocalFile(audio_path))
-            self._preview_sound.setVolume(0.9)
-            self._preview_sound.play()
+            if not self._start_audio_clock(audio_path):
+                if self._preview_sound is None:
+                    self._preview_sound = QSoundEffect(self)
+                self._preview_sound.setSource(QUrl.fromLocalFile(audio_path))
+                self._preview_sound.setVolume(0.9)
+                self._preview_sound.play()
         self._play_clock.start()
         self.timer.start()
         self.on_playhead(self._play_start)
@@ -5421,8 +5504,63 @@ class TimelineEditorView(QWidget):
             f"{'Forward' if self._play_direction > 0 else 'Reverse'} "
             f"{self._play_rate:.0f}x")
 
+    def _start_audio_clock(self, path):
+        self._stop_audio_clock()
+        try:
+            import wave
+            with wave.open(path, "rb") as source:
+                channels = source.getnchannels()
+                rate = source.getframerate()
+                width = source.getsampwidth()
+                frames = source.readframes(source.getnframes())
+            if width != 2:
+                return False
+            fmt = QAudioFormat()
+            fmt.setSampleRate(rate)
+            fmt.setChannelCount(channels)
+            fmt.setSampleFormat(QAudioFormat.Int16)
+            device = QMediaDevices.defaultAudioOutput()
+            if device.isNull():
+                return False
+            sink = QAudioSink(device, fmt, self)
+            buffer = QBuffer(self)
+            buffer.setData(QByteArray(frames))
+            buffer.open(QBuffer.ReadOnly)
+            sink.start(buffer)
+            if sink.error() != 0:
+                sink.stop()
+                buffer.close()
+                return False
+            self._audio_sink = sink
+            self._audio_buffer = buffer
+            self._audio_clock = True
+            return True
+        except Exception:
+            self._stop_audio_clock()
+            return False
+
+    def _stop_audio_clock(self):
+        self._audio_clock = False
+        sink = self._audio_sink
+        self._audio_sink = None
+        if sink is not None:
+            try:
+                sink.stop()
+            except Exception:
+                pass
+            sink.deleteLater()
+        buffer = self._audio_buffer
+        self._audio_buffer = None
+        if buffer is not None:
+            try:
+                buffer.close()
+            except Exception:
+                pass
+            buffer.deleteLater()
+
     def _stop_playback(self):
         self._play_requested = False
+        self._stop_audio_clock()
         self._stop_stream()
         self.timer.stop()
         self._play_clock.invalidate()
@@ -5451,6 +5589,11 @@ class TimelineEditorView(QWidget):
         self._last_playback_tick = now
         delta = (self._play_clock.elapsed() / 1000.0
                  * self._play_rate * self._play_direction)
+        if (self._audio_clock and self._audio_sink is not None
+                and self._play_rate == 1.0):
+            processed = self._audio_sink.processedUSecs() / 1000000.0
+            if processed > 0.0:
+                delta = processed * self._play_direction
         seconds = self._play_start + delta
         seconds = round(seconds * fps) / fps
         if self._play_direction > 0 and seconds >= self._play_end:
@@ -5490,7 +5633,8 @@ class TimelineEditorView(QWidget):
         if not source or not os.path.exists(source):
             return
         local = max(0.0, self.canvas.playhead - clip.start)
-        start = clip.in_point + local * clip.speed
+        start = (clip.in_point + self._clip_angle_offset(clip)
+                 + local * clip.speed)
         duration = max(0.2, (clip.duration - local) / max(0.25, clip.speed))
         width, height = self._stream_size()
         worker = PlaybackFrameStream(
@@ -5528,9 +5672,65 @@ class TimelineEditorView(QWidget):
     def _stream_frame(self, image, _seconds):
         if not self.is_playing or self._preview_video:
             return
-        self.preview.setPixmap(image.scaled(
+        composed = self._compose_stream_frame(image, self.canvas.playhead)
+        self.preview.setPixmap(composed.scaled(
             self.preview.size(), Qt.KeepAspectRatio,
             Qt.SmoothTransformation))
+
+    def _compose_stream_frame(self, image, seconds):
+        overlays = [clip for clip in self.timeline.clips
+                    if clip.role == "video" and clip.track == 1
+                    and clip.start <= seconds <= clip.end]
+        captions = [clip for clip in self.timeline.clips
+                    if clip.role == "caption"
+                    and clip.start <= seconds <= clip.end]
+        if not overlays and not captions:
+            return image
+        result = image.copy()
+        painter = QPainter(result)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        project_width = max(1, int(self.project.settings.get("width", 1080)))
+        project_height = max(1, int(self.project.settings.get("height", 1920)))
+        x_scale = result.width() / project_width
+        y_scale = result.height() / project_height
+        for clip in overlays:
+            if clip.media_type != "image":
+                continue
+            source = self._overlay_images.get(clip.source_path)
+            if source is None:
+                source = QImage(clip.source_path)
+                self._overlay_images[clip.source_path] = source
+            if source.isNull():
+                continue
+            scale = max(0.05, float(clip.scale or 1.0))
+            width = max(1, int(source.width() * scale * x_scale))
+            height = max(1, int(source.height() * scale * y_scale))
+            center_x = result.width() / 2 + clip.position_x * x_scale
+            center_y = result.height() / 2 + clip.position_y * y_scale
+            painter.setOpacity(max(0.0, min(1.0, clip.opacity)))
+            painter.drawImage(
+                QRectF(center_x - width / 2, center_y - height / 2,
+                       width, height), source)
+        painter.setOpacity(1.0)
+        if captions:
+            text = captions[0].text.strip()
+            if text:
+                font = painter.font()
+                font.setBold(True)
+                font.setPixelSize(max(10, int(result.height() * 0.035)))
+                painter.setFont(font)
+                metrics = QFontMetrics(font)
+                box_height = metrics.height() + 10
+                painter.fillRect(
+                    0, result.height() - box_height, result.width(),
+                    box_height, QColor(0, 0, 0, 175))
+                painter.setPen(QColor("#ffffff"))
+                painter.drawText(
+                    QRect(8, result.height() - box_height,
+                          result.width() - 16, box_height),
+                    Qt.AlignCenter | Qt.TextWordWrap, text)
+        painter.end()
+        return result
 
     def _stream_failed(self, message):
         self._stream_worker = None
@@ -5557,8 +5757,9 @@ class TimelineEditorView(QWidget):
         if clip is None or clip.media_type == "image":
             return
         fps = int(self.project.settings.get("fps", 30) or 30)
-        source_time = clip.in_point + max(
-            0.0, self.canvas.playhead - clip.start) * clip.speed
+        source_time = (clip.in_point + self._clip_angle_offset(clip)
+                       + max(0.0, self.canvas.playhead - clip.start)
+                       * clip.speed)
         source = self._preview_source(clip)
         start = source_time
         if any(abs(key[1] - (source_time + 0.5)) < 0.05
@@ -5676,7 +5877,8 @@ class TimelineEditorView(QWidget):
         self._stop_audition()
         for worker in (self._extractor, self._preview_worker,
                        self._thumb_worker, self._proxy_worker,
-                       self._prefetch_worker, self._track_worker):
+                       self._prefetch_worker, self._track_worker,
+                       self._sync_worker):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

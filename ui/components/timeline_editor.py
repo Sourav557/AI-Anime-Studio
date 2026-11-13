@@ -1041,6 +1041,16 @@ class PresetLibraryDialog(QDialog):
         self.quality.setCurrentText(
             preset if preset in ("Draft", "Standard", "High") else "Standard")
         form.addRow("Quality", self.quality)
+        self.encoder = QComboBox()
+        self.encoder.addItem("CPU (H.264)", "libx264")
+        self.encoder.addItem("NVIDIA NVENC", "h264_nvenc")
+        self.encoder.addItem("Intel Quick Sync", "h264_qsv")
+        self.encoder.addItem("AMD AMF", "h264_amf")
+        current_encoder = settings.get("encoder", "libx264")
+        index = self.encoder.findData(current_encoder)
+        if index >= 0:
+            self.encoder.setCurrentIndex(index)
+        form.addRow("Encoder", self.encoder)
         note = QLabel("H.264 MP4 -- AAC -- timeline duration")
         note.setStyleSheet("color:#77778f;")
         form.addRow("Format", note)
@@ -1076,6 +1086,7 @@ class PresetLibraryDialog(QDialog):
             "height": height,
             "fps": self.fps.value(),
             "quality_preset": self.quality.currentText(),
+            "encoder": self.encoder.currentData(),
         }
 
 
@@ -1435,17 +1446,20 @@ class TimelineRenderWorker(QThread):
     done = Signal(str)
     failed = Signal(str)
 
-    def __init__(self, timeline, output_path, settings, parent=None):
+    def __init__(self, timeline, output_path, settings, parent=None,
+                 work_dir=None):
         super().__init__(parent)
         self.timeline = copy.deepcopy(timeline)
         self.output_path = output_path
         self.settings = dict(settings)
+        self.work_dir = work_dir
 
     def run(self):
         try:
             from core.editor.render import render_timeline
             render_timeline(self.timeline, self.output_path, self.settings,
-                            on_progress=self.progress.emit)
+                            on_progress=self.progress.emit,
+                            work_dir=self.work_dir)
             self.done.emit(self.output_path)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -4534,8 +4548,13 @@ class TimelineEditorView(QWidget):
         settings.update(dialog.values())
         self.btn_export.setEnabled(False)
         self.btn_export.setText("Rendering-----")
+        work_dir = None
+        if self.project_path:
+            work_dir = os.path.join(
+                os.path.dirname(os.path.abspath(self.project_path)),
+                ".anime_ai_studio", "render_cache")
         worker = TimelineRenderWorker(
-            self.timeline, output, settings, self)
+            self.timeline, output, settings, self, work_dir=work_dir)
         worker.progress.connect(self._render_progress)
         worker.done.connect(self._render_done)
         worker.failed.connect(self._render_failed)

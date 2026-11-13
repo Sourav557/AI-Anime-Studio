@@ -337,6 +337,33 @@ Signed update manifest
 Rollback to previous version
 ```
 
+## Implemented in this goal
+
+```text
+Versioned autosave snapshots
+Crash marker and recovery prompt
+Recovery picker across autosave versions
+Structured crash reports
+Resumable normalized-clip export cache
+Render manifest with per-clip signatures
+Encoder selection: libx264, NVENC, QSV, AMF
+```
+
+Still open:
+
+```text
+Continuous playback decoder
+Full-segment export queue with pause/resume UI
+Clean non-Conda CI build
+Motion tracking
+Synchronized multicam
+Color management/LUTs
+Audio buses/loudness
+Public CA signing and updater
+Clean-VM QA
+Golden-frame/performance budgets
+```
+
 ## Metrics to enforce
 
 ```text

@@ -1,6 +1,8 @@
 """Render the native Assemble timeline through FFmpeg."""
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 import tempfile
@@ -70,8 +72,59 @@ def _video_encode(settings: dict):
     crf = {"Draft": 28, "High": 16}.get(quality, 20)
     if settings.get("crf") is not None:
         crf = int(settings["crf"])
+    encoder = str(settings.get("encoder", "libx264"))
+    if encoder == "h264_nvenc":
+        return ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", str(crf),
+                "-pix_fmt", "yuv420p"]
+    if encoder == "h264_qsv":
+        return ["-c:v", "h264_qsv", "-global_quality", str(crf),
+                "-pix_fmt", "nv12"]
+    if encoder == "h264_amf":
+        return ["-c:v", "h264_amf", "-quality", "balanced",
+                "-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf),
+                "-pix_fmt", "yuv420p"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-pix_fmt", "yuv420p"]
+
+
+def _clip_signature(clip, settings: dict) -> str:
+    payload = {
+        "clip": clip.to_dict(),
+        "width": settings.get("width"),
+        "height": settings.get("height"),
+        "fps": settings.get("fps"),
+        "quality": settings.get("quality_preset"),
+        "crf": settings.get("crf"),
+        "encoder": settings.get("encoder", "libx264"),
+    }
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _manifest_path(directory: str) -> str:
+    return os.path.join(directory, "render_manifest.json")
+
+
+def _read_manifest(directory: str) -> dict:
+    path = _manifest_path(directory)
+    if not os.path.exists(path):
+        return {"clips": {}}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        if not isinstance(data.get("clips"), dict):
+            data["clips"] = {}
+        return data
+    except (OSError, ValueError):
+        return {"clips": {}}
+
+
+def _write_manifest(directory: str, manifest: dict) -> None:
+    path = _manifest_path(directory)
+    temp = path + ".tmp"
+    with open(temp, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=2)
+    os.replace(temp, path)
 
 
 def _static_transform(clip, width: int, height: int) -> str:
@@ -159,11 +212,26 @@ def _render_base_track(base_clips, settings: dict, directory: str,
                        plan=None, on_progress=None) -> str:
     """Render a base track, optionally with global crossfade transitions."""
     normalized = []
+    manifest = _read_manifest(directory)
     for index, clip in enumerate(base_clips):
         if not clip.source_path or not os.path.exists(clip.source_path):
             raise FileNotFoundError(f"Clip media not found: {clip.source_path}")
-        normalized.append(_render_normalized_clip(
-            clip, index, settings, directory))
+        signature = _clip_signature(clip, settings)
+        entry = manifest["clips"].get(str(index)) or {}
+        cached = os.path.join(directory, f"clip_{index}.mp4")
+        if (entry.get("signature") == signature
+                and os.path.exists(cached)
+                and os.path.getsize(cached) > 0):
+            normalized.append(cached)
+        else:
+            path = _render_normalized_clip(clip, index, settings, directory)
+            manifest["clips"][str(index)] = {
+                "signature": signature,
+                "path": os.path.basename(path),
+                "status": "complete",
+            }
+            _write_manifest(directory, manifest)
+            normalized.append(path)
         if on_progress:
             on_progress(((index + 1) / max(1, len(base_clips))) * 45.0)
 
@@ -219,8 +287,13 @@ def _render_base_track(base_clips, settings: dict, directory: str,
 
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
-                    on_progress: Optional[Callable[[float], None]] = None) -> str:
-    """Render video, independent audio, overlays and captions."""
+                    on_progress: Optional[Callable[[float], None]] = None,
+                    work_dir: Optional[str] = None) -> str:
+    """Render video, independent audio, overlays and captions.
+
+    When work_dir is supplied, normalized clips and a checkpoint manifest are
+    retained so a failed or interrupted export can reuse completed segments.
+    """
     base_clips = [c for c in timeline.clips
                   if c.role not in ("audio", "caption") and c.track == 0
                   and 0 not in timeline.hidden_tracks]
@@ -230,7 +303,9 @@ def render_timeline(timeline: Timeline, output_path: str,
     width = int(settings.get("width", _W))
     height = int(settings.get("height", _H))
     fps = int(settings.get("fps", 30) or 30)
-    tmpdir = tempfile.mkdtemp(prefix="assemble_render_")
+    owns_dir = work_dir is None
+    tmpdir = work_dir or tempfile.mkdtemp(prefix="assemble_render_")
+    os.makedirs(tmpdir, exist_ok=True)
     try:
         crossfade = max(0.0, float(settings.get("crossfade", 0.0) or 0.0))
         plan = _transition_plan(base_clips, crossfade)
@@ -420,4 +495,5 @@ def render_timeline(timeline: Timeline, output_path: str,
             on_progress(100.0)
         return output_path
     finally:
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        if owns_dir:
+            shutil.rmtree(tmpdir, ignore_errors=True)

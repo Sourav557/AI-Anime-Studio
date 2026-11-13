@@ -39,11 +39,39 @@ dist\AnimeAIStudio\AnimeAIStudio.exe
 
 ## Installer
 
+### Verified per-user installer (no admin required)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\install_core.ps1
+```
+
+This verifies the release ZIP SHA256, installs under:
+
+```text
+%LOCALAPPDATA%\Anime AI Studio\AssembleCore
+```
+
+and creates a Start Menu shortcut. Uninstall with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\uninstall_core.ps1
+```
+
+The release folder also contains double-click wrappers:
+
+```text
+Install Anime AI Studio Core.cmd
+Uninstall Anime AI Studio Core.cmd
+```
+
+### Inno Setup (not yet compiled)
+
 1. Build the PyInstaller folder first.
-2. Open `packaging\anime_ai_studio.iss` in Inno Setup.
-3. Replace the publisher name and AppId with your own values.
-4. Review `docs\EULA_TEMPLATE.txt` with a lawyer.
-5. Compile.
+2. Install Inno Setup 6+ (requires administrator rights).
+3. Open `packaging\anime_ai_studio.iss` in Inno Setup.
+4. Replace the publisher name and AppId with your own values.
+5. Review `docs\EULA_TEMPLATE.txt` with a lawyer.
+6. Compile.
 
 Output:
 

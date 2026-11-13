@@ -29,8 +29,8 @@ from PySide6.QtWidgets import (
 )
 
 from core.editor.commands import (
-    AddClip, DeleteClip, DuplicateClip, ReplaceTimeline, RippleDeleteClip,
-    SplitClip, UndoStack,
+    AddClip, DeleteClip, DuplicateClip, ReplaceTimeline,
+    ReplaceTimelineState, RippleDeleteClip, SplitClip, UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
@@ -1563,6 +1563,18 @@ class TimelineCanvas(QWidget):
                     "Unlock Track" if track in self.timeline.locked_tracks
                     else "Lock Track",
                     lambda: self._toggle_track_lock(track))
+                if track in (0, 1):
+                    menu.addSeparator()
+                    if track > 0:
+                        menu.addAction(
+                            "Move Track Up",
+                            lambda t=track: self.actionRequested.emit(
+                                f"move_track:{t}:-1"))
+                    if track < 1:
+                        menu.addAction(
+                            "Move Track Down",
+                            lambda t=track: self.actionRequested.emit(
+                                f"move_track:{t}:1"))
             else:
                 menu.addAction(
                     "Move Playhead Here",
@@ -2566,6 +2578,53 @@ class TimelineEditorView(QWidget):
         self._populate_media_bin(segments)
         self._refresh_inspector()
 
+    def move_track(self, source, direction):
+        target = source + direction
+        if source not in (0, 1) or target not in (0, 1):
+            return
+        before_clips = copy.deepcopy(self.timeline.clips)
+        before_state = {
+            "muted_tracks": set(self.timeline.muted_tracks),
+            "hidden_tracks": set(self.timeline.hidden_tracks),
+            "locked_tracks": set(self.timeline.locked_tracks),
+            "track_heights": dict(self.timeline.track_heights),
+        }
+        for clip in self.timeline.clips:
+            if clip.track == source:
+                clip.track = target
+            elif clip.track == target:
+                clip.track = source
+
+        def swap(values, first, second):
+            first_on = first in values
+            second_on = second in values
+            values.discard(first)
+            values.discard(second)
+            if first_on:
+                values.add(second)
+            if second_on:
+                values.add(first)
+
+        for name in ("muted_tracks", "hidden_tracks", "locked_tracks"):
+            swap(getattr(self.timeline, name), source, target)
+        heights = self.timeline.track_heights
+        heights[source], heights[target] = (
+            heights.get(target, TRACK_H), heights.get(source, TRACK_H))
+        after_clips = copy.deepcopy(self.timeline.clips)
+        after_state = {
+            "muted_tracks": set(self.timeline.muted_tracks),
+            "hidden_tracks": set(self.timeline.hidden_tracks),
+            "locked_tracks": set(self.timeline.locked_tracks),
+            "track_heights": dict(self.timeline.track_heights),
+        }
+        self.undo_stack.do(ReplaceTimelineState(
+            before_clips, after_clips, before_state, after_state,
+            "Reorder track"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText("Track reordered")
+        self._refresh_inspector()
+
     def on_track_heights_changed(self):
         self.timeline.track_heights = {
             index: int(height)
@@ -2574,6 +2633,10 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText("Track height changed")
 
     def _on_canvas_action(self, action):
+        if action.startswith("move_track:"):
+            _, source, direction = action.split(":")
+            self.move_track(int(source), int(direction))
+            return
         actions = {
             "split": self.split_clip,
             "delete": self.delete_clip,

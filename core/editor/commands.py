@@ -171,6 +171,28 @@ class ReplaceTimeline(Command):
         timeline._sort()
 
 
+@dataclass
+class ReplaceTimelineState(Command):
+    """Undoable replacement of clips plus editor track state."""
+    before_clips: list
+    after_clips: list
+    before_state: dict
+    after_state: dict
+    label: str = "Edit timeline"
+
+    def _apply(self, timeline, clips, state):
+        timeline.clips = list(clips)
+        timeline._sort()
+        for name, value in state.items():
+            setattr(timeline, name, value)
+
+    def execute(self, timeline):
+        self._apply(timeline, self.after_clips, self.after_state)
+
+    def undo(self, timeline):
+        self._apply(timeline, self.before_clips, self.before_state)
+
+
 class UndoStack:
     def __init__(self, limit: int = 100):
         self._undo: List[Command] = []

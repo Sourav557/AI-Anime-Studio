@@ -1227,6 +1227,8 @@ class TimelineCanvas(QWidget):
     editFinished = Signal(object, object, str)
     mediaDropped = Signal(str, float, int)
     trackStateChanged = Signal()
+    actionRequested = Signal(str)
+    statusMessage = Signal(str)
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -1241,6 +1243,10 @@ class TimelineCanvas(QWidget):
         self._before = None
         self._wave_cache = {}
         self.thumbnails = {}
+        self.snap_guide = None
+        self._ghost_rect = None
+        self._rename_edit = None
+        self._rename_clip = None
         self.setMinimumHeight(300)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -1447,6 +1453,16 @@ class TimelineCanvas(QWidget):
                 painter.setPen(Qt.NoPen)
                 painter.drawEllipse(QPoint(int(x), int(rect.top() + 5)), 3, 3)
 
+        if self._ghost_rect is not None:
+            painter.setBrush(QColor(124, 92, 255, 38))
+            painter.setPen(QPen(QColor(167, 139, 250, 180), 1,
+                                Qt.DashLine))
+            painter.drawRoundedRect(self._ghost_rect, 4, 4)
+        if self.snap_guide is not None:
+            sx = LEFT_GUTTER + self.snap_guide * self.pps
+            painter.setPen(QPen(QColor("#22d3ee"), 1, Qt.DashLine))
+            painter.drawLine(int(sx), 0, int(sx), self.height())
+
         x = LEFT_GUTTER + self.playhead * self.pps
         painter.setPen(QPen(QColor(c["accent"]), 2))
         painter.drawLine(int(x), 0, int(x), self.height())
@@ -1454,6 +1470,131 @@ class TimelineCanvas(QWidget):
         painter.drawPolygon([
             QPoint(int(x), 0), QPoint(int(x) - 6, 0),
             QPoint(int(x) - 6, 8), QPoint(int(x), 14)])
+
+    def contextMenuEvent(self, event):
+        point = event.pos()
+        clip = self._clip_at(point)
+        menu = QMenu(self)
+        if clip is not None:
+            self.selected_id = clip.id
+            self.selected.emit(clip)
+            self.update()
+            menu.addAction(
+                "Split at Playhead",
+                lambda: self.actionRequested.emit("split"))
+            menu.addAction(
+                "Rename Clip", lambda: self.begin_rename(clip))
+            menu.addSeparator()
+            menu.addAction(
+                "Copy", lambda: self.actionRequested.emit("copy"))
+            menu.addAction(
+                "Duplicate", lambda: self.actionRequested.emit("duplicate"))
+            menu.addSeparator()
+            menu.addAction(
+                "Ripple Delete",
+                lambda: self.actionRequested.emit("ripple_delete"))
+            menu.addAction(
+                "Delete", lambda: self.actionRequested.emit("delete"))
+            if clip.role == "video":
+                menu.addSeparator()
+                menu.addAction(
+                    "Edit Effects",
+                    lambda: self.actionRequested.emit("effects"))
+                menu.addAction(
+                    "Add Transition",
+                    lambda: self.actionRequested.emit("transition"))
+        else:
+            if point.x() < LEFT_GUTTER and point.y() > RULER_H:
+                track = max(0, min(3, int(
+                    (point.y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+                if track == 2:
+                    menu.addAction(
+                        "Unmute Audio" if 2 in self.timeline.muted_tracks
+                        else "Mute Audio",
+                        lambda: self._toggle_track_audio(2))
+                else:
+                    menu.addAction(
+                        "Show Track" if track in self.timeline.hidden_tracks
+                        else "Hide Track",
+                        lambda: self._toggle_track_visibility(track))
+                menu.addAction(
+                    "Unlock Track" if track in self.timeline.locked_tracks
+                    else "Lock Track",
+                    lambda: self._toggle_track_lock(track))
+            else:
+                menu.addAction(
+                    "Move Playhead Here",
+                    lambda: self._set_playhead(point.x()))
+                menu.addAction(
+                    "Paste", lambda: self.actionRequested.emit("paste"))
+        menu.exec(event.globalPos())
+
+    def _set_playhead(self, x):
+        self.playhead = max(0.0, (x - LEFT_GUTTER) / self.pps)
+        self.playheadMoved.emit(self.playhead)
+        self.update()
+
+    def _toggle_track_audio(self, track):
+        self.timeline.muted_tracks ^= {track}
+        self.trackStateChanged.emit()
+        self.update()
+
+    def _toggle_track_visibility(self, track):
+        self.timeline.hidden_tracks ^= {track}
+        self.trackStateChanged.emit()
+        self.update()
+
+    def _toggle_track_lock(self, track):
+        self.timeline.locked_tracks ^= {track}
+        self.trackStateChanged.emit()
+        self.update()
+
+    def begin_rename(self, clip):
+        if self._rename_edit is not None:
+            self._rename_edit.deleteLater()
+        rect = self._clip_rect(clip)
+        editor = QLineEdit(self)
+        editor.setText(clip.name or os.path.basename(clip.source_path))
+        editor.setGeometry(
+            int(rect.left() + 8), int(rect.top() + 5),
+            max(100, int(rect.width()) - 16), 24)
+        editor.setStyleSheet(
+            "QLineEdit { background:#0b0b14; color:#fff;"
+            " border:1px solid #7c5cff; border-radius:4px;"
+            " padding:2px 6px; }")
+        editor.selectAll()
+        editor.show()
+        editor.setFocus()
+        self._rename_edit = editor
+        self._rename_clip = clip
+        editor.returnPressed.connect(self.finish_rename)
+        editor.editingFinished.connect(self.finish_rename)
+
+    def finish_rename(self):
+        editor = self._rename_edit
+        clip = self._rename_clip
+        if editor is None or clip is None:
+            return
+        self._rename_edit = None
+        self._rename_clip = None
+        new_name = editor.text().strip()
+        editor.hide()
+        editor.deleteLater()
+        if new_name and new_name != clip.name:
+            before = copy.deepcopy(self.timeline.clips)
+            clip.name = new_name
+            after = copy.deepcopy(self.timeline.clips)
+            self.editFinished.emit(before, after, "Rename clip")
+        self.update()
+
+    def mouseDoubleClickEvent(self, event):
+        clip = self._clip_at(event.position())
+        if clip is not None and clip.track not in self.timeline.locked_tracks:
+            self.selected_id = clip.id
+            self.selected.emit(clip)
+            self.begin_rename(clip)
+            return
+        super().mouseDoubleClickEvent(event)
 
     def _paint_waveform(self, painter, clip, rect):
         key = (clip.source_path, int(rect.width()))
@@ -1491,7 +1632,11 @@ class TimelineCanvas(QWidget):
             candidates.extend([other.start, other.end])
         threshold = 8.0 / max(1.0, self.pps)
         nearest = min(candidates, key=lambda value: abs(value - seconds))
-        return nearest if abs(nearest - seconds) <= threshold else seconds
+        if abs(nearest - seconds) <= threshold:
+            self.snap_guide = nearest
+            return nearest
+        self.snap_guide = None
+        return seconds
 
     def dragEnterEvent(self, event):
         if event.mimeData().hasUrls() or event.mimeData().hasText():
@@ -1560,6 +1705,7 @@ class TimelineCanvas(QWidget):
             self.update()
             return
         self._before = copy.deepcopy(self.timeline.clips)
+        self._ghost_rect = QRectF(rect)
         if abs(point.x() - rect.left()) < 8:
             self._drag = ("trim-left", clip, point.x())
         elif abs(point.x() - rect.right()) < 8:
@@ -1602,6 +1748,7 @@ class TimelineCanvas(QWidget):
             after = copy.deepcopy(self.timeline.clips)
             self._drag_keyframe = None
             self._before = None
+            self.snap_guide = None
             if before and before != after:
                 self.editFinished.emit(before, after, "Move keyframe")
             return
@@ -1618,6 +1765,8 @@ class TimelineCanvas(QWidget):
                 break
         self._drag = None
         self._before = None
+        self._ghost_rect = None
+        self.snap_guide = None
         if before and before != after:
             self.editFinished.emit(before, after, "Edit clip")
 
@@ -2189,6 +2338,8 @@ class TimelineEditorView(QWidget):
         self.lbl_sequence_status.setObjectName("assembleHint")
         footer.addWidget(self.lbl_sequence_status)
         layout.addLayout(footer)
+        self.canvas.actionRequested.connect(self._on_canvas_action)
+        self.canvas.statusMessage.connect(self.lbl_status_msg.setText)
         self._update_history_buttons()
 
     @staticmethod
@@ -2287,6 +2438,21 @@ class TimelineEditorView(QWidget):
         self._populate_media_bin(segments)
         self._refresh_inspector()
 
+    def _on_canvas_action(self, action):
+        actions = {
+            "split": self.split_clip,
+            "delete": self.delete_clip,
+            "ripple_delete": self.ripple_delete,
+            "copy": self.copy_clip,
+            "duplicate": self.duplicate_clip,
+            "paste": self.paste_clip,
+            "effects": self.edit_effects,
+            "transition": self.set_clip_transition,
+        }
+        callback = actions.get(action)
+        if callback is not None:
+            callback()
+
     def _refresh_inspector(self):
         if hasattr(self, "lbl_sequence_status"):
             fps = int(self.project.settings.get("fps", 30) or 30) \
@@ -2371,6 +2537,7 @@ class TimelineEditorView(QWidget):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(label)
         self._refresh_inspector()
 
     def add_clip(self):

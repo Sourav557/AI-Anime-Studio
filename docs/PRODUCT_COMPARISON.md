@@ -30,7 +30,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Multicam | No | Partial | Yes | No |
 | Scopes | No | Partial | Yes | No |
 | Collaboration/cloud | Yes | Partial | No | No |
-| Signed installer | Yes | Yes | Yes | **No** |
+| Signed installer | Yes | Yes | Yes | Self-signed Setup.exe |
 | Optional AI pack | Yes | Partial | No | Core build excludes it |
 
 ## Sources used for comparison
@@ -75,6 +75,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Virtualized clip/thumbnail painting for long chapters
 - Rich media cards, transform/color inspector, composite preview
 - Per-user installer/uninstaller and bundled FFmpeg
+- Compiled Inno Setup installer, signed with a local development certificate
 
 ## Honest position
 

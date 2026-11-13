@@ -64,20 +64,26 @@ Install Anime AI Studio Core.cmd
 Uninstall Anime AI Studio Core.cmd
 ```
 
-### Inno Setup (not yet compiled)
+### Inno Setup (compiled)
 
-1. Build the PyInstaller folder first.
-2. Install Inno Setup 6+ (requires administrator rights).
-3. Open `packaging\anime_ai_studio.iss` in Inno Setup.
-4. Replace the publisher name and AppId with your own values.
-5. Review `docs\EULA_TEMPLATE.txt` with a lawyer.
-6. Compile.
+`packaging\assemble_core.iss` is compiled with the portable Inno Setup
+compiler extracted under `packaging\tools\innosetup\app\ISCC.exe`:
+
+```powershell
+& packaging\tools\innosetup\app\ISCC.exe packaging\assemble_core.iss
+```
 
 Output:
 
 ```text
-dist\installer\AnimeAIStudio-Setup-1.1.0.exe
+dist\installer\AnimeAIStudioAssembleCore-Setup-1.1.0.exe
 ```
+
+The Setup and the installed executable are signed with the local
+`Anime AI Studio Development` self-signed certificate. That certificate must
+be trusted on the target machine; it is not a public commercial certificate.
+
+The full studio installer script remains `packaging\anime_ai_studio.iss`.
 
 ## FFmpeg
 

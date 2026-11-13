@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $AppName = "Anime AI Studio"
 $ProductName = "Anime AI Studio Assemble Core"
 $ExeName = "AnimeAIStudioAssembleCore.exe"
-$ExpectedHash = "d6554cf09831d9defb8f59b64dbccfc8a089bba5b23ecda41a9795711d241c38"
+$ExpectedHash = "09d958358a0bc2a8f9e2ad5ec4539ee025695c97a3972eb9043cd4fd57e7e3a0"
 
 if (-not $SourceZip) {
     $SourceZip = Join-Path $PSScriptRoot "AnimeAIStudioAssembleCore-1.1.0-portable.zip"

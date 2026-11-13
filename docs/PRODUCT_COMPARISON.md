@@ -21,7 +21,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Proxy media | Yes | Yes | Yes | Yes |
 | Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
 | Transform/color controls | Yes | Yes | Yes | Yes, core set |
-| Blend modes | Yes | Yes | Yes | **Missing** |
+| Blend modes | Yes | Yes | Yes | Yes, full-frame overlay blends |
 | Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
 | Audio ducking | Partial | Yes | Yes | Partial/missing |
 | Safe-area guides | Yes | Yes | Yes | Yes |
@@ -52,8 +52,8 @@ This is a product-engineering comparison, not a claim of feature parity.
 
 ### P1 — Editor depth
 
-1. Blend modes
-2. Freeze-frame and reversed/ramped speed
+1. Blend modes for transformed/positioned overlays
+2. Reversed/ramped speed
 3. Audio ducking with exposed controls
 4. Multicam/scopes remain out of scope for this release
 
@@ -68,6 +68,8 @@ This is a product-engineering comparison, not a claim of feature parity.
 
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
+- Freeze Frame at Playhead, captured from the selected visual clip
+- Screen/multiply/add/overlay/softlight/difference/darken/lighten blends
 - Title-safe/action-safe monitor overlay
 - J/K/L transport (step back / stop / play)
 - Virtualized clip/thumbnail painting for long chapters

@@ -4,8 +4,10 @@ from __future__ import annotations
 import array
 import copy
 import os
+import shutil
 import subprocess
 import tempfile
+import time
 import wave
 
 from PySide6.QtCore import (
@@ -38,7 +40,7 @@ from core.editor.proxy import build_proxy, proxy_path
 from core.editor.storage import clear_autosave, load_timeline, save_timeline
 from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
-from core.ffmpeg_utils import probe
+from core.ffmpeg_utils import probe, run_ffmpeg
 from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
@@ -2481,7 +2483,25 @@ class TimelineEditorView(QWidget):
         speed_row.addWidget(speed_label)
         speed_row.addWidget(self.speed_spin, 1)
         speed_layout.addLayout(speed_row)
+        blend_row = QHBoxLayout()
+        blend_label = QLabel("Blend")
+        blend_label.setFixedWidth(68)
+        blend_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        self.blend_combo = QComboBox()
+        self.blend_combo.addItems([
+            "normal", "screen", "multiply", "add", "overlay",
+            "softlight", "difference", "darken", "lighten",
+        ])
+        self.blend_combo.currentTextChanged.connect(self.apply_blend)
+        blend_row.addWidget(blend_label)
+        blend_row.addWidget(self.blend_combo, 1)
+        speed_layout.addLayout(blend_row)
         motion_layout.addWidget(self.speed_container)
+        self.btn_freeze = QPushButton("Freeze Frame at Playhead")
+        self.btn_freeze.setToolTip(
+            "Capture the current frame and place it as a 2-second overlay")
+        self.btn_freeze.clicked.connect(self.freeze_frame)
+        motion_layout.addWidget(self.btn_freeze)
         motion_layout.addStretch()
 
         self.adjust_container = QWidget()
@@ -3006,6 +3026,9 @@ class TimelineEditorView(QWidget):
             self.speed_spin.blockSignals(True)
             self.speed_spin.setValue(clip.speed)
             self.speed_spin.blockSignals(False)
+            self.blend_combo.blockSignals(True)
+            self.blend_combo.setCurrentText(clip.blend_mode)
+            self.blend_combo.blockSignals(False)
             values = {
                 "Scale": clip.scale,
                 "Position X": clip.position_x,
@@ -3342,6 +3365,67 @@ class TimelineEditorView(QWidget):
             ReplaceTimeline(before, after, "Transform clip"), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+
+    def freeze_frame(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or not clip.source_path:
+            QMessageBox.information(
+                self, "Freeze frame", "Select a visual clip first.")
+            return
+        if not os.path.exists(clip.source_path):
+            QMessageBox.critical(
+                self, "Freeze frame", "Source media was not found.")
+            return
+        directory = (os.path.join(os.path.dirname(self.project_path),
+                                  ".anime_ai_studio", "freeze")
+                     if self.project_path else
+                     os.path.join(os.getcwd(), "freeze_frames"))
+        os.makedirs(directory, exist_ok=True)
+        path = os.path.join(
+            directory, f"freeze_{int(time.time() * 1000)}.png")
+        if clip.media_type == "image":
+            shutil.copyfile(clip.source_path, path)
+        else:
+            source_time = clip.in_point + max(
+                0.0, self.canvas.playhead - clip.start) * clip.speed
+            try:
+                run_ffmpeg([
+                    "-ss", f"{max(0.0, source_time):.3f}",
+                    "-i", clip.source_path, "-frames:v", "1",
+                    "-y", path,
+                ])
+            except Exception as exc:
+                QMessageBox.critical(self, "Freeze frame", str(exc))
+                return
+        before = copy.deepcopy(self.timeline.clips)
+        freeze = TimelineClip(
+            path, start=self.canvas.playhead, duration=2.0, track=1,
+            name="Freeze Frame", media_type="image")
+        self.timeline.add(freeze)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Freeze frame"), self.timeline)
+        self.selected_id = freeze.id
+        self.selected_ids = {freeze.id}
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.canvas.selected.emit(freeze)
+        self.lbl_status_msg.setText("Freeze frame added on Overlay")
+
+    def apply_blend(self, mode):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video" or not mode:
+            return
+        if clip.blend_mode == mode:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.blend_mode = mode
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Change blend mode"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(f"Blend mode: {mode}")
 
     def apply_speed(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

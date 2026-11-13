@@ -39,6 +39,7 @@ class TimelineClip:
     rotation: float = 0.0
     opacity: float = 1.0
     speed: float = 1.0
+    blend_mode: str = "normal"
 
     @property
     def end(self) -> float:
@@ -76,7 +77,7 @@ class TimelineClip:
             scale_keyframes=copy.deepcopy(self.scale_keyframes),
             position_x=self.position_x, position_y=self.position_y,
             scale=self.scale, rotation=self.rotation, opacity=self.opacity,
-            speed=self.speed)
+            speed=self.speed, blend_mode=self.blend_mode)
         self.duration = at - self.start
         return right
 
@@ -100,6 +101,7 @@ class TimelineClip:
             "position_x": self.position_x, "position_y": self.position_y,
             "scale": self.scale, "rotation": self.rotation,
             "opacity": self.opacity, "speed": self.speed,
+            "blend_mode": self.blend_mode,
         }
 
     @classmethod
@@ -134,6 +136,7 @@ class TimelineClip:
             rotation=float(data.get("rotation", 0.0) or 0.0),
             opacity=float(data.get("opacity", 1.0) or 1.0),
             speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
+            blend_mode=str(data.get("blend_mode", "normal")),
         )
 
 

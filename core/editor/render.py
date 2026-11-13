@@ -338,9 +338,27 @@ def render_timeline(timeline: Timeline, output_path: str,
                 y_expr = position_expression(
                     y_points, overlay_end, 0.0)
                 position = f"x='{x_expr}':y='{y_expr}':"
-            filters.append(
-                f"[{current}][{label}]overlay={position}"
-                f"enable='between(t,{overlay_start:.3f},{overlay_end:.3f})'[{next_label}]")
+            blend_mode = str(getattr(clip, "blend_mode", "normal"))
+            can_blend = (
+                blend_mode in {
+                    "screen", "multiply", "add", "overlay", "softlight",
+                    "difference", "darken", "lighten",
+                }
+                and not clip.position_keyframes
+                and abs(clip.position_x) < 0.01
+                and abs(clip.position_y) < 0.01
+            )
+            if can_blend:
+                filters.append(
+                    f"[{current}][{label}]blend=all_mode={blend_mode}:"
+                    f"eof_action=pass:"
+                    f"enable='between(t,{overlay_start:.3f},"
+                    f"{overlay_end:.3f})'[{next_label}]")
+            else:
+                filters.append(
+                    f"[{current}][{label}]overlay={position}"
+                    f"enable='between(t,{overlay_start:.3f},{overlay_end:.3f})'"
+                    f"[{next_label}]")
             current = next_label
             next_input += 1
 

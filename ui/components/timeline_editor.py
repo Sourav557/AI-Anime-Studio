@@ -9,7 +9,8 @@ import tempfile
 import wave
 
 from PySide6.QtCore import (
-    QElapsedTimer, QMimeData, QPoint, QRectF, QSize, Qt, QThread, QTimer,
+    QElapsedTimer, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QThread,
+    QTimer,
     QUrl, Signal,
 )
 from PySide6.QtGui import (
@@ -1327,8 +1328,18 @@ class TimelineCanvas(QWidget):
                       max(8, clip.duration * self.pps),
                       self._track_height(clip.track))
 
+    def _visible_canvas_rect(self):
+        parent = self.parentWidget()
+        if parent is not None and parent is not self:
+            return QRect(
+                max(0, -self.x()), max(0, -self.y()),
+                max(1, parent.width()), max(1, parent.height()))
+        viewport = self.visibleRegion().boundingRect()
+        return viewport if not viewport.isNull() else self.rect()
+
     def _sync_thumbnail_labels(self):
         visible_ids = set()
+        viewport = self._visible_canvas_rect()
         for clip in self.timeline.clips:
             if (clip.role == "audio" or clip.media_type == "caption"
                     or clip.track in self.timeline.hidden_tracks):
@@ -1342,6 +1353,9 @@ class TimelineCanvas(QWidget):
             if pixmap is None or pixmap.isNull():
                 continue
             rect = self._clip_rect(clip)
+            if (rect.right() < viewport.left() - 40
+                    or rect.left() > viewport.right() + 40):
+                continue
             label = self.thumb_labels.get(clip.id)
             if label is None:
                 label = QLabel(self)
@@ -1362,6 +1376,14 @@ class TimelineCanvas(QWidget):
         for clip_id, label in self.thumb_labels.items():
             if clip_id not in visible_ids:
                 label.hide()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self._sync_thumbnail_labels)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        QTimer.singleShot(0, self._sync_thumbnail_labels)
 
     def _clip_at(self, point):
         for clip in reversed(self.timeline.clips):
@@ -1452,10 +1474,14 @@ class TimelineCanvas(QWidget):
             if major:
                 painter.drawText(int(x) + 3, 14, f"{second}s")
 
+        viewport = self._visible_canvas_rect()
         for clip in self.timeline.clips:
             if clip.track in self.timeline.hidden_tracks:
                 continue
             rect = self._clip_rect(clip)
+            if (rect.right() < viewport.left() - 40
+                    or rect.left() > viewport.right() + 40):
+                continue
             selected = clip.id in self.selected_ids
             base_color = QColor("#7c5cff" if clip.track == 0 else
                                 ("#0ea5a4" if clip.track == 2 else "#0e7490"))
@@ -2571,6 +2597,10 @@ class TimelineEditorView(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.canvas)
+        scroll.horizontalScrollBar().valueChanged.connect(
+            lambda _value: self.canvas._sync_thumbnail_labels())
+        scroll.verticalScrollBar().valueChanged.connect(
+            lambda _value: self.canvas._sync_thumbnail_labels())
         tl.addWidget(scroll, 1)
         layout.addWidget(timeline_panel, 3)
 

@@ -22,7 +22,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
 | Transform/color controls | Yes | Yes | Yes | Yes, color balance and wheels |
 | Blend modes | Yes | Yes | Yes | Yes, full-frame overlay blends |
-| Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
+| Speed/retime | Yes | Yes | Yes | Yes, baked speed ramps |
 | Audio ducking | Partial | Yes | Yes | Yes, per-clip depth and overlap envelope |
 | Safe-area guides | Yes | Yes | Yes | Yes |
 | JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
@@ -69,6 +69,8 @@ This is a product-engineering comparison, not a claim of feature parity.
 
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
+- Speed-ramp curve baked into independent timeline segments
+- Speed-ramp curve baked into independent timeline segments
 - Three-way color balance for shadows, midtones, and highlights
 - Draggable shadows/midtones/highlights color wheels
 - Live RGB and luma histogram scopes on the Program Monitor

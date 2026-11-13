@@ -754,6 +754,7 @@ class CurveEditorDialog(QDialog):
             "Volume": ("volume_keyframes", 0.0, 2.0),
             "Opacity": ("opacity_keyframes", 0.0, 1.0),
             "Scale": ("scale_keyframes", 1.0, 3.0),
+            "Speed": ("speed_keyframes", 0.25, 4.0),
         }
         self._loaded = {}
         layout = QVBoxLayout(self)
@@ -3824,6 +3825,68 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def bake_speed_ramp(self, clip, points):
+        """Bake a stepped speed curve into independent timeline segments."""
+        if not points:
+            QMessageBox.information(
+                self, "Speed ramp", "Add at least one speed point.")
+            return
+        duration = max(0.05, clip.duration)
+        prepared = []
+        for point in points:
+            time_value = max(0.0, min(duration, float(point.get("time", 0.0))))
+            speed = max(0.25, min(4.0, float(point.get("value", 1.0))))
+            prepared.append((time_value, speed))
+        prepared.sort()
+        boundaries = [0.0]
+        for time_value, _speed in prepared:
+            if time_value > boundaries[-1] + 0.01:
+                boundaries.append(time_value)
+        if boundaries[-1] < duration:
+            boundaries.append(duration)
+        def speed_at(time_value):
+            speed = clip.speed
+            for point_time, point_speed in prepared:
+                if point_time <= time_value + 0.001:
+                    speed = point_speed
+            return speed
+        segments = []
+        source_cursor = clip.in_point
+        base_id = max((item.id for item in self.timeline.clips), default=0)
+        for index, (start_offset, end_offset) in enumerate(
+                zip(boundaries, boundaries[1:]), 1):
+            if end_offset - start_offset <= 0.01:
+                continue
+            speed = 1.0 if clip.media_type == "image" else speed_at(
+                start_offset)
+            segment = copy.deepcopy(clip)
+            segment.id = base_id + index
+            segment.start = clip.start + start_offset
+            segment.duration = end_offset - start_offset
+            segment.in_point = source_cursor
+            segment.speed = speed
+            segment.name = f"{clip.name} ({index})"
+            segment.transition = 0.0 if index > 1 else clip.transition
+            source_cursor += segment.duration * speed
+            segments.append(segment)
+        before = copy.deepcopy(self.timeline.clips)
+        self.timeline.clips = [
+            item for item in self.timeline.clips if item.id != clip.id]
+        for segment in segments:
+            self.timeline.add(segment)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Bake speed ramp"), self.timeline)
+        self.selected_id = segments[0].id if segments else None
+        self.selected_ids = {self.selected_id} if self.selected_id else set()
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        if self.selected_id:
+            self.canvas.selected.emit(
+                self.timeline.find(self.selected_id))
+        self.lbl_status_msg.setText(
+            f"Speed ramp baked into {len(segments)} segments")
+
     def edit_curve(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         if clip is None or clip.role == "caption":
@@ -3834,6 +3897,9 @@ class TimelineEditorView(QWidget):
         if dialog.exec() != QDialog.Accepted:
             return
         attr, points = dialog.values()
+        if attr == "speed_keyframes":
+            self.bake_speed_ramp(clip, points)
+            return
         before = copy.deepcopy(self.timeline.clips)
         setattr(clip, attr, points)
         after = copy.deepcopy(self.timeline.clips)

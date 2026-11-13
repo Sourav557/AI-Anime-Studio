@@ -28,7 +28,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
 | Motion tracking | Yes | Yes | Partial | No |
 | Multicam | No | Partial | Yes | No |
-| Scopes | No | Partial | Yes | No |
+| Scopes | No | Partial | Yes | Live RGB/luma histograms |
 | Collaboration/cloud | Yes | Partial | No | No |
 | Signed installer | Yes | Yes | Yes | Self-signed Setup.exe |
 | Optional AI pack | Yes | Partial | No | Core build excludes it |
@@ -69,6 +69,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
 - Three-way color balance for shadows, midtones, and highlights
+- Live RGB and luma histogram scopes on the Program Monitor
 - Audio ducking under overlapping audio, with adjustable depth
 - Freeze Frame at Playhead, captured from the selected visual clip
 - Screen/multiply/add/overlay/softlight/difference/darken/lighten blends

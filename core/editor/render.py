@@ -164,6 +164,18 @@ def _static_transform(clip, width: int, height: int) -> str:
     return ("," + ",".join(parts)) if parts else ""
 
 
+def _active_source(clip) -> str:
+    """Resolve the selected camera angle, falling back to the clip source."""
+    angles = list(getattr(clip, "angles", []) or [])
+    if angles:
+        index = max(0, min(len(angles) - 1,
+                           int(getattr(clip, "angle_index", 0) or 0)))
+        path = angles[index]
+        if path and os.path.exists(path):
+            return path
+    return clip.source_path
+
+
 def _render_normalized_clip(clip, index: int, settings: dict,
                             directory: str, cancel_event=None) -> str:
     """Render one base clip to a video-only normalized MP4."""
@@ -176,12 +188,13 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         clip.duration)
     speed = max(0.25, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
     source_duration = clip.duration * speed
+    source_path = _active_source(clip)
     if clip.media_type == "image":
         inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
-                  "-i", clip.source_path]
+                  "-i", source_path]
     else:
         inputs = ["-ss", f"{clip.in_point:.3f}", "-t",
-                  f"{source_duration:.3f}", "-i", clip.source_path]
+                  f"{source_duration:.3f}", "-i", source_path]
     transform = _static_transform(clip, width, height)
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     video_filter = (
@@ -225,8 +238,9 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     normalized = []
     manifest = _read_manifest(directory)
     for index, clip in enumerate(base_clips):
-        if not clip.source_path or not os.path.exists(clip.source_path):
-            raise FileNotFoundError(f"Clip media not found: {clip.source_path}")
+        active_source = _active_source(clip)
+        if not active_source or not os.path.exists(active_source):
+            raise FileNotFoundError(f"Clip media not found: {active_source}")
         signature = _clip_signature(clip, settings)
         entry = manifest["clips"].get(str(index)) or {}
         cached = os.path.join(directory, f"clip_{index}.mp4")
@@ -367,6 +381,11 @@ def render_timeline(timeline: Timeline, output_path: str,
             label = f"a{index}"
             gain = volume_expression(
                 clip.volume_keyframes, audio_duration, clip.volume)
+            bus_name = str(getattr(clip, "audio_bus", "dialogue")
+                           or "dialogue")
+            bus_gain = float(settings.get(f"bus_{bus_name}", 1.0) or 1.0)
+            if abs(bus_gain - 1.0) > 0.001:
+                gain = f"({gain})*{max(0.0, bus_gain):.3f}"
             filters.append(
                 f"[{next_input}:a]atrim=start={max(0.0, clip.in_point):.3f}:"
                 f"end={max(0.0, clip.in_point) + audio_duration:.3f},"

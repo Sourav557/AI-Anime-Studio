@@ -1636,6 +1636,87 @@ class FrameExtractor(QThread):
             self.failed.emit(str(exc))
 
 
+class PlaybackFrameStream(QThread):
+    """Continuously decode one clip chunk with FFmpeg rawvideo."""
+
+    frameReady = Signal(QImage, float)
+    failed = Signal(str)
+
+    def __init__(self, source, start, duration, fps, width, height,
+                 rate=1.0, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.start_time = max(0.0, float(start))
+        self.duration = max(0.2, float(duration))
+        self.fps = max(1, int(fps))
+        self.width = max(16, int(width))
+        self.height = max(16, int(height))
+        self.rate = max(0.25, min(4.0, float(rate)))
+        self._process = None
+
+    def stop(self):
+        self.requestInterruption()
+        process = self._process
+        if process is not None:
+            process.terminate()
+
+    def run(self):
+        import shutil
+        import subprocess
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            self.failed.emit("ffmpeg not found")
+            return
+        args = [
+            ffmpeg, "-hide_banner", "-loglevel", "error",
+            "-ss", f"{self.start_time:.3f}", "-t", f"{self.duration:.3f}",
+            "-i", self.source,
+            "-vf", (f"scale={self.width}:{self.height}:"
+                    "force_original_aspect_ratio=decrease,"
+                    f"pad={self.width}:{self.height}:(ow-iw)/2:(oh-ih)/2,"
+                    f"fps={self.fps}"),
+            "-an", "-f", "rawvideo", "-pix_fmt", "rgb24", "-",
+        ]
+        startup = None
+        if os.name == "nt":
+            startup = subprocess.STARTUPINFO()
+            startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        try:
+            self._process = subprocess.Popen(
+                args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                startupinfo=startup)
+        except OSError as exc:
+            self.failed.emit(str(exc))
+            return
+        frame_size = self.width * self.height * 3
+        interval = 1.0 / (self.fps * self.rate)
+        next_at = time.monotonic()
+        index = 0
+        try:
+            while not self.isInterruptionRequested():
+                data = self._process.stdout.read(frame_size)
+                if not data or len(data) < frame_size:
+                    break
+                image = QImage(data, self.width, self.height,
+                               self.width * 3, QImage.Format_RGB888).copy()
+                self.frameReady.emit(image, index / self.fps)
+                index += 1
+                next_at += interval
+                delay = next_at - time.monotonic()
+                if delay > 0:
+                    time.sleep(delay)
+                else:
+                    next_at = time.monotonic()
+        finally:
+            if self._process is not None:
+                try:
+                    self._process.terminate()
+                    self._process.wait(timeout=1)
+                except Exception:
+                    pass
+                self._process = None
+
+
 class PlaybackPrefetchWorker(QThread):
     """Decode a short run of future frames in one FFmpeg process."""
 
@@ -1683,7 +1764,7 @@ class MotionTrackWorker(QThread):
     def __init__(self, source, start, duration, point, parent=None):
         super().__init__(parent)
         self.source = source
-        self.start = max(0.0, float(start))
+        self.start_time = max(0.0, float(start))
         self.duration = max(0.2, float(duration))
         self.point = point
 
@@ -2534,6 +2615,11 @@ class TimelineEditorView(QWidget):
         self._export_queue = []
         self._track_worker = None
         self._track_pick_active = False
+        self._stream_worker = None
+        self._stream_clip_id = None
+        self._stream_start = 0.0
+        self._stream_end = 0.0
+        self._stream_disabled = False
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -2998,10 +3084,13 @@ class TimelineEditorView(QWidget):
         self.angle_row = QWidget()
         angle_layout = QHBoxLayout(self.angle_row)
         angle_layout.setContentsMargins(0, 0, 0, 0)
-        angle_label = QLabel("Angle")
+        angle_label = QLabel("Angle cut")
         angle_label.setFixedWidth(68)
         angle_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
         self.angle_combo = QComboBox()
+        self.angle_combo.setToolTip(
+            "Choose an angle to cut at the playhead; earlier footage keeps "
+            "the previous angle")
         self.angle_combo.currentIndexChanged.connect(self.apply_angle)
         self.btn_add_angles = QPushButton("Add...")
         self.btn_add_angles.setToolTip("Attach additional camera angles")
@@ -3089,6 +3178,23 @@ class TimelineEditorView(QWidget):
         audio_row.addWidget(self.audio_volume_value)
         edit_layout.addWidget(self.audio_volume_row)
         self.audio_volume_row.hide()
+
+        self.audio_bus_row = QWidget()
+        bus_layout = QHBoxLayout(self.audio_bus_row)
+        bus_layout.setContentsMargins(0, 0, 0, 0)
+        bus_label = QLabel("Bus")
+        bus_label.setFixedWidth(68)
+        bus_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        self.audio_bus = QComboBox()
+        for name, label in (("dialogue", "Dialogue"),
+                            ("music", "Music"),
+                            ("effects", "Effects")):
+            self.audio_bus.addItem(label, name)
+        self.audio_bus.currentIndexChanged.connect(self.apply_audio_bus)
+        bus_layout.addWidget(bus_label)
+        bus_layout.addWidget(self.audio_bus, 1)
+        edit_layout.addWidget(self.audio_bus_row)
+        self.audio_bus_row.hide()
 
         self.duck_row = QWidget()
         duck_layout = QHBoxLayout(self.duck_row)
@@ -3624,6 +3730,8 @@ class TimelineEditorView(QWidget):
             self.btn_lut.hide()
         if hasattr(self, "btn_lut_clear"):
             self.btn_lut_clear.hide()
+        if hasattr(self, "audio_bus_row"):
+            self.audio_bus_row.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -3698,7 +3806,13 @@ class TimelineEditorView(QWidget):
             self.caption_text.setText(clip.text)
         self.audio_volume_row.setVisible(clip.role == "audio")
         self.duck_row.setVisible(clip.role == "audio")
+        self.audio_bus_row.setVisible(clip.role == "audio")
         if clip.role == "audio":
+            self.audio_bus.blockSignals(True)
+            bus_index = self.audio_bus.findData(
+                getattr(clip, "audio_bus", "dialogue"))
+            self.audio_bus.setCurrentIndex(max(0, bus_index))
+            self.audio_bus.blockSignals(False)
             self.audio_volume.blockSignals(True)
             self.audio_volume.setValue(int(round(clip.volume * 100)))
             self.audio_volume.blockSignals(False)
@@ -3910,13 +4024,18 @@ class TimelineEditorView(QWidget):
         QMessageBox.warning(self, "Proxies", message)
 
     def _preview_source(self, clip):
+        source = clip.source_path
+        if clip.angles:
+            index = max(0, min(len(clip.angles) - 1, clip.angle_index))
+            if clip.angles[index] and os.path.exists(clip.angles[index]):
+                source = clip.angles[index]
         if not self.project_path or clip.media_type != "video":
-            return clip.source_path
+            return source
         try:
-            proxy = proxy_path(self.project_path, clip.source_path)
+            proxy = proxy_path(self.project_path, source)
         except OSError:
-            return clip.source_path
-        return proxy if os.path.exists(proxy) else clip.source_path
+            return source
+        return proxy if os.path.exists(proxy) else source
 
     EFFECT_PRESETS = {
         "Brighten": {"brightness": 0.12},
@@ -4010,6 +4129,19 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def apply_audio_bus(self, _index=None):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "audio":
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.audio_bus = self.audio_bus.currentData() or "dialogue"
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Assign audio bus"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+
     def apply_ducking(self, _value=None):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         if clip is None or clip.role != "audio":
@@ -4092,19 +4224,26 @@ class TimelineEditorView(QWidget):
         if clip is None or index < 0 or index >= self.angle_combo.count():
             return
         path = self.angle_combo.itemData(index)
-        if not path or path == clip.source_path:
-            clip.angle_index = index
+        if not path:
             return
         before = copy.deepcopy(self.timeline.clips)
-        clip.source_path = path
-        clip.angle_index = index
+        at = self.canvas.playhead
+        if clip.start + 0.05 < at < clip.end - 0.05:
+            right = self.timeline.split(clip.id, at)
+            target = right or clip
+        else:
+            target = clip
+        target.source_path = path
+        target.angle_index = index
         after = copy.deepcopy(self.timeline.clips)
         self.undo_stack.do(
-            ReplaceTimeline(before, after, "Switch camera angle"),
+            ReplaceTimeline(before, after, "Cut to camera angle"),
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"Angle cut to {self.angle_combo.currentText()}")
 
     def add_angles(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
@@ -5263,6 +5402,9 @@ class TimelineEditorView(QWidget):
         self.lbl_monitor.setText("Fit | drops 0")
         self.btn_play.setText("Pause")
         self.canvas.playhead = self._play_start
+        self._stream_disabled = False
+        if self._play_direction > 0:
+            self._start_stream()
         self.prefetch_playback()
         if self._preview_sound is not None:
             self._preview_sound.stop()
@@ -5281,6 +5423,7 @@ class TimelineEditorView(QWidget):
 
     def _stop_playback(self):
         self._play_requested = False
+        self._stop_stream()
         self.timer.stop()
         self._play_clock.invalidate()
         self.is_playing = False
@@ -5320,10 +5463,91 @@ class TimelineEditorView(QWidget):
             self.canvas.playhead = max(0.0, seconds)
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
+        self._ensure_stream()
         self.prefetch_playback()
+
+    def _current_video_clip(self):
+        return next(
+            (c for c in self.timeline.clips
+             if c.track == 0 and c.start <= self.canvas.playhead < c.end),
+            None)
+
+    def _stream_size(self):
+        width = int(self.project.settings.get("width", 1080))
+        height = int(self.project.settings.get("height", 1920))
+        factor = min(360.0 / max(1, width), 640.0 / max(1, height), 1.0)
+        return max(16, int(width * factor)), max(16, int(height * factor))
+
+    def _start_stream(self):
+        self._stop_stream()
+        if (not self.is_playing or self._play_direction < 0
+                or self._preview_video):
+            return
+        clip = self._current_video_clip()
+        if clip is None or clip.media_type == "image":
+            return
+        source = self._preview_source(clip)
+        if not source or not os.path.exists(source):
+            return
+        local = max(0.0, self.canvas.playhead - clip.start)
+        start = clip.in_point + local * clip.speed
+        duration = max(0.2, (clip.duration - local) / max(0.25, clip.speed))
+        width, height = self._stream_size()
+        worker = PlaybackFrameStream(
+            source, start, duration,
+            int(self.project.settings.get("fps", 30) or 30),
+            width, height, self._play_rate, self)
+        worker.frameReady.connect(self._stream_frame)
+        worker.failed.connect(self._stream_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._stream_worker = worker
+        self._stream_clip_id = clip.id
+        self._stream_start = self.canvas.playhead
+        self._stream_end = clip.end
+        worker.start()
+
+    def _ensure_stream(self):
+        if self._stream_disabled:
+            return
+        if (not self.is_playing or self._play_direction < 0
+                or self._preview_video):
+            self._stop_stream()
+            return
+        clip = self._current_video_clip()
+        if clip is None or clip.media_type == "image":
+            self._stop_stream()
+            return
+        worker = self._stream_worker
+        if (worker is not None and worker.isRunning()
+                and self._stream_clip_id == clip.id
+                and self._stream_start - 0.05 <= self.canvas.playhead
+                <= self._stream_end + 0.2):
+            return
+        self._start_stream()
+
+    def _stream_frame(self, image, _seconds):
+        if not self.is_playing or self._preview_video:
+            return
+        self.preview.setPixmap(image.scaled(
+            self.preview.size(), Qt.KeepAspectRatio,
+            Qt.SmoothTransformation))
+
+    def _stream_failed(self, message):
+        self._stream_worker = None
+        self._stream_disabled = True
+        self.lbl_status_msg.setText(f"Playback decoder: {message}")
+
+    def _stop_stream(self):
+        worker = self._stream_worker
+        self._stream_worker = None
+        self._stream_clip_id = None
+        if worker is not None:
+            worker.stop()
+            worker.wait(500)
 
     def prefetch_playback(self):
         if (not self.is_playing or self._preview_video
+                or self._stream_worker is not None
                 or self._prefetch_worker is not None):
             return
         clip = next(
@@ -5357,6 +5581,9 @@ class TimelineEditorView(QWidget):
         self.refresh_preview()
 
     def refresh_preview(self):
+        if (self._stream_worker is not None
+                and self._stream_worker.isRunning()):
+            return
         if (self._preview_video and not self._preview_dirty
                 and os.path.exists(self._preview_video)):
             seconds = max(0.0, self.canvas.playhead)
@@ -5433,6 +5660,7 @@ class TimelineEditorView(QWidget):
         if getattr(self, "_shutdown_done", False):
             return
         self._shutdown_done = True
+        self._stop_stream()
         if hasattr(self, "_scope_timer"):
             self._scope_timer.stop()
         if self.project_path:
@@ -5469,5 +5697,7 @@ class TimelineEditorView(QWidget):
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
+
 
 

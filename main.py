@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
     QMessageBox, QProgressBar, QLineEdit, QComboBox, QCheckBox,
+    QDoubleSpinBox,
     QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit, QHeaderView,
     QFrame, QSizePolicy, QDialog
 )
@@ -1026,6 +1027,31 @@ class MainWindow(QMainWindow):
         sb_layout.addWidget(keys_card)
         for card in (output_card, ai_card, voice_card, keys_card):
             card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        bus_card = QFrame()
+        bus_card.setObjectName("panelCard")
+        bus_layout = QVBoxLayout(bus_card)
+        bus_layout.setContentsMargins(18, 16, 18, 16)
+        bus_layout.setSpacing(8)
+        bus_title = QLabel("Audio buses")
+        bus_title.setObjectName("sectionTitle")
+        bus_layout.addWidget(bus_title)
+        self.bus_spins = {}
+        for key, label in (("bus_dialogue", "Dialogue"),
+                           ("bus_music", "Music"),
+                           ("bus_effects", "Effects")):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label))
+            spin = QDoubleSpinBox()
+            spin.setRange(0.0, 2.0)
+            spin.setSingleStep(0.05)
+            spin.setDecimals(2)
+            spin.setSuffix("x")
+            spin.setValue(float(self.project.settings.get(key, 1.0)))
+            self.bus_spins[key] = spin
+            row.addWidget(spin)
+            bus_layout.addLayout(row)
+        sb_layout.addWidget(bus_card)
+
         privacy_card = QFrame()
         privacy_card.setObjectName("panelCard")
         pc_layout = QVBoxLayout(privacy_card)
@@ -2025,6 +2051,8 @@ class MainWindow(QMainWindow):
         self.project.settings["resolution"] = f"{width}x{height}"
         self.project.settings["aspect_ratio"] = aspect
         self.project.settings["fps"] = self.combo_fps.currentData()
+        for key, spin in self.bus_spins.items():
+            self.project.settings[key] = spin.value()
         self.project.settings["language"] = self.combo_language.currentData()
         self.project.settings["azure_speech_key"] = self.input_azure_key.text().strip()
         self.project.settings["azure_speech_region"] = self.input_azure_region.text().strip()

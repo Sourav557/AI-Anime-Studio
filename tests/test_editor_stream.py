@@ -1,0 +1,25 @@
+"""Continuous decoder smoke test."""
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+from ui.components.timeline_editor import PlaybackFrameStream
+
+
+def test_frame_stream_decodes_frames():
+    app = QApplication.instance() or QApplication([])
+    frames = []
+    worker = PlaybackFrameStream(
+        "samples/test.mp4", 0.0, 0.8, 15, 180, 320)
+    worker.frameReady.connect(
+        lambda image, time_value: frames.append(
+            (image.width(), image.height(), time_value)))
+    worker.start()
+    loop = QTimer()
+    loop.setSingleShot(True)
+    loop.timeout.connect(app.quit)
+    loop.start(1800)
+    app.exec()
+    worker.stop()
+    worker.wait(1000)
+    assert len(frames) >= 5
+    assert frames[0][:2] == (180, 320)

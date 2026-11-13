@@ -1,0 +1,76 @@
+# Advanced Editor Features
+
+## Continuous preview decoder
+
+Forward playback starts an FFmpeg rawvideo stream for the active Video clip.
+
+```text
+Preview size: up to 360x640
+Rate: 30 fps source cadence
+Audio: previewed separately with QSoundEffect
+Boundary: restarts at the next clip
+Fallback: proxy/prefetch path if the stream fails
+```
+
+Limitations:
+
+```text
+Forward playback only
+Audio is not decoded by the video stream
+Overlays/captions are not composited into the stream
+```
+
+## Synchronized multicam
+
+`Angle cut` in the inspector cuts the selected clip at the playhead and assigns
+the chosen camera from that point forward. Every angle uses the same clip
+in-point, so cuts remain time-aligned.
+
+Limitations:
+
+```text
+No automatic waveform alignment
+No per-angle time offset
+```
+
+## LUT color management
+
+```text
+Load LUT... accepts .cube/.3dl
+Copies the LUT into .anime_ai_studio/luts
+Render uses FFmpeg lut3d with tetrahedral interpolation
+Clear LUT removes the effect
+```
+
+## Audio buses and loudness
+
+```text
+Bus: Dialogue / Music / Effects per audio clip
+Settings: per-bus gain (0-2x)
+Export: dynamic loudness normalization
+```
+
+Limitations:
+
+```text
+Dynamic normalization, not EBU R128 two-pass loudnorm
+No sidechain per bus; existing per-clip ducking remains
+```
+
+## Motion tracking
+
+```text
+Tools: Track Point...
+Click a point in the Program Monitor
+OpenCV template matching generates overlay position keyframes
+```
+
+OpenCV is now bundled in the core package.
+
+## Verification
+
+```text
+Full editor suite: 48 passed
+Release verifier: 7 checks passed
+Installed app: launched
+```

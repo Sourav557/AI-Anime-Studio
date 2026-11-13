@@ -84,12 +84,14 @@ def test_track_states_roundtrip(tmp_path):
     timeline.muted_tracks = {2}
     timeline.hidden_tracks = {1}
     timeline.locked_tracks = {0}
+    timeline.track_heights = {0: 64}
     project_path = tmp_path / "project.json"
     save_timeline(timeline, str(project_path))
     restored = load_timeline(str(project_path))
     assert restored.muted_tracks == {2}
     assert restored.hidden_tracks == {1}
     assert restored.locked_tracks == {0}
+    assert restored.track_heights == {0: 64}
 
 
 def test_duplicate_and_autosave_roundtrip(tmp_path):

@@ -1251,6 +1251,8 @@ class TimelineCanvas(QWidget):
         self._rename_clip = None
         self.track_heights = [TRACK_H] * 4
         self._resize_track = None
+        self._multi_origins = {}
+        self._transition_drag = None
         self.setMinimumHeight(300)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -1482,6 +1484,15 @@ class TimelineCanvas(QWidget):
                 painter.setBrush(QColor("#fbbf24"))
                 painter.setPen(Qt.NoPen)
                 painter.drawEllipse(QPoint(int(x), int(rect.top() + 5)), 3, 3)
+                handle_x = x + 8 + transition * self.pps
+                painter.setPen(QPen(QColor("#0b0b14"), 1))
+                painter.setBrush(QColor("#fbbf24"))
+                painter.drawPolygon([
+                    QPoint(int(handle_x), int(rect.center().y()) - 5),
+                    QPoint(int(handle_x) + 5, int(rect.center().y())),
+                    QPoint(int(handle_x), int(rect.center().y()) + 5),
+                    QPoint(int(handle_x) - 5, int(rect.center().y())),
+                ])
 
         if self._ghost_rect is not None:
             painter.setBrush(QColor(124, 92, 255, 38))
@@ -1740,7 +1751,8 @@ class TimelineCanvas(QWidget):
                 self.selected_id = clip.id if clip.id in self.selected_ids else None
         else:
             self.selected_id = clip.id
-            self.selected_ids = {clip.id}
+            if clip.id not in self.selected_ids:
+                self.selected_ids = {clip.id}
         self.selected.emit(clip)
         if clip.track in self.timeline.locked_tracks:
             self.update()
@@ -1755,7 +1767,24 @@ class TimelineCanvas(QWidget):
             return
         self._before = copy.deepcopy(self.timeline.clips)
         self._ghost_rect = QRectF(rect)
-        if abs(point.x() - rect.left()) < 8:
+        transition = (clip.transition if clip.transition is not None
+                      else self.default_transition)
+        transition_x = rect.left() + 8 + transition * self.pps
+        if (clip.track == 0 and clip.start > 0
+                and abs(point.x() - transition_x) <= 7):
+            self._transition_drag = (
+                clip, point.x(),
+                transition if transition else 0.5)
+            self._drag = None
+            self.setCursor(Qt.SizeHorCursor)
+            return
+        if clip.id in self.selected_ids and len(self.selected_ids) > 1:
+            self._multi_origins = {
+                item.id: item.start for item in self.timeline.clips
+                if item.id in self.selected_ids
+                and item.track not in self.timeline.locked_tracks}
+            self._drag = ("multi", clip, point.x())
+        elif abs(point.x() - rect.left()) < 8:
             self._drag = ("trim-left", clip, point.x())
         elif abs(point.x() - rect.right()) < 8:
             self._drag = ("trim-right", clip, point.x())
@@ -1773,6 +1802,15 @@ class TimelineCanvas(QWidget):
                 RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
             self.update()
             return
+        if self._transition_drag is not None:
+            clip, start_x, start_duration = self._transition_drag
+            delta = (event.position().x() - start_x) / self.pps
+            clip.transition = round(
+                max(0.05, min(3.0, clip.duration * 0.45,
+                               start_duration + delta)), 2)
+            clip.transition_style = clip.transition_style or "fade"
+            self.update()
+            return
         if self._drag_keyframe is not None:
             clip, attr, index, original_x = self._drag_keyframe
             points = getattr(clip, attr)
@@ -1787,7 +1825,16 @@ class TimelineCanvas(QWidget):
             return
         mode, clip, original_x = self._drag
         delta = (event.position().x() - original_x) / self.pps
-        if mode == "move":
+        if mode == "multi":
+            primary_origin = self._multi_origins.get(clip.id, clip.start)
+            snapped = self._snap(primary_origin + delta, clip)
+            actual = snapped - primary_origin
+            for item in self.timeline.clips:
+                if item.id in self._multi_origins:
+                    item.start = max(
+                        0.0, self._multi_origins[item.id] + actual)
+            self._drag = (mode, clip, event.position().x())
+        elif mode == "move":
             clip.start = self._snap(max(0.0, clip.start + delta), clip)
             track = self._track_at(event.position().y())
             clip.track = max(0, min(2, track))
@@ -1801,6 +1848,17 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
+        if self._transition_drag is not None:
+            before = self._before
+            after = copy.deepcopy(self.timeline.clips)
+            self._transition_drag = None
+            self._before = None
+            self.unsetCursor()
+            if before and before != after:
+                self.editFinished.emit(
+                    before, after, "Transition duration")
+            self.update()
+            return
         if self._resize_track is not None:
             self._resize_track = None
             self.unsetCursor()
@@ -1831,6 +1889,7 @@ class TimelineCanvas(QWidget):
         self._before = None
         self._ghost_rect = None
         self.snap_guide = None
+        self._multi_origins = {}
         if before and before != after:
             self.editFinished.emit(before, after, "Edit clip")
 

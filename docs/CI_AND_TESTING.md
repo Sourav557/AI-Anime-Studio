@@ -40,11 +40,22 @@ Renders a generated red/blue image, extracts a frame, and checks that the center
 color survives scaling and encoding. This catches broken color/filter pipelines
 that unit tests would miss.
 
+## Performance gate
+
+```text
+tests/test_editor_performance.py
+```
+
+Budgets and measured values are documented in:
+
+[PERFORMANCE_BUDGETS.md](PERFORMANCE_BUDGETS.md)
+
 ## Current local evidence
 
 ```text
-CI-equivalent suite: 30 passed
+CI-equivalent suite: 32 passed
 Golden-frame test:    1 passed
+Performance tests:    2 passed
 PowerShell syntax:    valid
 CI YAML:              valid
 ```

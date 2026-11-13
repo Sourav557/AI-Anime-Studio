@@ -23,7 +23,7 @@ jobs:
           python -m pip install -r requirements-build.txt
       - name: Editor tests
         run: |
-          python -m pytest -q tests/test_editor_model.py tests/test_editor_render.py tests/test_editor_golden.py tests/test_editor_shell.py tests/test_crash_reporting.py
+          python -m pytest -q tests/test_editor_model.py tests/test_editor_render.py tests/test_editor_golden.py tests/test_editor_shell.py tests/test_crash_reporting.py tests/test_editor_performance.py
       - name: Build core executable
         run: python -m PyInstaller --noconfirm --clean packaging\assemble_core.spec
       - name: Hash artifact

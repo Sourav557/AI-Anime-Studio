@@ -354,6 +354,7 @@ Pinned editor/build requirements
 Clean Windows build script
 GitHub Actions editor CI
 Golden-frame render test
+Performance budget tests
 ```
 
 Still open:

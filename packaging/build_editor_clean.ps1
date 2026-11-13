@@ -24,7 +24,7 @@ if (-not (Test-Path $python)) {
 }
 
 & $python -m pip install --upgrade pip
-& $python -m pip install -r requirements-build.txt
+& $python -m pip install --require-hashes -r requirements-build.lock
 if ($LASTEXITCODE -ne 0) { throw "Dependency install failed" }
 
 if (-not $SkipTests) {

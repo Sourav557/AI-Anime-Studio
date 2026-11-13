@@ -40,6 +40,10 @@ Renders a generated red/blue image, extracts a frame, and checks that the center
 color survives scaling and encoding. This catches broken color/filter pipelines
 that unit tests would miss.
 
+## SBOM
+
+See [SBOM.md](SBOM.md).
+
 ## Performance gate
 
 ```text
@@ -58,7 +62,22 @@ A fresh non-Conda Python 3.11 environment was created with `uv`:
 .venv-clean
 ```
 
-Pinned dependencies installed successfully. The editor-only gate passed:
+Hash-pinned locks:
+
+```text
+requirements-editor.lock
+requirements-build.lock
+```
+
+Verified with:
+
+```text
+uv pip install --dry-run --require-hashes
+Checked 25 packages
+Would make no changes
+```
+
+The editor-only gate passed:
 
 ```text
 20 passed

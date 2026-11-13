@@ -63,6 +63,28 @@ def test_per_sequence_output_settings():
     app.processEvents()
 
 
+def test_nested_preview_timeline_uses_child_clips():
+    app = QApplication.instance() or QApplication([])
+    view = TimelineEditorView(project=Project(
+        settings={"width": 320, "height": 568, "fps": 15}))
+    view._store_active_sequence()
+    view.add_sequence()
+    child_id = view.active_sequence_id
+    view.timeline.add(TimelineClip(
+        "docs/screenshots/app_running.png", start=0, duration=2,
+        track=0, media_type="image", role="video"))
+    view._store_active_sequence()
+    view.sequence_tabs.setCurrentIndex(0)
+    view.timeline.add(TimelineClip(
+        "", start=0, duration=2, track=0, media_type="sequence",
+        role="video", sequence_id=child_id))
+    preview = view.preview_timeline()
+    assert any(clip.source_path.endswith("app_running.png")
+               for clip in preview.clips)
+    view.close()
+    app.processEvents()
+
+
 def test_nested_sequence_flattens_and_renders(tmp_path):
     child = Timeline(name="Child")
     child.add(TimelineClip(

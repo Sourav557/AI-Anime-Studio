@@ -1,0 +1,28 @@
+"""Export preset manager tests."""
+from PySide6.QtWidgets import QApplication
+
+from ui.components.timeline_editor import ExportDialog
+
+
+def test_named_export_preset_applies_values():
+    app = QApplication.instance() or QApplication([])
+    presets = {
+        "Fast 720": {
+            "width": 720, "height": 1280, "fps": 24,
+            "quality_preset": "Draft", "encoder": "h264_nvenc",
+            "normalize_loudness": True,
+        }
+    }
+    dialog = ExportDialog(
+        {"width": 1080, "height": 1920, "fps": 30},
+        "out.mp4", presets=presets)
+    index = dialog.preset_combo.findData("Fast 720")
+    dialog.preset_combo.setCurrentIndex(index)
+    values = dialog.values()
+    assert values["width"] == 720
+    assert values["height"] == 1280
+    assert values["fps"] == 24
+    assert values["quality_preset"] == "Draft"
+    assert values["encoder"] == "h264_nvenc"
+    dialog.close()
+    app.processEvents()

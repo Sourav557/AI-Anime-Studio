@@ -1409,10 +1409,12 @@ class ExportDialog(QDialog):
         "Landscape 1280 -- 720": (1280, 720),
     }
 
-    def __init__(self, settings, default_output, parent=None):
+    def __init__(self, settings, default_output, parent=None, presets=None):
         super().__init__(parent)
         self.setWindowTitle("Export video")
-        self.resize(460, 330)
+        self.resize(460, 390)
+        self.presets = dict(presets or {})
+        self._applying_preset = False
         self.setStyleSheet(
             "QDialog { background:#0d0d14; color:#e8e8f2; }"
             "QLineEdit, QComboBox, QSpinBox { background:#151520;"
@@ -1431,6 +1433,20 @@ class ExportDialog(QDialog):
         browse.clicked.connect(self._browse)
         browse_row.addWidget(browse)
         form.addRow("Output", browse_row)
+        preset_row = QHBoxLayout()
+        self.preset_combo = QComboBox()
+        self.preset_combo.addItem("Custom", "")
+        for name in self.presets:
+            self.preset_combo.addItem(name, name)
+        self.preset_combo.currentIndexChanged.connect(self._apply_preset)
+        save_preset = QPushButton("Save...")
+        save_preset.clicked.connect(self._save_preset)
+        delete_preset = QPushButton("Delete")
+        delete_preset.clicked.connect(self._delete_preset)
+        preset_row.addWidget(self.preset_combo, 1)
+        preset_row.addWidget(save_preset)
+        preset_row.addWidget(delete_preset)
+        form.addRow("Preset", preset_row)
         width = int(settings.get("width", 1080))
         height = int(settings.get("height", 1920))
         self._project_size = (width, height)
@@ -1478,6 +1494,62 @@ class ExportDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+
+    def _apply_preset(self, _index=None):
+        if self._applying_preset:
+            return
+        name = self.preset_combo.currentData()
+        if not name or name not in self.presets:
+            return
+        values = self.presets[name]
+        self._applying_preset = True
+        try:
+            target = (int(values.get("width", 1080)),
+                      int(values.get("height", 1920)))
+            self.resolution.setCurrentIndex(0)
+            for index, (_, size) in enumerate(
+                    self.RESOLUTIONS.items(), 1):
+                if size == target:
+                    self.resolution.setCurrentIndex(index)
+                    break
+            self.fps.setValue(int(values.get("fps", 30)))
+            quality = values.get("quality_preset", "Standard")
+            if quality in ("Draft", "Standard", "High"):
+                self.quality.setCurrentText(quality)
+            encoder = values.get("encoder", "libx264")
+            encoder_index = self.encoder.findData(encoder)
+            if encoder_index >= 0:
+                self.encoder.setCurrentIndex(encoder_index)
+            self.normalize.setChecked(
+                bool(values.get("normalize_loudness", False)))
+        finally:
+            self._applying_preset = False
+
+    def _save_preset(self):
+        name, ok = QInputDialog.getText(
+            self, "Save export preset", "Preset name:")
+        name = name.strip()
+        if not ok or not name:
+            return
+        self.presets[name] = self.values()
+        self._applying_preset = True
+        try:
+            index = self.preset_combo.findData(name)
+            if index < 0:
+                self.preset_combo.addItem(name, name)
+                index = self.preset_combo.count() - 1
+            self.preset_combo.setCurrentIndex(index)
+        finally:
+            self._applying_preset = False
+
+    def _delete_preset(self):
+        name = self.preset_combo.currentData()
+        if not name or name not in self.presets:
+            return
+        self.presets.pop(name, None)
+        index = self.preset_combo.findData(name)
+        if index >= 0:
+            self.preset_combo.removeItem(index)
 
     def _browse(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -6754,9 +6826,12 @@ class TimelineEditorView(QWidget):
                 os.path.dirname(self.project_path), base + "_export.mp4")
         else:
             default_output = os.path.abspath("out_editor.mp4")
-        dialog = ExportDialog(self.project.settings, default_output, self)
+        dialog = ExportDialog(
+            self.project.settings, default_output, self,
+            presets=self.project.settings.get("export_presets", {}))
         if dialog.exec() != QDialog.Accepted:
             return
+        self.project.settings["export_presets"] = dialog.presets
         output = dialog.output_path()
         if not output:
             return
@@ -7181,9 +7256,17 @@ class TimelineEditorView(QWidget):
         self._ensure_stream()
         self.prefetch_playback()
 
+    def preview_timeline(self):
+        if any(clip.media_type == "sequence" and clip.sequence_id
+               for clip in self.timeline.clips):
+            from core.editor.render import flatten_sequences
+            return flatten_sequences(self.timeline, self.sequence_map())
+        return self.timeline
+
     def _current_video_clip(self):
+        timeline = self.preview_timeline()
         return next(
-            (c for c in self.timeline.clips
+            (c for c in timeline.clips
              if c.track == 0 and c.start <= self.canvas.playhead < c.end),
             None)
 
@@ -7328,7 +7411,7 @@ class TimelineEditorView(QWidget):
                 or self._prefetch_worker is not None):
             return
         clip = next(
-            (c for c in self.timeline.clips
+            (c for c in self.preview_timeline().clips
              if c.track == 0 and c.start <= self.canvas.playhead <= c.end),
             None)
         if clip is None or clip.media_type == "image":
@@ -7380,9 +7463,10 @@ class TimelineEditorView(QWidget):
             self._extractor.failed.connect(self.on_frame_error)
             self._extractor.start()
             return
-        hidden = 0 in self.timeline.hidden_tracks
+        timeline = self.preview_timeline()
+        hidden = 0 in timeline.hidden_tracks
         clip = None if hidden else next(
-            (c for c in self.timeline.clips
+            (c for c in timeline.clips
              if c.track == 0 and c.start <= self.canvas.playhead <= c.end), None)
         if clip is None:
             self.preview.setText("No clip at playhead")

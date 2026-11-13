@@ -55,7 +55,9 @@ Keyframe Curves with Position X/Y
 Editable Captions list with seek/edit/delete
 User-created media bins with assignment and filtering
 Sequence tabs with independent timelines and context-menu rename/delete
-Nested sequence clips flattened at render time
+Nested sequence clips with Open Nested Sequence tab switching
+Sequence Settings dialog (name plus shared output format)
+Drag media onto the bin list to assign it
 ```
 
 Source Monitor:
@@ -115,9 +117,8 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ### P0 — Professional workflow block
 
 ```text
-Sequence settings panel
 Clip roles and color labels
-Nested-sequence editing UI (nested clips are render-only entries)
+Per-sequence output settings (currently shared project settings)
 ```
 
 ### P1 — Depth

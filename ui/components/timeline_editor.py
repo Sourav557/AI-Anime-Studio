@@ -1037,6 +1037,66 @@ class AssembleHelpDialog(QDialog):
                 is_header or query not in item.text().lower()))
 
 
+class SequenceSettingsDialog(QDialog):
+    def __init__(self, name, settings, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Sequence Settings")
+        self.resize(420, 300)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox {"
+            " background:#151520; color:#e8e8f2; border:1px solid #303044;"
+            " border-radius:5px; padding:4px 7px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 14px; }")
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.name = QLineEdit(name)
+        self.width = QSpinBox()
+        self.width.setRange(320, 7680)
+        self.width.setValue(int(settings.get("width", 1080)))
+        self.height = QSpinBox()
+        self.height.setRange(320, 7680)
+        self.height.setValue(int(settings.get("height", 1920)))
+        self.fps = QComboBox()
+        for value in (24, 25, 30, 60):
+            self.fps.addItem(f"{value} fps", value)
+        index = self.fps.findData(int(settings.get("fps", 30)))
+        self.fps.setCurrentIndex(max(0, index))
+        self.crossfade = QDoubleSpinBox()
+        self.crossfade.setRange(0.0, 5.0)
+        self.crossfade.setSingleStep(0.1)
+        self.crossfade.setSuffix(" s")
+        self.crossfade.setValue(float(settings.get("crossfade", 0.0)))
+        form.addRow("Sequence name", self.name)
+        form.addRow("Width", self.width)
+        form.addRow("Height", self.height)
+        form.addRow("Frame rate", self.fps)
+        form.addRow("Default crossfade", self.crossfade)
+        layout.addLayout(form)
+        note = QLabel(
+            "Output width, height, frame rate and crossfade are shared by all "
+            "sequences in this project.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#77778f; font-size:11px;")
+        layout.addWidget(note)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def values(self):
+        return {
+            "name": self.name.text().strip() or "Sequence",
+            "width": self.width.value(),
+            "height": self.height.value(),
+            "fps": self.fps.currentData(),
+            "crossfade": self.crossfade.value(),
+        }
+
+
 class MulticamViewerDialog(QDialog):
     """Pick an angle from a thumbnail grid; the caller cuts at the playhead."""
 
@@ -1718,6 +1778,44 @@ class MediaCardDelegate(QStyledItemDelegate):
     def _format_duration(seconds):
         seconds = max(0, float(seconds))
         return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+
+class BinDropList(QListWidget):
+    """Drop target for assigning media to a user bin."""
+
+    mediaDropped = Signal(str, str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DropOnly)
+        self.setFixedHeight(86)
+        self.setStyleSheet(
+            "QListWidget { background:#101018; color:#d8d8e6;"
+            " border:1px solid #24243a; border-radius:5px; }"
+            "QListWidget::item { padding:4px; }"
+            "QListWidget::item:selected { background:#2b2448; }")
+
+    def dropEvent(self, event):
+        item = self.itemAt(event.position().toPoint())
+        if item is None:
+            event.ignore()
+            return
+        bin_name = item.text()
+        source = event.source()
+        path = ""
+        if isinstance(source, MediaBin) and source.currentItem() is not None:
+            path = source.currentItem().data(Qt.UserRole)
+        elif event.mimeData().hasUrls():
+            urls = event.mimeData().urls()
+            if urls:
+                path = urls[0].toLocalFile()
+        if path:
+            self.mediaDropped.emit(path, "" if bin_name == "Unassigned"
+                                   else bin_name)
+            event.acceptProposedAction()
+        else:
+            event.ignore()
 
 
 class MediaBin(QListWidget):
@@ -3226,6 +3324,10 @@ class TimelineEditorView(QWidget):
             lambda _index: self.media_bin.set_bin_filter(
                 self.bin_combo.currentData()))
         ll.addWidget(self.bin_combo)
+        self.bin_list = BinDropList()
+        self.bin_list.setToolTip("Drag media here to assign it to a bin")
+        self.bin_list.mediaDropped.connect(self.assign_media_bin)
+        ll.addWidget(self.bin_list)
         self.library_tabs = QTabBar()
         for label in ("All", "Video", "Audio", "Images", "Unused"):
             self.library_tabs.addTab(label)
@@ -3715,6 +3817,12 @@ class TimelineEditorView(QWidget):
             "Graph editor for volume, opacity, scale and speed")
         self.btn_curves.clicked.connect(self.edit_curve)
         edit_layout.addWidget(self.btn_curves)
+        self.btn_open_nested = QPushButton("Open Nested Sequence")
+        self.btn_open_nested.setToolTip(
+            "Switch to the child sequence referenced by this clip")
+        self.btn_open_nested.clicked.connect(self.open_nested_sequence)
+        self.btn_open_nested.hide()
+        edit_layout.addWidget(self.btn_open_nested)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -3879,6 +3987,10 @@ class TimelineEditorView(QWidget):
         nest_sequence.setToolTip("Insert another sequence as a nested clip")
         nest_sequence.clicked.connect(self.insert_nested_sequence)
         tl_header.addWidget(nest_sequence)
+        sequence_settings = QPushButton("Settings")
+        sequence_settings.setToolTip("Sequence name and shared output settings")
+        sequence_settings.clicked.connect(self.open_sequence_settings)
+        tl_header.addWidget(sequence_settings)
         tl_header.addWidget(QLabel("Target track"))
         self.track_combo = QComboBox()
         self.track_combo.addItems(["Video", "Overlay"])
@@ -4355,6 +4467,8 @@ class TimelineEditorView(QWidget):
             self.btn_lut_clear.hide()
         if hasattr(self, "audio_bus_row"):
             self.audio_bus_row.hide()
+        if hasattr(self, "btn_open_nested"):
+            self.btn_open_nested.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -4389,6 +4503,8 @@ class TimelineEditorView(QWidget):
         self.btn_lut.setVisible(clip.role == "video")
         self.btn_lut_clear.setVisible(
             clip.role == "video" and bool(clip.effects.get("lut_path")))
+        self.btn_open_nested.setVisible(
+            clip.media_type == "sequence" and bool(clip.sequence_id))
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
         self.angle_row.setVisible(clip.role == "video")
@@ -4770,6 +4886,47 @@ class TimelineEditorView(QWidget):
         self.selected_id = clip.id
         self.lbl_status_msg.setText(f"Nested sequence: {name}")
 
+    def open_sequence_settings(self):
+        if self.project is None or not self.sequence_store:
+            return
+        dialog = SequenceSettingsDialog(
+            self.sequence_store[self.active_sequence_id].get(
+                "name", "Sequence"), self.project.settings, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        values = dialog.values()
+        self.timeline.name = values["name"]
+        self.sequence_store[self.active_sequence_id]["name"] = values["name"]
+        self.project.settings["width"] = values["width"]
+        self.project.settings["height"] = values["height"]
+        self.project.settings["resolution"] = (
+            f"{values['width']}x{values['height']}")
+        self.project.settings["fps"] = values["fps"]
+        self.project.settings["crossfade"] = values["crossfade"]
+        self.canvas.default_transition = values["crossfade"]
+        self.lbl_format.setText(
+            f"{values['width']} x {values['height']} | {values['fps']} fps")
+        self.lbl_aspect.setText(
+            "9:16" if values["height"] > values["width"]
+            else ("16:9" if values["width"] > values["height"] else "1:1"))
+        self._store_active_sequence()
+        self._refresh_sequence_tabs()
+        self._touch()
+        self.canvas.update()
+        self.lbl_status_msg.setText("Sequence settings updated")
+
+    def open_nested_sequence(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if (clip is None or clip.media_type != "sequence"
+                or clip.sequence_id not in self.sequence_store):
+            QMessageBox.information(
+                self, "Nested sequence", "Select a nested sequence clip first.")
+            return
+        index = list(self.sequence_store).index(clip.sequence_id)
+        self.switch_sequence(index)
+        self.lbl_status_msg.setText(
+            f"Editing nested: {self.sequence_store[clip.sequence_id]['name']}")
+
     def set_snap(self, enabled):
         self.canvas.snap_enabled = bool(enabled)
         self.canvas.update()
@@ -4909,6 +5066,11 @@ class TimelineEditorView(QWidget):
                    if self.project else {})
         self.media_bin.set_bins(mapping)
         self.media_bin.set_bin_filter(self.bin_combo.currentData())
+        if hasattr(self, "bin_list"):
+            self.bin_list.clear()
+            self.bin_list.addItem("Unassigned")
+            for name in self._bin_names():
+                self.bin_list.addItem(name)
 
     def new_media_bin(self):
         if self.project is None:

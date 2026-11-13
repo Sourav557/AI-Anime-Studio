@@ -23,6 +23,26 @@ def test_sequence_tabs_keep_independent_timelines():
     app.processEvents()
 
 
+def test_open_nested_sequence_switches_tabs():
+    app = QApplication.instance() or QApplication([])
+    view = TimelineEditorView(project=Project(
+        settings={"width": 320, "height": 568, "fps": 15}))
+    view._store_active_sequence()
+    view.add_sequence()
+    child_id = view.active_sequence_id
+    view._store_active_sequence()
+    view.sequence_tabs.setCurrentIndex(0)
+    nested = TimelineClip(
+        "", start=0, duration=2, track=0, media_type="sequence",
+        role="video", name="Child", sequence_id=child_id)
+    view.timeline.add(nested)
+    view.selected_id = nested.id
+    view.open_nested_sequence()
+    assert view.active_sequence_id == child_id
+    view.close()
+    app.processEvents()
+
+
 def test_nested_sequence_flattens_and_renders(tmp_path):
     child = Timeline(name="Child")
     child.add(TimelineClip(

@@ -1738,6 +1738,8 @@ class MediaBin(QListWidget):
         self.filter_kind = "all"
         self.search_text = ""
         self.used_paths = set()
+        self.bin_filter = "all"
+        self.bin_map = {}
 
     @staticmethod
     def _category(path: str) -> str:
@@ -1760,6 +1762,12 @@ class MediaBin(QListWidget):
                            == self.filter_kind)
             if query:
                 visible = visible and query in item.text().lower()
+            if visible and self.bin_filter != "all":
+                assigned = self.bin_map.get(item.data(Qt.UserRole))
+                if self.bin_filter == "unassigned":
+                    visible = not assigned
+                else:
+                    visible = assigned == self.bin_filter
             item.setHidden(not visible)
 
     def set_filter(self, kind: str):
@@ -1770,6 +1778,14 @@ class MediaBin(QListWidget):
         self.used_paths = set(paths)
         if self.filter_kind == "unused":
             self._apply_visibility()
+
+    def set_bins(self, mapping):
+        self.bin_map = dict(mapping)
+        self._apply_visibility()
+
+    def set_bin_filter(self, name):
+        self.bin_filter = name
+        self._apply_visibility()
 
     def set_search(self, text: str):
         self.search_text = text
@@ -3193,6 +3209,14 @@ class TimelineEditorView(QWidget):
         self.media_search.setObjectName("mediaSearch")
         self.media_search.setClearButtonEnabled(True)
         ll.addWidget(self.media_search)
+        self.bin_combo = QComboBox()
+        self.bin_combo.addItem("All Bins", "all")
+        self.bin_combo.addItem("Unassigned", "unassigned")
+        self.bin_combo.setToolTip("Filter media by user-created bin")
+        self.bin_combo.currentIndexChanged.connect(
+            lambda _index: self.media_bin.set_bin_filter(
+                self.bin_combo.currentData()))
+        ll.addWidget(self.bin_combo)
         self.library_tabs = QTabBar()
         for label in ("All", "Video", "Audio", "Images", "Unused"):
             self.library_tabs.addTab(label)
@@ -3201,6 +3225,9 @@ class TimelineEditorView(QWidget):
         ll.addWidget(self.library_tabs)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
+        self.media_bin.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.media_bin.customContextMenuRequested.connect(
+            self.media_bin_menu)
         self.media_bin.itemDoubleClicked.connect(
             lambda item: self.open_source_monitor(item.data(Qt.UserRole)))
         self.media_bin.model().rowsInserted.connect(
@@ -3269,8 +3296,12 @@ class TimelineEditorView(QWidget):
                 label, lambda checked=False, s=style:
                 self.apply_transition_preset(s))
         transitions_btn.setMenu(transitions_menu)
+        new_bin = QPushButton("New Bin")
+        new_bin.setToolTip("Create a media bin and right-click media to assign it")
+        new_bin.clicked.connect(self.new_media_bin)
         library_row.addWidget(effects_btn)
         library_row.addWidget(transitions_btn)
+        library_row.addWidget(new_bin)
         ll.addLayout(library_row)
         upper.addWidget(left)
         self.library_panel = left
@@ -3458,10 +3489,42 @@ class TimelineEditorView(QWidget):
             mixer_layout.addLayout(row)
             self.mixer_rows[key] = (slider, meter)
         mixer_layout.addStretch()
+        captions_page = QWidget()
+        captions_page.setStyleSheet("background:transparent;")
+        captions_layout = QVBoxLayout(captions_page)
+        captions_layout.setContentsMargins(0, 8, 0, 0)
+        captions_layout.setSpacing(6)
+        captions_title = QLabel("CAPTION LIST")
+        captions_title.setObjectName("panelTitle")
+        captions_layout.addWidget(captions_title)
+        self.caption_list = QListWidget()
+        self.caption_list.setAlternatingRowColors(True)
+        self.caption_list.setStyleSheet(
+            "QListWidget { background:#101018; color:#d8d8e6;"
+            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
+            "QListWidget::item { padding:5px; }"
+            "QListWidget::item:selected { background:#2b2448; color:#fff; }")
+        self.caption_list.itemDoubleClicked.connect(
+            lambda item: self.edit_caption_from_list(item))
+        self.caption_list.itemClicked.connect(
+            lambda item: self.seek_caption(item))
+        captions_layout.addWidget(self.caption_list, 1)
+        caption_buttons = QHBoxLayout()
+        add_caption = QPushButton("Add")
+        add_caption.clicked.connect(self.add_caption)
+        edit_caption = QPushButton("Edit")
+        edit_caption.clicked.connect(self.edit_selected_caption)
+        remove_caption = QPushButton("Delete")
+        remove_caption.clicked.connect(self.delete_selected_caption)
+        caption_buttons.addWidget(add_caption)
+        caption_buttons.addWidget(edit_caption)
+        caption_buttons.addWidget(remove_caption)
+        captions_layout.addLayout(caption_buttons)
         self.inspector_tabs.addTab(edit_page, "Edit")
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.inspector_tabs.addTab(mixer_page, "Mixer")
+        self.inspector_tabs.addTab(captions_page, "Captions")
         self.inspector_tabs.addTab(info_page, "Info")
         edit_page.setMinimumHeight(430)
         motion_page.setMinimumHeight(430)
@@ -3962,7 +4025,9 @@ class TimelineEditorView(QWidget):
         self.media_bin.set_used(
             {clip.source_path for clip in self.timeline.clips
              if clip.source_path})
+        self.refresh_bin_combo()
         self._refresh_inspector()
+        self.refresh_caption_list()
         saved_name = str(project.settings.get("assemble_workspace", "Edit"))
         saved_workspace = next(
             (index for index in range(self.workspace_tabs.count())
@@ -4527,7 +4592,7 @@ class TimelineEditorView(QWidget):
             self.inspector_panel.show()
             self.timeline_frame.show()
             self.upper_splitter.setSizes([0, 900, 320])
-            self.inspector_tabs.setCurrentIndex(4)
+            self.inspector_tabs.setCurrentIndex(5)
         else:
             self.library_panel.show()
             self.inspector_panel.show()
@@ -4608,6 +4673,77 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
         self.refresh_preview()
+
+    def _bin_names(self):
+        if self.project is None:
+            return []
+        return list(self.project.settings.get("media_bins_order", []))
+
+    def refresh_bin_combo(self):
+        if not hasattr(self, "bin_combo"):
+            return
+        current = self.bin_combo.currentData() or "all"
+        self.bin_combo.blockSignals(True)
+        self.bin_combo.clear()
+        self.bin_combo.addItem("All Bins", "all")
+        self.bin_combo.addItem("Unassigned", "unassigned")
+        for name in self._bin_names():
+            self.bin_combo.addItem(name, name)
+        index = self.bin_combo.findData(current)
+        self.bin_combo.setCurrentIndex(max(0, index))
+        self.bin_combo.blockSignals(False)
+        mapping = (self.project.settings.get("media_bins", {})
+                   if self.project else {})
+        self.media_bin.set_bins(mapping)
+        self.media_bin.set_bin_filter(self.bin_combo.currentData())
+
+    def new_media_bin(self):
+        if self.project is None:
+            return
+        name, ok = QInputDialog.getText(self, "New media bin", "Bin name:")
+        name = name.strip()
+        if not ok or not name:
+            return ""
+        order = self._bin_names()
+        if name not in order:
+            order.append(name)
+        self.project.settings["media_bins_order"] = order
+        self.refresh_bin_combo()
+        self.lbl_status_msg.setText(f"Created media bin: {name}")
+        return name
+
+    def _new_bin_for(self, path):
+        name = self.new_media_bin()
+        if name:
+            self.assign_media_bin(path, name)
+
+    def assign_media_bin(self, path, name):
+        if self.project is None or not path:
+            return
+        mapping = dict(self.project.settings.get("media_bins", {}))
+        if name:
+            mapping[os.path.abspath(path)] = name
+        else:
+            mapping.pop(os.path.abspath(path), None)
+        self.project.settings["media_bins"] = mapping
+        self.media_bin.set_bins(mapping)
+        self.refresh_bin_combo()
+
+    def media_bin_menu(self, position):
+        item = self.media_bin.itemAt(position)
+        if item is None:
+            return
+        path = item.data(Qt.UserRole)
+        menu = QMenu(self)
+        assign = menu.addMenu("Move to Bin")
+        for name in self._bin_names():
+            assign.addAction(
+                name, lambda n=name: self.assign_media_bin(path, n))
+        assign.addSeparator()
+        assign.addAction("New Bin...", lambda: self._new_bin_for(path))
+        menu.addAction(
+            "Remove from Bin", lambda: self.assign_media_bin(path, ""))
+        menu.exec(self.media_bin.viewport().mapToGlobal(position))
 
     def import_media(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -5652,6 +5788,8 @@ class TimelineEditorView(QWidget):
             self.media_bin.set_used(
                 {clip.source_path for clip in self.timeline.clips
                  if clip.source_path})
+        if hasattr(self, "caption_list"):
+            self.refresh_caption_list()
 
     def toggle_scopes(self, enabled):
         if not hasattr(self, "scope_overlay"):
@@ -5830,6 +5968,60 @@ class TimelineEditorView(QWidget):
         self.undo_stack.do(AddClip(clip), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.refresh_caption_list()
+
+    def refresh_caption_list(self):
+        if not hasattr(self, "caption_list"):
+            return
+        self.caption_list.blockSignals(True)
+        self.caption_list.clear()
+        captions = sorted(
+            (clip for clip in self.timeline.clips if clip.role == "caption"),
+            key=lambda clip: clip.start)
+        for clip in captions:
+            item = QListWidgetItem(
+                f"{self._format(clip.start)}  {clip.text[:60]}")
+            item.setData(Qt.UserRole, clip.id)
+            self.caption_list.addItem(item)
+        self.caption_list.blockSignals(False)
+
+    def seek_caption(self, item):
+        if item is None:
+            return
+        clip = self.timeline.find(item.data(Qt.UserRole))
+        if clip is None:
+            return
+        self.selected_id = clip.id
+        self.canvas.selected_id = clip.id
+        self.canvas.playhead = clip.start
+        self.on_playhead(clip.start)
+        self.canvas.update()
+
+    def edit_caption_from_list(self, item):
+        self.seek_caption(item)
+        self.edit_caption()
+        self.refresh_caption_list()
+
+    def edit_selected_caption(self):
+        item = self.caption_list.currentItem()
+        if item is not None:
+            self.edit_caption_from_list(item)
+
+    def delete_selected_caption(self):
+        item = self.caption_list.currentItem()
+        if item is None:
+            return
+        clip_id = item.data(Qt.UserRole)
+        before = copy.deepcopy(self.timeline.clips)
+        self.timeline.clips = [
+            clip for clip in self.timeline.clips if clip.id != clip_id]
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Delete caption"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.refresh_caption_list()
 
     def add_audio(self):
         path, _ = QFileDialog.getOpenFileName(

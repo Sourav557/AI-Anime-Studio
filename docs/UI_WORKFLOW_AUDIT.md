@@ -52,6 +52,8 @@ Smart media bin filter: All / Video / Audio / Images / Unused
 Inspector Mixer tab with Dialogue/Music/Effects faders and decoded peak meters
 Multicam Viewer with live synchronized angle playback
 Keyframe Curves with Position X/Y
+Editable Captions list with seek/edit/delete
+User-created media bins with assignment and filtering
 ```
 
 Source Monitor:
@@ -109,7 +111,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ```text
 Sequence settings panel
 Clip roles and color labels
-Caption panel with editable list
+Sequence tabs and nested sequences
 ```
 
 ### P1 — Depth

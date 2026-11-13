@@ -46,6 +46,25 @@ def test_bin_unused_filter():
     app.processEvents()
 
 
+def test_caption_list_and_user_bins():
+    app, view = _view()
+    view.timeline.add(TimelineClip(
+        "", start=0.5, duration=2.0, track=3, media_type="caption",
+        role="caption", text="A caption"))
+    view.refresh_caption_list()
+    assert view.caption_list.count() == 1
+    view.project.settings["media_bins_order"] = ["Selects"]
+    view.refresh_bin_combo()
+    image = os.path.abspath("docs/screenshots/main_workspace.png")
+    view.media_bin.add_media(image)
+    view.assign_media_bin(image, "Selects")
+    index = view.bin_combo.findData("Selects")
+    view.bin_combo.setCurrentIndex(index)
+    assert view.media_bin.bin_filter == "Selects"
+    view.close()
+    app.processEvents()
+
+
 def test_insert_source_shifts_later_footage():
     app, view = _view()
     view.canvas.playhead = 2.0

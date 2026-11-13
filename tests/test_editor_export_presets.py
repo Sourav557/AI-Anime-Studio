@@ -1,6 +1,7 @@
 """Export preset manager tests."""
 from PySide6.QtWidgets import QApplication
 
+from core.editor.presets import load_presets, save_presets
 from ui.components.timeline_editor import ExportDialog
 
 
@@ -26,3 +27,10 @@ def test_named_export_preset_applies_values():
     assert values["encoder"] == "h264_nvenc"
     dialog.close()
     app.processEvents()
+
+
+def test_preset_library_roundtrip(tmp_path):
+    path = tmp_path / "presets.json"
+    presets = {"Fast": {"width": 720, "height": 1280}}
+    save_presets(str(path), presets)
+    assert load_presets(str(path)) == presets

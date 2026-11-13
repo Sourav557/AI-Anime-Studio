@@ -60,7 +60,8 @@ Sequence Settings with per-sequence format, quality and encoder presets
 Hierarchical bins with rename, move, delete and child-bin creation
 Drag media onto the hierarchical bin tree to assign it
 Nested clips show live child frames, child audio preview, and merged child overlays/captions
-Sequence-local named export presets with save/delete/apply
+Paused Program Monitor frames composite overlays and captions
+Sequence-local export presets with save/delete/apply and JSON import/export
 ```
 
 Source Monitor:
@@ -121,7 +122,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 
 ```text
 Clip roles and color labels
-Fully composited nested preview during video playback
+A shared global preset library beyond JSON files
 ```
 
 ### P1 — Depth

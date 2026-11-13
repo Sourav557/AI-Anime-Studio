@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import copy
+import json
 import logging
 import os
 import shutil
@@ -1447,6 +1448,15 @@ class ExportDialog(QDialog):
         preset_row.addWidget(save_preset)
         preset_row.addWidget(delete_preset)
         form.addRow("Preset", preset_row)
+        preset_io = QHBoxLayout()
+        import_preset = QPushButton("Import JSON...")
+        import_preset.clicked.connect(self._import_presets)
+        export_preset = QPushButton("Export JSON...")
+        export_preset.clicked.connect(self._export_presets)
+        preset_io.addWidget(import_preset)
+        preset_io.addWidget(export_preset)
+        preset_io.addStretch()
+        form.addRow("Library", preset_io)
         width = int(settings.get("width", 1080))
         height = int(settings.get("height", 1920))
         self._project_size = (width, height)
@@ -1541,6 +1551,39 @@ class ExportDialog(QDialog):
             self.preset_combo.setCurrentIndex(index)
         finally:
             self._applying_preset = False
+
+    def _import_presets(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import presets", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            from core.editor.presets import load_presets
+            incoming = load_presets(path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Import presets", str(exc))
+            return
+        self.presets.update(incoming)
+        current = self.preset_combo.currentData()
+        self.preset_combo.blockSignals(True)
+        self.preset_combo.clear()
+        self.preset_combo.addItem("Custom", "")
+        for name in self.presets:
+            self.preset_combo.addItem(name, name)
+        index = self.preset_combo.findData(current)
+        self.preset_combo.setCurrentIndex(max(0, index))
+        self.preset_combo.blockSignals(False)
+
+    def _export_presets(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export presets", "export_presets.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            from core.editor.presets import save_presets
+            save_presets(path, self.presets)
+        except OSError as exc:
+            QMessageBox.warning(self, "Export presets", str(exc))
 
     def _delete_preset(self):
         name = self.preset_combo.currentData()
@@ -7356,6 +7399,16 @@ class TimelineEditorView(QWidget):
             self.preview.size(), Qt.KeepAspectRatio,
             Qt.SmoothTransformation))
 
+    def _set_preview_pixmap(self, pixmap, compose=True):
+        if compose and not self._preview_video:
+            image = self._compose_stream_frame(
+                pixmap.toImage(), self.canvas.playhead,
+                self.preview_timeline())
+            pixmap = QPixmap.fromImage(image)
+        self.preview.setPixmap(pixmap.scaled(
+            self.preview.size(), Qt.KeepAspectRatio,
+            Qt.SmoothTransformation))
+
     def _compose_stream_frame(self, image, seconds, timeline=None):
         timeline = timeline or self.preview_timeline()
         overlays = [clip for clip in timeline.clips
@@ -7470,9 +7523,8 @@ class TimelineEditorView(QWidget):
             seconds = max(0.0, self.canvas.playhead)
             key = (self._preview_video, round(seconds, 3))
             if key in self._frame_cache:
-                self.preview.setPixmap(self._frame_cache[key].scaled(
-                    self.preview.size(), Qt.KeepAspectRatio,
-                    Qt.SmoothTransformation))
+                self._set_preview_pixmap(
+                    self._frame_cache[key], compose=False)
                 return
             if self._extractor is not None and self._extractor.isRunning():
                 return
@@ -7500,21 +7552,16 @@ class TimelineEditorView(QWidget):
             pixmap = QPixmap(clip.source_path)
             if not pixmap.isNull():
                 self._frame_cache[key] = pixmap
-                self.preview.setPixmap(pixmap.scaled(
-                    self.preview.size(), Qt.KeepAspectRatio,
-                    Qt.SmoothTransformation))
+                self._set_preview_pixmap(pixmap)
                 return
         if key in self._frame_cache:
-            self.preview.setPixmap(self._frame_cache[key].scaled(
-                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self._set_preview_pixmap(self._frame_cache[key])
             return
         prefetched = self._prefetch_frames.get(key)
         if prefetched is not None:
             pixmap = QPixmap.fromImage(prefetched)
             self._frame_cache[key] = pixmap
-            self.preview.setPixmap(pixmap.scaled(
-                self.preview.size(), Qt.KeepAspectRatio,
-                Qt.SmoothTransformation))
+            self._set_preview_pixmap(pixmap)
             return
         if self._extractor is not None and self._extractor.isRunning():
             return
@@ -7531,8 +7578,8 @@ class TimelineEditorView(QWidget):
             if self._pending_frame_key:
                 self._frame_cache[self._pending_frame_key] = pixmap
                 self._pending_frame_key = None
-            self.preview.setPixmap(pixmap.scaled(
-                self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            self._set_preview_pixmap(
+                pixmap, compose=not self._preview_video)
 
     def on_frame_error(self, message):
         self.preview.setText(f"Preview unavailable\n{message[:180]}")

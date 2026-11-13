@@ -350,6 +350,10 @@ Encoder selection: libx264, NVENC, QSV, AMF
 Playback frame prefetch cache
 Proxy-first preview extraction
 Dropped-frame readout
+Pinned editor/build requirements
+Clean Windows build script
+GitHub Actions editor CI
+Golden-frame render test
 ```
 
 Still open:
@@ -357,7 +361,7 @@ Still open:
 ```text
 True continuous decoder (prefetch is a stopgap)
 Full-segment export queue with pause/resume UI
-Clean non-Conda CI build
+CI execution on a hosted runner (workflow added, not run here)
 Motion tracking
 Synchronized multicam
 Color management/LUTs

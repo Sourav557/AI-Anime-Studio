@@ -126,6 +126,7 @@ class Timeline:
     muted_tracks: Set[int] = field(default_factory=set)
     hidden_tracks: Set[int] = field(default_factory=set)
     locked_tracks: Set[int] = field(default_factory=set)
+    track_heights: Dict[int, int] = field(default_factory=dict)
 
     @property
     def duration(self) -> float:
@@ -273,6 +274,8 @@ class Timeline:
             "muted_tracks": sorted(self.muted_tracks),
             "hidden_tracks": sorted(self.hidden_tracks),
             "locked_tracks": sorted(self.locked_tracks),
+            "track_heights": {str(k): int(v)
+                              for k, v in self.track_heights.items()},
         }
 
     @classmethod
@@ -281,6 +284,8 @@ class Timeline:
         timeline.muted_tracks = {int(v) for v in data.get("muted_tracks", [])}
         timeline.hidden_tracks = {int(v) for v in data.get("hidden_tracks", [])}
         timeline.locked_tracks = {int(v) for v in data.get("locked_tracks", [])}
+        timeline.track_heights = {
+            int(k): int(v) for k, v in (data.get("track_heights") or {}).items()}
         for item in data.get("clips", []):
             timeline.add(TimelineClip.from_dict(item))
         return timeline

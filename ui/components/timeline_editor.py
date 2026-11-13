@@ -1229,12 +1229,14 @@ class TimelineCanvas(QWidget):
     trackStateChanged = Signal()
     actionRequested = Signal(str)
     statusMessage = Signal(str)
+    trackHeightsChanged = Signal()
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
         self.theme_name = theme
         self.timeline = Timeline()
         self.selected_id = None
+        self.selected_ids = set()
         self.default_transition = 0.0
         self.playhead = 0.0
         self.zoom = 1.0
@@ -1247,14 +1249,37 @@ class TimelineCanvas(QWidget):
         self._ghost_rect = None
         self._rename_edit = None
         self._rename_clip = None
+        self.track_heights = [TRACK_H] * 4
+        self._resize_track = None
         self.setMinimumHeight(300)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
+    def _track_top(self, track):
+        y = RULER_H
+        for index in range(max(0, track)):
+            y += self.track_heights[index] + TRACK_GAP
+        return y
+
+    def _track_height(self, track):
+        return self.track_heights[max(0, min(3, track))]
+
+    def _track_at(self, y):
+        for track in range(4):
+            top = self._track_top(track)
+            if top <= y <= top + self.track_heights[track]:
+                return track
+        return 3
+
     def set_timeline(self, timeline):
         self.timeline = timeline
+        self.track_heights = [
+            int(timeline.track_heights.get(index, TRACK_H))
+            for index in range(4)]
         self.setMinimumWidth(
             int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
+        self.setMinimumHeight(
+            RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
         self.update()
 
     def set_zoom(self, value):
@@ -1266,9 +1291,10 @@ class TimelineCanvas(QWidget):
         return PPS * self.zoom
 
     def _clip_rect(self, clip):
-        y = RULER_H + clip.track * (TRACK_H + TRACK_GAP)
+        y = self._track_top(clip.track)
         return QRectF(LEFT_GUTTER + clip.start * self.pps, y,
-                      max(8, clip.duration * self.pps), TRACK_H)
+                      max(8, clip.duration * self.pps),
+                      self._track_height(clip.track))
 
     def _clip_at(self, point):
         for clip in reversed(self.timeline.clips):
@@ -1312,18 +1338,22 @@ class TimelineCanvas(QWidget):
         track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
         track_icons = ("film", "layers", "music", "captions")
         for track in range(4):
-            y = RULER_H + track * (TRACK_H + TRACK_GAP)
-            painter.fillRect(0, y, self.width(), TRACK_H,
+            y = self._track_top(track)
+            height = self.track_heights[track]
+            painter.fillRect(0, y, self.width(), height,
                              QColor(c["bg_elevated"]))
-            painter.fillRect(0, y, LEFT_GUTTER, TRACK_H, QColor("#101018"))
-            painter.fillRect(0, y, 3, TRACK_H, QColor(track_colors[track]))
+            painter.fillRect(0, y, LEFT_GUTTER, height, QColor("#101018"))
+            painter.fillRect(0, y, 3, height, QColor(track_colors[track]))
             painter.drawPixmap(
-                9, y + (TRACK_H - 14) // 2,
+                9, y + (height - 14) // 2,
                 icon_pixmap(track_icons[track], track_colors[track], 14))
             painter.setPen(QColor(c["text_primary"]))
-            painter.drawText(28, y + 19, ["Video", "Overlay", "Audio", "Captions"][track])
+            painter.drawText(28, y + height // 2 - 2,
+                             ["Video", "Overlay", "Audio", "Captions"][track])
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(28, y + 33, f"T{track + 1}")
+            painter.drawText(28, y + height // 2 + 12, f"T{track + 1}")
+            painter.setPen(QPen(QColor("#202030"), 1))
+            painter.drawLine(0, y + height, self.width(), y + height)
             muted = track in (self.timeline.muted_tracks if track == 2
                               else self.timeline.hidden_tracks)
             locked = track in self.timeline.locked_tracks
@@ -1359,7 +1389,7 @@ class TimelineCanvas(QWidget):
             if clip.track in self.timeline.hidden_tracks:
                 continue
             rect = self._clip_rect(clip)
-            selected = clip.id == self.selected_id
+            selected = clip.id in self.selected_ids
             base_color = QColor("#7c5cff" if clip.track == 0 else
                                 ("#0ea5a4" if clip.track == 2 else "#0e7490"))
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
@@ -1476,7 +1506,9 @@ class TimelineCanvas(QWidget):
         clip = self._clip_at(point)
         menu = QMenu(self)
         if clip is not None:
-            self.selected_id = clip.id
+            if clip.id not in self.selected_ids:
+                self.selected_id = clip.id
+                self.selected_ids = {clip.id}
             self.selected.emit(clip)
             self.update()
             menu.addAction(
@@ -1494,7 +1526,7 @@ class TimelineCanvas(QWidget):
                 "Ripple Delete",
                 lambda: self.actionRequested.emit("ripple_delete"))
             menu.addAction(
-                "Delete", lambda: self.actionRequested.emit("delete"))
+                "Delete", lambda: self.actionRequested.emit("delete_selected"))
             if clip.role == "video":
                 menu.addSeparator()
                 menu.addAction(
@@ -1505,8 +1537,7 @@ class TimelineCanvas(QWidget):
                     lambda: self.actionRequested.emit("transition"))
         else:
             if point.x() < LEFT_GUTTER and point.y() > RULER_H:
-                track = max(0, min(3, int(
-                    (point.y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+                track = self._track_at(point.y())
                 if track == 2:
                     menu.addAction(
                         "Unmute Audio" if 2 in self.timeline.muted_tracks
@@ -1654,7 +1685,7 @@ class TimelineCanvas(QWidget):
             event.ignore()
             return
         start = self._snap(max(0.0, (event.position().x() - LEFT_GUTTER) / self.pps))
-        track = max(0, min(3, int((event.position().y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+        track = self._track_at(event.position().y())
         self.mediaDropped.emit(path, start, track)
         event.acceptProposedAction()
 
@@ -1667,9 +1698,15 @@ class TimelineCanvas(QWidget):
             self.playheadMoved.emit(self.playhead)
             self.update()
             return
+        for track in range(4):
+            bottom = self._track_top(track) + self.track_heights[track]
+            if abs(point.y() - bottom) <= 4:
+                self._resize_track = (
+                    track, point.y(), self.track_heights[track])
+                self.setCursor(Qt.SizeVerCursor)
+                return
         if point.x() < LEFT_GUTTER:
-            track = max(0, min(3, int(
-                (point.y() - RULER_H) // (TRACK_H + TRACK_GAP))))
+            track = self._track_at(point.y())
             if LEFT_GUTTER - 44 <= point.x() <= LEFT_GUTTER - 24:
                 if track == 2:
                     self.timeline.muted_tracks ^= {2}
@@ -1688,10 +1725,22 @@ class TimelineCanvas(QWidget):
             self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
             self.playheadMoved.emit(self.playhead)
             self.selected_id = None
+            self.selected_ids.clear()
             self.selected.emit(None)
             self.update()
             return
-        self.selected_id = clip.id
+        if event.modifiers() & Qt.ShiftModifier:
+            if clip.id in self.selected_ids:
+                self.selected_ids.remove(clip.id)
+            else:
+                self.selected_ids.add(clip.id)
+            if clip.id not in self.selected_ids and self.selected_ids:
+                self.selected_id = next(iter(self.selected_ids))
+            else:
+                self.selected_id = clip.id if clip.id in self.selected_ids else None
+        else:
+            self.selected_id = clip.id
+            self.selected_ids = {clip.id}
         self.selected.emit(clip)
         if clip.track in self.timeline.locked_tracks:
             self.update()
@@ -1715,6 +1764,15 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event):
+        if self._resize_track is not None:
+            track, start_y, start_height = self._resize_track
+            new_height = max(
+                32, min(180, start_height + event.position().y() - start_y))
+            self.track_heights[track] = int(new_height)
+            self.setMinimumHeight(
+                RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
+            self.update()
+            return
         if self._drag_keyframe is not None:
             clip, attr, index, original_x = self._drag_keyframe
             points = getattr(clip, attr)
@@ -1731,7 +1789,7 @@ class TimelineCanvas(QWidget):
         delta = (event.position().x() - original_x) / self.pps
         if mode == "move":
             clip.start = self._snap(max(0.0, clip.start + delta), clip)
-            track = int((event.position().y() - RULER_H) // (TRACK_H + TRACK_GAP))
+            track = self._track_at(event.position().y())
             clip.track = max(0, min(2, track))
             self._drag = (mode, clip, event.position().x())
         elif mode == "trim-left":
@@ -1743,6 +1801,12 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
+        if self._resize_track is not None:
+            self._resize_track = None
+            self.unsetCursor()
+            self.trackHeightsChanged.emit()
+            self.update()
+            return
         if self._drag_keyframe is not None:
             before = self._before
             after = copy.deepcopy(self.timeline.clips)
@@ -2310,6 +2374,7 @@ class TimelineEditorView(QWidget):
             ("Ctrl+C", self.copy_clip),
             ("Ctrl+V", self.paste_clip),
             ("Ctrl+D", self.duplicate_clip),
+            ("Ctrl+A", self.select_all_clips),
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
@@ -2340,6 +2405,7 @@ class TimelineEditorView(QWidget):
         layout.addLayout(footer)
         self.canvas.actionRequested.connect(self._on_canvas_action)
         self.canvas.statusMessage.connect(self.lbl_status_msg.setText)
+        self.canvas.trackHeightsChanged.connect(self.on_track_heights_changed)
         self._update_history_buttons()
 
     @staticmethod
@@ -2353,6 +2419,9 @@ class TimelineEditorView(QWidget):
         if project_path:
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)
+        self.selected_id = None
+        self.canvas.selected_id = None
+        self.canvas.selected_ids.clear()
         self._dirty = False
         self._frame_cache.clear()
         self._segments_fingerprint = self._fingerprint(project.segments)
@@ -2438,10 +2507,18 @@ class TimelineEditorView(QWidget):
         self._populate_media_bin(segments)
         self._refresh_inspector()
 
+    def on_track_heights_changed(self):
+        self.timeline.track_heights = {
+            index: int(height)
+            for index, height in enumerate(self.canvas.track_heights)}
+        self._touch()
+        self.lbl_status_msg.setText("Track height changed")
+
     def _on_canvas_action(self, action):
         actions = {
             "split": self.split_clip,
             "delete": self.delete_clip,
+            "delete_selected": self.delete_selected,
             "ripple_delete": self.ripple_delete,
             "copy": self.copy_clip,
             "duplicate": self.duplicate_clip,
@@ -2571,6 +2648,7 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
         self.refresh_preview()
 
@@ -2613,11 +2691,21 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
         self.refresh_preview()
 
     def on_media_dropped(self, path, start, track):
         self.add_media_to_timeline(path, start, track)
+
+    def select_all_clips(self):
+        ids = {clip.id for clip in self.timeline.clips
+               if clip.track not in self.timeline.locked_tracks}
+        self.canvas.selected_ids = ids
+        self.selected_id = next(iter(ids), None)
+        self.canvas.selected_id = self.selected_id
+        self.canvas.update()
+        self._refresh_inspector()
 
     def copy_clip(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
@@ -2639,6 +2727,7 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.selected_ids = {clip.id}
         self.canvas.set_timeline(self.timeline)
 
     def build_proxies(self):
@@ -3061,6 +3150,8 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.canvas.selected_id = clip.id
+        self.canvas.selected_ids = {clip.id}
+        self._load_timeline_thumbnails()
 
     def split_clip(self):
         if self.selected_id is None:
@@ -3070,13 +3161,37 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def delete_selected(self):
+        ids = set(self.canvas.selected_ids)
+        if not ids and self.selected_id is not None:
+            ids = {self.selected_id}
+        if not ids:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        self.timeline.clips = [
+            clip for clip in self.timeline.clips if clip.id not in ids]
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Delete clips"), self.timeline)
+        self._touch()
+        self.selected_id = None
+        self.canvas.selected_id = None
+        self.canvas.selected_ids.clear()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(f"Deleted {len(ids)} clip(s)")
+        self._refresh_inspector()
+
     def delete_clip(self):
+        if len(getattr(self.canvas, "selected_ids", set())) > 1:
+            self.delete_selected()
+            return
         if self.selected_id is None:
             return
         self.undo_stack.do(DeleteClip(self.selected_id), self.timeline)
         self._touch()
         self.selected_id = None
         self.canvas.selected_id = None
+        self.canvas.selected_ids.clear()
         self.canvas.set_timeline(self.timeline)
 
     def ripple_delete(self):

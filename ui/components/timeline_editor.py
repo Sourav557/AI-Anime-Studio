@@ -1256,8 +1256,10 @@ class TimelineCanvas(QWidget):
                         38, max(20, int(rect.height()) - 8),
                         Qt.KeepAspectRatioByExpanding,
                         Qt.SmoothTransformation)
-                    painter.drawPixmap(
-                        int(rect.left() + 4), int(rect.top() + 4), thumb)
+                    painter.drawImage(
+                        QRectF(rect.left() + 4, rect.top() + 4,
+                               thumb.width(), thumb.height()),
+                        thumb.toImage())
                     painter.setPen(QPen(QColor("#0b0b14"), 1))
                     painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
                                      thumb.width(), thumb.height())

@@ -1,13 +1,21 @@
 # Reliable first build: Assemble Core without optional AI/ML runtimes.
+import shutil
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
 IMAGE = ROOT / "icon.ico"
+FFMPEG_DIR = Path(shutil.which("ffmpeg") or "ffmpeg").resolve().parent
+FFPROBE_DIR = Path(shutil.which("ffprobe") or "ffprobe").resolve().parent
+binaries = []
+if (FFMPEG_DIR / "ffmpeg.exe").exists():
+    binaries.append((str(FFMPEG_DIR / "ffmpeg.exe"), "ffmpeg"))
+if (FFPROBE_DIR / "ffprobe.exe").exists():
+    binaries.append((str(FFPROBE_DIR / "ffprobe.exe"), "ffmpeg"))
 
 a = Analysis(
     [str(ROOT / "assemble_core.py")],
     pathex=[str(ROOT)],
-    binaries=[],
+    binaries=binaries,
     datas=[],
     hiddenimports=["keyring.backends.Windows"],
     hookspath=[str(ROOT / "packaging" / "hooks")],

@@ -8,6 +8,24 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
+
+
+def _configure_bundled_ffmpeg():
+    """Prefer FFmpeg shipped beside a frozen executable over system PATH."""
+    if not getattr(sys, "frozen", False):
+        return
+    base = Path(sys.executable).resolve().parent
+    for candidate in (
+        base / "ffmpeg", base / "_internal" / "ffmpeg", base, base / "bin"
+    ):
+        if (candidate / "ffmpeg.exe").exists():
+            os.environ["PATH"] = str(candidate) + os.pathsep + os.environ.get(
+                "PATH", "")
+            return
+
+
+_configure_bundled_ffmpeg()
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QIcon

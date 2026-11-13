@@ -2771,6 +2771,23 @@ class TimelineEditorView(QWidget):
             "Capture the current frame and place it as a 2-second overlay")
         self.btn_freeze.clicked.connect(self.freeze_frame)
         motion_layout.addWidget(self.btn_freeze)
+
+        self.angle_row = QWidget()
+        angle_layout = QHBoxLayout(self.angle_row)
+        angle_layout.setContentsMargins(0, 0, 0, 0)
+        angle_label = QLabel("Angle")
+        angle_label.setFixedWidth(68)
+        angle_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        self.angle_combo = QComboBox()
+        self.angle_combo.currentIndexChanged.connect(self.apply_angle)
+        self.btn_add_angles = QPushButton("Add...")
+        self.btn_add_angles.setToolTip("Attach additional camera angles")
+        self.btn_add_angles.clicked.connect(self.add_angles)
+        angle_layout.addWidget(angle_label)
+        angle_layout.addWidget(self.angle_combo, 1)
+        angle_layout.addWidget(self.btn_add_angles)
+        motion_layout.addWidget(self.angle_row)
+        self.angle_row.hide()
         motion_layout.addStretch()
 
         self.adjust_container = QWidget()
@@ -3298,6 +3315,8 @@ class TimelineEditorView(QWidget):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
             self.speed_container.hide()
+        if hasattr(self, "angle_row"):
+            self.angle_row.hide()
         if hasattr(self, "audio_volume_row"):
             self.audio_volume_row.hide()
         if hasattr(self, "duck_row"):
@@ -3319,6 +3338,18 @@ class TimelineEditorView(QWidget):
         self.btn_color_wheels.setVisible(clip.role == "video")
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
+        self.angle_row.setVisible(clip.role == "video")
+        if clip.role == "video":
+            self.angle_combo.blockSignals(True)
+            self.angle_combo.clear()
+            angles = list(clip.angles) or [clip.source_path]
+            for path in angles:
+                self.angle_combo.addItem(os.path.basename(path), path)
+            index = max(0, min(len(angles) - 1, clip.angle_index))
+            self.angle_combo.setCurrentIndex(index)
+            self.angle_combo.blockSignals(False)
+            self.btn_add_angles.setEnabled(
+                clip.media_type in ("video", "clip"))
         if hasattr(self, "motion_tab_index"):
             self.inspector_tabs.setTabVisible(
                 self.motion_tab_index, clip.role == "video")
@@ -3737,6 +3768,52 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.canvas.selected.emit(freeze)
         self.lbl_status_msg.setText("Freeze frame added on Overlay")
+
+    def apply_angle(self, index):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or index < 0 or index >= self.angle_combo.count():
+            return
+        path = self.angle_combo.itemData(index)
+        if not path or path == clip.source_path:
+            clip.angle_index = index
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.source_path = path
+        clip.angle_index = index
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Switch camera angle"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.refresh_preview()
+
+    def add_angles(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Add camera angles", "",
+            "Video (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)")
+        if not paths:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        if not clip.angles:
+            clip.angles.append(clip.source_path)
+        for path in paths:
+            if path not in clip.angles:
+                clip.angles.append(path)
+        clip.angle_index = max(0, len(clip.angles) - 1)
+        clip.source_path = clip.angles[clip.angle_index]
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Add multicam angles"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(f"{len(clip.angles)} camera angles")
 
     def apply_blend(self, mode):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

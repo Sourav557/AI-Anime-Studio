@@ -27,7 +27,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Safe-area guides | Yes | Yes | Yes | Yes |
 | JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
 | Motion tracking | Yes | Yes | Partial | No |
-| Multicam | No | Partial | Yes | No |
+| Multicam | No | Partial | Yes | Basic angle switching per clip |
 | Scopes | No | Partial | Yes | Live RGB/luma histograms |
 | Color wheels | Yes | Yes | Yes | Yes |
 | Collaboration/cloud | Yes | Partial | No | No |

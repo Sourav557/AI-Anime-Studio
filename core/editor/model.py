@@ -42,6 +42,8 @@ class TimelineClip:
     blend_mode: str = "normal"
     duck: bool = False
     duck_level: float = 0.35
+    angles: List[str] = field(default_factory=list)
+    angle_index: int = 0
 
     @property
     def end(self) -> float:
@@ -80,7 +82,8 @@ class TimelineClip:
             position_x=self.position_x, position_y=self.position_y,
             scale=self.scale, rotation=self.rotation, opacity=self.opacity,
             speed=self.speed, blend_mode=self.blend_mode,
-            duck=self.duck, duck_level=self.duck_level)
+            duck=self.duck, duck_level=self.duck_level,
+            angles=list(self.angles), angle_index=self.angle_index)
         self.duration = at - self.start
         return right
 
@@ -106,6 +109,7 @@ class TimelineClip:
             "opacity": self.opacity, "speed": self.speed,
             "blend_mode": self.blend_mode,
             "duck": self.duck, "duck_level": self.duck_level,
+            "angles": list(self.angles), "angle_index": self.angle_index,
         }
 
     @classmethod
@@ -144,6 +148,8 @@ class TimelineClip:
             duck=bool(data.get("duck", False)),
             duck_level=max(0.0, min(1.0, float(
                 data.get("duck_level", 0.35) or 0.35))),
+            angles=[str(item) for item in data.get("angles", [])],
+            angle_index=max(0, int(data.get("angle_index", 0) or 0)),
         )
 
 

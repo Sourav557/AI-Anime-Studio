@@ -1785,7 +1785,11 @@ class TimelineEditorView(QWidget):
 
         right = QFrame()
         right.setObjectName("assemblePanel")
-        rl = QVBoxLayout(right)
+        right_outer = QVBoxLayout(right)
+        right_outer.setContentsMargins(0, 0, 0, 0)
+        inspector_body = QWidget()
+        inspector_body.setStyleSheet("background:transparent;")
+        rl = QVBoxLayout(inspector_body)
         rl.setContentsMargins(12, 10, 12, 10)
         rl.setSpacing(8)
         inspector_title = QLabel("INSPECTOR")
@@ -1912,6 +1916,17 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_help.setObjectName("assembleHint")
         self.lbl_inspector_help.setWordWrap(True)
         rl.addWidget(self.lbl_inspector_help)
+        inspector_scroll = QScrollArea()
+        inspector_scroll.setWidgetResizable(True)
+        inspector_scroll.setFrameShape(QFrame.NoFrame)
+        inspector_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        inspector_scroll.setStyleSheet(
+            "QScrollArea { background:transparent; border:none; }"
+            "QScrollBar:vertical { background:#101018; width:7px; }"
+            "QScrollBar::handle:vertical { background:#303044;"
+            " border-radius:3px; min-height:24px; }")
+        inspector_scroll.setWidget(inspector_body)
+        right_outer.addWidget(inspector_scroll)
         upper.addWidget(right)
         upper.setSizes([260, 740, 300])
         layout.addWidget(upper, 1)

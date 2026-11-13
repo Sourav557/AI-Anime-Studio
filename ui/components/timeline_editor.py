@@ -1993,6 +1993,7 @@ class TimelineEditorView(QWidget):
         self._preview_worker = None
         self._preview_video = None
         self._preview_dirty = True
+        self._play_after_preview = False
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
@@ -3410,6 +3411,24 @@ class TimelineEditorView(QWidget):
         self._preview_worker = worker
         worker.start()
 
+    def _needs_composite_preview(self):
+        if float(self.project.settings.get("crossfade", 0.0) or 0.0) > 0.01:
+            return True
+        for clip in self.timeline.clips:
+            if clip.track in (1, 3):
+                return True
+            if clip.effects:
+                return True
+            if clip.transition and clip.transition > 0.01:
+                return True
+            if (abs(clip.scale - 1.0) > 0.001
+                    or abs(clip.rotation) > 0.001
+                    or abs(clip.position_x) > 0.001
+                    or abs(clip.position_y) > 0.001
+                    or abs(clip.opacity - 1.0) > 0.001):
+                return True
+        return False
+
     def _preview_render_done(self, path):
         self._preview_worker = None
         if self._preview_video and os.path.exists(self._preview_video):
@@ -3424,9 +3443,13 @@ class TimelineEditorView(QWidget):
         self.btn_composite.setText("Composite Preview")
         self.lbl_status_msg.setText("Composite preview ready")
         self.refresh_preview()
+        if self._play_after_preview:
+            self._play_after_preview = False
+            QTimer.singleShot(0, self.toggle_playback)
 
     def _preview_render_failed(self, message):
         self._preview_worker = None
+        self._play_after_preview = False
         self.btn_composite.setEnabled(True)
         self.btn_composite.setText("Composite Preview")
         self.lbl_status_msg.setText("Preview build failed")
@@ -3682,6 +3705,11 @@ class TimelineEditorView(QWidget):
             start = 0.0
         if end <= 0.05:
             QMessageBox.information(self, "Playback", "Add a clip first.")
+            return
+        if (self._needs_composite_preview()
+                and (self._preview_video is None or self._preview_dirty)):
+            self._play_after_preview = True
+            self.build_composite_preview()
             return
         self._play_start = start
         self._play_end = end

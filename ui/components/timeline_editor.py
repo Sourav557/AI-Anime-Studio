@@ -9,8 +9,8 @@ import tempfile
 import wave
 
 from PySide6.QtCore import (
-    QElapsedTimer, QMimeData, QPoint, QRect, QRectF, QSize, Qt, QThread,
-    QTimer,
+    QElapsedTimer, QMimeData, QPoint, QPointF, QRect, QRectF, QSize, Qt,
+    QThread, QTimer,
     QUrl, Signal,
 )
 from PySide6.QtGui import (
@@ -92,6 +92,34 @@ class EffectsDialog(QDialog):
             "fade_in": self.fade_in.value(),
             "fade_out": self.fade_out.value(),
         }
+
+
+class SafeAreaOverlay(QWidget):
+    """Title/action-safe guides drawn over the program monitor."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.setAttribute(Qt.WA_NoSystemBackground)
+        self.setStyleSheet("background: transparent;")
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setBrush(Qt.NoBrush)
+        for inset, color, label in (
+            (0.10, QColor(255, 255, 255, 150), "TITLE SAFE"),
+            (0.05, QColor(34, 211, 238, 140), "ACTION SAFE"),
+        ):
+            rect = QRectF(self.rect()).adjusted(
+                self.width() * inset, self.height() * inset,
+                -self.width() * inset, -self.height() * inset)
+            painter.setPen(QPen(color, 1, Qt.DashLine))
+            painter.drawRect(rect)
+            painter.setPen(color)
+            painter.drawText(
+                QPointF(rect.left() + 8, rect.top() + 16), label)
+        painter.end()
 
 
 class VolumeKeyframesDialog(QDialog):
@@ -624,6 +652,8 @@ class AssembleHelpDialog(QDialog):
     ENTRIES = (
         ("PLAYBACK", ""),
         ("Space", "Play or pause the sequence"),
+        ("J / K / L", "Step back / stop / play"),
+        ("M", "Add a timeline marker"),
         (", / .", "Step one frame backward / forward"),
         ("Drag ruler", "Scrub the playhead"),
         ("EDITING", ""),
@@ -2285,6 +2315,11 @@ class TimelineEditorView(QWidget):
         monitor_title.setObjectName("panelTitle")
         monitor_row.addWidget(monitor_title)
         monitor_row.addStretch()
+        self.btn_safe = QPushButton("Safe Areas")
+        self.btn_safe.setCheckable(True)
+        self.btn_safe.setToolTip("Toggle title-safe and action-safe guides")
+        self.btn_safe.toggled.connect(self.toggle_safe_areas)
+        monitor_row.addWidget(self.btn_safe)
         self.btn_composite = QPushButton("Composite Preview")
         self.btn_composite.setToolTip(
             "Render a low-resolution preview with overlays, captions "
@@ -2300,6 +2335,9 @@ class TimelineEditorView(QWidget):
         self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
             "background:#05050a; color:#777; border-radius:6px;")
+        self.safe_overlay = SafeAreaOverlay(self.preview)
+        self.safe_overlay.setGeometry(self.preview.rect())
+        self.safe_overlay.hide()
         cl.addWidget(self.preview, 1)
         transport = QHBoxLayout()
         self.btn_play = QPushButton("Play")
@@ -2375,6 +2413,8 @@ class TimelineEditorView(QWidget):
         self.inspector_tabs.addTab(edit_page, "Edit")
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.inspector_tabs.addTab(info_page, "Info")
+        edit_page.setMinimumHeight(640)
+        self.inspector_tabs.setMinimumHeight(680)
 
         self.transform_container = QWidget()
         transform_layout = QVBoxLayout(self.transform_container)
@@ -2410,6 +2450,29 @@ class TimelineEditorView(QWidget):
         reset_transform.clicked.connect(self.reset_transform)
         transform_layout.addWidget(reset_transform)
         edit_layout.addWidget(self.transform_container)
+
+        self.speed_container = QWidget()
+        speed_layout = QVBoxLayout(self.speed_container)
+        speed_layout.setContentsMargins(0, 0, 0, 0)
+        speed_layout.setSpacing(4)
+        speed_title = QLabel("TIMING")
+        speed_title.setObjectName("panelTitle")
+        speed_layout.addWidget(speed_title)
+        speed_row = QHBoxLayout()
+        speed_label = QLabel("Speed")
+        speed_label.setFixedWidth(68)
+        speed_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        self.speed_spin = QDoubleSpinBox()
+        self.speed_spin.setRange(0.25, 4.0)
+        self.speed_spin.setSingleStep(0.25)
+        self.speed_spin.setDecimals(2)
+        self.speed_spin.setSuffix("×")
+        self.speed_spin.setKeyboardTracking(False)
+        self.speed_spin.editingFinished.connect(self.apply_speed)
+        speed_row.addWidget(speed_label)
+        speed_row.addWidget(self.speed_spin, 1)
+        speed_layout.addLayout(speed_row)
+        edit_layout.addWidget(self.speed_container)
 
         self.adjust_container = QWidget()
         adjust_layout = QVBoxLayout(self.adjust_container)
@@ -2613,6 +2676,9 @@ class TimelineEditorView(QWidget):
         self.canvas.trackStateChanged.connect(self.on_track_state)
         for shortcut, slot in (
             ("Space", self.toggle_playback),
+            ("J", self.transport_back),
+            ("K", self.transport_stop),
+            ("L", self.transport_play),
             ("S", self.split_clip),
             ("Delete", self.delete_clip),
             ("Shift+Delete", self.ripple_delete),
@@ -2646,7 +2712,7 @@ class TimelineEditorView(QWidget):
         footer.addWidget(self.lbl_status_msg)
         footer.addSpacing(18)
         shortcuts = QLabel(
-            "Space Play   ·   S Split   ·   Del Delete   ·   "
+            "Space Play   ·   J/K/L Step·Stop·Play   ·   S Split   ·   Del Delete   ·   "
             "Shift+Del Ripple   ·   Drag edges to trim")
         shortcuts.setObjectName("assembleHint")
         footer.addWidget(shortcuts)
@@ -2899,6 +2965,8 @@ class TimelineEditorView(QWidget):
             self.adjust_container.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
+        if hasattr(self, "speed_container"):
+            self.speed_container.hide()
         if hasattr(self, "audio_volume_row"):
             self.audio_volume_row.hide()
         if hasattr(self, "caption_row"):
@@ -2915,7 +2983,11 @@ class TimelineEditorView(QWidget):
         self.btn_inspector_transition.setVisible(clip.role == "video")
         self.adjust_container.setVisible(clip.role == "video")
         self.transform_container.setVisible(clip.role == "video")
+        self.speed_container.setVisible(clip.role == "video")
         if clip.role == "video":
+            self.speed_spin.blockSignals(True)
+            self.speed_spin.setValue(clip.speed)
+            self.speed_spin.blockSignals(False)
             values = {
                 "Scale": clip.scale,
                 "Position X": clip.position_x,
@@ -3253,6 +3325,25 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def apply_speed(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        speed = max(0.25, min(4.0, self.speed_spin.value()))
+        if abs(speed - clip.speed) < 0.001:
+            return
+        source_duration = clip.duration * clip.speed
+        before = copy.deepcopy(self.timeline.clips)
+        clip.speed = speed
+        clip.duration = max(0.1, source_duration / speed)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Change clip speed"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(
+            f"Speed {speed:.2f}× · {clip.duration:.2f}s")
+
     def reset_transform(self):
         for name, value in (
             ("Scale", 1.0), ("Position X", 0.0), ("Position Y", 0.0),
@@ -3478,6 +3569,19 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def transport_back(self):
+        self.canvas.playhead = max(0.0, self.canvas.playhead - 1.0)
+        self.on_playhead(self.canvas.playhead)
+        self.canvas.update()
+
+    def transport_stop(self):
+        if self.is_playing:
+            self._stop_playback()
+
+    def transport_play(self):
+        if not self.is_playing:
+            self.toggle_playback()
+
     def step_frame(self, direction):
         fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
         self.canvas.playhead = max(
@@ -3489,6 +3593,19 @@ class TimelineEditorView(QWidget):
         self._dirty = True
         self._preview_dirty = True
         self._update_history_buttons()
+
+    def toggle_safe_areas(self, enabled):
+        if not hasattr(self, "safe_overlay"):
+            return
+        self.safe_overlay.setGeometry(self.preview.rect())
+        self.safe_overlay.setVisible(bool(enabled))
+        if enabled:
+            self.safe_overlay.raise_()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "safe_overlay"):
+            self.safe_overlay.setGeometry(self.preview.rect())
 
     def build_composite_preview(self):
         if self.project is None or not self.timeline.clips:
@@ -3927,7 +4044,9 @@ class TimelineEditorView(QWidget):
         if clip is None:
             self.preview.setText("No clip at playhead")
             return
-        source_time = clip.in_point + max(0.0, self.canvas.playhead - clip.start)
+        source_time = (clip.in_point + max(
+            0.0, self.canvas.playhead - clip.start)
+            * max(0.25, min(4.0, clip.speed)))
         key = (clip.source_path, round(source_time, 3))
         if clip.media_type == "image" and os.path.exists(clip.source_path):
             pixmap = QPixmap(clip.source_path)

@@ -38,6 +38,7 @@ class TimelineClip:
     scale: float = 1.0
     rotation: float = 0.0
     opacity: float = 1.0
+    speed: float = 1.0
 
     @property
     def end(self) -> float:
@@ -74,7 +75,8 @@ class TimelineClip:
             position_keyframes=copy.deepcopy(self.position_keyframes),
             scale_keyframes=copy.deepcopy(self.scale_keyframes),
             position_x=self.position_x, position_y=self.position_y,
-            scale=self.scale, rotation=self.rotation, opacity=self.opacity)
+            scale=self.scale, rotation=self.rotation, opacity=self.opacity,
+            speed=self.speed)
         self.duration = at - self.start
         return right
 
@@ -97,7 +99,7 @@ class TimelineClip:
             "scale_keyframes": copy.deepcopy(self.scale_keyframes),
             "position_x": self.position_x, "position_y": self.position_y,
             "scale": self.scale, "rotation": self.rotation,
-            "opacity": self.opacity,
+            "opacity": self.opacity, "speed": self.speed,
         }
 
     @classmethod
@@ -131,6 +133,7 @@ class TimelineClip:
             scale=float(data.get("scale", 1.0) or 1.0),
             rotation=float(data.get("rotation", 0.0) or 0.0),
             opacity=float(data.get("opacity", 1.0) or 1.0),
+            speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
         )
 
 

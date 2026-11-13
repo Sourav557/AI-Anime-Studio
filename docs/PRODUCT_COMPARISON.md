@@ -22,8 +22,10 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
 | Transform/color controls | Yes | Yes | Yes | Yes, core set |
 | Blend modes | Yes | Yes | Yes | **Missing** |
-| Speed/retime | Yes | Yes | Yes | **Missing** |
+| Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
 | Audio ducking | Partial | Yes | Yes | Partial/missing |
+| Safe-area guides | Yes | Yes | Yes | Yes |
+| JKL transport | Yes | Yes | Yes | Partial (J step/K stop/L play) |
 | Motion tracking | Yes | Yes | Partial | No |
 | Multicam | No | Partial | Yes | No |
 | Scopes | No | Partial | Yes | No |
@@ -51,10 +53,9 @@ This is a product-engineering comparison, not a claim of feature parity.
 ### P1 — Editor depth
 
 1. Blend modes
-2. Speed/retime and freeze frame
+2. Freeze-frame and reversed/ramped speed
 3. Audio ducking with exposed controls
-4. Safe-area/title-safe monitor overlay
-5. JKL transport
+4. Multicam/scopes remain out of scope for this release
 
 ### P2 — Professional workflow
 
@@ -66,6 +67,9 @@ This is a product-engineering comparison, not a claim of feature parity.
 ## Implemented from this comparison
 
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
+- Speed/retime from 0.25× to 4× with render and preview support
+- Title-safe/action-safe monitor overlay
+- J/K/L transport (step back / stop / play)
 - Virtualized clip/thumbnail painting for long chapters
 - Rich media cards, transform/color inspector, composite preview
 - Per-user installer/uninstaller and bundled FFmpeg

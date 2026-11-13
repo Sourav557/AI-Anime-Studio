@@ -111,17 +111,20 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     effects = _effect_filters(
         Segment(id=index, analysis_data={"effects": clip.effects}),
         clip.duration)
+    speed = max(0.25, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
+    source_duration = clip.duration * speed
     if clip.media_type == "image":
         inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
                   "-i", clip.source_path]
     else:
         inputs = ["-ss", f"{clip.in_point:.3f}", "-t",
-                  f"{clip.duration:.3f}", "-i", clip.source_path]
+                  f"{source_duration:.3f}", "-i", clip.source_path]
     transform = _static_transform(clip, width, height)
+    speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     video_filter = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-        f"fps={fps}{transform},format=yuv420p{effects}")
+        f"fps={fps}{speed_filter}{transform},format=yuv420p{effects}")
     args = inputs + [
         "-vf", video_filter, "-an", *_video_encode(settings),
         "-t", f"{clip.duration:.3f}", "-y", output]

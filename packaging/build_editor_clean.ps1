@@ -30,7 +30,8 @@ if ($LASTEXITCODE -ne 0) { throw "Dependency install failed" }
 if (-not $SkipTests) {
     & $python -m pytest -q tests/test_editor_model.py tests/test_editor_render.py `
         tests/test_editor_golden.py tests/test_editor_shell.py `
-        tests/test_crash_reporting.py tests/test_editor_performance.py
+        tests/test_crash_reporting.py tests/test_editor_performance.py `
+        tests/test_editor_relink.py
     if ($LASTEXITCODE -ne 0) { throw "Tests failed" }
 }
 

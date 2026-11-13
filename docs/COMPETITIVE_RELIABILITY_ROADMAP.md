@@ -167,7 +167,7 @@ No GPU color pipeline.
 No LUT/ACES/Rec.709 management UI.
 Limited codec coverage compared with Resolve/Premiere.
 Proxy generation exists but needs a clearer background/status workflow.
-No automatic relink workflow for moved media.
+Relink by filename exists; original path hints and per-file mapping are still limited.
 ```
 
 ### QA
@@ -356,6 +356,7 @@ GitHub Actions editor CI
 Golden-frame render test
 Performance budget tests
 Cancellable export with cache retained for resume
+Media relinking by filename across a chosen folder
 ```
 
 Still open:

@@ -40,6 +40,7 @@ from core.editor.commands import (
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
+from core.editor.relink import apply_mapping, build_mapping, missing_files
 from core.editor.storage import (
     clear_autosave, crashed_session, load_timeline, load_timeline_file,
     mark_session_clean, mark_session_started, recovery_candidates,
@@ -3067,6 +3068,7 @@ class TimelineEditorView(QWidget):
             ("Restore Autosave", self.restore_autosave),
         ):
             more_menu.addAction(text, slot)
+        more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
         more_menu.addAction("Quick tour", self.open_tour)
@@ -3180,6 +3182,10 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self._load_timeline_thumbnails()
         self.refresh_preview()
+        offline = missing_files(self.timeline)
+        if offline:
+            self.lbl_status_msg.setText(
+                f"{len(offline)} media file(s) offline - Tools > Relink Missing Media")
         if self.project_path:
             crashed = crashed_session(self.project_path)
             mark_session_started(self.project_path)
@@ -3197,6 +3203,37 @@ class TimelineEditorView(QWidget):
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if answer == QMessageBox.Yes:
             self.restore_autosave()
+
+    def relink_media(self):
+        missing = missing_files(self.timeline)
+        if not missing:
+            QMessageBox.information(
+                self, "Relink media", "No missing media in this timeline.")
+            return
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose folder containing missing media")
+        if not folder:
+            return
+        mapping = build_mapping(missing, folder)
+        if not mapping:
+            QMessageBox.warning(
+                self, "Relink media",
+                "No matching filenames were found in that folder.")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        changed = apply_mapping(self.timeline, mapping)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Relink media"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._load_timeline_thumbnails()
+        self.refresh_preview()
+        self._refresh_inspector()
+        remaining = missing_files(self.timeline)
+        self.lbl_status_msg.setText(
+            f"Relinked {changed} path(s)"
+            + (f"; {len(remaining)} still missing" if remaining else ""))
 
     def _load_timeline_thumbnails(self):
         requests = []

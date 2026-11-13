@@ -993,7 +993,7 @@ class AssembleHelpDialog(QDialog):
                 is_header or query not in item.text().lower()))
 
 
-class PresetLibraryDialog(QDialog):
+class ExportDialog(QDialog):
     RESOLUTIONS = {
         "Vertical 1080 -- 1920": (1080, 1920),
         "Vertical 720 -- 1280": (720, 1280),
@@ -1091,6 +1091,72 @@ class PresetLibraryDialog(QDialog):
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
         }
+
+
+class BatchExportDialog(QDialog):
+    """Queue several resolution exports in one background batch."""
+
+    PRESETS = (
+        ("Vertical 1080 -- 1920", 1080, 1920, "vertical_1080"),
+        ("Vertical 720 -- 1280", 720, 1280, "vertical_720"),
+        ("Landscape 1920 -- 1080", 1920, 1080, "landscape_1080"),
+        ("Landscape 1280 -- 720", 1280, 720, "landscape_720"),
+    )
+
+    def __init__(self, settings, default_dir, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Batch export")
+        self.resize(440, 330)
+        self.settings = dict(settings)
+        layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Output folder"))
+        row = QHBoxLayout()
+        self.folder = QLineEdit(default_dir)
+        browse = QPushButton("Browse")
+        browse.clicked.connect(self._browse)
+        row.addWidget(self.folder, 1)
+        row.addWidget(browse)
+        layout.addLayout(row)
+        layout.addWidget(QLabel("Resolutions"))
+        self.checks = {}
+        current = (int(settings.get("width", 1080)),
+                   int(settings.get("height", 1920)))
+        for label, width, height, suffix in self.PRESETS:
+            check = QCheckBox(label)
+            check.setChecked((width, height) == current)
+            self.checks[suffix] = (check, width, height)
+            layout.addWidget(check)
+        note = QLabel(
+            "Jobs render sequentially. Pause, cancel and clip cache apply "
+            "to each job.")
+        note.setWordWrap(True)
+        note.setStyleSheet("color:#77778f; font-size:11px;")
+        layout.addWidget(note)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Start batch")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _browse(self):
+        path = QFileDialog.getExistingDirectory(
+            self, "Batch output folder", self.folder.text())
+        if path:
+            self.folder.setText(path)
+
+    def jobs(self):
+        folder = self.folder.text().strip()
+        jobs = []
+        for suffix, (check, width, height) in self.checks.items():
+            if not check.isChecked():
+                continue
+            settings = dict(self.settings)
+            settings["width"] = width
+            settings["height"] = height
+            jobs.append((os.path.join(folder, f"export_{suffix}.mp4"),
+                         settings))
+        return jobs
 
 
 class PresetLibraryDialog(QDialog):
@@ -2414,6 +2480,7 @@ class TimelineEditorView(QWidget):
         self.is_playing = False
         self._extractor = None
         self._render_worker = None
+        self._export_queue = []
         self._proxy_worker = None
         self._thumb_worker = None
         self._preview_worker = None
@@ -3086,6 +3153,7 @@ class TimelineEditorView(QWidget):
             ("Restore Autosave", self.restore_autosave),
         ):
             more_menu.addAction(text, slot)
+        more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
@@ -4657,8 +4725,33 @@ class TimelineEditorView(QWidget):
             return
         settings = dict(self.project.settings)
         settings.update(dialog.values())
+        self._export_queue = []
+        self._start_render(output, settings)
+
+    def batch_export(self):
+        if self.project is None or not self.timeline.clips:
+            QMessageBox.information(self, "Batch export", "Add a clip first.")
+            return
+        if self._render_worker is not None:
+            return
+        if self.project_path:
+            default_dir = os.path.dirname(self.project_path)
+        else:
+            default_dir = os.getcwd()
+        dialog = BatchExportDialog(self.project.settings, default_dir, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        jobs = dialog.jobs()
+        if not jobs:
+            QMessageBox.information(
+                self, "Batch export", "Select at least one resolution.")
+            return
+        self._export_queue = jobs[1:]
+        self._start_render(*jobs[0])
+
+    def _start_render(self, output, settings):
         self.btn_export.setEnabled(False)
-        self.btn_export.setText("Rendering-----")
+        self.btn_export.setText("Rendering...")
         work_dir = None
         if self.project_path:
             work_dir = os.path.join(
@@ -4705,6 +4798,7 @@ class TimelineEditorView(QWidget):
     def _render_cancelled(self):
         telemetry.record("export_cancelled")
         self._render_worker = None
+        self._export_queue = []
         self.btn_pause_export.hide()
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)
@@ -4720,6 +4814,12 @@ class TimelineEditorView(QWidget):
     def _render_done(self, path):
         telemetry.record("export_success")
         self._render_worker = None
+        if self._export_queue:
+            output, settings = self._export_queue.pop(0)
+            self.lbl_status_msg.setText(
+                f"Batch: {len(self._export_queue) + 1} job(s) remaining")
+            self._start_render(output, settings)
+            return
         self.btn_pause_export.hide()
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)
@@ -4732,6 +4832,7 @@ class TimelineEditorView(QWidget):
     def _render_failed(self, message):
         telemetry.record("export_failure")
         self._render_worker = None
+        self._export_queue = []
         self.btn_pause_export.hide()
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)

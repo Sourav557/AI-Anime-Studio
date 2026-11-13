@@ -356,6 +356,7 @@ GitHub Actions editor CI
 Golden-frame render test
 Performance budget tests
 Cancellable export with cache retained for resume
+Pause/resume export at segment boundaries
 Media relinking by filename across a chosen folder
 ```
 
@@ -363,7 +364,7 @@ Still open:
 
 ```text
 True continuous decoder (prefetch is a stopgap)
-Export queue with true pause/resume (cancel/resume-by-cache exists)
+Export queue across multiple jobs (single-job pause/resume exists)
 Hosted CI execution (workflow added; clean local env verified)
 Motion tracking
 Synchronized multicam

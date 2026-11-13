@@ -1458,9 +1458,17 @@ class TimelineRenderWorker(QThread):
         self.settings = dict(settings)
         self.work_dir = work_dir
         self.cancel_event = threading.Event()
+        self.pause_event = threading.Event()
 
     def cancel(self):
         self.cancel_event.set()
+        self.pause_event.clear()
+
+    def pause(self):
+        self.pause_event.set()
+
+    def resume(self):
+        self.pause_event.clear()
 
     def run(self):
         try:
@@ -1468,7 +1476,8 @@ class TimelineRenderWorker(QThread):
             render_timeline(self.timeline, self.output_path, self.settings,
                             on_progress=self.progress.emit,
                             work_dir=self.work_dir,
-                            cancel_event=self.cancel_event)
+                            cancel_event=self.cancel_event,
+                            pause_event=self.pause_event)
             self.done.emit(self.output_path)
         except Exception as exc:
             if self.cancel_event.is_set() or "cancel" in str(exc).lower():
@@ -2533,6 +2542,14 @@ class TimelineEditorView(QWidget):
         self.btn_export.setObjectName("assemblePrimary")
         self.btn_export.clicked.connect(self.export_video)
         header.addWidget(self.btn_export)
+        self.btn_pause_export = QPushButton("Pause")
+        self.btn_pause_export.clicked.connect(self.toggle_export_pause)
+        self.btn_pause_export.hide()
+        header.addWidget(self.btn_pause_export)
+        self.btn_cancel_export = QPushButton("Cancel")
+        self.btn_cancel_export.clicked.connect(self.cancel_export)
+        self.btn_cancel_export.hide()
+        header.addWidget(self.btn_cancel_export)
         layout.addLayout(header)
 
         # ---------- upper work area ----------
@@ -4625,8 +4642,6 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(self, "Export", "Add at least one clip first.")
             return
         if self._render_worker is not None:
-            self._render_worker.cancel()
-            self.btn_export.setText("Cancelling...")
             return
         if self.project_path:
             base = os.path.splitext(os.path.basename(self.project_path))[0]
@@ -4657,14 +4672,42 @@ class TimelineEditorView(QWidget):
         worker.cancelled.connect(self._render_cancelled)
         worker.finished.connect(worker.deleteLater)
         self._render_worker = worker
+        self.btn_pause_export.setText("Pause")
+        self.btn_pause_export.show()
+        self.btn_cancel_export.show()
         worker.start()
 
+    def toggle_export_pause(self):
+        worker = self._render_worker
+        if worker is None:
+            return
+        if worker.pause_event.is_set():
+            worker.resume()
+            self.btn_pause_export.setText("Pause")
+            self.lbl_status_msg.setText("Export resumed")
+        else:
+            worker.pause()
+            self.btn_pause_export.setText("Resume")
+            self.lbl_status_msg.setText(
+                "Export paused at the next segment boundary")
+
+    def cancel_export(self):
+        worker = self._render_worker
+        if worker is None:
+            return
+        worker.cancel()
+        self.btn_cancel_export.setEnabled(False)
+        self.lbl_status_msg.setText("Cancelling export...")
+
     def _render_progress(self, value):
-        self.btn_export.setText(f"Cancel {value:.0f}%")
+        self.btn_export.setText(f"Rendering {value:.0f}%")
 
     def _render_cancelled(self):
         telemetry.record("export_cancelled")
         self._render_worker = None
+        self.btn_pause_export.hide()
+        self.btn_cancel_export.hide()
+        self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")
         self.lbl_status_msg.setText(
@@ -4677,6 +4720,9 @@ class TimelineEditorView(QWidget):
     def _render_done(self, path):
         telemetry.record("export_success")
         self._render_worker = None
+        self.btn_pause_export.hide()
+        self.btn_cancel_export.hide()
+        self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")
         if self.project_path:
@@ -4686,6 +4732,9 @@ class TimelineEditorView(QWidget):
     def _render_failed(self, message):
         telemetry.record("export_failure")
         self._render_worker = None
+        self.btn_pause_export.hide()
+        self.btn_cancel_export.hide()
+        self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")
         QMessageBox.critical(self, "Export failed", message)

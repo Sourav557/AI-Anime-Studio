@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import tempfile
+import time
 from typing import Callable, Optional
 
 from core.editor.audio_curve import (
@@ -64,6 +65,15 @@ def _write_captions(clips, path: str, width: int, height: int,
             f"Default,,0,0,0,,{text}")
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
+
+
+def _wait_for_resume(pause_event=None, cancel_event=None) -> None:
+    while pause_event is not None and pause_event.is_set():
+        if cancel_event is not None and cancel_event.is_set():
+            raise RuntimeError("FFmpeg process cancelled by user.")
+        time.sleep(0.1)
+    if cancel_event is not None and cancel_event.is_set():
+        raise RuntimeError("FFmpeg process cancelled by user.")
 
 
 def _video_encode(settings: dict):
@@ -209,7 +219,8 @@ def _map_time(seconds: float, base_clips, plan) -> float:
 
 
 def _render_base_track(base_clips, settings: dict, directory: str,
-                       plan=None, on_progress=None, cancel_event=None) -> str:
+                       plan=None, on_progress=None, cancel_event=None,
+                       pause_event=None) -> str:
     """Render a base track, optionally with global crossfade transitions."""
     normalized = []
     manifest = _read_manifest(directory)
@@ -235,6 +246,7 @@ def _render_base_track(base_clips, settings: dict, directory: str,
             normalized.append(path)
         if on_progress:
             on_progress(((index + 1) / max(1, len(base_clips))) * 45.0)
+        _wait_for_resume(pause_event, cancel_event)
 
     if len(normalized) == 1:
         return normalized[0]
@@ -290,7 +302,8 @@ def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None,
                     work_dir: Optional[str] = None,
-                    cancel_event=None) -> str:
+                    cancel_event=None,
+                    pause_event=None) -> str:
     """Render video, independent audio, overlays and captions.
 
     When work_dir is supplied, normalized clips and a checkpoint manifest are
@@ -309,13 +322,16 @@ def render_timeline(timeline: Timeline, output_path: str,
     tmpdir = work_dir or tempfile.mkdtemp(prefix="assemble_render_")
     os.makedirs(tmpdir, exist_ok=True)
     try:
+        _wait_for_resume(pause_event, cancel_event)
         crossfade = max(0.0, float(settings.get("crossfade", 0.0) or 0.0))
         plan = _transition_plan(base_clips, crossfade)
         base_path = _render_base_track(
             base_clips, settings, tmpdir, plan=plan,
             on_progress=(lambda value: on_progress(value * 0.7))
             if on_progress else None,
-            cancel_event=cancel_event)
+            cancel_event=cancel_event,
+            pause_event=pause_event)
+        _wait_for_resume(pause_event, cancel_event)
         base_duration = float(probe(base_path).get("duration", 0.0) or 0.0)
 
         def mapped(seconds):

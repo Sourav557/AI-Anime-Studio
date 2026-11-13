@@ -20,7 +20,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Autosave/recovery | Yes | Yes | Yes | Yes |
 | Proxy media | Yes | Yes | Yes | Yes |
 | Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
-| Transform/color controls | Yes | Yes | Yes | Yes, core set |
+| Transform/color controls | Yes | Yes | Yes | Yes, three-way color balance |
 | Blend modes | Yes | Yes | Yes | Yes, full-frame overlay blends |
 | Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
 | Audio ducking | Partial | Yes | Yes | Partial/missing |
@@ -68,6 +68,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
+- Three-way color balance for shadows, midtones, and highlights
 - Freeze Frame at Playhead, captured from the selected visual clip
 - Screen/multiply/add/overlay/softlight/difference/darken/lighten blends
 - Title-safe/action-safe monitor overlay

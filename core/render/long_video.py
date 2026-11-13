@@ -25,10 +25,22 @@ def _effect_filters(segment: Segment, duration: float) -> str:
         filters.append(
             f"eq=brightness={brightness:.3f}:contrast={contrast:.3f}:"
             f"saturation={saturation:.3f}:gamma={gamma:.3f}")
-    if abs(temperature) > 0.001:
-        warm = temperature * 0.22
-        filters.append(
-            f"colorbalance=rs={warm:.3f}:gs=0:bs={-warm:.3f}")
+    warm = temperature * 0.22
+    balance = {
+        "rs": warm + float(effects.get("shadows_r", 0.0) or 0.0) * 0.25,
+        "gs": float(effects.get("shadows_g", 0.0) or 0.0) * 0.25,
+        "bs": -warm + float(effects.get("shadows_b", 0.0) or 0.0) * 0.25,
+        "rm": float(effects.get("midtones_r", 0.0) or 0.0) * 0.25,
+        "gm": float(effects.get("midtones_g", 0.0) or 0.0) * 0.25,
+        "bm": float(effects.get("midtones_b", 0.0) or 0.0) * 0.25,
+        "rh": float(effects.get("highlights_r", 0.0) or 0.0) * 0.25,
+        "gh": float(effects.get("highlights_g", 0.0) or 0.0) * 0.25,
+        "bh": float(effects.get("highlights_b", 0.0) or 0.0) * 0.25,
+    }
+    if any(abs(value) > 0.001 for value in balance.values()):
+        filters.append("colorbalance=" + ":".join(
+            f"{key}={max(-1.0, min(1.0, value)):.3f}"
+            for key, value in balance.items()))
     fade_in = max(0.0, float(effects.get("fade_in", 0.0) or 0.0))
     fade_out = max(0.0, float(effects.get("fade_out", 0.0) or 0.0))
     if fade_in:

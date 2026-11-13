@@ -1,4 +1,4 @@
-﻿"""Interactive native timeline for the Assemble workspace."""
+"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -122,6 +122,58 @@ class SafeAreaOverlay(QWidget):
             painter.drawText(
                 QPointF(rect.left() + 8, rect.top() + 16), label)
         painter.end()
+
+
+class ColorBalanceDialog(QDialog):
+    """Three-way color balance controls for shadows, mids and highlights."""
+
+    ROWS = (
+        ("Shadows", ("shadows_r", "shadows_g", "shadows_b")),
+        ("Midtones", ("midtones_r", "midtones_g", "midtones_b")),
+        ("Highlights", ("highlights_r", "highlights_g", "highlights_b")),
+    )
+
+    def __init__(self, effects, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Color balance")
+        self.setMinimumWidth(360)
+        self.fields = {}
+        layout = QVBoxLayout(self)
+        intro = QLabel("Balance red, green and blue in each tonal range.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Range"), 0, 0)
+        for column, name in enumerate(("Red", "Green", "Blue"), 1):
+            grid.addWidget(QLabel(name), 0, column)
+        for row, (label, keys) in enumerate(self.ROWS, 1):
+            grid.addWidget(QLabel(label), row, 0)
+            for column, key in enumerate(keys, 1):
+                spin = QDoubleSpinBox()
+                spin.setRange(-100, 100)
+                spin.setDecimals(0)
+                spin.setSingleStep(5)
+                spin.setValue(
+                    float(effects.get(key, 0.0) or 0.0) * 100.0)
+                self.fields[key] = spin
+                grid.addWidget(spin, row, column)
+        layout.addLayout(grid)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        reset = QPushButton("Reset")
+        reset.clicked.connect(self.reset)
+        buttons.addButton(reset, QDialogButtonBox.ResetRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def reset(self):
+        for spin in self.fields.values():
+            spin.setValue(0)
+
+    def values(self):
+        return {key: spin.value() / 100.0
+                for key, spin in self.fields.items()}
 
 
 class VolumeKeyframesDialog(QDialog):
@@ -2544,6 +2596,11 @@ class TimelineEditorView(QWidget):
             row.addWidget(value)
             adjust_layout.addLayout(row)
         edit_layout.addWidget(self.adjust_container)
+        self.btn_color_balance = QPushButton("Color Balance...")
+        self.btn_color_balance.setToolTip(
+            "Balance shadows, midtones and highlights")
+        self.btn_color_balance.clicked.connect(self.edit_color_balance)
+        edit_layout.addWidget(self.btn_color_balance)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -2996,6 +3053,8 @@ class TimelineEditorView(QWidget):
             slider.setEnabled(False)
         if hasattr(self, "adjust_container"):
             self.adjust_container.hide()
+        if hasattr(self, "btn_color_balance"):
+            self.btn_color_balance.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -3015,6 +3074,7 @@ class TimelineEditorView(QWidget):
         self.btn_inspector_effects.setVisible(clip.role == "video")
         self.btn_inspector_transition.setVisible(clip.role == "video")
         self.adjust_container.setVisible(clip.role == "video")
+        self.btn_color_balance.setVisible(clip.role == "video")
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
         if hasattr(self, "motion_tab_index"):
@@ -3447,6 +3507,22 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.lbl_status_msg.setText(
             f"Speed {speed:.2f}Ãƒâ€” Ã‚Â· {clip.duration:.2f}s")
+
+    def edit_color_balance(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        dialog = ColorBalanceDialog(clip.effects, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects.update(dialog.values())
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Color balance"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText("Color balance applied")
 
     def reset_transform(self):
         for name, value in (

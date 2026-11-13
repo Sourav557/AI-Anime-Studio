@@ -1520,6 +1520,46 @@ class FrameExtractor(QThread):
             self.failed.emit(str(exc))
 
 
+class PlaybackPrefetchWorker(QThread):
+    """Decode a short run of future frames in one FFmpeg process."""
+
+    ready = Signal(object, str)
+
+    def __init__(self, source, start, duration, fps, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.start_time = max(0.0, float(start))
+        self.span = max(0.1, float(duration))
+        self.fps = max(1, int(fps))
+
+    def run(self):
+        directory = tempfile.mkdtemp(prefix="assemble_prefetch_")
+        try:
+            pattern = os.path.join(directory, "f_%05d.png")
+            result = subprocess.run([
+                "ffmpeg", "-ss", f"{self.start_time:.3f}",
+                "-t", f"{self.span:.3f}", "-i", self.source,
+                "-vf", f"fps={self.fps}", "-q:v", "2", "-y", pattern,
+            ], capture_output=True, text=True, timeout=60)
+            if result.returncode != 0:
+                return
+            frames = []
+            for index, name in enumerate(sorted(os.listdir(directory))):
+                if not name.endswith(".png"):
+                    continue
+                image = QImage(os.path.join(directory, name))
+                if not image.isNull():
+                    frames.append((
+                        self.start_time + index / self.fps,
+                        image.copy()))
+            if frames:
+                self.ready.emit(frames, self.source)
+        except Exception:
+            return
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+
 class TimelineThumbnailWorker(QThread):
     ready = Signal(str, float, object)
 
@@ -2372,7 +2412,11 @@ class TimelineEditorView(QWidget):
         self._preview_sound = None
         self._clipboard = None
         self._frame_cache = {}
+        self._prefetch_frames = {}
+        self._prefetch_worker = None
         self._pending_frame_key = None
+        self._dropped_frames = 0
+        self._last_playback_tick = None
         self._dirty = False
         self._autosave_count = 0
         self._autosave_timer = QTimer(self)
@@ -3112,6 +3156,8 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids.clear()
         self._dirty = False
         self._frame_cache.clear()
+        self._prefetch_frames.clear()
+        self._prefetch_worker = None
         self._segments_fingerprint = self._fingerprint(project.segments)
         self.canvas.default_transition = float(
             project.settings.get("crossfade", 0.0) or 0.0)
@@ -4692,8 +4738,12 @@ class TimelineEditorView(QWidget):
                           if self._play_direction > 0 else 0.0)
         self.btn_play.setEnabled(True)
         self.is_playing = True
+        self._dropped_frames = 0
+        self._last_playback_tick = None
+        self.lbl_monitor.setText("Fit | drops 0")
         self.btn_play.setText("Pause")
         self.canvas.playhead = self._play_start
+        self.prefetch_playback()
         if self._preview_sound is not None:
             self._preview_sound.stop()
         if audio_path and self._play_direction > 0 and self._play_rate == 1.0:
@@ -4728,10 +4778,17 @@ class TimelineEditorView(QWidget):
     def on_playback_tick(self):
         if not self._play_clock.isValid():
             return
+        fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
+        now = time.monotonic()
+        if self._last_playback_tick is not None:
+            if now - self._last_playback_tick > (1.0 / max(1, fps)) * 1.8:
+                self._dropped_frames += 1
+                self.lbl_monitor.setText(
+                    f"Fit | drops {self._dropped_frames}")
+        self._last_playback_tick = now
         delta = (self._play_clock.elapsed() / 1000.0
                  * self._play_rate * self._play_direction)
         seconds = self._play_start + delta
-        fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
         seconds = round(seconds * fps) / fps
         if self._play_direction > 0 and seconds >= self._play_end:
             self.canvas.playhead = self._play_end
@@ -4743,6 +4800,41 @@ class TimelineEditorView(QWidget):
             self.canvas.playhead = max(0.0, seconds)
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
+        self.prefetch_playback()
+
+    def prefetch_playback(self):
+        if (not self.is_playing or self._preview_video
+                or self._prefetch_worker is not None):
+            return
+        clip = next(
+            (c for c in self.timeline.clips
+             if c.track == 0 and c.start <= self.canvas.playhead <= c.end),
+            None)
+        if clip is None or clip.media_type == "image":
+            return
+        fps = int(self.project.settings.get("fps", 30) or 30)
+        source_time = clip.in_point + max(
+            0.0, self.canvas.playhead - clip.start) * clip.speed
+        source = self._preview_source(clip)
+        start = source_time
+        if any(abs(key[1] - (source_time + 0.5)) < 0.05
+               for key in self._prefetch_frames if key[0] == source):
+            return
+        worker = PlaybackPrefetchWorker(
+            source, start, 2.0, fps, self)
+        worker.ready.connect(self._prefetch_ready)
+        worker.finished.connect(worker.deleteLater)
+        self._prefetch_worker = worker
+        worker.start()
+
+    def _prefetch_ready(self, frames, source):
+        self._prefetch_worker = None
+        for seconds, image in frames:
+            self._prefetch_frames[(source, round(seconds, 3))] = image
+        if len(self._prefetch_frames) > 240:
+            for key in list(self._prefetch_frames)[:80]:
+                self._prefetch_frames.pop(key, None)
+        self.refresh_preview()
 
     def refresh_preview(self):
         if (self._preview_video and not self._preview_dirty
@@ -4773,7 +4865,8 @@ class TimelineEditorView(QWidget):
         source_time = (clip.in_point + max(
             0.0, self.canvas.playhead - clip.start)
             * max(0.25, min(4.0, clip.speed)))
-        key = (clip.source_path, round(source_time, 3))
+        preview_source = self._preview_source(clip)
+        key = (preview_source, round(source_time, 3))
         if clip.media_type == "image" and os.path.exists(clip.source_path):
             pixmap = QPixmap(clip.source_path)
             if not pixmap.isNull():
@@ -4785,6 +4878,14 @@ class TimelineEditorView(QWidget):
         if key in self._frame_cache:
             self.preview.setPixmap(self._frame_cache[key].scaled(
                 self.preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+            return
+        prefetched = self._prefetch_frames.get(key)
+        if prefetched is not None:
+            pixmap = QPixmap.fromImage(prefetched)
+            self._frame_cache[key] = pixmap
+            self.preview.setPixmap(pixmap.scaled(
+                self.preview.size(), Qt.KeepAspectRatio,
+                Qt.SmoothTransformation))
             return
         if self._extractor is not None and self._extractor.isRunning():
             return
@@ -4822,7 +4923,8 @@ class TimelineEditorView(QWidget):
         self._stop_playback()
         self._stop_audition()
         for worker in (self._extractor, self._preview_worker,
-                       self._thumb_worker, self._proxy_worker):
+                       self._thumb_worker, self._proxy_worker,
+                       self._prefetch_worker):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

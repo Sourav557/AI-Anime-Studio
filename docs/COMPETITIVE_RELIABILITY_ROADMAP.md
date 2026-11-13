@@ -347,12 +347,15 @@ Structured crash reports
 Resumable normalized-clip export cache
 Render manifest with per-clip signatures
 Encoder selection: libx264, NVENC, QSV, AMF
+Playback frame prefetch cache
+Proxy-first preview extraction
+Dropped-frame readout
 ```
 
 Still open:
 
 ```text
-Continuous playback decoder
+True continuous decoder (prefetch is a stopgap)
 Full-segment export queue with pause/resume UI
 Clean non-Conda CI build
 Motion tracking

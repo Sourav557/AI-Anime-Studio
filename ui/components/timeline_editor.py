@@ -771,6 +771,8 @@ class CurveEditorDialog(QDialog):
             "Opacity": ("opacity_keyframes", 0.0, 1.0),
             "Scale": ("scale_keyframes", 1.0, 3.0),
             "Speed": ("speed_keyframes", 0.25, 4.0),
+            "Position X": ("position_keyframes", -4000.0, 4000.0, "x"),
+            "Position Y": ("position_keyframes", -4000.0, 4000.0, "y"),
         }
         self._loaded = {}
         layout = QVBoxLayout(self)
@@ -804,10 +806,27 @@ class CurveEditorDialog(QDialog):
         old = getattr(self, "_active", None)
         if old:
             self._loaded[old] = copy.deepcopy(self.canvas.points)
-        attr, minimum, maximum = self.fields[name]
+        field = self.fields[name]
+        attr, minimum, maximum = field[:3]
+        axis = field[3] if len(field) > 3 else None
+        if axis:
+            raw = copy.deepcopy(getattr(self.clip, attr) or [])
+            for sibling in ("Position X", "Position Y"):
+                if sibling not in self._loaded:
+                    sibling_axis = self.fields[sibling][3]
+                    self._loaded[sibling] = [
+                        {"time": item["time"],
+                         "value": float(item.get(sibling_axis, 0.0))}
+                        for item in raw]
         points = self._loaded.get(name)
         if points is None:
-            points = copy.deepcopy(getattr(self.clip, attr) or [])
+            raw = copy.deepcopy(getattr(self.clip, attr) or [])
+            if axis:
+                points = [{"time": item["time"],
+                           "value": float(item.get(axis, 0.0))}
+                          for item in raw]
+            else:
+                points = raw
         self.canvas.points = points
         self.canvas.minimum = minimum
         self.canvas.maximum = maximum
@@ -818,8 +837,24 @@ class CurveEditorDialog(QDialog):
     def values(self):
         self._loaded[self.combo.currentText()] = copy.deepcopy(
             self.canvas.points)
-        attr = self.fields[self.combo.currentText()][0]
-        return attr, self._loaded[self.combo.currentText()]
+        name = self.combo.currentText()
+        field = self.fields[name]
+        attr = field[0]
+        if len(field) > 3:
+            x_points = self._loaded.get("Position X", [])
+            y_points = self._loaded.get("Position Y", [])
+            merged = {}
+            for item in x_points:
+                merged[round(float(item["time"]), 3)] = {
+                    "time": round(float(item["time"]), 3),
+                    "x": float(item["value"]), "y": 0.0}
+            for item in y_points:
+                key = round(float(item["time"]), 3)
+                entry = merged.setdefault(
+                    key, {"time": key, "x": 0.0, "y": 0.0})
+                entry["y"] = float(item["value"])
+            return attr, [merged[key] for key in sorted(merged)]
+        return attr, self._loaded[name]
 
 
 class AssembleTourDialog(QDialog):
@@ -1009,9 +1044,18 @@ class MulticamViewerDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Multicam Viewer")
         self.resize(720, 500)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#d8d8e6; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+        self.start = max(0.0, float(start))
         self.paths = list(paths)
         self.selected_index = -1
         self._workers = []
+        self._streams = []
+        self._playing = False
+        self._labels = []
         layout = QVBoxLayout(self)
         title = QLabel("Choose an angle")
         title.setObjectName("panelTitle")
@@ -1032,6 +1076,7 @@ class MulticamViewerDialog(QDialog):
                 lambda checked=False, i=index: self._choose(i))
             card_layout.addWidget(preview)
             card_layout.addWidget(button)
+            self._labels.append(preview)
             grid.addWidget(card, index // 2, index % 2)
             worker = FrameExtractor(path, start, self)
             worker.ready.connect(
@@ -1041,9 +1086,51 @@ class MulticamViewerDialog(QDialog):
             self._workers.append(worker)
             worker.start()
         layout.addLayout(grid)
+        controls = QHBoxLayout()
+        self.play_btn = QPushButton("Play Angles")
+        self.play_btn.clicked.connect(self._toggle_playback)
+        controls.addWidget(self.play_btn)
+        controls.addStretch()
         close = QPushButton("Close")
-        close.clicked.connect(self.reject)
-        layout.addWidget(close, 0, Qt.AlignRight)
+        close.clicked.connect(self._close)
+        controls.addWidget(close)
+        layout.addLayout(controls)
+
+    def _toggle_playback(self):
+        if self._playing:
+            self._stop_streams()
+            return
+        import shutil
+        if not shutil.which("ffmpeg"):
+            return
+        fps = 15
+        for index, path in enumerate(self.paths):
+            worker = PlaybackFrameStream(
+                path, self.start, 10.0, fps, 320, 180, 1.0, False, self)
+            worker.frameReady.connect(
+                lambda image, _time, i=index: self._label_image(i, image))
+            worker.start()
+            self._streams.append(worker)
+        self._playing = True
+        self.play_btn.setText("Pause Angles")
+
+    def _label_image(self, index, image):
+        if 0 <= index < len(self._labels):
+            self._labels[index].setPixmap(image.scaled(
+                self._labels[index].size(), Qt.KeepAspectRatio,
+                Qt.SmoothTransformation))
+
+    def _stop_streams(self):
+        for worker in self._streams:
+            worker.stop()
+            worker.wait(500)
+        self._streams = []
+        self._playing = False
+        self.play_btn.setText("Play Angles")
+
+    def _close(self):
+        self._stop_streams()
+        self.reject()
 
     def _thumb_ready(self, label, path):
         pixmap = QPixmap(path)
@@ -1053,8 +1140,16 @@ class MulticamViewerDialog(QDialog):
                 Qt.SmoothTransformation))
 
     def _choose(self, index):
+        self._stop_streams()
         self.selected_index = index
         self.accept()
+
+    def closeEvent(self, event):
+        self._stop_streams()
+        for worker in self._workers:
+            if worker.isRunning():
+                worker.wait(500)
+        super().closeEvent(event)
 
 
 class SourceMonitorDialog(QDialog):
@@ -4302,8 +4397,33 @@ class TimelineEditorView(QWidget):
 
     def _peak_at(self, clip, seconds):
         path = clip.source_path or ""
-        if not path.lower().endswith(".wav") or not os.path.exists(path):
+        if not path or not os.path.exists(path):
             return 0.0
+        if not path.lower().endswith(".wav"):
+            bucket = int(max(0.0, seconds) * 4)
+            key = (path, bucket)
+            if key in self._peak_cache:
+                return self._peak_cache[key]
+            try:
+                ffmpeg = shutil.which("ffmpeg")
+                if not ffmpeg:
+                    return 0.0
+                result = subprocess.run(
+                    [ffmpeg, "-hide_banner", "-loglevel", "error",
+                     "-ss", f"{max(0.0, seconds):.3f}", "-t", "0.4",
+                     "-i", path, "-vn", "-ac", "1", "-ar", "8000",
+                     "-f", "s16le", "-"],
+                    capture_output=True, timeout=3)
+                samples = array.array("h", result.stdout)
+                level = max((abs(value) for value in samples),
+                            default=0) / 32768.0
+                self._peak_cache[key] = level
+                if len(self._peak_cache) > 800:
+                    for old_key in list(self._peak_cache)[:200]:
+                        self._peak_cache.pop(old_key, None)
+                return level
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return 0.0
         bucket = int(max(0.0, seconds) * 10)
         key = (path, bucket)
         if key in self._peak_cache:

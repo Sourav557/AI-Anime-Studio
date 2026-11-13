@@ -49,9 +49,9 @@ Larger 48 px tracks
 Refined panel borders and workspace tab styling
 Source Monitor with scrub, Mark In/Out and Insert/Overwrite edits
 Smart media bin filter: All / Video / Audio / Images / Unused
-Inspector Mixer tab with Dialogue/Music/Effects faders and sampled WAV peak meters
-Multicam Viewer thumbnail grid
-Keyframe Curves entry point in the inspector
+Inspector Mixer tab with Dialogue/Music/Effects faders and decoded peak meters
+Multicam Viewer with live synchronized angle playback
+Keyframe Curves with Position X/Y
 ```
 
 Source Monitor:
@@ -109,8 +109,6 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ```text
 Sequence settings panel
 Clip roles and color labels
-Graph editor: position X/Y curves missing
-Audio meters: approximate clip-volume meters, not true peak meters
 Caption panel with editable list
 ```
 

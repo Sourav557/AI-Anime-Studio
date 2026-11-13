@@ -1246,6 +1246,7 @@ class TimelineCanvas(QWidget):
         self._wave_cache = {}
         self.thumbnails = {}
         self.snap_guide = None
+        self.thumb_labels = {}
         self._ghost_rect = None
         self._rename_edit = None
         self._rename_clip = None
@@ -1282,6 +1283,7 @@ class TimelineCanvas(QWidget):
             int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
         self.setMinimumHeight(
             RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
+        self._sync_thumbnail_labels()
         self.update()
 
     def set_zoom(self, value):
@@ -1297,6 +1299,42 @@ class TimelineCanvas(QWidget):
         return QRectF(LEFT_GUTTER + clip.start * self.pps, y,
                       max(8, clip.duration * self.pps),
                       self._track_height(clip.track))
+
+    def _sync_thumbnail_labels(self):
+        visible_ids = set()
+        for clip in self.timeline.clips:
+            if (clip.role == "audio" or clip.media_type == "caption"
+                    or clip.track in self.timeline.hidden_tracks):
+                continue
+            pixmap = None
+            if clip.media_type == "image":
+                pixmap = QPixmap(clip.source_path)
+            else:
+                pixmap = self.thumbnails.get(
+                    (clip.source_path, round(clip.in_point, 2)))
+            if pixmap is None or pixmap.isNull():
+                continue
+            rect = self._clip_rect(clip)
+            label = self.thumb_labels.get(clip.id)
+            if label is None:
+                label = QLabel(self)
+                label.setAttribute(Qt.WA_TransparentForMouseEvents)
+                label.setStyleSheet(
+                    "background:#0b0b14; border:1px solid #202030;"
+                    " border-radius:3px;")
+                self.thumb_labels[clip.id] = label
+            height = max(18, int(rect.height()) - 8)
+            label.setPixmap(pixmap.scaled(
+                38, height, Qt.IgnoreAspectRatio,
+                Qt.SmoothTransformation))
+            label.setGeometry(
+                int(rect.left() + 4), int(rect.top() + 4), 38, height)
+            label.show()
+            label.raise_()
+            visible_ids.add(clip.id)
+        for clip_id, label in self.thumb_labels.items():
+            if clip_id not in visible_ids:
+                label.hide()
 
     def _clip_at(self, point):
         for clip in reversed(self.timeline.clips):
@@ -1812,6 +1850,7 @@ class TimelineCanvas(QWidget):
             self.track_heights[track] = int(new_height)
             self.setMinimumHeight(
                 RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
+            self._sync_thumbnail_labels()
             self.update()
             return
         if self._transition_drag is not None:
@@ -1902,6 +1941,7 @@ class TimelineCanvas(QWidget):
         self._ghost_rect = None
         self.snap_guide = None
         self._multi_origins = {}
+        self._sync_thumbnail_labels()
         if before and before != after:
             self.editFinished.emit(before, after, "Edit clip")
 
@@ -2568,6 +2608,7 @@ class TimelineEditorView(QWidget):
         pixmap = QPixmap.fromImage(image)
         if not pixmap.isNull():
             self.canvas.thumbnails[(source, round(seconds, 2))] = pixmap
+            self.canvas._sync_thumbnail_labels()
             self.canvas.update()
 
     def _update_media_empty(self):
@@ -2773,12 +2814,14 @@ class TimelineEditorView(QWidget):
 
     def on_zoom(self, value):
         self.canvas.set_zoom(value)
+        self.canvas._sync_thumbnail_labels()
 
     def _format(self, seconds):
         return f"{int(seconds // 60):02d}:{seconds % 60:06.3f}"
 
     def on_track_state(self):
         self._touch()
+        self.canvas._sync_thumbnail_labels()
         self._refresh_inspector()
         self.refresh_preview()
 

@@ -1899,12 +1899,13 @@ class TimelineRenderWorker(QThread):
     cancelled = Signal()
 
     def __init__(self, timeline, output_path, settings, parent=None,
-                 work_dir=None):
+                 work_dir=None, sequence_map=None):
         super().__init__(parent)
         self.timeline = copy.deepcopy(timeline)
         self.output_path = output_path
         self.settings = dict(settings)
         self.work_dir = work_dir
+        self.sequence_map = copy.deepcopy(sequence_map or {})
         self.cancel_event = threading.Event()
         self.pause_event = threading.Event()
 
@@ -1925,7 +1926,8 @@ class TimelineRenderWorker(QThread):
                             on_progress=self.progress.emit,
                             work_dir=self.work_dir,
                             cancel_event=self.cancel_event,
-                            pause_event=self.pause_event)
+                            pause_event=self.pause_event,
+                            sequence_map=self.sequence_map)
             self.done.emit(self.output_path)
         except Exception as exc:
             if self.cancel_event.is_set() or "cancel" in str(exc).lower():
@@ -2998,6 +3000,9 @@ class TimelineEditorView(QWidget):
         self.theme_name = theme
         self.timeline = Timeline()
         self.undo_stack = UndoStack()
+        self.sequence_store = {}
+        self.active_sequence_id = "seq1"
+        self._sequence_counter = 1
         self.selected_id = None
         self.is_playing = False
         self._extractor = None
@@ -3110,7 +3115,11 @@ class TimelineEditorView(QWidget):
             " padding:7px 13px; margin-right:2px; border-radius:6px; }"
             "QTabBar#workspaceTabs::tab:selected { color:#ffffff;"
             " background:#241d3d; }"
-            "QTabBar#workspaceTabs::tab:hover { color:#d8d8e6; }")
+            "QTabBar#workspaceTabs::tab:hover { color:#d8d8e6; }"
+            "QTabBar#sequenceTabs::tab { color:#8d8da6; background:transparent;"
+            " padding:4px 9px; border-bottom:2px solid transparent; }"
+            "QTabBar#sequenceTabs::tab:selected { color:#fff;"
+            " border-bottom:2px solid #22d3ee; }")
 
         # ---------- top bar ----------
         header = QHBoxLayout()
@@ -3427,7 +3436,8 @@ class TimelineEditorView(QWidget):
         self.inspector_tabs.setStyleSheet(
             "QTabWidget::pane { border:none; background:transparent; }"
             "QTabBar::tab { background:transparent; color:#77778f;"
-            " padding:6px 10px; border-bottom:2px solid transparent; }"
+            " padding:5px 6px; font-size:10px;"
+            " border-bottom:2px solid transparent; }"
             "QTabBar::tab:selected { color:#f2f2f8;"
             " border-bottom:2px solid #7c5cff; }"
             "QTabBar::tab:hover { color:#d8d8e6; }")
@@ -3850,6 +3860,25 @@ class TimelineEditorView(QWidget):
         tl_title.setObjectName("panelTitle")
         tl_title.setMinimumWidth(72)
         tl_header.addWidget(tl_title)
+        self.sequence_tabs = QTabBar()
+        self.sequence_tabs.setObjectName("sequenceTabs")
+        self.sequence_tabs.setDrawBase(False)
+        self.sequence_tabs.setExpanding(False)
+        self.sequence_tabs.addTab("Sequence 01")
+        self.sequence_tabs.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.sequence_tabs.customContextMenuRequested.connect(
+            self.sequence_tab_menu)
+        self.sequence_tabs.currentChanged.connect(self.switch_sequence)
+        tl_header.addWidget(self.sequence_tabs)
+        new_sequence = QPushButton("+")
+        new_sequence.setFixedWidth(28)
+        new_sequence.setToolTip("Create a new sequence")
+        new_sequence.clicked.connect(self.add_sequence)
+        tl_header.addWidget(new_sequence)
+        nest_sequence = QPushButton("Nest")
+        nest_sequence.setToolTip("Insert another sequence as a nested clip")
+        nest_sequence.clicked.connect(self.insert_nested_sequence)
+        tl_header.addWidget(nest_sequence)
         tl_header.addWidget(QLabel("Target track"))
         self.track_combo = QComboBox()
         self.track_combo.addItems(["Video", "Overlay"])
@@ -3996,6 +4025,7 @@ class TimelineEditorView(QWidget):
         if project_path:
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)
+        self._initialize_sequences(project)
         self._preview_dirty = True
         if self._preview_video and os.path.exists(self._preview_video):
             try:
@@ -4556,6 +4586,189 @@ class TimelineEditorView(QWidget):
     def on_zoom(self, value):
         self.canvas.set_zoom(value)
         self.canvas._sync_thumbnail_labels()
+
+    def sequence_tab_menu(self, position):
+        index = self.sequence_tabs.tabAt(position)
+        if index < 0:
+            return
+        menu = QMenu(self)
+        menu.addAction(
+            "Rename...", lambda: self.rename_sequence(index))
+        menu.addAction(
+            "Delete", lambda: self.delete_sequence(index))
+        menu.exec(self.sequence_tabs.mapToGlobal(position))
+
+    def _store_active_sequence(self):
+        if not self.sequence_store:
+            return
+        name = self.timeline.name or "Sequence"
+        self.sequence_store[self.active_sequence_id] = {
+            "name": name, "timeline": self.timeline.to_dict()}
+        if self.project is not None:
+            self.project.settings["sequences"] = self.sequence_store
+            self.project.settings["active_sequence"] = self.active_sequence_id
+
+    def sequence_map(self):
+        self._store_active_sequence()
+        return {
+            key: value.get("timeline", {})
+            for key, value in self.sequence_store.items()
+        }
+
+    def _refresh_sequence_tabs(self):
+        if not hasattr(self, "sequence_tabs"):
+            return
+        self.sequence_tabs.blockSignals(True)
+        while self.sequence_tabs.count():
+            self.sequence_tabs.removeTab(0)
+        for sequence_id, data in self.sequence_store.items():
+            self.sequence_tabs.addTab(data.get("name", sequence_id))
+            if sequence_id == self.active_sequence_id:
+                self.sequence_tabs.setCurrentIndex(
+                    self.sequence_tabs.count() - 1)
+        self.sequence_tabs.blockSignals(False)
+
+    def _initialize_sequences(self, project):
+        store = project.settings.get("sequences")
+        if isinstance(store, dict) and store:
+            self.sequence_store = store
+        else:
+            self.sequence_store = {
+                "seq1": {"name": "Sequence 01",
+                         "timeline": self.timeline.to_dict()}}
+        self._sequence_counter = len(self.sequence_store) + 1
+        active = str(project.settings.get("active_sequence", ""))
+        if active not in self.sequence_store:
+            active = next(iter(self.sequence_store))
+        self.active_sequence_id = active
+        data = self.sequence_store[active].get("timeline")
+        if isinstance(data, dict):
+            self.timeline = Timeline.from_dict(data)
+            self.timeline.name = self.sequence_store[active].get(
+                "name", self.timeline.name)
+            project.segments = self.timeline.to_segments()
+        self._refresh_sequence_tabs()
+
+    def _load_sequence(self, sequence_id):
+        self.active_sequence_id = sequence_id
+        data = self.sequence_store[sequence_id].get("timeline", {})
+        self.timeline = Timeline.from_dict(data)
+        self.timeline.name = self.sequence_store[sequence_id].get(
+            "name", self.timeline.name)
+        self.undo_stack = UndoStack()
+        self.selected_id = None
+        self.canvas.selected_id = None
+        self.canvas.selected_ids = set()
+        self.canvas.playhead = 0.0
+        self.canvas.set_timeline(self.timeline)
+        self.project.segments = self.timeline.to_segments()
+        self.project.settings["active_sequence"] = sequence_id
+        self._segments_fingerprint = self._fingerprint(self.project.segments)
+        self._refresh_inspector()
+        self.refresh_caption_list()
+        self.refresh_preview()
+        self._refresh_sequence_tabs()
+        self.lbl_status_msg.setText(
+            f"{self.sequence_store[sequence_id]['name']}")
+
+    def switch_sequence(self, index):
+        if getattr(self, "_switching_sequence", False):
+            return
+        ids = list(self.sequence_store)
+        if index < 0 or index >= len(ids):
+            return
+        sequence_id = ids[index]
+        if sequence_id == self.active_sequence_id:
+            return
+        self._store_active_sequence()
+        self._switching_sequence = True
+        try:
+            self._load_sequence(sequence_id)
+        finally:
+            self._switching_sequence = False
+
+    def add_sequence(self):
+        self._store_active_sequence()
+        while (f"seq{self._sequence_counter}"
+               in self.sequence_store):
+            self._sequence_counter += 1
+        sequence_id = f"seq{self._sequence_counter}"
+        name = f"Sequence {self._sequence_counter:02d}"
+        self._sequence_counter += 1
+        timeline = Timeline(name=name)
+        self.sequence_store[sequence_id] = {
+            "name": name, "timeline": timeline.to_dict()}
+        self._refresh_sequence_tabs()
+        self._load_sequence(sequence_id)
+
+    def rename_sequence(self, index):
+        ids = list(self.sequence_store)
+        if index < 0 or index >= len(ids):
+            return
+        sequence_id = ids[index]
+        name, ok = QInputDialog.getText(
+            self, "Rename sequence", "Sequence name:",
+            text=self.sequence_store[sequence_id].get("name", "Sequence"))
+        if not ok or not name.strip():
+            return
+        self.sequence_store[sequence_id]["name"] = name.strip()
+        if sequence_id == self.active_sequence_id:
+            self.timeline.name = name.strip()
+        self._refresh_sequence_tabs()
+
+    def delete_sequence(self, index):
+        ids = list(self.sequence_store)
+        if len(ids) <= 1 or index < 0 or index >= len(ids):
+            QMessageBox.information(
+                self, "Sequences", "Keep at least one sequence.")
+            return
+        sequence_id = ids[index]
+        answer = QMessageBox.question(
+            self, "Delete sequence",
+            f"Delete {self.sequence_store[sequence_id]['name']}?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        was_active = sequence_id == self.active_sequence_id
+        del self.sequence_store[sequence_id]
+        if was_active:
+            self._load_sequence(next(iter(self.sequence_store)))
+        else:
+            self._refresh_sequence_tabs()
+
+    def insert_nested_sequence(self):
+        choices = [
+            data.get("name", sequence_id)
+            for sequence_id, data in self.sequence_store.items()
+            if sequence_id != self.active_sequence_id]
+        if not choices:
+            QMessageBox.information(
+                self, "Nested sequence", "Create a second sequence first.")
+            return
+        name, ok = QInputDialog.getItem(
+            self, "Nested sequence", "Insert sequence:",
+            choices, 0, False)
+        if not ok:
+            return
+        sequence_id = next(
+            key for key, data in self.sequence_store.items()
+            if data.get("name", key) == name)
+        child = Timeline.from_dict(
+            self.sequence_store[sequence_id].get("timeline", {}))
+        if not child.clips:
+            QMessageBox.information(
+                self, "Nested sequence", "That sequence is empty.")
+            return
+        clip = TimelineClip(
+            source_path="", start=self.canvas.playhead,
+            duration=max(0.2, child.duration), track=0,
+            name=name, media_type="sequence", role="video",
+            sequence_id=sequence_id)
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.lbl_status_msg.setText(f"Nested sequence: {name}")
 
     def set_snap(self, enabled):
         self.canvas.snap_enabled = bool(enabled)
@@ -5790,6 +6003,8 @@ class TimelineEditorView(QWidget):
                  if clip.source_path})
         if hasattr(self, "caption_list"):
             self.refresh_caption_list()
+        if self.sequence_store:
+            self._store_active_sequence()
 
     def toggle_scopes(self, enabled):
         if not hasattr(self, "scope_overlay"):
@@ -6113,7 +6328,13 @@ class TimelineEditorView(QWidget):
                     self, "Timeline",
                     "Overlay clips export from the editor, but Apply writes only "
                     "the base Video track into comic_project.json.")
-            self.project.segments = self.timeline.to_segments()
+            applied = self.timeline
+            if any(clip.media_type == "sequence"
+                   for clip in self.timeline.clips):
+                from core.editor.render import flatten_sequences
+                applied = flatten_sequences(
+                    self.timeline, self.sequence_map())
+            self.project.segments = applied.to_segments()
             self.project.settings["timeline_markers"] = copy.deepcopy(
                 self.timeline.markers)
             self._segments_fingerprint = self._fingerprint(self.project.segments)
@@ -6205,7 +6426,8 @@ class TimelineEditorView(QWidget):
                 os.path.dirname(os.path.abspath(self.project_path)),
                 ".anime_ai_studio", "render_cache")
         worker = TimelineRenderWorker(
-            self.timeline, output, settings, self, work_dir=work_dir)
+            self.timeline, output, settings, self, work_dir=work_dir,
+            sequence_map=self.sequence_map())
         worker.progress.connect(self._render_progress)
         worker.done.connect(self._render_done)
         worker.failed.connect(self._render_failed)

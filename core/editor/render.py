@@ -1,6 +1,7 @@
 """Render the native Assemble timeline through FFmpeg."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -14,7 +15,7 @@ from core.editor.audio_curve import (
     opacity_expression, position_expression, scale_expression,
     volume_expression,
 )
-from core.editor.model import Timeline
+from core.editor.model import Timeline, TimelineClip
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
 from core.render.long_video import _effect_filters
@@ -163,6 +164,43 @@ def _static_transform(clip, width: int, height: int) -> str:
                 f"pad={width}:{height}:(ow-iw)/2+{x:.2f}:"
                 f"(oh-ih)/2+{y:.2f}:color=black")
     return ("," + ",".join(parts)) if parts else ""
+
+
+def flatten_sequences(timeline: Timeline, sequence_map, depth=0) -> Timeline:
+    """Expand nested sequence clips into ordinary timeline clips."""
+    if not sequence_map or depth > 4:
+        return timeline
+    output = Timeline(name=timeline.name)
+    output.muted_tracks = set(timeline.muted_tracks)
+    output.hidden_tracks = set(timeline.hidden_tracks)
+    output.locked_tracks = set(timeline.locked_tracks)
+    output.markers = copy.deepcopy(timeline.markers)
+    for clip in timeline.clips:
+        if clip.media_type != "sequence" or not clip.sequence_id:
+            output.clips.append(copy.deepcopy(clip))
+            continue
+        child_data = sequence_map.get(clip.sequence_id)
+        if isinstance(child_data, dict):
+            child = Timeline.from_dict(child_data)
+        elif isinstance(child_data, Timeline):
+            child = child_data
+        else:
+            continue
+        child = flatten_sequences(child, sequence_map, depth + 1)
+        visible_start = clip.in_point
+        visible_end = clip.in_point + clip.duration
+        for nested in child.clips:
+            start = max(nested.start, visible_start)
+            end = min(nested.end, visible_end)
+            if end <= start:
+                continue
+            clone = TimelineClip.from_dict(nested.to_dict())
+            clone.start = clip.start + (start - visible_start)
+            clone.duration = end - start
+            clone.in_point = nested.in_point + (start - nested.start)
+            clone.track = nested.track
+            output.clips.append(clone)
+    return output
 
 
 def _measure_loudness(timeline: Timeline, duration: float,
@@ -361,12 +399,15 @@ def render_timeline(timeline: Timeline, output_path: str,
                     on_progress: Optional[Callable[[float], None]] = None,
                     work_dir: Optional[str] = None,
                     cancel_event=None,
-                    pause_event=None) -> str:
+                    pause_event=None,
+                    sequence_map=None) -> str:
     """Render video, independent audio, overlays and captions.
 
     When work_dir is supplied, normalized clips and a checkpoint manifest are
     retained so a failed or interrupted export can reuse completed segments.
     """
+    if sequence_map:
+        timeline = flatten_sequences(timeline, sequence_map)
     base_clips = [c for c in timeline.clips
                   if c.role not in ("audio", "caption") and c.track == 0
                   and 0 not in timeline.hidden_tracks]

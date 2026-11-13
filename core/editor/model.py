@@ -46,6 +46,7 @@ class TimelineClip:
     angle_index: int = 0
     angle_offsets: List[float] = field(default_factory=list)
     audio_bus: str = "dialogue"
+    sequence_id: str = ""
 
     @property
     def end(self) -> float:
@@ -87,7 +88,7 @@ class TimelineClip:
             duck=self.duck, duck_level=self.duck_level,
             angles=list(self.angles), angle_index=self.angle_index,
             angle_offsets=list(self.angle_offsets),
-            audio_bus=self.audio_bus)
+            audio_bus=self.audio_bus, sequence_id=self.sequence_id)
         self.duration = at - self.start
         return right
 
@@ -115,7 +116,7 @@ class TimelineClip:
             "duck": self.duck, "duck_level": self.duck_level,
             "angles": list(self.angles), "angle_index": self.angle_index,
             "angle_offsets": list(self.angle_offsets),
-            "audio_bus": self.audio_bus,
+            "audio_bus": self.audio_bus, "sequence_id": self.sequence_id,
         }
 
     @classmethod
@@ -159,6 +160,7 @@ class TimelineClip:
             angle_offsets=[float(value) for value in
                            data.get("angle_offsets", [])],
             audio_bus=str(data.get("audio_bus", "dialogue") or "dialogue"),
+            sequence_id=str(data.get("sequence_id", "") or ""),
         )
 
 

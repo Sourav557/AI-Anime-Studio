@@ -1,0 +1,45 @@
+"""Sequence tabs and nested sequence rendering tests."""
+from PySide6.QtWidgets import QApplication
+
+from core.editor.model import Timeline, TimelineClip
+from core.editor.render import flatten_sequences, render_timeline
+from core.project import Project
+from ui.components.timeline_editor import TimelineEditorView
+
+
+def test_sequence_tabs_keep_independent_timelines():
+    app = QApplication.instance() or QApplication([])
+    view = TimelineEditorView(project=Project(
+        settings={"width": 320, "height": 568, "fps": 15}))
+    view.timeline.add(TimelineClip(
+        "docs/screenshots/app_running.png", start=0, duration=2,
+        track=0, media_type="image", role="video"))
+    view._store_active_sequence()
+    view.add_sequence()
+    assert view.sequence_tabs.count() == 2
+    view.sequence_tabs.setCurrentIndex(0)
+    assert view.timeline.clips[0].source_path.endswith("app_running.png")
+    view.close()
+    app.processEvents()
+
+
+def test_nested_sequence_flattens_and_renders(tmp_path):
+    child = Timeline(name="Child")
+    child.add(TimelineClip(
+        "docs/screenshots/app_running.png", start=0, duration=2,
+        track=0, media_type="image", role="video"))
+    parent = Timeline(name="Parent")
+    parent.add(TimelineClip(
+        "", start=1, duration=2, track=0, media_type="sequence",
+        role="video", name="Child", sequence_id="child"))
+    flattened = flatten_sequences(parent, {"child": child.to_dict()})
+    assert len(flattened.clips) == 1
+    assert flattened.clips[0].start == 1.0
+    assert flattened.clips[0].duration == 2.0
+    output = tmp_path / "nested.mp4"
+    render_timeline(
+        parent, str(output),
+        {"width": 320, "height": 568, "fps": 15,
+         "quality_preset": "Draft"},
+        sequence_map={"child": child.to_dict()})
+    assert output.exists()

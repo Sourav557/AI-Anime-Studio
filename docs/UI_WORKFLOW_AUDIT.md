@@ -54,6 +54,8 @@ Multicam Viewer with live synchronized angle playback
 Keyframe Curves with Position X/Y
 Editable Captions list with seek/edit/delete
 User-created media bins with assignment and filtering
+Sequence tabs with independent timelines and context-menu rename/delete
+Nested sequence clips flattened at render time
 ```
 
 Source Monitor:
@@ -63,6 +65,10 @@ Source Monitor:
 Workflow v3 with mixer:
 
 ![Workflow](screenshots/ui_v3_workflow.png)
+
+Sequences and nested clips:
+
+![Sequences](screenshots/ui_v5_sequences.png)
 
 ## Comparison with professional editors
 
@@ -111,7 +117,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ```text
 Sequence settings panel
 Clip roles and color labels
-Sequence tabs and nested sequences
+Nested-sequence editing UI (nested clips are render-only entries)
 ```
 
 ### P1 — Depth

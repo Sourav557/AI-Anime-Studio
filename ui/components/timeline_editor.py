@@ -1160,6 +1160,33 @@ class TimelineRenderWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class PreviewRenderWorker(QThread):
+    progress = Signal(float)
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, timeline, settings, parent=None):
+        super().__init__(parent)
+        self.timeline = copy.deepcopy(timeline)
+        self.settings = dict(settings)
+
+    def run(self):
+        from core.editor.render import render_timeline
+        fd, path = tempfile.mkstemp(suffix=".mp4", prefix="assemble_preview_")
+        os.close(fd)
+        try:
+            render_timeline(
+                self.timeline, path, self.settings,
+                on_progress=self.progress.emit)
+            self.done.emit(path)
+        except Exception as exc:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class FrameExtractor(QThread):
     ready = Signal(str, float)
     failed = Signal(str)
@@ -1963,6 +1990,9 @@ class TimelineEditorView(QWidget):
         self._render_worker = None
         self._proxy_worker = None
         self._thumb_worker = None
+        self._preview_worker = None
+        self._preview_video = None
+        self._preview_dirty = True
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
@@ -2193,6 +2223,12 @@ class TimelineEditorView(QWidget):
         monitor_title.setObjectName("panelTitle")
         monitor_row.addWidget(monitor_title)
         monitor_row.addStretch()
+        self.btn_composite = QPushButton("Composite Preview")
+        self.btn_composite.setToolTip(
+            "Render a low-resolution preview with overlays, captions "
+            "and transitions")
+        self.btn_composite.clicked.connect(self.build_composite_preview)
+        monitor_row.addWidget(self.btn_composite)
         self.lbl_monitor = QLabel("Fit")
         self.lbl_monitor.setObjectName("assembleHint")
         monitor_row.addWidget(self.lbl_monitor)
@@ -2482,6 +2518,7 @@ class TimelineEditorView(QWidget):
             ("Duplicate", self.duplicate_clip),
             ("Transition (all clips)", self.set_transition),
             ("Proxies", self.build_proxies),
+            ("Build Composite Preview", self.build_composite_preview),
             ("Edit Caption", self.edit_caption),
             ("Restore Autosave", self.restore_autosave),
         ):
@@ -2565,6 +2602,13 @@ class TimelineEditorView(QWidget):
         if project_path:
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)
+        self._preview_dirty = True
+        if self._preview_video and os.path.exists(self._preview_video):
+            try:
+                os.remove(self._preview_video)
+            except OSError:
+                pass
+        self._preview_video = None
         self.selected_id = None
         self.canvas.selected_id = None
         self.canvas.selected_ids.clear()
@@ -3329,7 +3373,61 @@ class TimelineEditorView(QWidget):
 
     def _touch(self):
         self._dirty = True
+        self._preview_dirty = True
         self._update_history_buttons()
+
+    def build_composite_preview(self):
+        if self.project is None or not self.timeline.clips:
+            return
+        if self._preview_worker is not None:
+            return
+        width = int(self.project.settings.get("width", 1080))
+        height = int(self.project.settings.get("height", 1920))
+        preview_width = min(480, width)
+        preview_height = max(2, int(round(
+            preview_width * height / max(1, width))))
+        settings = dict(self.project.settings)
+        settings.update({
+            "width": preview_width,
+            "height": preview_height,
+            "quality_preset": "Draft",
+            "crossfade": float(self.project.settings.get("crossfade", 0.0)),
+        })
+        self._stop_playback()
+        self.btn_composite.setEnabled(False)
+        self.btn_composite.setText("Building…")
+        self.lbl_status_msg.setText("Building composite preview…")
+        worker = PreviewRenderWorker(self.timeline, settings, self)
+        worker.progress.connect(
+            lambda value: self.lbl_status_msg.setText(
+                f"Building preview… {value:.0f}%"))
+        worker.done.connect(self._preview_render_done)
+        worker.failed.connect(self._preview_render_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._preview_worker = worker
+        worker.start()
+
+    def _preview_render_done(self, path):
+        self._preview_worker = None
+        if self._preview_video and os.path.exists(self._preview_video):
+            try:
+                os.remove(self._preview_video)
+            except OSError:
+                pass
+        self._preview_video = path
+        self._preview_dirty = False
+        self._frame_cache.clear()
+        self.btn_composite.setEnabled(True)
+        self.btn_composite.setText("Composite Preview")
+        self.lbl_status_msg.setText("Composite preview ready")
+        self.refresh_preview()
+
+    def _preview_render_failed(self, message):
+        self._preview_worker = None
+        self.btn_composite.setEnabled(True)
+        self.btn_composite.setText("Composite Preview")
+        self.lbl_status_msg.setText("Preview build failed")
+        QMessageBox.critical(self, "Preview render", message)
 
     def _update_history_buttons(self):
         if hasattr(self, "btn_undo"):
@@ -3661,6 +3759,24 @@ class TimelineEditorView(QWidget):
         self.canvas.update()
 
     def refresh_preview(self):
+        if (self._preview_video and not self._preview_dirty
+                and os.path.exists(self._preview_video)):
+            seconds = max(0.0, self.canvas.playhead)
+            key = (self._preview_video, round(seconds, 3))
+            if key in self._frame_cache:
+                self.preview.setPixmap(self._frame_cache[key].scaled(
+                    self.preview.size(), Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation))
+                return
+            if self._extractor is not None and self._extractor.isRunning():
+                return
+            self._pending_frame_key = key
+            self._extractor = FrameExtractor(
+                self._preview_video, seconds, self)
+            self._extractor.ready.connect(self.on_frame)
+            self._extractor.failed.connect(self.on_frame_error)
+            self._extractor.start()
+            return
         hidden = 0 in self.timeline.hidden_tracks
         clip = None if hidden else next(
             (c for c in self.timeline.clips
@@ -3702,6 +3818,23 @@ class TimelineEditorView(QWidget):
 
     def on_frame_error(self, message):
         self.preview.setText(f"Preview unavailable\n{message[:180]}")
+
+    def closeEvent(self, event):
+        self.timer.stop()
+        self._stop_playback()
+        self._stop_audition()
+        for worker in (self._extractor, self._preview_worker,
+                       self._thumb_worker, self._proxy_worker):
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                worker.quit()
+                worker.wait(500)
+        if self._preview_video and os.path.exists(self._preview_video):
+            try:
+                os.remove(self._preview_video)
+            except OSError:
+                pass
+        super().closeEvent(event)
 
     def update_theme(self, theme):
         self.theme_name = theme

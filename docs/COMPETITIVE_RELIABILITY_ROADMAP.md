@@ -365,6 +365,7 @@ Persistent export queue with resume after restart
 Per-job retries and continue-on-failure policy
 Explicit editor shutdown clears crash marker
 Media relinking by filename across a chosen folder
+Template-based motion tracking to overlay position keyframes
 ```
 
 Still open:

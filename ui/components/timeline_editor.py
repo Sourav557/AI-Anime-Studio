@@ -13,7 +13,8 @@ import time
 import wave
 
 from PySide6.QtCore import (
-    QElapsedTimer, QMimeData, QPoint, QPointF, QRect, QRectF, QSize, Qt,
+    QElapsedTimer, QEvent, QMimeData, QPoint, QPointF, QRect, QRectF,
+    QSize, Qt,
     QThread, QTimer,
     QUrl, Signal,
 )
@@ -1669,6 +1670,28 @@ class PlaybackPrefetchWorker(QThread):
             shutil.rmtree(directory, ignore_errors=True)
 
 
+class MotionTrackWorker(QThread):
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, source, start, duration, point, parent=None):
+        super().__init__(parent)
+        self.source = source
+        self.start = max(0.0, float(start))
+        self.duration = max(0.2, float(duration))
+        self.point = point
+
+    def run(self):
+        try:
+            from core.editor.tracking import track_point
+            points = track_point(
+                self.source, self.start, self.duration,
+                self.point[0], self.point[1])
+            self.done.emit(points)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class TimelineThumbnailWorker(QThread):
     ready = Signal(str, float, object)
 
@@ -2503,6 +2526,8 @@ class TimelineEditorView(QWidget):
         self._extractor = None
         self._render_worker = None
         self._export_queue = []
+        self._track_worker = None
+        self._track_pick_active = False
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -2783,6 +2808,7 @@ class TimelineEditorView(QWidget):
         self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
             "background:#05050a; color:#777; border-radius:6px;")
+        self.preview.installEventFilter(self)
         self.safe_overlay = SafeAreaOverlay(self.preview)
         self.safe_overlay.setGeometry(self.preview.rect())
         self.safe_overlay.hide()
@@ -2956,6 +2982,12 @@ class TimelineEditorView(QWidget):
             "Capture the current frame and place it as a 2-second overlay")
         self.btn_freeze.clicked.connect(self.freeze_frame)
         motion_layout.addWidget(self.btn_freeze)
+        self.btn_track = QPushButton("Track Point...")
+        self.btn_track.setToolTip(
+            "Click a point in the Program Monitor to generate motion keyframes")
+        self.btn_track.clicked.connect(self.begin_tracking)
+        motion_layout.addWidget(self.btn_track)
+        self._track_clip = None
 
         self.angle_row = QWidget()
         angle_layout = QHBoxLayout(self.angle_row)
@@ -3573,6 +3605,8 @@ class TimelineEditorView(QWidget):
             self.btn_color_balance.hide()
         if hasattr(self, "btn_color_wheels"):
             self.btn_color_wheels.hide()
+        if hasattr(self, "btn_track"):
+            self.btn_track.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -3601,6 +3635,8 @@ class TimelineEditorView(QWidget):
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
         self.angle_row.setVisible(clip.role == "video")
+        self.btn_track.setVisible(
+            clip.role == "video" and clip.track == 1)
         if clip.role == "video":
             self.angle_combo.blockSignals(True)
             self.angle_combo.clear()
@@ -4076,6 +4112,97 @@ class TimelineEditorView(QWidget):
         self._refresh_inspector()
         self.refresh_preview()
         self.lbl_status_msg.setText(f"{len(clip.angles)} camera angles")
+
+    def begin_tracking(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            QMessageBox.information(
+                self, "Motion tracking", "Select a visual clip first.")
+            return
+        if clip.track != 1:
+            QMessageBox.information(
+                self, "Motion tracking",
+                "Tracking writes overlay position keyframes. "
+                "Select a clip on the Overlay track.")
+            return
+        pixmap = self.preview.pixmap()
+        if pixmap is None or pixmap.isNull():
+            QMessageBox.information(
+                self, "Motion tracking", "Move the playhead onto the clip.")
+            return
+        self._track_clip = clip
+        self._track_pick_active = True
+        self.preview.setCursor(Qt.CrossCursor)
+        self.lbl_status_msg.setText(
+            "Click the point to track in the Program Monitor")
+
+    def eventFilter(self, obj, event):
+        if (obj is self.preview
+                and getattr(self, "_track_pick_active", False)
+                and event.type() == QEvent.MouseButtonPress):
+            pixmap = self.preview.pixmap()
+            if pixmap is None or pixmap.isNull():
+                return True
+            shown = pixmap.scaled(
+                self.preview.size(), Qt.KeepAspectRatio,
+                Qt.SmoothTransformation)
+            offset_x = (self.preview.width() - shown.width()) / 2
+            offset_y = (self.preview.height() - shown.height()) / 2
+            x = (event.position().x() - offset_x) / max(1, shown.width())
+            y = (event.position().y() - offset_y) / max(1, shown.height())
+            if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+                return True
+            self._track_pick_active = False
+            self.preview.unsetCursor()
+            self._start_tracking(x, y)
+            return True
+        return super().eventFilter(obj, event)
+
+    def _start_tracking(self, x, y):
+        clip = self._track_clip
+        if clip is None or not clip.source_path:
+            return
+        local_time = max(0.0, self.canvas.playhead - clip.start)
+        start = clip.in_point + local_time * clip.speed
+        remaining = max(0.3, clip.duration - local_time)
+        worker = MotionTrackWorker(
+            self._preview_source(clip), start, remaining, (x, y), self)
+        worker.done.connect(self._track_done)
+        worker.failed.connect(self._track_failed)
+        worker.finished.connect(worker.deleteLater)
+        self._track_worker = worker
+        self.lbl_status_msg.setText("Tracking point...")
+        worker.start()
+
+    def _track_done(self, points):
+        self._track_worker = None
+        clip = self._track_clip
+        if clip is None or len(points) < 2:
+            self.lbl_status_msg.setText("Tracking found too little motion")
+            return
+        width = int(self.project.settings.get("width", 1080))
+        height = int(self.project.settings.get("height", 1920))
+        base_x = points[0]["x"]
+        base_y = points[0]["y"]
+        keyframes = [{
+            "time": round(float(item["time"]), 3),
+            "x": round((float(item["x"]) - base_x) * width, 2),
+            "y": round((float(item["y"]) - base_y) * height, 2),
+        } for item in points]
+        before = copy.deepcopy(self.timeline.clips)
+        clip.position_keyframes = keyframes
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Motion tracking"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(
+            f"Tracked {len(keyframes)} position keyframes")
+
+    def _track_failed(self, message):
+        self._track_worker = None
+        self.lbl_status_msg.setText("Motion tracking failed")
+        QMessageBox.warning(self, "Motion tracking", message)
 
     def apply_blend(self, mode):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
@@ -5257,7 +5384,7 @@ class TimelineEditorView(QWidget):
         self._stop_audition()
         for worker in (self._extractor, self._preview_worker,
                        self._thumb_worker, self._proxy_worker,
-                       self._prefetch_worker):
+                       self._prefetch_worker, self._track_worker):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

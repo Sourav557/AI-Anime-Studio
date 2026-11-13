@@ -20,7 +20,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Autosave/recovery | Yes | Yes | Yes | Yes |
 | Proxy media | Yes | Yes | Yes | Yes |
 | Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
-| Transform/color controls | Yes | Yes | Yes | Yes, three-way color balance |
+| Transform/color controls | Yes | Yes | Yes | Yes, color balance and wheels |
 | Blend modes | Yes | Yes | Yes | Yes, full-frame overlay blends |
 | Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
 | Audio ducking | Partial | Yes | Yes | Yes, per-clip depth and overlap envelope |
@@ -29,6 +29,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Motion tracking | Yes | Yes | Partial | No |
 | Multicam | No | Partial | Yes | No |
 | Scopes | No | Partial | Yes | Live RGB/luma histograms |
+| Color wheels | Yes | Yes | Yes | Yes |
 | Collaboration/cloud | Yes | Partial | No | No |
 | Signed installer | Yes | Yes | Yes | Self-signed Setup.exe |
 | Optional AI pack | Yes | Partial | No | Core build excludes it |
@@ -69,6 +70,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
 - Speed/retime from 0.25× to 4× with render and preview support
 - Three-way color balance for shadows, midtones, and highlights
+- Draggable shadows/midtones/highlights color wheels
 - Live RGB and luma histogram scopes on the Program Monitor
 - Audio ducking under overlapping audio, with adjustable depth
 - Freeze Frame at Playhead, captured from the selected visual clip

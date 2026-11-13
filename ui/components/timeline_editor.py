@@ -17,7 +17,8 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QColor, QDrag, QFontMetrics, QIcon, QImage, QKeySequence,
-    QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygon,
+    QConicalGradient, QLinearGradient, QPainter, QPainterPath, QPen,
+    QPixmap, QPolygon,
     QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
@@ -197,6 +198,131 @@ class ScopesOverlay(QWidget):
             y = top + height * (1.0 - value)
             points.append(QPoint(int(x), int(y)))
         painter.drawPolyline(QPolygon(points))
+
+
+class ColorWheel(QWidget):
+    """Small two-axis color wheel used for lift/gamma/gain grading."""
+
+    valueChanged = Signal(float, float)
+
+    def __init__(self, label, parent=None):
+        super().__init__(parent)
+        self.label = label
+        self.setMinimumSize(130, 150)
+        self._x = 0.0
+        self._y = 0.0
+
+    def set_value(self, x, y):
+        self._x = max(-1.0, min(1.0, float(x)))
+        self._y = max(-1.0, min(1.0, float(y)))
+        self.update()
+
+    def value(self):
+        return self._x, self._y
+
+    def _center_radius(self):
+        size = min(self.width() - 12, self.height() - 34)
+        radius = max(20, size // 2)
+        return self.width() // 2, 24 + radius, radius
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        center_x, center_y, radius = self._center_radius()
+        gradient = QConicalGradient(center_x, center_y, 0)
+        for position, color in (
+            (0.0, "#ff4d4d"), (0.17, "#ffd166"), (0.33, "#4ade80"),
+            (0.5, "#22d3ee"), (0.67, "#60a5fa"), (0.83, "#c084fc"),
+            (1.0, "#ff4d4d"),
+        ):
+            gradient.setColorAt(position, QColor(color))
+        painter.setPen(QPen(QColor("#303044"), 1))
+        painter.setBrush(gradient)
+        painter.drawEllipse(
+            center_x - radius, center_y - radius, radius * 2, radius * 2)
+        painter.setBrush(QColor(20, 20, 30, 165))
+        painter.setPen(Qt.NoPen)
+        painter.drawEllipse(
+            center_x - radius // 2, center_y - radius // 2,
+            radius, radius)
+        marker_x = center_x + self._x * radius * 0.82
+        marker_y = center_y + self._y * radius * 0.82
+        painter.setBrush(QColor("#ffffff"))
+        painter.setPen(QPen(QColor("#05050a"), 2))
+        painter.drawEllipse(QPoint(int(marker_x), int(marker_y)), 5, 5)
+        painter.setPen(QColor("#b8b8cc"))
+        painter.drawText(0, 14, self.label)
+
+    def _update_from_pos(self, point):
+        center_x, center_y, radius = self._center_radius()
+        self._x = max(-1.0, min(1.0, (point.x() - center_x) / radius))
+        self._y = max(-1.0, min(1.0, (point.y() - center_y) / radius))
+        length = (self._x ** 2 + self._y ** 2) ** 0.5
+        if length > 1.0:
+            self._x /= length
+            self._y /= length
+        self.valueChanged.emit(self._x, self._y)
+        self.update()
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._update_from_pos(event.pos())
+
+    def mouseMoveEvent(self, event):
+        if event.buttons() & Qt.LeftButton:
+            self._update_from_pos(event.pos())
+
+
+class ColorWheelsDialog(QDialog):
+    """Visual shadows/midtones/highlights grading wheels."""
+
+    ROWS = (
+        ("Shadows", "shadows"),
+        ("Midtones", "midtones"),
+        ("Highlights", "highlights"),
+    )
+
+    def __init__(self, effects, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Color wheels")
+        self.setMinimumSize(470, 260)
+        self.wheels = {}
+        layout = QVBoxLayout(self)
+        intro = QLabel(
+            "Drag each wheel. Red/blue is horizontal; green/magenta is vertical.")
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+        row = QHBoxLayout()
+        for label, key in self.ROWS:
+            wheel = ColorWheel(label)
+            red = float(effects.get(f"{key}_r", 0.0) or 0.0)
+            green = float(effects.get(f"{key}_g", 0.0) or 0.0)
+            blue = float(effects.get(f"{key}_b", 0.0) or 0.0)
+            wheel.set_value((red - blue) * 1.4, -green * 1.4)
+            self.wheels[key] = wheel
+            row.addWidget(wheel)
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        reset = QPushButton("Reset")
+        reset.clicked.connect(self.reset)
+        buttons.addButton(reset, QDialogButtonBox.ResetRole)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def reset(self):
+        for wheel in self.wheels.values():
+            wheel.set_value(0.0, 0.0)
+
+    def values(self):
+        result = {}
+        for key, wheel in self.wheels.items():
+            x, y = wheel.value()
+            result[f"{key}_r"] = x * 0.6
+            result[f"{key}_b"] = -x * 0.6
+            result[f"{key}_g"] = -y * 0.6
+        return result
 
 
 class ColorBalanceDialog(QDialog):
@@ -2689,6 +2815,11 @@ class TimelineEditorView(QWidget):
             "Balance shadows, midtones and highlights")
         self.btn_color_balance.clicked.connect(self.edit_color_balance)
         edit_layout.addWidget(self.btn_color_balance)
+        self.btn_color_wheels = QPushButton("Color Wheels...")
+        self.btn_color_wheels.setToolTip(
+            "Visual shadows, midtones and highlights color wheels")
+        self.btn_color_wheels.clicked.connect(self.edit_color_wheels)
+        edit_layout.addWidget(self.btn_color_wheels)
 
         self.audio_volume_row = QWidget()
         audio_row = QHBoxLayout(self.audio_volume_row)
@@ -3160,6 +3291,8 @@ class TimelineEditorView(QWidget):
             self.adjust_container.hide()
         if hasattr(self, "btn_color_balance"):
             self.btn_color_balance.hide()
+        if hasattr(self, "btn_color_wheels"):
+            self.btn_color_wheels.hide()
         if hasattr(self, "transform_container"):
             self.transform_container.hide()
         if hasattr(self, "speed_container"):
@@ -3182,6 +3315,7 @@ class TimelineEditorView(QWidget):
         self.btn_inspector_transition.setVisible(clip.role == "video")
         self.adjust_container.setVisible(clip.role == "video")
         self.btn_color_balance.setVisible(clip.role == "video")
+        self.btn_color_wheels.setVisible(clip.role == "video")
         self.transform_container.setVisible(clip.role == "video")
         self.speed_container.setVisible(clip.role == "video")
         if hasattr(self, "motion_tab_index"):
@@ -3636,6 +3770,22 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.lbl_status_msg.setText(
             f"Speed {speed:.2f}-- -- {clip.duration:.2f}s")
+
+    def edit_color_wheels(self):
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            return
+        dialog = ColorWheelsDialog(clip.effects, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        clip.effects.update(dialog.values())
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Color wheels"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText("Color wheels applied")
 
     def edit_color_balance(self):
         clip = self.timeline.find(self.selected_id) if self.selected_id else None

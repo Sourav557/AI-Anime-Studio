@@ -17,10 +17,18 @@ def _effect_filters(segment: Segment, duration: float) -> str:
     brightness = float(effects.get("brightness", 0.0) or 0.0)
     contrast = float(effects.get("contrast", 1.0) or 1.0)
     saturation = float(effects.get("saturation", 1.0) or 1.0)
-    if brightness or contrast != 1.0 or saturation != 1.0:
+    gamma = max(0.1, float(effects.get("gamma", 1.0) or 1.0))
+    temperature = max(-1.0, min(1.0,
+                              float(effects.get("temperature", 0.0) or 0.0)))
+    if (brightness or contrast != 1.0 or saturation != 1.0
+            or gamma != 1.0):
         filters.append(
             f"eq=brightness={brightness:.3f}:contrast={contrast:.3f}:"
-            f"saturation={saturation:.3f}")
+            f"saturation={saturation:.3f}:gamma={gamma:.3f}")
+    if abs(temperature) > 0.001:
+        warm = temperature * 0.22
+        filters.append(
+            f"colorbalance=rs={warm:.3f}:gs=0:bs={-warm:.3f}")
     fade_in = max(0.0, float(effects.get("fade_in", 0.0) or 0.0))
     fade_out = max(0.0, float(effects.get("fade_out", 0.0) or 0.0))
     if fade_in:

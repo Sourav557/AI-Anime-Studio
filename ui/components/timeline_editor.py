@@ -2361,6 +2361,8 @@ class TimelineEditorView(QWidget):
             ("brightness", -100, 100, 0),
             ("contrast", 0, 200, 100),
             ("saturation", 0, 200, 100),
+            ("temperature", -100, 100, 0),
+            ("gamma", 50, 200, 100),
         ):
             row = QHBoxLayout()
             label = QLabel(name.title())
@@ -2831,6 +2833,10 @@ class TimelineEditorView(QWidget):
                     float(clip.effects.get("contrast", 1.0)) * 100)),
                 "saturation": int(round(
                     float(clip.effects.get("saturation", 1.0)) * 100)),
+                "temperature": int(round(
+                    float(clip.effects.get("temperature", 0.0)) * 100)),
+                "gamma": int(round(
+                    float(clip.effects.get("gamma", 1.0)) * 100)),
             }
             for name, (slider, label) in self.adjust_sliders.items():
                 slider.blockSignals(True)
@@ -3150,10 +3156,7 @@ class TimelineEditorView(QWidget):
             return
         before = copy.deepcopy(self.timeline.clips)
         slider, _ = self.adjust_sliders[name]
-        if name == "brightness":
-            clip.effects["brightness"] = slider.value() / 100.0
-        else:
-            clip.effects[name] = slider.value() / 100.0
+        clip.effects[name] = slider.value() / 100.0
         after = copy.deepcopy(self.timeline.clips)
         self.undo_stack.do(
             ReplaceTimeline(before, after, f"Adjust {name}"), self.timeline)

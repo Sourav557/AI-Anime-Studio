@@ -311,10 +311,13 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f",format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
                     f"a='alpha(X,Y)*{level}'")
             transform = _static_transform(clip, width, height)
+            clip_effects = _effect_filters(
+                Segment(id=0, analysis_data={"effects": clip.effects}),
+                clip.duration)
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
                 f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
-                f"{scale_filter}{transform}{opacity},"
+                f"{scale_filter}{transform}{clip_effects}{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
             position = "0:0:"

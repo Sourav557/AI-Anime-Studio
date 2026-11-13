@@ -3302,6 +3302,21 @@ class TimelineEditorView(QWidget):
         elif pending_exports:
             self.lbl_status_msg.setText(
                 f"{len(pending_exports)} queued export(s) - Tools > Resume Batch Export")
+            QTimer.singleShot(800, self.offer_resume_batch)
+
+    def offer_resume_batch(self):
+        if not self.project_path or self._render_worker is not None:
+            return
+        jobs = load_export_queue(self.project_path)
+        if not jobs:
+            return
+        answer = QMessageBox.question(
+            self, "Resume batch export",
+            f"{len(jobs)} export job(s) are still queued.\n\n"
+            "Resume the batch now?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer == QMessageBox.Yes:
+            self.resume_batch_export()
         if self.project_path:
             crashed = crashed_session(self.project_path)
             mark_session_started(self.project_path)

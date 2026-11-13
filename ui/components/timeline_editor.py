@@ -13,8 +13,9 @@ from PySide6.QtCore import (
     QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QDrag, QIcon, QImage, QKeySequence, QLinearGradient, QPainter,
-    QPen, QPixmap, QPolygon, QShortcut,
+    QColor, QDrag, QFontMetrics, QIcon, QImage, QKeySequence,
+    QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QPolygon,
+    QShortcut,
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
@@ -22,9 +23,9 @@ from PySide6.QtWidgets import (
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
-    QSizePolicy, QSlider, QSpinBox,
-    QSplitter, QStackedLayout, QStackedWidget, QTabBar, QTabWidget,
-    QToolButton, QVBoxLayout, QWidget,
+    QSizePolicy, QSlider, QSpinBox, QStyle, QStyledItemDelegate,
+    QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
+    QTabBar, QTabWidget, QToolButton, QVBoxLayout, QWidget,
 )
 
 from core.editor.commands import (
@@ -34,6 +35,7 @@ from core.editor.commands import (
 from core.editor.model import Timeline, TimelineClip
 from core.editor.proxy import build_proxy, proxy_path
 from core.editor.storage import clear_autosave, load_timeline, save_timeline
+from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe
 from ui.theme.tokens import TOKENS
@@ -893,17 +895,115 @@ class PresetLibraryDialog(QDialog):
         return page
 
 
+class MediaCardDelegate(QStyledItemDelegate):
+    """Premium asset card: thumbnail, type, duration and resolution."""
+
+    def sizeHint(self, option, index):
+        return QSize(EDITOR.media_card_w, EDITOR.media_card_h)
+
+    def paint(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
+        selected = bool(option.state & QStyle.State_Selected)
+        path = QPainterPath()
+        path.addRoundedRect(rect, EDITOR.radius_md, EDITOR.radius_md)
+        painter.fillPath(
+            path, QColor("#222238" if selected else EDITOR.panel_raised))
+        painter.setPen(QPen(
+            QColor(EDITOR.accent if selected else EDITOR.border),
+            1.5 if selected else 1))
+        painter.drawPath(path)
+
+        thumb_rect = QRectF(rect.left() + 7, rect.top() + 7,
+                            rect.width() - 14, 68)
+        icon = index.data(Qt.DecorationRole)
+        pixmap = None
+        if isinstance(icon, QIcon):
+            pixmap = icon.pixmap(thumb_rect.size().toSize())
+        if pixmap is None or pixmap.isNull():
+            meta = index.data(Qt.UserRole + 1) or {}
+            kind = meta.get("kind", "video")
+            name = "waveform" if kind == "audio" else (
+                "image" if kind == "image" else "film")
+            pixmap = icon_pixmap(name, EDITOR.text_muted, 28)
+        painter.save()
+        clip = QPainterPath()
+        clip.addRoundedRect(thumb_rect, 5, 5)
+        painter.setClipPath(clip)
+        painter.drawPixmap(
+            thumb_rect, pixmap,
+            QRectF(pixmap.rect()))
+        overlay = QLinearGradient(
+            thumb_rect.left(), thumb_rect.top(),
+            thumb_rect.left(), thumb_rect.bottom())
+        overlay.setColorAt(0.55, QColor(0, 0, 0, 0))
+        overlay.setColorAt(1.0, QColor(0, 0, 0, 150))
+        painter.fillRect(thumb_rect, overlay)
+        painter.restore()
+
+        meta = index.data(Qt.UserRole + 1) or {}
+        kind = str(meta.get("kind", "video")).upper()
+        painter.setPen(QColor(EDITOR.accent_soft))
+        font = painter.font()
+        font.setPointSize(7)
+        font.setBold(True)
+        painter.setFont(font)
+        painter.drawText(
+            QRectF(thumb_rect.left() + 5, thumb_rect.top() + 4, 80, 14),
+            Qt.AlignLeft | Qt.AlignVCenter, kind)
+        duration = meta.get("duration")
+        if duration:
+            badge = QRectF(thumb_rect.right() - 45,
+                           thumb_rect.bottom() - 20, 40, 15)
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(0, 0, 0, 175))
+            painter.drawRoundedRect(badge, 4, 4)
+            painter.setPen(QColor("#ffffff"))
+            painter.drawText(
+                badge, Qt.AlignCenter, self._format_duration(duration))
+
+        name = index.data(Qt.DisplayRole) or ""
+        painter.setPen(QColor(EDITOR.text))
+        font = painter.font()
+        font.setPointSize(8)
+        font.setBold(False)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        painter.drawText(
+            QRectF(rect.left() + 8, rect.bottom() - 28,
+                   rect.width() - 16, 16),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            metrics.elidedText(name, Qt.ElideRight, int(rect.width() - 16)))
+        resolution = meta.get("resolution")
+        if resolution:
+            painter.setPen(QColor(EDITOR.text_muted))
+            font.setPointSize(7)
+            painter.setFont(font)
+            painter.drawText(
+                QRectF(rect.left() + 8, rect.bottom() - 15,
+                       rect.width() - 16, 12),
+                Qt.AlignLeft | Qt.AlignVCenter, resolution)
+        painter.restore()
+
+    @staticmethod
+    def _format_duration(seconds):
+        seconds = max(0, float(seconds))
+        return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+
 class MediaBin(QListWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setViewMode(QListWidget.IconMode)
-        self.setIconSize(QSize(96, 54))
-        self.setGridSize(QSize(124, 86))
+        self.setIconSize(QSize(144, 68))
+        self.setGridSize(QSize(EDITOR.media_card_w, EDITOR.media_card_h))
+        self.setItemDelegate(MediaCardDelegate(self))
         self.setResizeMode(QListWidget.Adjust)
         self.setDragEnabled(True)
         self.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.setMinimumHeight(90)
-        self.setMaximumHeight(120)
+        self.setMinimumHeight(140)
+        self.setMaximumHeight(160)
         self.setSizePolicy(
             QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setSpacing(4)
@@ -948,13 +1048,33 @@ class MediaBin(QListWidget):
                 return
         item = QListWidgetItem(os.path.basename(path))
         item.setData(Qt.UserRole, path)
-        item.setToolTip(path)
         suffix = os.path.splitext(path)[1].lower()
-        if suffix in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+        kind = self._category(path)
+        meta = {"kind": kind, "duration": None, "resolution": None}
+        if kind == "image":
             pixmap = QPixmap(path)
             if not pixmap.isNull():
                 item.setIcon(QIcon(pixmap.scaled(
-                    96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+                    144, 68, Qt.KeepAspectRatioByExpanding,
+                    Qt.SmoothTransformation)))
+                meta["resolution"] = f"{pixmap.width()} × {pixmap.height()}"
+        else:
+            try:
+                info = probe(path)
+                duration = float(info.get("duration", 0) or 0)
+                meta["duration"] = duration
+                width = int(info.get("width", 0) or 0)
+                height = int(info.get("height", 0) or 0)
+                if width and height:
+                    meta["resolution"] = f"{width} × {height}"
+            except Exception:
+                pass
+        item.setData(Qt.UserRole + 1, meta)
+        item.setSizeHint(QSize(EDITOR.media_card_w, EDITOR.media_card_h))
+        item.setToolTip(
+            f"{os.path.basename(path)}\n{kind.title()}"
+            + (f"\n{meta['resolution']}" if meta["resolution"] else "")
+            + (f"\n{meta['duration']:.1f}s" if meta["duration"] else ""))
         self.addItem(item)
         self._apply_visibility()
 

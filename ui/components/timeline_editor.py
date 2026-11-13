@@ -1475,6 +1475,23 @@ class TimelineCanvas(QWidget):
                 painter.drawText(int(x) + 3, 14, f"{second}s")
 
         viewport = self._visible_canvas_rect()
+        for marker in self.timeline.markers:
+            x = LEFT_GUTTER + float(marker.get("time", 0.0)) * self.pps
+            if x < viewport.left() - 20 or x > viewport.right() + 20:
+                continue
+            color = QColor(marker.get("color", "#ffd166"))
+            painter.setPen(QPen(color, 1, Qt.DashLine))
+            painter.drawLine(int(x), RULER_H,
+                             int(x), self.height())
+            painter.setPen(QPen(color, 1))
+            painter.setBrush(color)
+            painter.drawPolygon(QPolygon([
+                QPoint(int(x) - 5, RULER_H - 10),
+                QPoint(int(x) + 5, RULER_H - 10),
+                QPoint(int(x), RULER_H),
+            ]))
+            painter.setBrush(Qt.NoBrush)
+
         for clip in self.timeline.clips:
             if clip.track in self.timeline.hidden_tracks:
                 continue
@@ -1667,12 +1684,30 @@ class TimelineCanvas(QWidget):
                             lambda t=track: self.actionRequested.emit(
                                 f"move_track:{t}:1"))
             else:
+                self._set_playhead(point.x())
                 menu.addAction(
                     "Move Playhead Here",
                     lambda: self._set_playhead(point.x()))
                 menu.addAction(
+                    "Add Marker", lambda: self.actionRequested.emit("add_marker"))
+                marker = self._marker_at(point)
+                if marker is not None:
+                    menu.addAction(
+                        f"Delete Marker “{marker.get('name', 'Marker')}”",
+                        lambda: self.actionRequested.emit("delete_marker"))
+                menu.addSeparator()
+                menu.addAction(
                     "Paste", lambda: self.actionRequested.emit("paste"))
         menu.exec(event.globalPos())
+
+    def _marker_at(self, point):
+        if not self.timeline.markers:
+            return None
+        for marker in self.timeline.markers:
+            marker_x = LEFT_GUTTER + float(marker.get("time", 0.0)) * self.pps
+            if abs(marker_x - point.x()) <= 8:
+                return marker
+        return None
 
     def _set_playhead(self, x):
         self.playhead = max(0.0, (x - LEFT_GUTTER) / self.pps)
@@ -2587,6 +2622,7 @@ class TimelineEditorView(QWidget):
             ("Ctrl+V", self.paste_clip),
             ("Ctrl+D", self.duplicate_clip),
             ("Ctrl+A", self.select_all_clips),
+            ("M", self.add_marker),
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
@@ -2778,6 +2814,48 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText("Track reordered")
         self._refresh_inspector()
 
+    def add_marker(self):
+        before_clips = copy.deepcopy(self.timeline.clips)
+        before = copy.deepcopy(self.timeline.markers)
+        colors = ("#ffd166", "#22d3ee", "#f472b6", "#a3e635")
+        time_value = round(max(0.0, self.canvas.playhead), 3)
+        marker = {
+            "time": time_value,
+            "name": f"Marker {len(before) + 1}",
+            "color": colors[len(before) % len(colors)],
+        }
+        self.timeline.markers.append(marker)
+        self.timeline.markers.sort(key=lambda item: item["time"])
+        after = copy.deepcopy(self.timeline.markers)
+        self.undo_stack.do(ReplaceTimelineState(
+            before_clips, copy.deepcopy(self.timeline.clips),
+            {"markers": before}, {"markers": after}, "Add marker"),
+            self.timeline)
+        self._touch()
+        self.canvas.update()
+        self.lbl_status_msg.setText(f"Marker added at {time_value:.2f}s")
+        self.canvas.setFocus()
+
+    def delete_marker(self):
+        if not self.timeline.markers:
+            return
+        target = min(
+            self.timeline.markers,
+            key=lambda item: abs(float(item.get("time", 0.0))
+                                 - self.canvas.playhead))
+        before_clips = copy.deepcopy(self.timeline.clips)
+        before = copy.deepcopy(self.timeline.markers)
+        self.timeline.markers = [
+            item for item in self.timeline.markers if item is not target]
+        after = copy.deepcopy(self.timeline.markers)
+        self.undo_stack.do(ReplaceTimelineState(
+            before_clips, copy.deepcopy(self.timeline.clips),
+            {"markers": before}, {"markers": after}, "Delete marker"),
+            self.timeline)
+        self._touch()
+        self.canvas.update()
+        self.lbl_status_msg.setText("Marker deleted")
+
     def on_track_heights_changed(self):
         self.timeline.track_heights = {
             index: int(height)
@@ -2791,6 +2869,8 @@ class TimelineEditorView(QWidget):
             self.move_track(int(source), int(direction))
             return
         actions = {
+            "add_marker": self.add_marker,
+            "delete_marker": self.delete_marker,
             "split": self.split_clip,
             "delete": self.delete_clip,
             "delete_selected": self.delete_selected,
@@ -3615,6 +3695,8 @@ class TimelineEditorView(QWidget):
                     "Overlay clips export from the editor, but Apply writes only "
                     "the base Video track into comic_project.json.")
             self.project.segments = self.timeline.to_segments()
+            self.project.settings["timeline_markers"] = copy.deepcopy(
+                self.timeline.markers)
             self._segments_fingerprint = self._fingerprint(self.project.segments)
             if self.project_path:
                 clear_autosave(self.project_path)

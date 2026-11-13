@@ -5,7 +5,7 @@ import copy
 import itertools
 import os
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 
 _clip_ids = itertools.count(1)
@@ -142,6 +142,7 @@ class Timeline:
     hidden_tracks: Set[int] = field(default_factory=set)
     locked_tracks: Set[int] = field(default_factory=set)
     track_heights: Dict[int, int] = field(default_factory=dict)
+    markers: List[Dict[str, Any]] = field(default_factory=list)
 
     @property
     def duration(self) -> float:
@@ -242,6 +243,13 @@ class Timeline:
     @classmethod
     def from_project(cls, project) -> "Timeline":
         timeline = cls(name=getattr(project, "name", "Untitled"))
+        timeline.markers = [
+            {"time": float(item.get("time", 0.0)),
+             "name": str(item.get("name", "Marker")),
+             "color": str(item.get("color", "#ffd166"))}
+            for item in (getattr(project, "settings", {}) or {}).get(
+                "timeline_markers", [])
+        ]
         cursor = 0.0
         for segment in getattr(project, "segments", []):
             visual = segment.visual
@@ -291,6 +299,7 @@ class Timeline:
             "locked_tracks": sorted(self.locked_tracks),
             "track_heights": {str(k): int(v)
                               for k, v in self.track_heights.items()},
+            "markers": copy.deepcopy(self.markers),
         }
 
     @classmethod
@@ -301,6 +310,13 @@ class Timeline:
         timeline.locked_tracks = {int(v) for v in data.get("locked_tracks", [])}
         timeline.track_heights = {
             int(k): int(v) for k, v in (data.get("track_heights") or {}).items()}
+        timeline.markers = [
+            {"time": float(item.get("time", 0.0)),
+             "name": str(item.get("name", "Marker")),
+             "color": str(item.get("color", "#ffd166"))}
+            for item in (data.get("markers") or [])
+            if float(item.get("time", 0.0)) >= 0.0]
+        timeline.markers.sort(key=lambda item: item["time"])
         for item in data.get("clips", []):
             timeline.add(TimelineClip.from_dict(item))
         return timeline

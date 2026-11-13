@@ -1,0 +1,78 @@
+# Product Comparison and Gap Plan
+
+Compared against CapCut Desktop, Wondershare Filmora, and Kdenlive.
+This is a product-engineering comparison, not a claim of feature parity.
+
+## Feature matrix
+
+| Capability | CapCut Desktop | Filmora | Kdenlive | Anime AI Studio |
+|---|---|---|---|---|
+| Multi-track timeline | Yes | Yes | Yes | Yes, 4 semantic tracks |
+| Clip thumbnails | Yes | Yes | Yes | Yes, virtualized |
+| Track resize/reorder | Partial | Yes | Yes | Yes, Video/Overlay |
+| Multi-select group move | Yes | Yes | Yes | Yes |
+| Snapping | Yes | Yes | Yes | Yes |
+| Context menus | Yes | Yes | Yes | Yes |
+| Inline rename | Yes | Yes | Yes | Yes |
+| Transition handles | Yes | Yes | Yes | Yes, duration |
+| Keyframe curves | Yes | Yes | Yes | Yes, volume/opacity/position/scale |
+| Timeline markers | Yes | Yes | Yes | Yes, added in this phase |
+| Autosave/recovery | Yes | Yes | Yes | Yes |
+| Proxy media | Yes | Yes | Yes | Yes |
+| Composite preview | Yes | Yes | Yes | Yes, low-res proxy |
+| Transform/color controls | Yes | Yes | Yes | Yes, core set |
+| Blend modes | Yes | Yes | Yes | **Missing** |
+| Speed/retime | Yes | Yes | Yes | **Missing** |
+| Audio ducking | Partial | Yes | Yes | Partial/missing |
+| Motion tracking | Yes | Yes | Partial | No |
+| Multicam | No | Partial | Yes | No |
+| Scopes | No | Partial | Yes | No |
+| Collaboration/cloud | Yes | Partial | No | No |
+| Signed installer | Yes | Yes | Yes | **No** |
+| Optional AI pack | Yes | Partial | No | Core build excludes it |
+
+## Sources used for comparison
+
+- CapCut desktop editing workflow and marker/shortcut coverage:
+  https://www.devdoido.com.br/p/capcut-editing-hacks-for-desktop-10-verified-tips/
+- Filmora user guide, markers and editing tools:
+  https://filmora.wondershare.com/guide/filmora-12-user-guide-for-mac.pdf
+- Desktop editor comparison context:
+  https://unstore.io/discover/best-capcut-alternatives-desktop/
+
+## Priority order
+
+### P0 — Distribution credibility
+
+1. Signed executable and installer
+2. Stable full-studio build or clearly separated AI pack
+3. Full-repository regression suite on a clean machine
+
+### P1 — Editor depth
+
+1. Blend modes
+2. Speed/retime and freeze frame
+3. Audio ducking with exposed controls
+4. Safe-area/title-safe monitor overlay
+5. JKL transport
+
+### P2 — Professional workflow
+
+1. Multicam
+2. Scopes and color wheels
+3. Motion tracking
+4. Collaboration/cloud review
+
+## Implemented from this comparison
+
+- Timeline markers with color flags, persistence, context-menu add/delete, and `M` shortcut
+- Virtualized clip/thumbnail painting for long chapters
+- Rich media cards, transform/color inspector, composite preview
+- Per-user installer/uninstaller and bundled FFmpeg
+
+## Honest position
+
+Anime AI Studio is now a capable advanced editor and a launchable core package.
+It is **not** at CapCut/Filmora parity and is **not** commercially signed or
+fully QA-qualified. The next editor phase should add blend modes, retiming,
+ducking, and safe-area overlays before claiming parity with mature editors.

@@ -85,6 +85,10 @@ def test_track_states_roundtrip(tmp_path):
     timeline.hidden_tracks = {1}
     timeline.locked_tracks = {0}
     timeline.track_heights = {0: 64}
+    timeline.markers = [
+        {"time": 2.5, "name": "Hook", "color": "#ffd166"},
+        {"time": 7.0, "name": "Reveal", "color": "#22d3ee"},
+    ]
     project_path = tmp_path / "project.json"
     save_timeline(timeline, str(project_path))
     restored = load_timeline(str(project_path))
@@ -92,6 +96,7 @@ def test_track_states_roundtrip(tmp_path):
     assert restored.hidden_tracks == {1}
     assert restored.locked_tracks == {0}
     assert restored.track_heights == {0: 64}
+    assert [item["name"] for item in restored.markers] == ["Hook", "Reveal"]
 
 
 def test_duplicate_and_autosave_roundtrip(tmp_path):

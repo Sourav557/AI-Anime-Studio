@@ -1,4 +1,5 @@
 packaging/tools/
+packaging/keys/
 packaging/*.log
 build/
 dist/

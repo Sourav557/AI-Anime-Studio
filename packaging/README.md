@@ -91,6 +91,19 @@ Anime AI Studio currently expects `ffmpeg` and `ffprobe` on `PATH`.
 For a sellable installer, bundle a known FFmpeg build and ship its license
 and source-offer obligations. Do not assume a user-installed FFmpeg.
 
+## Signed release manifest and updates
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\create_release_manifest.ps1
+powershell -ExecutionPolicy Bypass -File packaging\verify_release_manifest.ps1
+powershell -ExecutionPolicy Bypass -File packaging\update_core.ps1
+powershell -ExecutionPolicy Bypass -File packaging\rollback_core.ps1
+```
+
+See:
+
+[PUBLIC_RELEASE_READINESS.md](../docs/PUBLIC_RELEASE_READINESS.md)
+
 ## Release verification
 
 Run:

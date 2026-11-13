@@ -25,7 +25,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 | Speed/retime | Yes | Yes | Yes | Yes, speed 0.25×–4× |
 | Audio ducking | Partial | Yes | Yes | Partial/missing |
 | Safe-area guides | Yes | Yes | Yes | Yes |
-| JKL transport | Yes | Yes | Yes | Partial (J step/K stop/L play) |
+| JKL transport | Yes | Yes | Yes | Yes, reverse/stop/forward with 2×/4× |
 | Motion tracking | Yes | Yes | Partial | No |
 | Multicam | No | Partial | Yes | No |
 | Scopes | No | Partial | Yes | No |
@@ -71,7 +71,7 @@ This is a product-engineering comparison, not a claim of feature parity.
 - Freeze Frame at Playhead, captured from the selected visual clip
 - Screen/multiply/add/overlay/softlight/difference/darken/lighten blends
 - Title-safe/action-safe monitor overlay
-- J/K/L transport (step back / stop / play)
+- J/K/L shuttle transport: reverse, stop, forward, 2× and 4×
 - Virtualized clip/thumbnail painting for long chapters
 - Rich media cards, transform/color inspector, composite preview
 - Per-user installer/uninstaller and bundled FFmpeg

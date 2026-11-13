@@ -1,4 +1,4 @@
-"""Interactive native timeline for the Assemble workspace."""
+﻿"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -163,7 +163,7 @@ class VolumeKeyframesDialog(QDialog):
             self._add_row(point["time"], point["value"])
 
     def _add_row(self, time_value, volume):
-        item = QListWidgetItem(f"{time_value:.3f}s  â†’  {volume:.2f}")
+        item = QListWidgetItem(f"{time_value:.3f}s  Ã¢â€ â€™  {volume:.2f}")
         item.setData(Qt.UserRole, (float(time_value), float(volume)))
         self.list.addItem(item)
 
@@ -220,7 +220,7 @@ class OpacityKeyframesDialog(QDialog):
             self._add_row(point["time"], point["value"])
 
     def _add_row(self, time_value, opacity):
-        item = QListWidgetItem(f"{time_value:.3f}s  â†’  {opacity:.2f}")
+        item = QListWidgetItem(f"{time_value:.3f}s  Ã¢â€ â€™  {opacity:.2f}")
         item.setData(Qt.UserRole, (float(time_value), float(opacity)))
         self.list.addItem(item)
 
@@ -281,7 +281,7 @@ class PositionKeyframesDialog(QDialog):
 
     def _add_row(self, time_value, x_value, y_value):
         item = QListWidgetItem(
-            f"{time_value:.3f}s  â†’  x={x_value:.0f}, y={y_value:.0f}")
+            f"{time_value:.3f}s  Ã¢â€ â€™  x={x_value:.0f}, y={y_value:.0f}")
         item.setData(Qt.UserRole, (float(time_value), float(x_value),
                                    float(y_value)))
         self.list.addItem(item)
@@ -339,7 +339,7 @@ class ScaleKeyframesDialog(QDialog):
             self._add_row(point["time"], point["value"])
 
     def _add_row(self, time_value, scale):
-        item = QListWidgetItem(f"{time_value:.3f}s  â†’  {scale:.2f}x")
+        item = QListWidgetItem(f"{time_value:.3f}s  Ã¢â€ â€™  {scale:.2f}x")
         item.setData(Qt.UserRole, (float(time_value), float(scale)))
         self.list.addItem(item)
 
@@ -440,7 +440,7 @@ class CurveCanvas(QWidget):
             painter.drawEllipse(position, 5, 5)
         painter.setPen(QColor("#77778f"))
         painter.drawText(20, self.height() - 4,
-                         f"{self.minimum:g} â€“ {self.maximum:g}")
+                         f"{self.minimum:g} Ã¢â‚¬â€œ {self.maximum:g}")
 
     def _hit(self, position):
         for index, point in enumerate(self.points):
@@ -554,22 +554,22 @@ class CurveEditorDialog(QDialog):
 
 class AssembleTourDialog(QDialog):
     PAGES = (
-        ("1 Â· Build your library", "folder",
+        ("1 Ã‚Â· Build your library", "folder",
          "Import video, audio, or comic pages. Filter the library with "
          "All, Video, Audio, and Images. Drag a card onto the timeline, "
          "or double-click it.",
          "Tip: proxies keep video scrubbing fast."),
-        ("2 Â· Preview with confidence", "play",
+        ("2 Ã‚Â· Preview with confidence", "play",
          "Use Play, Prev, and Next under the Program Monitor. Space plays "
          "or pauses. The preview is audio-synced and the timecode shows "
          "your exact position.",
          "Tip: comma and period step one frame."),
-        ("3 Â· Shape the story", "sparkles",
+        ("3 Ã‚Â· Shape the story", "sparkles",
          "Select a clip to open the Inspector. Apply effects, transitions, "
          "and keyframes. Use Add Clip, Add Audio, and Add Caption in the "
          "timeline toolbar.",
          "Tip: Shift+Delete ripple deletes and closes the gap."),
-        ("4 Â· Finish and export", "captions",
+        ("4 Ã‚Â· Finish and export", "captions",
          "Trim and arrange on four tracks. V hides visuals, M mutes audio, "
          "and L locks a track. Export Video lets you choose resolution, "
          "frame rate, quality, and destination.",
@@ -654,7 +654,7 @@ class AssembleHelpDialog(QDialog):
     ENTRIES = (
         ("PLAYBACK", ""),
         ("Space", "Play or pause the sequence"),
-        ("J / K / L", "Step back / stop / play"),
+        ("J / K / L", "Reverse / stop / forward; press again for 2Ã— and 4Ã—"),
         ("M", "Add a timeline marker"),
         (", / .", "Step one frame backward / forward"),
         ("Drag ruler", "Scrub the playhead"),
@@ -734,10 +734,10 @@ class AssembleHelpDialog(QDialog):
 
 class PresetLibraryDialog(QDialog):
     RESOLUTIONS = {
-        "Vertical 1080 Ã— 1920": (1080, 1920),
-        "Vertical 720 Ã— 1280": (720, 1280),
-        "Landscape 1920 Ã— 1080": (1920, 1080),
-        "Landscape 1280 Ã— 720": (1280, 720),
+        "Vertical 1080 Ãƒâ€” 1920": (1080, 1920),
+        "Vertical 720 Ãƒâ€” 1280": (720, 1280),
+        "Landscape 1920 Ãƒâ€” 1080": (1920, 1080),
+        "Landscape 1280 Ãƒâ€” 720": (1280, 720),
     }
 
     def __init__(self, settings, default_output, parent=None):
@@ -766,7 +766,7 @@ class PresetLibraryDialog(QDialog):
         height = int(settings.get("height", 1920))
         self._project_size = (width, height)
         self.resolution = QComboBox()
-        self.resolution.addItem(f"Project ({width} Ã— {height})")
+        self.resolution.addItem(f"Project ({width} Ãƒâ€” {height})")
         self.resolution.addItems(list(self.RESOLUTIONS))
         for index, (_, size) in enumerate(self.RESOLUTIONS.items(), 1):
             if size == (width, height):
@@ -783,7 +783,7 @@ class PresetLibraryDialog(QDialog):
         self.quality.setCurrentText(
             preset if preset in ("Draft", "Standard", "High") else "Standard")
         form.addRow("Quality", self.quality)
-        note = QLabel("H.264 MP4 Â· AAC Â· timeline duration")
+        note = QLabel("H.264 MP4 Ã‚Â· AAC Ã‚Â· timeline duration")
         note.setStyleSheet("color:#77778f;")
         form.addRow("Format", note)
         buttons = QDialogButtonBox(
@@ -1090,7 +1090,7 @@ class MediaBin(QListWidget):
                 item.setIcon(QIcon(pixmap.scaled(
                     144, 68, Qt.KeepAspectRatioByExpanding,
                     Qt.SmoothTransformation)))
-                meta["resolution"] = f"{pixmap.width()} Ã— {pixmap.height()}"
+                meta["resolution"] = f"{pixmap.width()} Ãƒâ€” {pixmap.height()}"
         else:
             try:
                 info = probe(path)
@@ -1099,7 +1099,7 @@ class MediaBin(QListWidget):
                 width = int(info.get("width", 0) or 0)
                 height = int(info.get("height", 0) or 0)
                 if width and height:
-                    meta["resolution"] = f"{width} Ã— {height}"
+                    meta["resolution"] = f"{width} Ãƒâ€” {height}"
             except Exception:
                 pass
         item.setData(Qt.UserRole + 1, meta)
@@ -1725,7 +1725,7 @@ class TimelineCanvas(QWidget):
                 marker = self._marker_at(point)
                 if marker is not None:
                     menu.addAction(
-                        f"Delete Marker â€œ{marker.get('name', 'Marker')}â€",
+                        f"Delete Marker Ã¢â‚¬Å“{marker.get('name', 'Marker')}Ã¢â‚¬Â",
                         lambda: self.actionRequested.emit("delete_marker"))
                 menu.addSeparator()
                 menu.addAction(
@@ -2093,6 +2093,8 @@ class TimelineEditorView(QWidget):
         self._play_clock = QElapsedTimer()
         self._play_start = 0.0
         self._play_end = 0.0
+        self._play_rate = 1.0
+        self._play_direction = 1
         self._audio_worker = None
         self._preview_audio_temp = None
         self._preview_sound = None
@@ -2166,11 +2168,11 @@ class TimelineEditorView(QWidget):
         title.setObjectName("assembleTitle")
         title.setMinimumHeight(22)
         header.addWidget(title)
-        subtitle = QLabel("Sequence 01  Â·  Edit, refine, export")
+        subtitle = QLabel("Sequence 01  Ã‚Â·  Edit, refine, export")
         subtitle.setObjectName("assembleHint")
         header.addSpacing(12)
         header.addWidget(subtitle)
-        self.lbl_format = QLabel("1080 Ã— 1920  Â·  30 fps")
+        self.lbl_format = QLabel("1080 Ãƒâ€” 1920  Ã‚Â·  30 fps")
         self.lbl_format.setObjectName("formatBadge")
         self.lbl_format.setToolTip("Project resolution and frame rate")
         header.addSpacing(10)
@@ -2477,7 +2479,7 @@ class TimelineEditorView(QWidget):
         self.speed_spin.setRange(0.25, 4.0)
         self.speed_spin.setSingleStep(0.25)
         self.speed_spin.setDecimals(2)
-        self.speed_spin.setSuffix("Ã—")
+        self.speed_spin.setSuffix("Ãƒâ€”")
         self.speed_spin.setKeyboardTracking(False)
         self.speed_spin.editingFinished.connect(self.apply_speed)
         speed_row.addWidget(speed_label)
@@ -2614,7 +2616,7 @@ class TimelineEditorView(QWidget):
         effects_layout.addWidget(caption_btn)
         effects_layout.addStretch()
         self.lbl_inspector_help = QLabel(
-            "Track headers: V visible Â· M mute Â· L lock\n"
+            "Track headers: V visible Ã‚Â· M mute Ã‚Â· L lock\n"
             "Tip: drag clip edges to trim. Shift+Delete ripple deletes.")
         self.lbl_inspector_help.setObjectName("assembleHint")
         self.lbl_inspector_help.setWordWrap(True)
@@ -2743,12 +2745,12 @@ class TimelineEditorView(QWidget):
         footer.addWidget(self.lbl_status_msg)
         footer.addSpacing(18)
         shortcuts = QLabel(
-            "Space Play   Â·   J/K/L StepÂ·StopÂ·Play   Â·   S Split   Â·   Del Delete   Â·   "
-            "Shift+Del Ripple   Â·   Drag edges to trim")
+            "Space Play   Ã‚Â·   J/K/L StepÃ‚Â·StopÃ‚Â·Play   Ã‚Â·   S Split   Ã‚Â·   Del Delete   Ã‚Â·   "
+            "Shift+Del Ripple   Ã‚Â·   Drag edges to trim")
         shortcuts.setObjectName("assembleHint")
         footer.addWidget(shortcuts)
         footer.addStretch()
-        self.lbl_sequence_status = QLabel("0 clips  Â·  00:00.000  Â·  30 fps")
+        self.lbl_sequence_status = QLabel("0 clips  Ã‚Â·  00:00.000  Ã‚Â·  30 fps")
         self.lbl_sequence_status.setObjectName("assembleHint")
         footer.addWidget(self.lbl_sequence_status)
         layout.addLayout(footer)
@@ -2786,7 +2788,7 @@ class TimelineEditorView(QWidget):
         width = int(project.settings.get("width", 1080))
         height = int(project.settings.get("height", 1920))
         fps = int(project.settings.get("fps", 30) or 30)
-        self.lbl_format.setText(f"{width} Ã— {height}  Â·  {fps} fps")
+        self.lbl_format.setText(f"{width} Ãƒâ€” {height}  Ã‚Â·  {fps} fps")
         self.canvas.set_timeline(self.timeline)
         self._populate_media_bin(project.segments)
         self._refresh_inspector()
@@ -2987,8 +2989,8 @@ class TimelineEditorView(QWidget):
             fps = int(self.project.settings.get("fps", 30) or 30) \
                 if self.project else 30
             self.lbl_sequence_status.setText(
-                f"{len(self.timeline.clips)} clips  Â·  "
-                f"{self._format(self.timeline.duration)}  Â·  {fps} fps")
+                f"{len(self.timeline.clips)} clips  Ã‚Â·  "
+                f"{self._format(self.timeline.duration)}  Ã‚Â·  {fps} fps")
         clip = self.timeline.find(self.selected_id) if self.selected_id else None
         for slider, label in getattr(self, "adjust_sliders", {}).values():
             slider.setEnabled(False)
@@ -3074,8 +3076,8 @@ class TimelineEditorView(QWidget):
         keys = (len(clip.volume_keyframes) + len(clip.opacity_keyframes)
                 + len(clip.position_keyframes) + len(clip.scale_keyframes))
         self.lbl_inspector_details.setText(
-            f"{role}  Â·  Track {clip.track}\n"
-            f"Start {self._format(clip.start)}  Â·  Duration {clip.duration:.2f}s\n"
+            f"{role}  Ã‚Â·  Track {clip.track}\n"
+            f"Start {self._format(clip.start)}  Ã‚Â·  Duration {clip.duration:.2f}s\n"
             f"Keyframes: {keys}")
 
     def on_selected(self, clip):
@@ -3444,7 +3446,7 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self.lbl_status_msg.setText(
-            f"Speed {speed:.2f}Ã— Â· {clip.duration:.2f}s")
+            f"Speed {speed:.2f}Ãƒâ€” Ã‚Â· {clip.duration:.2f}s")
 
     def reset_transform(self):
         for name, value in (
@@ -3672,17 +3674,39 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
 
     def transport_back(self):
-        self.canvas.playhead = max(0.0, self.canvas.playhead - 1.0)
-        self.on_playhead(self.canvas.playhead)
-        self.canvas.update()
+        if not self.is_playing:
+            self._begin_playback(None, direction=-1, rate=1.0)
+            return
+        if self._play_direction > 0:
+            self._begin_playback(None, direction=-1, rate=1.0)
+        else:
+            self._play_rate = min(4.0, self._play_rate * 2.0)
+            self._restart_play_clock()
+        self.lbl_status_msg.setText(f"Reverse {self._play_rate:.0f}Ã—")
 
     def transport_stop(self):
         if self.is_playing:
             self._stop_playback()
+        self.lbl_status_msg.setText("Playback stopped")
 
     def transport_play(self):
         if not self.is_playing:
-            self.toggle_playback()
+            self._begin_playback(None, direction=1, rate=1.0)
+            return
+        if self._play_direction < 0:
+            self._begin_playback(None, direction=1, rate=1.0)
+        else:
+            self._play_rate = min(4.0, self._play_rate * 2.0)
+            self._restart_play_clock()
+        self.lbl_status_msg.setText(f"Forward {self._play_rate:.0f}Ã—")
+
+    def _restart_play_clock(self):
+        self._play_start = self.canvas.playhead
+        self._play_end = (self.timeline.duration
+                          if self._play_direction > 0 else 0.0)
+        if self._preview_sound is not None:
+            self._preview_sound.stop()
+        self._play_clock.restart()
 
     def step_frame(self, direction):
         fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
@@ -3728,12 +3752,12 @@ class TimelineEditorView(QWidget):
         })
         self._stop_playback()
         self.btn_composite.setEnabled(False)
-        self.btn_composite.setText("Buildingâ€¦")
-        self.lbl_status_msg.setText("Building composite previewâ€¦")
+        self.btn_composite.setText("BuildingÃ¢â‚¬Â¦")
+        self.lbl_status_msg.setText("Building composite previewÃ¢â‚¬Â¦")
         worker = PreviewRenderWorker(self.timeline, settings, self)
         worker.progress.connect(
             lambda value: self.lbl_status_msg.setText(
-                f"Building previewâ€¦ {value:.0f}%"))
+                f"Building previewÃ¢â‚¬Â¦ {value:.0f}%"))
         worker.done.connect(self._preview_render_done)
         worker.failed.connect(self._preview_render_failed)
         worker.finished.connect(worker.deleteLater)
@@ -3944,7 +3968,7 @@ class TimelineEditorView(QWidget):
         settings = dict(self.project.settings)
         settings.update(dialog.values())
         self.btn_export.setEnabled(False)
-        self.btn_export.setText("Renderingâ€¦")
+        self.btn_export.setText("RenderingÃ¢â‚¬Â¦")
         worker = TimelineRenderWorker(
             self.timeline, output, settings, self)
         worker.progress.connect(self._render_progress)
@@ -4050,7 +4074,7 @@ class TimelineEditorView(QWidget):
         if not has_audio:
             self._begin_playback(None)
             return
-        self.btn_play.setText("Preparingâ€¦")
+        self.btn_play.setText("PreparingÃ¢â‚¬Â¦")
         self.btn_play.setEnabled(False)
         worker = PreviewAudioWorker(self.timeline, start, end, self)
         worker.ready.connect(self._preview_audio_ready)
@@ -4075,12 +4099,20 @@ class TimelineEditorView(QWidget):
         if getattr(self, "_play_requested", False):
             self._begin_playback(None)
 
-    def _begin_playback(self, audio_path):
+    def _begin_playback(self, audio_path, direction=1, rate=1.0):
+        self.timer.stop()
+        self._play_direction = 1 if direction >= 0 else -1
+        self._play_rate = max(1.0, min(4.0, rate))
+        self._play_start = self.canvas.playhead
+        self._play_end = (self.timeline.duration
+                          if self._play_direction > 0 else 0.0)
         self.btn_play.setEnabled(True)
         self.is_playing = True
-        self.btn_play.setText("â¸ Pause")
+        self.btn_play.setText("Pause")
         self.canvas.playhead = self._play_start
-        if audio_path:
+        if self._preview_sound is not None:
+            self._preview_sound.stop()
+        if audio_path and self._play_direction > 0 and self._play_rate == 1.0:
             if self._preview_sound is None:
                 self._preview_sound = QSoundEffect(self)
             self._preview_sound.setSource(QUrl.fromLocalFile(audio_path))
@@ -4089,6 +4121,9 @@ class TimelineEditorView(QWidget):
         self._play_clock.start()
         self.timer.start()
         self.on_playhead(self._play_start)
+        self.lbl_status_msg.setText(
+            f"{'Forward' if self._play_direction > 0 else 'Reverse'} "
+            f"{self._play_rate:.0f}Ã—")
 
     def _stop_playback(self):
         self._play_requested = False
@@ -4096,7 +4131,7 @@ class TimelineEditorView(QWidget):
         self._play_clock.invalidate()
         self.is_playing = False
         self.btn_play.setEnabled(True)
-        self.btn_play.setText("â–¶ Play")
+        self.btn_play.setText("Ã¢â€“Â¶ Play")
         if self._preview_sound is not None:
             self._preview_sound.stop()
         if self._preview_audio_temp and os.path.exists(self._preview_audio_temp):
@@ -4109,14 +4144,19 @@ class TimelineEditorView(QWidget):
     def on_playback_tick(self):
         if not self._play_clock.isValid():
             return
-        seconds = self._play_start + self._play_clock.elapsed() / 1000.0
+        delta = (self._play_clock.elapsed() / 1000.0
+                 * self._play_rate * self._play_direction)
+        seconds = self._play_start + delta
         fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
         seconds = round(seconds * fps) / fps
-        if seconds >= self._play_end:
+        if self._play_direction > 0 and seconds >= self._play_end:
             self.canvas.playhead = self._play_end
             self._stop_playback()
+        elif self._play_direction < 0 and seconds <= 0.0:
+            self.canvas.playhead = 0.0
+            self._stop_playback()
         else:
-            self.canvas.playhead = seconds
+            self.canvas.playhead = max(0.0, seconds)
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
 
@@ -4206,4 +4246,5 @@ class TimelineEditorView(QWidget):
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 

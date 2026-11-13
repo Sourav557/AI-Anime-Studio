@@ -155,7 +155,7 @@ def _static_transform(clip, width: int, height: int) -> str:
 
 
 def _render_normalized_clip(clip, index: int, settings: dict,
-                            directory: str) -> str:
+                            directory: str, cancel_event=None) -> str:
     """Render one base clip to a video-only normalized MP4."""
     width = int(settings.get("width", _W))
     height = int(settings.get("height", _H))
@@ -181,7 +181,7 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     args = inputs + [
         "-vf", video_filter, "-an", *_video_encode(settings),
         "-t", f"{clip.duration:.3f}", "-y", output]
-    run_ffmpeg(args)
+    run_ffmpeg(args, cancel_event=cancel_event)
     return output
 
 
@@ -209,7 +209,7 @@ def _map_time(seconds: float, base_clips, plan) -> float:
 
 
 def _render_base_track(base_clips, settings: dict, directory: str,
-                       plan=None, on_progress=None) -> str:
+                       plan=None, on_progress=None, cancel_event=None) -> str:
     """Render a base track, optionally with global crossfade transitions."""
     normalized = []
     manifest = _read_manifest(directory)
@@ -224,7 +224,8 @@ def _render_base_track(base_clips, settings: dict, directory: str,
                 and os.path.getsize(cached) > 0):
             normalized.append(cached)
         else:
-            path = _render_normalized_clip(clip, index, settings, directory)
+            path = _render_normalized_clip(
+                clip, index, settings, directory, cancel_event=cancel_event)
             manifest["clips"][str(index)] = {
                 "signature": signature,
                 "path": os.path.basename(path),
@@ -252,7 +253,7 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         args = inputs + [
             "-filter_complex", filters, "-map", "[v]", "-an",
             *_video_encode(settings), "-y", output]
-        run_ffmpeg(args)
+        run_ffmpeg(args, cancel_event=cancel_event)
         return output
 
     durations = [c.duration for c in base_clips]
@@ -281,14 +282,15 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     args = inputs + [
         "-filter_complex", ";".join(filters), "-map", f"[{current}]",
         "-an", *_video_encode(settings), "-t", f"{total:.3f}", "-y", output]
-    run_ffmpeg(args)
+    run_ffmpeg(args, cancel_event=cancel_event)
     return output
 
 
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None,
-                    work_dir: Optional[str] = None) -> str:
+                    work_dir: Optional[str] = None,
+                    cancel_event=None) -> str:
     """Render video, independent audio, overlays and captions.
 
     When work_dir is supplied, normalized clips and a checkpoint manifest are
@@ -312,7 +314,8 @@ def render_timeline(timeline: Timeline, output_path: str,
         base_path = _render_base_track(
             base_clips, settings, tmpdir, plan=plan,
             on_progress=(lambda value: on_progress(value * 0.7))
-            if on_progress else None)
+            if on_progress else None,
+            cancel_event=cancel_event)
         base_duration = float(probe(base_path).get("duration", 0.0) or 0.0)
 
         def mapped(seconds):
@@ -490,7 +493,7 @@ def render_timeline(timeline: Timeline, output_path: str,
             "-c:a", "aac", "-b:a", "192k", "-t", f"{base_duration:.3f}",
             "-y", output_path,
         ]
-        run_ffmpeg(args)
+        run_ffmpeg(args, cancel_event=cancel_event)
         if on_progress:
             on_progress(100.0)
         return output_path

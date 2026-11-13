@@ -355,13 +355,14 @@ Clean Windows build script
 GitHub Actions editor CI
 Golden-frame render test
 Performance budget tests
+Cancellable export with cache retained for resume
 ```
 
 Still open:
 
 ```text
 True continuous decoder (prefetch is a stopgap)
-Full-segment export queue with pause/resume UI
+Export queue with true pause/resume (cancel/resume-by-cache exists)
 CI execution on a hosted runner (workflow added, not run here)
 Motion tracking
 Synchronized multicam

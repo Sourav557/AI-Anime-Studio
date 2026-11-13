@@ -7,6 +7,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import wave
 
@@ -1445,6 +1446,7 @@ class TimelineRenderWorker(QThread):
     progress = Signal(float)
     done = Signal(str)
     failed = Signal(str)
+    cancelled = Signal()
 
     def __init__(self, timeline, output_path, settings, parent=None,
                  work_dir=None):
@@ -1453,16 +1455,24 @@ class TimelineRenderWorker(QThread):
         self.output_path = output_path
         self.settings = dict(settings)
         self.work_dir = work_dir
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        self.cancel_event.set()
 
     def run(self):
         try:
             from core.editor.render import render_timeline
             render_timeline(self.timeline, self.output_path, self.settings,
                             on_progress=self.progress.emit,
-                            work_dir=self.work_dir)
+                            work_dir=self.work_dir,
+                            cancel_event=self.cancel_event)
             self.done.emit(self.output_path)
         except Exception as exc:
-            self.failed.emit(f"{type(exc).__name__}: {exc}")
+            if self.cancel_event.is_set() or "cancel" in str(exc).lower():
+                self.cancelled.emit()
+            else:
+                self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
 class PreviewRenderWorker(QThread):
@@ -4577,6 +4587,8 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(self, "Export", "Add at least one clip first.")
             return
         if self._render_worker is not None:
+            self._render_worker.cancel()
+            self.btn_export.setText("Cancelling...")
             return
         if self.project_path:
             base = os.path.splitext(os.path.basename(self.project_path))[0]
@@ -4604,12 +4616,24 @@ class TimelineEditorView(QWidget):
         worker.progress.connect(self._render_progress)
         worker.done.connect(self._render_done)
         worker.failed.connect(self._render_failed)
+        worker.cancelled.connect(self._render_cancelled)
         worker.finished.connect(worker.deleteLater)
         self._render_worker = worker
         worker.start()
 
     def _render_progress(self, value):
-        self.btn_export.setText(f"Rendering {value:.0f}%")
+        self.btn_export.setText(f"Cancel {value:.0f}%")
+
+    def _render_cancelled(self):
+        self._render_worker = None
+        self.btn_export.setEnabled(True)
+        self.btn_export.setText("Export Video")
+        self.lbl_status_msg.setText(
+            "Export stopped; cached segments retained")
+        QMessageBox.information(
+            self, "Export",
+            "Export stopped.\n\nCompleted clip segments are cached. "
+            "Export again to resume.")
 
     def _render_done(self, path):
         self._render_worker = None

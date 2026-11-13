@@ -1108,8 +1108,29 @@ class SourceMonitorDialog(QDialog):
         layout.addWidget(self.preview, 1)
         self.slider = QSlider(Qt.Horizontal)
         self.slider.setRange(0, int(self.duration * 1000))
+        self.in_point = 0.0
+        self.out_point = self.duration
         self.slider.valueChanged.connect(self._scrub)
         layout.addWidget(self.slider)
+        mark_row = QHBoxLayout()
+        self.in_label = QLabel("In 00:00:00:00")
+        self.out_label = QLabel("Out " + self._timecode(self.duration))
+        mark_in = QPushButton("Mark In")
+        mark_in.clicked.connect(self._mark_in)
+        mark_out = QPushButton("Mark Out")
+        mark_out.clicked.connect(self._mark_out)
+        mark_row.addWidget(self.in_label)
+        mark_row.addWidget(self.out_label)
+        mark_row.addStretch()
+        mark_row.addWidget(mark_in)
+        mark_row.addWidget(mark_out)
+        layout.addLayout(mark_row)
+        QShortcut(QKeySequence("I"), self,
+                  context=Qt.WidgetWithChildrenShortcut,
+                  activated=self._mark_in)
+        QShortcut(QKeySequence("O"), self,
+                  context=Qt.WidgetWithChildrenShortcut,
+                  activated=self._mark_out)
         self.time_label = QLabel("00:00:00:00")
         self.time_label.setAlignment(Qt.AlignRight)
         self.time_label.setStyleSheet(
@@ -1141,6 +1162,16 @@ class SourceMonitorDialog(QDialog):
     def _scrub(self, value):
         self.time_label.setText(self._timecode(value / 1000.0))
         self._frame_timer.start()
+
+    def _mark_in(self):
+        self.in_point = min(self.slider.value() / 1000.0,
+                            self.out_point - 0.1)
+        self.in_label.setText(f"In {self._timecode(self.in_point)}")
+
+    def _mark_out(self):
+        self.out_point = max(self.slider.value() / 1000.0,
+                             self.in_point + 0.1)
+        self.out_label.setText(f"Out {self._timecode(self.out_point)}")
 
     def _timecode(self, seconds):
         fps = 30
@@ -2870,6 +2901,8 @@ class TimelineEditorView(QWidget):
         self._stream_end = 0.0
         self._stream_disabled = False
         self._overlay_images = {}
+        self._peak_cache = {}
+        self._meter_values = {}
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -3829,6 +3862,7 @@ class TimelineEditorView(QWidget):
         self.lbl_aspect.setText(
             "9:16" if height > width else ("16:9" if width > height else "1:1"))
         self.canvas.set_timeline(self.timeline)
+        self._peak_cache.clear()
         self._populate_media_bin(project.segments)
         self.media_bin.set_used(
             {clip.source_path for clip in self.timeline.clips
@@ -4266,25 +4300,68 @@ class TimelineEditorView(QWidget):
             self.project.settings[key] = value / 100.0
         self.update_mixer_meters()
 
+    def _peak_at(self, clip, seconds):
+        path = clip.source_path or ""
+        if not path.lower().endswith(".wav") or not os.path.exists(path):
+            return 0.0
+        bucket = int(max(0.0, seconds) * 10)
+        key = (path, bucket)
+        if key in self._peak_cache:
+            return self._peak_cache[key]
+        try:
+            with wave.open(path, "rb") as handle:
+                rate = handle.getframerate()
+                width = handle.getsampwidth()
+                channels = handle.getnchannels()
+                handle.setpos(min(handle.getnframes(),
+                                  int(max(0.0, seconds) * rate)))
+                frames = handle.readframes(max(1, int(rate * 0.15)))
+            if width == 2:
+                samples = array.array("h", frames)
+                peak = max((abs(value) for value in samples), default=0)
+                level = peak / 32768.0
+            elif width == 1:
+                samples = array.array("B", frames)
+                level = max((abs(value - 128) for value in samples),
+                            default=0) / 128.0
+            else:
+                level = 0.0
+            if channels > 1:
+                level = min(1.0, level)
+            self._peak_cache[key] = level
+            if len(self._peak_cache) > 800:
+                for old_key in list(self._peak_cache)[:200]:
+                    self._peak_cache.pop(old_key, None)
+            return level
+        except (OSError, wave.Error, ValueError):
+            return 0.0
+
     def update_mixer_meters(self):
         if not hasattr(self, "mixer_rows"):
             return
         if not self.is_playing:
             for _slider, meter in self.mixer_rows.values():
                 meter.setValue(0)
+            self._meter_values.clear()
             return
         active = [clip for clip in self.timeline.clips
                   if clip.role == "audio"
                   and clip.start <= self.canvas.playhead <= clip.end]
         for key, (slider, meter) in self.mixer_rows.items():
             bus = key.replace("bus_", "")
-            level = 0.0
+            peak = 0.0
             for clip in active:
                 if getattr(clip, "audio_bus", "dialogue") != bus:
                     continue
-                level = max(level, float(clip.volume or 0.0))
+                local = max(0.0, self.canvas.playhead - clip.start)
+                source_time = clip.in_point + local * clip.speed
+                peak = max(peak, self._peak_at(clip, source_time))
             gain = slider.value() / 100.0
-            meter.setValue(int(max(0.0, min(1.0, level * gain)) * 100))
+            target = max(0.0, min(1.0, peak * gain))
+            previous = self._meter_values.get(bus, 0.0) * 0.82
+            value = max(target, previous)
+            self._meter_values[bus] = value
+            meter.setValue(int(value * 100))
 
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
@@ -4425,12 +4502,16 @@ class TimelineEditorView(QWidget):
         dialog = SourceMonitorDialog(path, self.project.settings, self)
         if dialog.exec() != QDialog.Accepted:
             return
-        self.source_edit(path, dialog.mode)
+        self.source_edit(path, dialog.mode, dialog.in_point,
+                         dialog.out_point)
 
-    def source_edit(self, path, mode):
+    def source_edit(self, path, mode, in_point=0.0, out_point=None):
         at = max(0.0, self.canvas.playhead)
         track = 0 if self.track_combo.currentIndex() == 0 else 1
         clip = self._clip_from_path(path, at, track)
+        if out_point is not None and out_point > in_point + 0.05:
+            clip.in_point = max(0.0, float(in_point))
+            clip.duration = max(0.05, float(out_point) - clip.in_point)
         duration = clip.duration
         end = at + duration
         before = copy.deepcopy(self.timeline.clips)

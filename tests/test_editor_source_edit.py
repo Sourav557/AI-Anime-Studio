@@ -19,6 +19,20 @@ def _view(duration=4):
     return app, view
 
 
+def test_source_mark_in_out_controls_duration():
+    app, view = _view()
+    view.canvas.playhead = 0.0
+    view.source_edit(
+        "docs/screenshots/main_workspace.png", "overwrite", 1.0, 3.0)
+    source = next(
+        clip for clip in view.timeline.clips
+        if clip.source_path.endswith("main_workspace.png"))
+    assert source.in_point == 1.0
+    assert source.duration == 2.0
+    view.close()
+    app.processEvents()
+
+
 def test_bin_unused_filter():
     app = QApplication.instance() or QApplication([])
     media = MediaBin()

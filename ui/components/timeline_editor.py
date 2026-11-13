@@ -49,6 +49,7 @@ from core.editor.storage import (
 from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
+from core import telemetry
 from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
@@ -4662,6 +4663,7 @@ class TimelineEditorView(QWidget):
         self.btn_export.setText(f"Cancel {value:.0f}%")
 
     def _render_cancelled(self):
+        telemetry.record("export_cancelled")
         self._render_worker = None
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")
@@ -4673,6 +4675,7 @@ class TimelineEditorView(QWidget):
             "Export again to resume.")
 
     def _render_done(self, path):
+        telemetry.record("export_success")
         self._render_worker = None
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")
@@ -4681,6 +4684,7 @@ class TimelineEditorView(QWidget):
         QMessageBox.information(self, "Export", f"Rendered:\n{path}")
 
     def _render_failed(self, message):
+        telemetry.record("export_failure")
         self._render_worker = None
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export Video")

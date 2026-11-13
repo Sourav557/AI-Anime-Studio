@@ -18,8 +18,31 @@ provider. Provider terms and retention policies apply.
 
 ## Telemetry
 
-No product telemetry or analytics endpoint is implemented in this build.
-If telemetry is added, it must be opt-in and disclosed.
+An **opt-in local diagnostics** counter store is implemented at:
+
+```text
+%USERPROFILE%\.anime_ai_studio\telemetry.json
+```
+
+It records only:
+
+```text
+App starts
+Export success/failure/cancel
+Crash type
+```
+
+It does not collect media, project names, API keys, prompts, or upload data.
+It is disabled by default and can be toggled in Settings.
+
+## Support bundle
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\collect_support_bundle.ps1
+```
+
+The bundle includes logs, the local diagnostics snapshot, OS build and commit.
+It excludes projects and media.
 
 ## User controls
 

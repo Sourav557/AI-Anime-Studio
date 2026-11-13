@@ -13,13 +13,14 @@ from PySide6.QtGui import QIcon, QPixmap, QAction, QKeySequence, QShortcut, QDes
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QListWidget, QStackedWidget, QLabel, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QLineEdit, QComboBox,
+    QMessageBox, QProgressBar, QLineEdit, QComboBox, QCheckBox,
     QGridLayout, QScrollArea, QToolBar, QStatusBar, QTextEdit, QHeaderView,
     QFrame, QSizePolicy, QDialog
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
 from core.crash_reporting import exception_report
+from core import telemetry
 from core.security import (
     SecretStoreError, hydrate_project_secrets, persist_project_secrets,
 )
@@ -1022,6 +1023,31 @@ class MainWindow(QMainWindow):
         sb_layout.addWidget(keys_card)
         for card in (output_card, ai_card, voice_card, keys_card):
             card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        privacy_card = QFrame()
+        privacy_card.setObjectName("panelCard")
+        pc_layout = QVBoxLayout(privacy_card)
+        pc_layout.setContentsMargins(18, 16, 18, 16)
+        pc_layout.setSpacing(8)
+        pc_title = QLabel("Privacy and diagnostics")
+        pc_title.setObjectName("sectionTitle")
+        pc_layout.addWidget(pc_title)
+        self.check_telemetry = QCheckBox(
+            "Enable anonymous local diagnostics")
+        self.check_telemetry.setChecked(telemetry.is_enabled())
+        pc_layout.addWidget(self.check_telemetry)
+        telemetry_note = QLabel(
+            "Stored locally. Counts app starts, export outcomes and crashes. "
+            "Does not collect media, project names, API keys, or upload anything.")
+        telemetry_note.setWordWrap(True)
+        telemetry_note.setStyleSheet("color:#77778f; font-size:11px;")
+        pc_layout.addWidget(telemetry_note)
+        open_diag = QPushButton("Open diagnostics folder")
+        open_diag.clicked.connect(
+            lambda: QDesktopServices.openUrl(
+                QUrl.fromLocalFile(str(telemetry.telemetry_dir()))))
+        pc_layout.addWidget(open_diag)
+        sb_layout.addWidget(privacy_card)
+
         sb_layout.addStretch()
 
         settings_scroll.setWidget(settings_body)
@@ -2007,6 +2033,7 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Credential storage", str(exc))
             return
         save_project(self.project, self.project_path)
+        telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
         if hasattr(self, "page_voice"):
             self.page_voice.project = self.project
@@ -2035,6 +2062,7 @@ class MainWindow(QMainWindow):
         event.accept()
 
 def exception_hook(exctype, value, tb):
+    telemetry.record("crash", exctype.__name__)
     msg = "".join(traceback.format_exception(exctype, value, tb))
     report = exception_report(exctype, value, tb, str(APP_ROOT))
     print(msg, file=sys.stderr)
@@ -2049,5 +2077,6 @@ if __name__ == "__main__":
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()
     window.show()
+    telemetry.record("app_start")
     sys.exit(app.exec())
 

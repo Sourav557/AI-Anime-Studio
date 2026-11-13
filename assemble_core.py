@@ -11,6 +11,7 @@ import sys
 import traceback
 from pathlib import Path
 
+from core import telemetry
 from core.crash_reporting import exception_report
 
 
@@ -110,6 +111,7 @@ class AssembleCoreWindow(QMainWindow):
 
 
 def _crash_hook(exc_type, exc_value, exc_tb):
+    telemetry.record("crash", exc_type.__name__)
     report = exception_report(exc_type, exc_value, exc_tb)
     trace = "".join(
         traceback.format_exception(exc_type, exc_value, exc_tb))
@@ -128,6 +130,7 @@ def main():
         project_path = sys.argv[1]
     window = AssembleCoreWindow(project_path)
     window.show()
+    telemetry.record("app_start")
     sys.exit(app.exec())
 
 

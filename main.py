@@ -2059,6 +2059,8 @@ class MainWindow(QMainWindow):
                 return
             self.worker.terminate()
             self.worker.wait(2000)
+        if hasattr(self, "page_timeline"):
+            self.page_timeline.shutdown()
         event.accept()
 
 def exception_hook(exctype, value, tb):

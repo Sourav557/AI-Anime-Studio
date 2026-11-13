@@ -342,6 +342,7 @@ Rollback to previous version
 ```text
 Versioned autosave snapshots
 Crash marker and recovery prompt
+Parent-app shutdown now clears the crash marker explicitly
 Recovery picker across autosave versions
 Structured crash reports
 Resumable normalized-clip export cache
@@ -357,6 +358,7 @@ Golden-frame render test
 Performance budget tests
 Cancellable export with cache retained for resume
 Pause/resume export at segment boundaries
+Explicit editor shutdown clears crash marker
 Media relinking by filename across a chosen folder
 ```
 

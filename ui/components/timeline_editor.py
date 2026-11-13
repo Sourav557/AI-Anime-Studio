@@ -5022,7 +5022,11 @@ class TimelineEditorView(QWidget):
     def on_frame_error(self, message):
         self.preview.setText(f"Preview unavailable\n{message[:180]}")
 
-    def closeEvent(self, event):
+    def shutdown(self):
+        """Flush autosave and clear the crash marker explicitly."""
+        if getattr(self, "_shutdown_done", False):
+            return
+        self._shutdown_done = True
         if hasattr(self, "_scope_timer"):
             self._scope_timer.stop()
         if self.project_path:
@@ -5048,6 +5052,9 @@ class TimelineEditorView(QWidget):
                 os.remove(self._preview_video)
             except OSError:
                 pass
+
+    def closeEvent(self, event):
+        self.shutdown()
         super().closeEvent(event)
 
     def update_theme(self, theme):

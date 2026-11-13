@@ -102,6 +102,10 @@ class AssembleCoreWindow(QMainWindow):
         self.project.segments = self.view.timeline.to_segments()
         save_project(self.project, self.project_path)
 
+    def closeEvent(self, event):
+        self.view.shutdown()
+        super().closeEvent(event)
+
     def show_about(self):
         QMessageBox.about(
             self, "Anime AI Studio — Assemble Core",

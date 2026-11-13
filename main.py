@@ -7,8 +7,11 @@ import traceback
 import asyncio
 import zipfile
 import json
+import tempfile
 from pathlib import Path
-from PySide6.QtCore import Qt, Signal, QThread, QTimer, QUrl
+from PySide6.QtCore import (
+    QLockFile, Qt, Signal, QThread, QTimer, QUrl,
+)
 from PySide6.QtGui import QIcon, QPixmap, QAction, QKeySequence, QShortcut, QDesktopServices
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
@@ -2075,6 +2078,13 @@ def exception_hook(exctype, value, tb):
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     app = QApplication(sys.argv)
+    lock = QLockFile(str(Path(tempfile.gettempdir()) / "anime_ai_studio.lock"))
+    lock.setStaleLockTime(30000)
+    if not lock.tryLock(100):
+        QMessageBox.warning(
+            None, "Anime AI Studio",
+            "Another Anime AI Studio instance is already running.")
+        sys.exit(0)
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()

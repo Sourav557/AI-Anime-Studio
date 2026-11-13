@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def _configure_bundled_ffmpeg():
 
 _configure_bundled_ffmpeg()
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLockFile, Qt
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (
     QApplication, QFileDialog, QMainWindow, QMessageBox,
@@ -127,6 +128,14 @@ def _crash_hook(exc_type, exc_value, exc_tb):
 def main():
     sys.excepthook = _crash_hook
     app = QApplication(sys.argv)
+    lock = QLockFile(
+        str(Path(tempfile.gettempdir()) / "anime_ai_studio_core.lock"))
+    lock.setStaleLockTime(30000)
+    if not lock.tryLock(100):
+        QMessageBox.warning(
+            None, "Anime AI Studio",
+            "Another Assemble Core instance is already running.")
+        sys.exit(0)
     app.setApplicationName("Anime AI Studio")
     app.setOrganizationName("Anime AI Studio")
     project_path = None

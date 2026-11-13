@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import copy
+import logging
 import os
 import shutil
 import subprocess
@@ -2531,6 +2532,7 @@ class TimelineEditorView(QWidget):
         self._last_playback_tick = None
         self._dirty = False
         self._autosave_count = 0
+        self._autosave_failures = 0
         self._autosave_timer = QTimer(self)
         self._autosave_timer.setInterval(1000)
         self._autosave_timer.timeout.connect(self.autosave)
@@ -4605,8 +4607,14 @@ class TimelineEditorView(QWidget):
                     self.timeline, self.project_path,
                     create_version=self._autosave_count % 30 == 0)
                 self._dirty = False
-            except Exception:
-                pass
+                self._autosave_failures = 0
+            except Exception as exc:
+                self._autosave_failures += 1
+                logging.getLogger(__name__).exception("Autosave failed")
+                if self._autosave_failures in (1, 10, 30):
+                    self.lbl_status_msg.setText(
+                        f"Autosave failed ({self._autosave_failures}): "
+                        f"{type(exc).__name__}")
 
     def restore_autosave(self):
         if not self.project_path:

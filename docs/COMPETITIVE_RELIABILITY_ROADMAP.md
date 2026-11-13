@@ -343,6 +343,8 @@ Rollback to previous version
 Versioned autosave snapshots
 Crash marker and recovery prompt
 Parent-app shutdown now clears the crash marker explicitly
+Single-instance guard prevents concurrent editor processes
+Autosave failures are logged and surfaced
 Recovery picker across autosave versions
 Structured crash reports
 Resumable normalized-clip export cache

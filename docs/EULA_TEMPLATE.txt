@@ -1,0 +1,34 @@
+ANIME AI STUDIO — END USER LICENSE AGREEMENT TEMPLATE
+
+THIS IS A TEMPLATE, NOT LEGAL ADVICE. HAVE A QUALIFIED LAWYER REVIEW IT
+BEFORE DISTRIBUTING OR SELLING THE SOFTWARE.
+
+1. License grant
+   The publisher grants the user a non-exclusive, non-transferable license
+   to install and use Anime AI Studio for the permitted number of devices.
+
+2. Restrictions
+   The user may not redistribute the software, remove notices, reverse
+   engineer except where permitted by law, or use it to violate third-party
+   rights.
+
+3. User content
+   The user retains ownership of their source media and projects. The user
+   is responsible for having the rights needed to process that content.
+
+4. Third-party services
+   Cloud AI and voice providers are governed by their own terms. The user is
+   responsible for API keys, usage costs, and provider compliance.
+
+5. No warranty
+   The software is provided "as is" to the maximum extent permitted by law.
+
+6. Limitation of liability
+   The publisher is not liable for indirect or consequential damages, subject
+   to applicable law.
+
+7. Termination
+   The license terminates if the user breaches these terms.
+
+8. Governing law and contact
+   [INSERT JURISDICTION, PUBLISHER LEGAL NAME, ADDRESS, AND CONTACT]

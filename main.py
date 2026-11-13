@@ -1,4 +1,4 @@
-"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
+﻿"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
 import copy
@@ -550,7 +550,7 @@ class MainWindow(QMainWindow):
         self.stage_rail = StageRail(on_navigate=self.switch_tab, theme=self.current_theme)
         self.stage_rail.collapseRequested.connect(lambda: self._set_pipeline_visible(False))
         body_layout.addWidget(self.stage_rail)
-        self.pipeline_handle = QPushButton("›")
+        self.pipeline_handle = QPushButton("â€º")
         self.pipeline_handle.setObjectName("panelHandle")
         self.pipeline_handle.setFixedWidth(20)
         self.pipeline_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -674,7 +674,7 @@ class MainWindow(QMainWindow):
         sc_title = QLabel("Vertical highlight clips")
         sc_title.setObjectName("sectionTitle")
         sc_desc = QLabel(
-            "Highlights are selected by hook score, reframed to 1080×1920 with a "
+            "Highlights are selected by hook score, reframed to 1080Ã—1920 with a "
             "blurred background, and exported with SEO copy. Output goes to the "
             "shorts_out folder.")
         sc_desc.setWordWrap(True)
@@ -1057,7 +1057,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(timeline_page)
 
         body_layout.addWidget(self.stack, 1)
-        self.activity_handle = QPushButton("‹")
+        self.activity_handle = QPushButton("â€¹")
         self.activity_handle.setObjectName("panelHandle")
         self.activity_handle.setFixedWidth(20)
         self.activity_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -1173,7 +1173,7 @@ class MainWindow(QMainWindow):
                 widget.deleteLater()
         self.status_left = QLabel("Ready")
         self.status_project = QLabel("")
-        self.status_version = QLabel("Anime AI Studio v1.0.0")
+        self.status_version = QLabel("Anime AI Studio v1.1.0")
         self.statusbar.addWidget(self.status_left, 1)
         self.statusbar.addPermanentWidget(self.status_project)
         self.statusbar.addPermanentWidget(self.status_version)
@@ -1191,7 +1191,7 @@ class MainWindow(QMainWindow):
         else:
             meta = "No source imported"
         duration = sum(max(0.0, seg.visual.end - seg.visual.start) for seg in self.project.segments)
-        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments · {duration:.0f}s")
+        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments Â· {duration:.0f}s")
         if hasattr(self, "status_project"):
             self.status_project.setText(f"{len(self.project.segments)} segments")
 
@@ -1561,7 +1561,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Keyboard Shortcuts",
             "Ctrl+N  New Project\nCtrl+O  Open Project\nCtrl+S  Save\nCtrl+I  Import Media\n"
-            "Ctrl+K  Command Palette\nCtrl+1–5  Jump to workspace pages\n"
+            "Ctrl+K  Command Palette\nCtrl+1â€“5  Jump to workspace pages\n"
             "Ctrl+T  Transcribe\nCtrl+R  Render long video\nF5  Run full pipeline\nF11  Full screen")
 
     def handle_command_action(self, key: str):
@@ -1916,7 +1916,7 @@ class MainWindow(QMainWindow):
             clayout.addWidget(lbl)
 
             selected = path == self.project.selected_thumbnail
-            name = QLabel(f"Variant {idx + 1}" + ("  ·  selected" if selected else ""))
+            name = QLabel(f"Variant {idx + 1}" + ("  Â·  selected" if selected else ""))
             name.setObjectName("muted")
             clayout.addWidget(name)
 
@@ -2046,3 +2046,4 @@ if __name__ == "__main__":
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
+

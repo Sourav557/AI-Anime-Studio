@@ -14,11 +14,18 @@ def library_path() -> str:
         os.path.expanduser("~"), ".anime_ai_studio", "export_presets.json")
 
 
+def sync_path(folder: str) -> str:
+    return os.path.join(folder, "anime_ai_studio_presets.json")
+
+
 def load_library(path: str | None = None,
-                 fallback: str | None = None) -> dict:
+                 fallback: str | None = None,
+                 extra: str | None = None) -> dict:
     targets = [path or library_path()]
     if fallback:
         targets.append(fallback)
+    if extra:
+        targets.append(extra)
     merged = {}
     for target in reversed(targets):
         if not os.path.exists(target):
@@ -46,13 +53,16 @@ def save_library(presets: dict, path: str | None = None,
 
 def merge_into_library(presets: dict, deleted=None,
                        path: str | None = None,
-                       fallback: str | None = None):
+                       fallback: str | None = None,
+                       extra: str | None = None):
     """Merge local changes into the shared library without dropping others."""
-    merged = load_library(path, fallback)
+    merged = load_library(path, fallback, extra)
     for name in deleted or ():
         merged.pop(name, None)
     merged.update(presets)
     saved = save_library(merged, path, fallback)
+    if extra:
+        saved = save_library(merged, path=extra) or saved
     return merged, saved
 
 

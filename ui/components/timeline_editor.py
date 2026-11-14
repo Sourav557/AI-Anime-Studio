@@ -1639,10 +1639,11 @@ class ExportDialog(QDialog):
 class ExportPresetLibraryDialog(QDialog):
     """Manage named export presets for the active sequence."""
 
-    def __init__(self, presets, parent=None):
+    def __init__(self, presets, parent=None, sync_dir=""):
         super().__init__(parent)
         self.setWindowTitle("Export Preset Library")
-        self.resize(560, 430)
+        self.resize(620, 450)
+        self.sync_dir = sync_dir or ""
         self.setStyleSheet(
             "QDialog { background:#0d0d14; color:#e8e8f2; }"
             "QLabel { color:#c9c9d8; }"
@@ -1674,10 +1675,13 @@ class ExportPresetLibraryDialog(QDialog):
         import_btn.clicked.connect(self._import)
         export_btn = QPushButton("Export JSON...")
         export_btn.clicked.connect(self._export)
+        sync_btn = QPushButton("Sync Folder...")
+        sync_btn.clicked.connect(self._choose_sync)
         row.addWidget(rename)
         row.addWidget(remove)
         row.addWidget(import_btn)
         row.addWidget(export_btn)
+        row.addWidget(sync_btn)
         row.addStretch()
         layout.addLayout(row)
         buttons = QDialogButtonBox(
@@ -1748,6 +1752,14 @@ class ExportPresetLibraryDialog(QDialog):
             QMessageBox.warning(self, "Import presets", str(exc))
             return
         self._refresh()
+
+    def _choose_sync(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose a synced preset folder", self.sync_dir)
+        if folder:
+            self.sync_dir = folder
+            self.setWindowTitle(
+                f"Export Preset Library - sync: {folder}")
 
     def _export(self):
         path, _ = QFileDialog.getSaveFileName(
@@ -5448,22 +5460,28 @@ class TimelineEditorView(QWidget):
         if self.project is None:
             return
         before_settings = copy.deepcopy(self.project.settings)
+        sync_dir = self.project.settings.get("preset_sync_dir", "")
         try:
-            from core.editor.presets import load_library
-            shared = load_library(fallback=self._preset_fallback_path())
+            from core.editor.presets import load_library, sync_path
+            shared = load_library(
+                fallback=self._preset_fallback_path(),
+                extra=sync_path(sync_dir) if sync_dir else None)
         except Exception:
             shared = {}
         dialog = ExportPresetLibraryDialog(
             {**shared, **self.project.settings.get("export_presets", {})},
-            self)
+            self,
+            sync_dir=self.project.settings.get("preset_sync_dir", ""))
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.values()
+        self.project.settings["preset_sync_dir"] = dialog.sync_dir
         try:
-            from core.editor.presets import merge_into_library
+            from core.editor.presets import merge_into_library, sync_path
+            extra = sync_path(dialog.sync_dir) if dialog.sync_dir else None
             merged, saved = merge_into_library(
                 values, dialog.deleted_values(),
-                fallback=self._preset_fallback_path())
+                fallback=self._preset_fallback_path(), extra=extra)
         except Exception:
             merged, saved = values, False
         self.project.settings["export_presets"] = merged

@@ -2034,6 +2034,7 @@ class MainWindow(QMainWindow):
                 self.input_base_url.setText("http://localhost:20128/v1")
 
     def save_settings(self):
+        before_settings = copy.deepcopy(self.project.settings)
         self._push_undo()
         self.project.settings["llm"] = self.combo_llm.currentText()
         self.project.settings["model"] = self.combo_model.currentText().strip() or DEFAULT_MODELS.get(
@@ -2067,6 +2068,9 @@ class MainWindow(QMainWindow):
         save_project(self.project, self.project_path)
         telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
+        if hasattr(self, "page_timeline"):
+            self.page_timeline.record_settings_history(
+                "Settings page", before_settings)
         if hasattr(self, "page_voice"):
             self.page_voice.project = self.project
             self.page_voice.refresh_voices()

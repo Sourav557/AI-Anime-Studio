@@ -64,9 +64,8 @@ Paused Program Monitor frames composite overlays and captions
 Sequence-local export presets with a dedicated manager, JSON import/export and shared library merge
 Undoable bin assignment and bin tree changes
 Bin history browser with restore-to-point
-Project Settings History browser with secret filtering
-Shared preset library with conflict-safe merge and project-local fallback
-Core editor starts safely without a project
+Project Settings History browser with secret filtering and settings-page capture
+Shared preset library with conflict-safe merge, sync folder and project-local fallback
 Core editor starts safely without a project
 ```
 
@@ -128,7 +127,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 
 ```text
 Clip roles and color labels
-Cross-device preset synchronization
+Automatic background preset sync
 Cross-machine settings history
 ```
 

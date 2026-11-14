@@ -3,7 +3,7 @@ from PySide6.QtWidgets import QApplication
 
 from core.editor.presets import (
     load_library, load_presets, merge_into_library, save_library,
-    save_presets,
+    save_presets, sync_path,
 )
 from ui.components.timeline_editor import (
     ExportDialog, ExportPresetLibraryDialog,
@@ -67,6 +67,17 @@ def test_merge_library_preserves_other_sessions(tmp_path):
     assert "Local" in merged
     assert "Deleted" not in merged
     assert load_library(str(path)) == merged
+
+
+def test_sync_folder_roundtrip(tmp_path):
+    sync = sync_path(str(tmp_path))
+    save_presets(sync, {"Cloud": {"width": 4}})
+    merged, saved = merge_into_library(
+        {"Local": {"width": 5}}, path=str(tmp_path / "local.json"),
+        extra=sync)
+    assert saved is True
+    assert "Cloud" in merged
+    assert "Local" in load_library(sync)
 
 
 def test_shared_library_roundtrip(tmp_path):

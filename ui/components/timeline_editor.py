@@ -1,4 +1,4 @@
-"""Interactive native timeline for the Assemble workspace."""
+﻿"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -5104,7 +5104,7 @@ class TimelineEditorView(QWidget):
         }
         try:
             from core.editor.presets import load_library
-            shared = load_library()
+            shared = load_library(fallback=self._preset_fallback_path())
         except Exception:
             shared = {}
         defaults["export_presets"] = {
@@ -5297,7 +5297,7 @@ class TimelineEditorView(QWidget):
             return
         try:
             from core.editor.presets import load_library
-            shared = load_library()
+            shared = load_library(fallback=self._preset_fallback_path())
         except Exception:
             shared = {}
         dialog = ExportPresetLibraryDialog(
@@ -5310,7 +5310,7 @@ class TimelineEditorView(QWidget):
         self._store_active_sequence()
         try:
             from core.editor.presets import save_library
-            saved = save_library(values)
+            saved = save_library(values, fallback=self._preset_fallback_path())
         except Exception:
             saved = False
         self.lbl_status_msg.setText(
@@ -5471,6 +5471,14 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
         self.refresh_preview()
+
+    def _preset_fallback_path(self):
+        if self.project_path:
+            return os.path.join(
+                os.path.dirname(os.path.abspath(self.project_path)),
+                ".anime_ai_studio", "export_presets.json")
+        return os.path.abspath(
+            os.path.join(".anime_ai_studio", "export_presets.json"))
 
     def _bin_names(self):
         if self.project is None:
@@ -7053,7 +7061,7 @@ class TimelineEditorView(QWidget):
             default_output = os.path.abspath("out_editor.mp4")
         try:
             from core.editor.presets import load_library
-            shared = load_library()
+            shared = load_library(fallback=self._preset_fallback_path())
         except Exception:
             shared = {}
         dialog = ExportDialog(
@@ -7066,7 +7074,7 @@ class TimelineEditorView(QWidget):
         self._store_active_sequence()
         try:
             from core.editor.presets import save_library
-            save_library(dialog.presets)
+            save_library(dialog.presets, fallback=self._preset_fallback_path())
         except Exception:
             pass
         output = dialog.output_path()
@@ -7808,6 +7816,7 @@ class TimelineEditorView(QWidget):
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

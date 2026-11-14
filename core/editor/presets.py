@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 
 
 def library_path() -> str:
@@ -15,23 +14,34 @@ def library_path() -> str:
         os.path.expanduser("~"), ".anime_ai_studio", "export_presets.json")
 
 
-def load_library(path: str | None = None) -> dict:
-    target = path or library_path()
-    if not os.path.exists(target):
-        return {}
-    try:
-        return load_presets(target)
-    except (OSError, ValueError, json.JSONDecodeError):
-        return {}
+def load_library(path: str | None = None,
+                 fallback: str | None = None) -> dict:
+    targets = [path or library_path()]
+    if fallback:
+        targets.append(fallback)
+    merged = {}
+    for target in reversed(targets):
+        if not os.path.exists(target):
+            continue
+        try:
+            merged.update(load_presets(target))
+        except (OSError, ValueError, json.JSONDecodeError):
+            continue
+    return merged
 
 
-def save_library(presets: dict, path: str | None = None) -> bool:
-    target = path or library_path()
-    try:
-        save_presets(target, presets)
-        return True
-    except OSError:
-        return False
+def save_library(presets: dict, path: str | None = None,
+                 fallback: str | None = None) -> bool:
+    targets = [path or library_path()]
+    if fallback:
+        targets.append(fallback)
+    for target in targets:
+        try:
+            save_presets(target, presets)
+            return True
+        except OSError:
+            continue
+    return False
 
 
 def load_presets(path: str) -> dict:
@@ -49,12 +59,15 @@ def load_presets(path: str) -> dict:
 def save_presets(path: str, presets: dict) -> str:
     directory = os.path.dirname(os.path.abspath(path)) or "."
     os.makedirs(directory, exist_ok=True)
-    fd, temp = tempfile.mkstemp(dir=directory, suffix=".json")
+    temp = path + ".tmp"
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with open(temp, "w", encoding="utf-8") as handle:
             json.dump(presets, handle, indent=2)
         os.replace(temp, path)
     finally:
         if os.path.exists(temp):
-            os.remove(temp)
+            try:
+                os.remove(temp)
+            except OSError:
+                pass
     return path

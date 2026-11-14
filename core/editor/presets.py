@@ -6,6 +6,34 @@ import os
 import tempfile
 
 
+def library_path() -> str:
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        return os.path.join(
+            appdata, "Anime AI Studio", "export_presets.json")
+    return os.path.join(
+        os.path.expanduser("~"), ".anime_ai_studio", "export_presets.json")
+
+
+def load_library(path: str | None = None) -> dict:
+    target = path or library_path()
+    if not os.path.exists(target):
+        return {}
+    try:
+        return load_presets(target)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {}
+
+
+def save_library(presets: dict, path: str | None = None) -> bool:
+    target = path or library_path()
+    try:
+        save_presets(target, presets)
+        return True
+    except OSError:
+        return False
+
+
 def load_presets(path: str) -> dict:
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)

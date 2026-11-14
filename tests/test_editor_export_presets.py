@@ -1,7 +1,9 @@
 """Export preset manager tests."""
 from PySide6.QtWidgets import QApplication
 
-from core.editor.presets import load_presets, save_presets
+from core.editor.presets import (
+    load_library, load_presets, save_library, save_presets,
+)
 from ui.components.timeline_editor import (
     ExportDialog, ExportPresetLibraryDialog,
 )
@@ -49,3 +51,10 @@ def test_preset_library_roundtrip(tmp_path):
     presets = {"Fast": {"width": 720, "height": 1280}}
     save_presets(str(path), presets)
     assert load_presets(str(path)) == presets
+
+
+def test_shared_library_roundtrip(tmp_path):
+    path = tmp_path / "shared.json"
+    presets = {"Shared": {"width": 1920, "height": 1080}}
+    assert save_library(presets, str(path)) is True
+    assert load_library(str(path)) == presets

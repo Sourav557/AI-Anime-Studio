@@ -5102,8 +5102,19 @@ class TimelineEditorView(QWidget):
             "export_presets": dict(
                 project.settings.get("export_presets", {})),
         }
+        try:
+            from core.editor.presets import load_library
+            shared = load_library()
+        except Exception:
+            shared = {}
+        defaults["export_presets"] = {
+            **shared, **defaults["export_presets"]}
         for data in self.sequence_store.values():
             data.setdefault("settings", dict(defaults))
+            data["settings"]["export_presets"] = {
+                **shared,
+                **dict(data["settings"].get("export_presets", {})),
+            }
         data = self.sequence_store[active].get("timeline")
         if isinstance(data, dict):
             self.timeline = Timeline.from_dict(data)
@@ -5284,14 +5295,27 @@ class TimelineEditorView(QWidget):
     def open_preset_library(self):
         if self.project is None:
             return
+        try:
+            from core.editor.presets import load_library
+            shared = load_library()
+        except Exception:
+            shared = {}
         dialog = ExportPresetLibraryDialog(
-            self.project.settings.get("export_presets", {}), self)
+            {**shared, **self.project.settings.get("export_presets", {})},
+            self)
         if dialog.exec() != QDialog.Accepted:
             return
-        self.project.settings["export_presets"] = dialog.values()
+        values = dialog.values()
+        self.project.settings["export_presets"] = values
         self._store_active_sequence()
+        try:
+            from core.editor.presets import save_library
+            saved = save_library(values)
+        except Exception:
+            saved = False
         self.lbl_status_msg.setText(
-            f"{len(dialog.values())} export preset(s)")
+            f"{len(values)} export preset(s)"
+            + ("" if saved else " (global save unavailable)"))
 
     def open_sequence_settings(self):
         if self.project is None or not self.sequence_store:
@@ -7027,13 +7051,24 @@ class TimelineEditorView(QWidget):
                 os.path.dirname(self.project_path), base + "_export.mp4")
         else:
             default_output = os.path.abspath("out_editor.mp4")
+        try:
+            from core.editor.presets import load_library
+            shared = load_library()
+        except Exception:
+            shared = {}
         dialog = ExportDialog(
             self.project.settings, default_output, self,
-            presets=self.project.settings.get("export_presets", {}))
+            presets={**shared,
+                     **self.project.settings.get("export_presets", {})})
         if dialog.exec() != QDialog.Accepted:
             return
         self.project.settings["export_presets"] = dialog.presets
         self._store_active_sequence()
+        try:
+            from core.editor.presets import save_library
+            save_library(dialog.presets)
+        except Exception:
+            pass
         output = dialog.output_path()
         if not output:
             return

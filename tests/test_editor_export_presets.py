@@ -2,7 +2,8 @@
 from PySide6.QtWidgets import QApplication
 
 from core.editor.presets import (
-    load_library, load_presets, save_library, save_presets,
+    load_library, load_presets, merge_into_library, save_library,
+    save_presets,
 )
 from ui.components.timeline_editor import (
     ExportDialog, ExportPresetLibraryDialog,
@@ -51,6 +52,21 @@ def test_preset_library_roundtrip(tmp_path):
     presets = {"Fast": {"width": 720, "height": 1280}}
     save_presets(str(path), presets)
     assert load_presets(str(path)) == presets
+
+
+def test_merge_library_preserves_other_sessions(tmp_path):
+    path = tmp_path / "shared.json"
+    save_library({
+        "Other": {"width": 1},
+        "Deleted": {"width": 2},
+    }, str(path))
+    merged, saved = merge_into_library(
+        {"Local": {"width": 3}}, {"Deleted"}, path=str(path))
+    assert saved is True
+    assert "Other" in merged
+    assert "Local" in merged
+    assert "Deleted" not in merged
+    assert load_library(str(path)) == merged
 
 
 def test_shared_library_roundtrip(tmp_path):

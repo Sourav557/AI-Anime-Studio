@@ -44,6 +44,18 @@ def save_library(presets: dict, path: str | None = None,
     return False
 
 
+def merge_into_library(presets: dict, deleted=None,
+                       path: str | None = None,
+                       fallback: str | None = None):
+    """Merge local changes into the shared library without dropping others."""
+    merged = load_library(path, fallback)
+    for name in deleted or ():
+        merged.pop(name, None)
+    merged.update(presets)
+    saved = save_library(merged, path, fallback)
+    return merged, saved
+
+
 def load_presets(path: str) -> dict:
     with open(path, encoding="utf-8") as handle:
         data = json.load(handle)

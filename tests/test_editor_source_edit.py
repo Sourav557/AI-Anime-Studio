@@ -7,6 +7,10 @@ from PySide6.QtWidgets import QApplication
 from core.editor.bin_history import (
     append, entries, latest, pop_latest, restore_at,
 )
+from core.editor.settings_history import (
+    append as append_settings, entries as settings_entries,
+    restore_at as restore_settings,
+)
 from core.editor.model import TimelineClip
 from core.project import Project
 from ui.components.timeline_editor import MediaBin, TimelineEditorView
@@ -152,6 +156,20 @@ def test_bin_history_restore_at_point(tmp_path):
     entry = restore_at(str(project), 1)
     assert entry["action"] == "Action 1"
     assert len(entries(str(project))) == 1
+
+
+def test_settings_history_filters_secrets(tmp_path):
+    project = tmp_path / "project.json"
+    append_settings(
+        str(project), "Change",
+        {"width": 320, "api_key": "secret"},
+        {"width": 1920, "api_key": "secret"})
+    entry = settings_entries(str(project))[0]
+    assert "width" in entry["after"]
+    assert "api_key" not in entry["after"]
+    restored = restore_settings(str(project), 0)
+    assert restored["before"]["width"] == 320
+    assert settings_entries(str(project)) == []
 
 
 def test_insert_source_shifts_later_footage():

@@ -50,6 +50,11 @@ from core.editor.bin_history import (
     append as append_bin_history, entries as bin_history_entries,
     pop_latest as pop_bin_history, restore_at as restore_bin_history,
 )
+from core.editor.settings_history import (
+    append as append_settings_history,
+    entries as settings_history_entries,
+    restore_at as restore_settings_history,
+)
 from core.editor.model import Timeline, TimelineClip
 from core.editor.export_queue import (
     clear_queue as clear_export_queue, load_queue as load_export_queue,
@@ -1420,6 +1425,7 @@ class ExportDialog(QDialog):
         self.setWindowTitle("Export video")
         self.resize(460, 390)
         self.presets = dict(presets or {})
+        self.deleted_presets = set()
         self._applying_preset = False
         self.setStyleSheet(
             "QDialog { background:#0d0d14; color:#e8e8f2; }"
@@ -1547,6 +1553,7 @@ class ExportDialog(QDialog):
         if not ok or not name:
             return
         self.presets[name] = self.values()
+        self.deleted_presets.discard(name)
         self._applying_preset = True
         try:
             index = self.preset_combo.findData(name)
@@ -1569,6 +1576,7 @@ class ExportDialog(QDialog):
             QMessageBox.warning(self, "Import presets", str(exc))
             return
         self.presets.update(incoming)
+        self.deleted_presets.difference_update(incoming)
         current = self.preset_combo.currentData()
         self.preset_combo.blockSignals(True)
         self.preset_combo.clear()
@@ -1595,6 +1603,7 @@ class ExportDialog(QDialog):
         if not name or name not in self.presets:
             return
         self.presets.pop(name, None)
+        self.deleted_presets.add(name)
         index = self.preset_combo.findData(name)
         if index >= 0:
             self.preset_combo.removeItem(index)
@@ -1644,6 +1653,7 @@ class ExportPresetLibraryDialog(QDialog):
             "QPushButton { background:#1b1b28; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
         self.presets = copy.deepcopy(presets or {})
+        self.deleted = set()
         layout = QVBoxLayout(self)
         title = QLabel("EXPORT PRESETS")
         title.setObjectName("panelTitle")
@@ -1710,13 +1720,17 @@ class ExportPresetLibraryDialog(QDialog):
         name = name.strip()
         if not ok or not name or name == item.text():
             return
-        self.presets[name] = self.presets.pop(item.text())
+        old = item.text()
+        self.deleted.add(old)
+        self.deleted.discard(name)
+        self.presets[name] = self.presets.pop(old)
         self._refresh()
 
     def _delete(self):
         item = self.list.currentItem()
         if item is None:
             return
+        self.deleted.add(item.text())
         self.presets.pop(item.text(), None)
         self._refresh()
 
@@ -1727,7 +1741,9 @@ class ExportPresetLibraryDialog(QDialog):
             return
         try:
             from core.editor.presets import load_presets
-            self.presets.update(load_presets(path))
+            incoming = load_presets(path)
+            self.presets.update(incoming)
+            self.deleted.difference_update(incoming)
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             QMessageBox.warning(self, "Import presets", str(exc))
             return
@@ -1746,6 +1762,9 @@ class ExportPresetLibraryDialog(QDialog):
 
     def values(self):
         return self.presets
+
+    def deleted_values(self):
+        return set(self.deleted)
 
 
 class BatchExportDialog(QDialog):
@@ -1829,6 +1848,65 @@ class BatchExportDialog(QDialog):
             jobs.append((os.path.join(folder, f"export_{suffix}.mp4"),
                          settings))
         return jobs
+
+
+class SettingsHistoryDialog(QDialog):
+    """Browse persisted project-setting snapshots."""
+
+    def __init__(self, entries, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Project Settings History")
+        self.resize(560, 440)
+        self.entries = list(entries)
+        self.selected_index = -1
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QListWidget { background:#101018; color:#d8d8e6;"
+            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
+            "QListWidget::item { padding:6px; }"
+            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("PROJECT SETTINGS HISTORY")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+        self.list = QListWidget()
+        self.list.currentRowChanged.connect(self._details)
+        layout.addWidget(self.list, 1)
+        self.detail = QLabel("")
+        self.detail.setWordWrap(True)
+        self.detail.setStyleSheet("color:#8d8da6; font-size:11px;")
+        layout.addWidget(self.detail)
+        row = QHBoxLayout()
+        restore = QPushButton("Restore Selected")
+        restore.clicked.connect(self._restore)
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        row.addStretch()
+        row.addWidget(restore)
+        row.addWidget(close)
+        layout.addLayout(row)
+        for entry in self.entries:
+            self.list.addItem(
+                f"{entry.get('time', '')}  {entry.get('action', '')}")
+        if self.entries:
+            self.list.setCurrentRow(0)
+
+    def _details(self, index):
+        if index < 0 or index >= len(self.entries):
+            self.detail.setText("")
+            return
+        before = self.entries[index].get("before", {})
+        self.detail.setText(f"{len(before)} non-secret settings stored")
+
+    def _restore(self):
+        index = self.list.currentRow()
+        if index < 0:
+            return
+        self.selected_index = index
+        self.accept()
 
 
 class BinHistoryDialog(QDialog):
@@ -4382,6 +4460,8 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Bin History...", self.open_bin_history)
         more_menu.addAction(
+            "Project Settings History...", self.open_settings_history)
+        more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
@@ -5367,6 +5447,7 @@ class TimelineEditorView(QWidget):
     def open_preset_library(self):
         if self.project is None:
             return
+        before_settings = copy.deepcopy(self.project.settings)
         try:
             from core.editor.presets import load_library
             shared = load_library(fallback=self._preset_fallback_path())
@@ -5378,20 +5459,25 @@ class TimelineEditorView(QWidget):
         if dialog.exec() != QDialog.Accepted:
             return
         values = dialog.values()
-        self.project.settings["export_presets"] = values
-        self._store_active_sequence()
         try:
-            from core.editor.presets import save_library
-            saved = save_library(values, fallback=self._preset_fallback_path())
+            from core.editor.presets import merge_into_library
+            merged, saved = merge_into_library(
+                values, dialog.deleted_values(),
+                fallback=self._preset_fallback_path())
         except Exception:
-            saved = False
+            merged, saved = values, False
+        self.project.settings["export_presets"] = merged
+        self._store_active_sequence()
+        self.record_settings_history(
+            "Export presets", before_settings)
         self.lbl_status_msg.setText(
-            f"{len(values)} export preset(s)"
+            f"{len(merged)} export preset(s)"
             + ("" if saved else " (global save unavailable)"))
 
     def open_sequence_settings(self):
         if self.project is None or not self.sequence_store:
             return
+        before_settings = copy.deepcopy(self.project.settings)
         current = self.sequence_store[self.active_sequence_id]
         dialog = SequenceSettingsDialog(
             current.get("name", "Sequence"),
@@ -5409,6 +5495,8 @@ class TimelineEditorView(QWidget):
         }
         self._apply_sequence_output(current["settings"])
         self._store_active_sequence()
+        self.record_settings_history(
+            "Sequence settings", before_settings)
         self._refresh_sequence_tabs()
         self._touch()
         self.canvas.update()
@@ -5640,6 +5728,42 @@ class TimelineEditorView(QWidget):
                     self.project_path, label, before, after)
             except OSError:
                 pass
+
+    def record_settings_history(self, action, before):
+        if not self.project_path or self.project is None:
+            return
+        if before == self.project.settings:
+            return
+        try:
+            append_settings_history(
+                self.project_path, action, before,
+                copy.deepcopy(self.project.settings))
+        except OSError:
+            pass
+
+    def open_settings_history(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Settings history", "Save the project first.")
+            return
+        entries = settings_history_entries(self.project_path)
+        if not entries:
+            QMessageBox.information(
+                self, "Settings history", "No persisted setting changes.")
+            return
+        dialog = SettingsHistoryDialog(entries, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        entry = restore_settings_history(
+            self.project_path, dialog.selected_index)
+        if entry is None:
+            return
+        self.project.settings.update(entry.get("before", {}))
+        self._apply_sequence_output(self.project.settings)
+        self._after_bin_settings()
+        self._store_active_sequence()
+        self.lbl_status_msg.setText(
+            f"Restored settings before: {entry.get('action', 'change')}")
 
     def _apply_bin_snapshot(self, before):
         self.project.settings["media_bins"] = dict(
@@ -7189,6 +7313,7 @@ class TimelineEditorView(QWidget):
                 os.path.dirname(self.project_path), base + "_export.mp4")
         else:
             default_output = os.path.abspath("out_editor.mp4")
+        before_settings = copy.deepcopy(self.project.settings)
         try:
             from core.editor.presets import load_library
             shared = load_library(fallback=self._preset_fallback_path())
@@ -7200,13 +7325,17 @@ class TimelineEditorView(QWidget):
                      **self.project.settings.get("export_presets", {})})
         if dialog.exec() != QDialog.Accepted:
             return
-        self.project.settings["export_presets"] = dialog.presets
-        self._store_active_sequence()
         try:
-            from core.editor.presets import save_library
-            save_library(dialog.presets, fallback=self._preset_fallback_path())
+            from core.editor.presets import merge_into_library
+            merged, _saved = merge_into_library(
+                dialog.presets, dialog.deleted_presets,
+                fallback=self._preset_fallback_path())
+            self.project.settings["export_presets"] = merged
         except Exception:
-            pass
+            self.project.settings["export_presets"] = dialog.presets
+        self._store_active_sequence()
+        self.record_settings_history(
+            "Export presets", before_settings)
         output = dialog.output_path()
         if not output:
             return

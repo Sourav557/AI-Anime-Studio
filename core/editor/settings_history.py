@@ -72,6 +72,41 @@ def entries(project_path: str) -> list:
     return _read(project_path)
 
 
+def export_entries(path: str, items: list) -> str:
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "entries": items}, handle, indent=2)
+    return path
+
+
+def import_entries(path: str) -> list:
+    with open(path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    items = data.get("entries", []) if isinstance(data, dict) else data
+    if not isinstance(items, list):
+        raise ValueError("Settings history file must contain a list.")
+    valid = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        before = item.get("before")
+        after = item.get("after")
+        if isinstance(before, dict) and isinstance(after, dict):
+            valid.append({
+                "time": str(item.get("time", "")),
+                "action": str(item.get("action", "Imported")),
+                "before": _safe(before),
+                "after": _safe(after),
+            })
+    return valid
+
+
+def append_entries(project_path: str, items: list) -> int:
+    current = _read(project_path)
+    current.extend(items)
+    _write(project_path, current)
+    return len(items)
+
+
 def restore_at(project_path: str, index: int):
     items = _read(project_path)
     if index < 0 or index >= len(items):

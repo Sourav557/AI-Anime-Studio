@@ -5,8 +5,9 @@ from core.editor.presets import (
     load_library, load_presets, merge_into_library, save_library,
     save_presets, sync_path,
 )
+from core.project import Project
 from ui.components.timeline_editor import (
-    ExportDialog, ExportPresetLibraryDialog,
+    ExportDialog, ExportPresetLibraryDialog, TimelineEditorView,
 )
 
 
@@ -67,6 +68,21 @@ def test_merge_library_preserves_other_sessions(tmp_path):
     assert "Local" in merged
     assert "Deleted" not in merged
     assert load_library(str(path)) == merged
+
+
+def test_sync_watcher_loads_shared_presets(tmp_path):
+    app = QApplication.instance() or QApplication([])
+    project_path = tmp_path / "project.json"
+    view = TimelineEditorView(
+        Project(settings={"preset_sync_dir": str(tmp_path)}),
+        str(project_path))
+    save_presets(sync_path(str(tmp_path)),
+                 {"Remote": {"width": 720}})
+    view._poll_preset_sync()
+    assert view.project.settings["export_presets"]["Remote"]["width"] == 720
+    view.shutdown()
+    view.close()
+    app.processEvents()
 
 
 def test_sync_folder_roundtrip(tmp_path):

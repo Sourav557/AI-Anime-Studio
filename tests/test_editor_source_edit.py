@@ -8,7 +8,9 @@ from core.editor.bin_history import (
     append, entries, latest, pop_latest, restore_at,
 )
 from core.editor.settings_history import (
-    append as append_settings, entries as settings_entries,
+    append as append_settings, append_entries as append_settings_entries,
+    entries as settings_entries, export_entries as export_settings_entries,
+    import_entries as import_settings_entries,
     restore_at as restore_settings,
 )
 from core.editor.model import TimelineClip
@@ -170,6 +172,18 @@ def test_settings_history_filters_secrets(tmp_path):
     restored = restore_settings(str(project), 0)
     assert restored["before"]["width"] == 320
     assert settings_entries(str(project)) == []
+
+
+def test_settings_history_export_import(tmp_path):
+    project = tmp_path / "project.json"
+    archive = tmp_path / "history.json"
+    append_settings(
+        str(project), "Change", {"width": 10}, {"width": 20})
+    export_settings_entries(archive, settings_entries(str(project)))
+    imported = import_settings_entries(str(archive))
+    assert imported[0]["after"]["width"] == 20
+    assert append_settings_entries(str(project), imported) == 1
+    assert len(settings_entries(str(project))) == 2
 
 
 def test_insert_source_shifts_later_footage():

@@ -52,7 +52,10 @@ from core.editor.bin_history import (
 )
 from core.editor.settings_history import (
     append as append_settings_history,
+    append_entries as append_settings_entries,
     entries as settings_history_entries,
+    export_entries as export_settings_entries,
+    import_entries as import_settings_entries,
     restore_at as restore_settings_history,
 )
 from core.editor.model import Timeline, TimelineClip
@@ -3550,6 +3553,9 @@ class TimelineEditorView(QWidget):
         self._peak_cache = {}
         self._meter_values = {}
         self._preview_timeline_cache = None
+        self._preset_sync_mtime = None
+        self._preset_sync_timer = QTimer(self)
+        self._preset_sync_timer.timeout.connect(self._poll_preset_sync)
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -4474,6 +4480,10 @@ class TimelineEditorView(QWidget):
         more_menu.addAction(
             "Project Settings History...", self.open_settings_history)
         more_menu.addAction(
+            "Export Settings History...", self.export_settings_history)
+        more_menu.addAction(
+            "Import Settings History...", self.import_settings_history)
+        more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
@@ -4588,6 +4598,7 @@ class TimelineEditorView(QWidget):
         self.timeline = Timeline.from_project(project)
         self._preview_timeline_cache = None
         self._initialize_sequences(project)
+        self._start_preset_sync_watch()
         self._preview_dirty = True
         if self._preview_video and os.path.exists(self._preview_video):
             try:
@@ -5488,6 +5499,7 @@ class TimelineEditorView(QWidget):
         self._store_active_sequence()
         self.record_settings_history(
             "Export presets", before_settings)
+        self._start_preset_sync_watch()
         self.lbl_status_msg.setText(
             f"{len(merged)} export preset(s)"
             + ("" if saved else " (global save unavailable)"))
@@ -5650,6 +5662,42 @@ class TimelineEditorView(QWidget):
         self._load_timeline_thumbnails()
         self.refresh_preview()
 
+    def _start_preset_sync_watch(self):
+        sync_dir = self.project.settings.get("preset_sync_dir", "")
+        if not sync_dir:
+            self._preset_sync_timer.stop()
+            return
+        self._preset_sync_mtime = None
+        self._preset_sync_timer.start(5000)
+
+    def _poll_preset_sync(self):
+        sync_dir = self.project.settings.get("preset_sync_dir", "")
+        if not sync_dir:
+            self._preset_sync_timer.stop()
+            return
+        from core.editor.presets import load_library, sync_path
+        path = sync_path(sync_dir)
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            return
+        if mtime == self._preset_sync_mtime:
+            return
+        self._preset_sync_mtime = mtime
+        shared = load_library(extra=path)
+        if not shared:
+            return
+        before = copy.deepcopy(self.project.settings)
+        current = dict(self.project.settings.get("export_presets", {}))
+        merged = {**current, **shared}
+        if merged == current:
+            return
+        self.project.settings["export_presets"] = merged
+        self._store_active_sequence()
+        self.record_settings_history("Synced presets", before)
+        self.lbl_status_msg.setText(
+            f"Preset sync: {len(shared)} shared preset(s)")
+
     def _preset_fallback_path(self):
         if self.project_path:
             return os.path.join(
@@ -5782,6 +5830,49 @@ class TimelineEditorView(QWidget):
         self._store_active_sequence()
         self.lbl_status_msg.setText(
             f"Restored settings before: {entry.get('action', 'change')}")
+
+    def export_settings_history(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Settings history", "Save the project first.")
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export settings history",
+            "settings_history.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            export_settings_entries(
+                path, settings_history_entries(self.project_path))
+        except OSError as exc:
+            QMessageBox.warning(self, "Export settings history", str(exc))
+            return
+        self.lbl_status_msg.setText("Settings history exported")
+
+    def import_settings_history(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Settings history", "Save the project first.")
+            return
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import settings history", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            items = import_settings_entries(path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Import settings history", str(exc))
+            return
+        if not items:
+            QMessageBox.information(
+                self, "Import settings history", "No valid entries.")
+            return
+        try:
+            count = append_settings_entries(self.project_path, items)
+        except OSError as exc:
+            QMessageBox.warning(self, "Import settings history", str(exc))
+            return
+        self.lbl_status_msg.setText(f"Imported {count} settings snapshot(s)")
 
     def _apply_bin_snapshot(self, before):
         self.project.settings["media_bins"] = dict(
@@ -7354,6 +7445,7 @@ class TimelineEditorView(QWidget):
         self._store_active_sequence()
         self.record_settings_history(
             "Export presets", before_settings)
+        self._start_preset_sync_watch()
         output = dialog.output_path()
         if not output:
             return
@@ -8055,6 +8147,8 @@ class TimelineEditorView(QWidget):
         if getattr(self, "_shutdown_done", False):
             return
         self._shutdown_done = True
+        if hasattr(self, "_preset_sync_timer"):
+            self._preset_sync_timer.stop()
         self._stop_stream()
         if hasattr(self, "_scope_timer"):
             self._scope_timer.stop()

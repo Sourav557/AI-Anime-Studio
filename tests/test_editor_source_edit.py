@@ -1,6 +1,7 @@
 """Source monitor insert/overwrite editing tests."""
 import os
 
+from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
 from core.editor.model import TimelineClip
@@ -29,6 +30,20 @@ def test_source_mark_in_out_controls_duration():
         if clip.source_path.endswith("main_workspace.png"))
     assert source.in_point == 1.0
     assert source.duration == 2.0
+    view.close()
+    app.processEvents()
+
+
+def test_paused_frame_composites_caption():
+    app, view = _view()
+    view.timeline.add(TimelineClip(
+        "", start=0.5, duration=2.0, track=3, media_type="caption",
+        role="caption", text="Visible caption"))
+    view.canvas.set_timeline(view.timeline)
+    image = QImage(320, 568, QImage.Format_RGB888)
+    image.fill(QColor("#ffffff"))
+    out = view._compose_stream_frame(image, 1.0, view.timeline)
+    assert out.pixelColor(out.width() // 2, out.height() - 6).value() < 250
     view.close()
     app.processEvents()
 

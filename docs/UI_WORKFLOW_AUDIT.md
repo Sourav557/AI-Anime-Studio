@@ -63,6 +63,8 @@ Nested clips show live child frames, child audio preview, and merged child overl
 Paused Program Monitor frames composite overlays and captions
 Sequence-local export presets with a dedicated manager, JSON import/export and shared library merge
 Undoable bin assignment and bin tree changes
+Persisted bin-operation history with Restore Last Bin State
+Shared preset library with project-local fallback
 ```
 
 Source Monitor:
@@ -124,6 +126,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ```text
 Clip roles and color labels
 Cross-device preset synchronization
+Bin history browser (restore is last-operation only)
 ```
 
 ### P1 — Depth

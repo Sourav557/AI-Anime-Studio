@@ -1,4 +1,4 @@
-﻿"""Interactive native timeline for the Assemble workspace."""
+"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -45,6 +45,9 @@ from core.editor.commands import (
     AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
     ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SplitClip,
     UndoStack,
+)
+from core.editor.bin_history import (
+    append as append_bin_history, pop_latest as pop_bin_history,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.export_queue import (
@@ -4311,6 +4314,8 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
+        more_menu.addAction(
+            "Restore Last Bin State", self.restore_last_bin_state)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
@@ -5556,11 +5561,39 @@ class TimelineEditorView(QWidget):
             self.project.settings.get("media_bins", {}))
 
     def _commit_bin_settings(self, before, label):
+        after = copy.deepcopy(self.project.settings)
         self.undo_stack.do(
             ProjectSettingsCommand(
-                self.project, before, copy.deepcopy(self.project.settings),
-                label, self._after_bin_settings),
+                self.project, before, after, label,
+                self._after_bin_settings),
             self.timeline)
+        if self.project_path:
+            try:
+                append_bin_history(
+                    self.project_path, label, before, after)
+            except OSError:
+                pass
+
+    def restore_last_bin_state(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Bin history", "Save the project first.")
+            return
+        entry = pop_bin_history(self.project_path)
+        if not entry:
+            QMessageBox.information(
+                self, "Bin history", "No persisted bin operation.")
+            return
+        before = entry.get("before", {})
+        self.project.settings["media_bins"] = dict(
+            before.get("media_bins", {}))
+        self.project.settings["media_bins_order"] = list(
+            before.get("media_bins_order", []))
+        self.undo_stack = UndoStack()
+        self._after_bin_settings()
+        self._store_active_sequence()
+        self.lbl_status_msg.setText(
+            f"Restored bin state before: {entry.get('action', 'change')}")
 
     def add_bin_path(self, path):
         path = "/".join(part for part in path.split("/") if part)

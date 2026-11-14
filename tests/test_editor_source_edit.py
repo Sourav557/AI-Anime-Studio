@@ -4,6 +4,7 @@ import os
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
+from core.editor.bin_history import append, latest, pop_latest
 from core.editor.model import TimelineClip
 from core.project import Project
 from ui.components.timeline_editor import MediaBin, TimelineEditorView
@@ -122,6 +123,20 @@ def test_bin_assignment_is_undoable():
     assert view.project.settings["media_bins"][image] == "Selects"
     view.close()
     app.processEvents()
+
+
+def test_bin_history_roundtrip(tmp_path):
+    project = tmp_path / "project.json"
+    before = {"media_bins": {}, "media_bins_order": []}
+    after = {"media_bins": {"clip": "Selects"},
+             "media_bins_order": ["Selects"]}
+    append(str(project), "Assign media bin", before, after)
+    entry = latest(str(project))
+    assert entry["action"] == "Assign media bin"
+    assert entry["after"]["media_bins_order"] == ["Selects"]
+    popped = pop_latest(str(project))
+    assert popped["action"] == "Assign media bin"
+    assert latest(str(project)) is None
 
 
 def test_insert_source_shifts_later_footage():

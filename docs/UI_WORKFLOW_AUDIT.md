@@ -61,7 +61,8 @@ Hierarchical bins with rename, move, delete and child-bin creation
 Drag media onto the hierarchical bin tree to assign it
 Nested clips show live child frames, child audio preview, and merged child overlays/captions
 Paused Program Monitor frames composite overlays and captions
-Sequence-local export presets with save/delete/apply and JSON import/export
+Sequence-local export presets with a dedicated manager and JSON import/export
+Undoable bin assignment and bin tree changes
 ```
 
 Source Monitor:
@@ -122,7 +123,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 
 ```text
 Clip roles and color labels
-A shared global preset library beyond JSON files
+A synchronized global preset library
 ```
 
 ### P1 — Depth

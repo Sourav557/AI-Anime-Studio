@@ -109,6 +109,21 @@ def test_bin_rename_and_delete_moves_media():
     app.processEvents()
 
 
+def test_bin_assignment_is_undoable():
+    app, view = _view()
+    view.project.settings["media_bins_order"] = ["Selects"]
+    view.refresh_bin_combo()
+    image = os.path.abspath("docs/screenshots/main_workspace.png")
+    view.assign_media_bin(image, "Selects")
+    assert view.project.settings["media_bins"][image] == "Selects"
+    view.undo()
+    assert image not in view.project.settings.get("media_bins", {})
+    view.redo()
+    assert view.project.settings["media_bins"][image] == "Selects"
+    view.close()
+    app.processEvents()
+
+
 def test_insert_source_shifts_later_footage():
     app, view = _view()
     view.canvas.playhead = 2.0

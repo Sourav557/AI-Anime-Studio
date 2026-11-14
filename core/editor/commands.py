@@ -1,8 +1,9 @@
 """Undoable commands for the native Assemble timeline."""
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 from core.editor.model import Timeline, TimelineClip
 
@@ -191,6 +192,29 @@ class ReplaceTimelineState(Command):
 
     def undo(self, timeline):
         self._apply(timeline, self.before_clips, self.before_state)
+
+
+@dataclass
+class ProjectSettingsCommand(Command):
+    """Undoable snapshot of project settings such as media bins."""
+
+    project: object
+    before: dict
+    after: dict
+    label: str = "Project settings"
+    on_change: Optional[Callable] = None
+
+    def execute(self, timeline):
+        self.project.settings.clear()
+        self.project.settings.update(copy.deepcopy(self.after))
+        if self.on_change:
+            self.on_change()
+
+    def undo(self, timeline):
+        self.project.settings.clear()
+        self.project.settings.update(copy.deepcopy(self.before))
+        if self.on_change:
+            self.on_change()
 
 
 class UndoStack:

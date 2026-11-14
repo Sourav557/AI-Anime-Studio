@@ -2,7 +2,9 @@
 from PySide6.QtWidgets import QApplication
 
 from core.editor.presets import load_presets, save_presets
-from ui.components.timeline_editor import ExportDialog
+from ui.components.timeline_editor import (
+    ExportDialog, ExportPresetLibraryDialog,
+)
 
 
 def test_named_export_preset_applies_values():
@@ -25,6 +27,19 @@ def test_named_export_preset_applies_values():
     assert values["fps"] == 24
     assert values["quality_preset"] == "Draft"
     assert values["encoder"] == "h264_nvenc"
+    dialog.close()
+    app.processEvents()
+
+
+def test_preset_library_dialog_delete():
+    app = QApplication.instance() or QApplication([])
+    dialog = ExportPresetLibraryDialog({
+        "Fast": {"width": 720, "height": 1280, "fps": 24},
+        "Slow": {"width": 1080, "height": 1920, "fps": 30},
+    })
+    dialog.list.setCurrentRow(0)
+    dialog._delete()
+    assert len(dialog.values()) == 1
     dialog.close()
     app.processEvents()
 

@@ -42,8 +42,9 @@ from PySide6.QtWidgets import (
 )
 
 from core.editor.commands import (
-    AddClip, DeleteClip, DuplicateClip, ReplaceTimeline,
-    ReplaceTimelineState, RippleDeleteClip, SplitClip, UndoStack,
+    AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
+    ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SplitClip,
+    UndoStack,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.export_queue import (
@@ -1620,6 +1621,127 @@ class ExportDialog(QDialog):
             "encoder": self.encoder.currentData(),
             "normalize_loudness": self.normalize.isChecked(),
         }
+
+
+class ExportPresetLibraryDialog(QDialog):
+    """Manage named export presets for the active sequence."""
+
+    def __init__(self, presets, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Export Preset Library")
+        self.resize(560, 430)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QListWidget { background:#101018; color:#d8d8e6;"
+            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
+            "QListWidget::item { padding:6px; }"
+            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+        self.presets = copy.deepcopy(presets or {})
+        layout = QVBoxLayout(self)
+        title = QLabel("EXPORT PRESETS")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+        self.list = QListWidget()
+        self.list.currentTextChanged.connect(self._show_details)
+        layout.addWidget(self.list, 1)
+        self.details = QLabel("")
+        self.details.setWordWrap(True)
+        self.details.setStyleSheet("color:#8d8da6; font-size:11px;")
+        layout.addWidget(self.details)
+        row = QHBoxLayout()
+        rename = QPushButton("Rename...")
+        rename.clicked.connect(self._rename)
+        remove = QPushButton("Delete")
+        remove.clicked.connect(self._delete)
+        import_btn = QPushButton("Import JSON...")
+        import_btn.clicked.connect(self._import)
+        export_btn = QPushButton("Export JSON...")
+        export_btn.clicked.connect(self._export)
+        row.addWidget(rename)
+        row.addWidget(remove)
+        row.addWidget(import_btn)
+        row.addWidget(export_btn)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._refresh()
+
+    def _refresh(self):
+        current = self.list.currentItem().text() if self.list.currentItem() else ""
+        self.list.clear()
+        self.list.addItems(sorted(self.presets))
+        for index in range(self.list.count()):
+            if self.list.item(index).text() == current:
+                self.list.setCurrentRow(index)
+                break
+        if self.list.count() and self.list.currentRow() < 0:
+            self.list.setCurrentRow(0)
+        current = self.list.currentItem()
+        self._show_details(current.text() if current else "")
+
+    def _show_details(self, name):
+        if name not in self.presets:
+            self.details.setText("")
+            return
+        values = self.presets[name]
+        self.details.setText(
+            f"{values.get('width', '?')} x {values.get('height', '?')} | "
+            f"{values.get('fps', '?')} fps | "
+            f"{values.get('quality_preset', '?')} | "
+            f"{values.get('encoder', '?')}")
+
+    def _rename(self):
+        item = self.list.currentItem()
+        if item is None:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Rename preset", "Name:", text=item.text())
+        name = name.strip()
+        if not ok or not name or name == item.text():
+            return
+        self.presets[name] = self.presets.pop(item.text())
+        self._refresh()
+
+    def _delete(self):
+        item = self.list.currentItem()
+        if item is None:
+            return
+        self.presets.pop(item.text(), None)
+        self._refresh()
+
+    def _import(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import presets", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            from core.editor.presets import load_presets
+            self.presets.update(load_presets(path))
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Import presets", str(exc))
+            return
+        self._refresh()
+
+    def _export(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export presets", "export_presets.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            from core.editor.presets import save_presets
+            save_presets(path, self.presets)
+        except OSError as exc:
+            QMessageBox.warning(self, "Export presets", str(exc))
+
+    def values(self):
+        return self.presets
 
 
 class BatchExportDialog(QDialog):
@@ -4186,6 +4308,7 @@ class TimelineEditorView(QWidget):
             ("Restore Autosave", self.restore_autosave),
         ):
             more_menu.addAction(text, slot)
+        more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
@@ -5158,6 +5281,18 @@ class TimelineEditorView(QWidget):
         self.selected_id = clip.id
         self.lbl_status_msg.setText(f"Nested sequence: {name}")
 
+    def open_preset_library(self):
+        if self.project is None:
+            return
+        dialog = ExportPresetLibraryDialog(
+            self.project.settings.get("export_presets", {}), self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.project.settings["export_presets"] = dialog.values()
+        self._store_active_sequence()
+        self.lbl_status_msg.setText(
+            f"{len(dialog.values())} export preset(s)")
+
     def open_sequence_settings(self):
         if self.project is None or not self.sequence_store:
             return
@@ -5383,19 +5518,33 @@ class TimelineEditorView(QWidget):
         if answer == QMessageBox.Yes:
             self.delete_bin_path(path)
 
+    def _after_bin_settings(self):
+        self.refresh_bin_combo()
+        self.media_bin.set_bins(
+            self.project.settings.get("media_bins", {}))
+
+    def _commit_bin_settings(self, before, label):
+        self.undo_stack.do(
+            ProjectSettingsCommand(
+                self.project, before, copy.deepcopy(self.project.settings),
+                label, self._after_bin_settings),
+            self.timeline)
+
     def add_bin_path(self, path):
         path = "/".join(part for part in path.split("/") if part)
         if not path:
             return
+        before = copy.deepcopy(self.project.settings)
         order = self._bin_names()
         if path not in order:
             order.append(path)
         self.project.settings["media_bins_order"] = order
-        self.refresh_bin_combo()
+        self._commit_bin_settings(before, "Add media bin")
 
     def rename_bin_path(self, old, new):
         if not old or not new or old == new:
             return
+        before = copy.deepcopy(self.project.settings)
         order = []
         for name in self._bin_names():
             if name == old or name.startswith(old + "/"):
@@ -5408,11 +5557,12 @@ class TimelineEditorView(QWidget):
                 mapping[path] = new + value[len(old):]
         self.project.settings["media_bins_order"] = order
         self.project.settings["media_bins"] = mapping
-        self.refresh_bin_combo()
+        self._commit_bin_settings(before, "Rename media bin")
 
     def delete_bin_path(self, path):
         if not path:
             return
+        before = copy.deepcopy(self.project.settings)
         parent = path.rsplit("/", 1)[0] if "/" in path else ""
         order = [name for name in self._bin_names()
                  if name != path and not name.startswith(path + "/")]
@@ -5425,7 +5575,7 @@ class TimelineEditorView(QWidget):
                     mapping.pop(media_path, None)
         self.project.settings["media_bins_order"] = order
         self.project.settings["media_bins"] = mapping
-        self.refresh_bin_combo()
+        self._commit_bin_settings(before, "Delete media bin")
 
     def move_bin(self, path, destination):
         if path == destination or destination.startswith(path + "/"):
@@ -5441,11 +5591,7 @@ class TimelineEditorView(QWidget):
         name = name.strip()
         if not ok or not name:
             return ""
-        order = self._bin_names()
-        if name not in order:
-            order.append(name)
-        self.project.settings["media_bins_order"] = order
-        self.refresh_bin_combo()
+        self.add_bin_path(name)
         self.lbl_status_msg.setText(f"Created media bin: {name}")
         return name
 
@@ -5457,14 +5603,14 @@ class TimelineEditorView(QWidget):
     def assign_media_bin(self, path, name):
         if self.project is None or not path:
             return
+        before = copy.deepcopy(self.project.settings)
         mapping = dict(self.project.settings.get("media_bins", {}))
         if name:
             mapping[os.path.abspath(path)] = name
         else:
             mapping.pop(os.path.abspath(path), None)
         self.project.settings["media_bins"] = mapping
-        self.media_bin.set_bins(mapping)
-        self.refresh_bin_combo()
+        self._commit_bin_settings(before, "Assign media bin")
 
     def media_bin_menu(self, position):
         item = self.media_bin.itemAt(position)

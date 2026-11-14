@@ -123,6 +123,15 @@ def test_theme_and_activity_actions(editor):
     assert not editor.activity_panel.isVisible()
 
 
+def test_editor_can_start_without_a_project(qapp):
+    from ui.components.timeline_editor import TimelineEditorView
+    view = TimelineEditorView(theme="dark")
+    assert view.project is not None
+    assert len(view.mixer_rows) == 3
+    view.close()
+    qapp.processEvents()
+
+
 def test_workspaces_and_focus_monitor(editor):
     editor.handle_menu_action("view.assemble")
     view = editor.page_timeline

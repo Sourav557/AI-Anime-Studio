@@ -47,7 +47,8 @@ from core.editor.commands import (
     UndoStack,
 )
 from core.editor.bin_history import (
-    append as append_bin_history, pop_latest as pop_bin_history,
+    append as append_bin_history, entries as bin_history_entries,
+    pop_latest as pop_bin_history, restore_at as restore_bin_history,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.editor.export_queue import (
@@ -1830,6 +1831,68 @@ class BatchExportDialog(QDialog):
         return jobs
 
 
+class BinHistoryDialog(QDialog):
+    """Browse persisted media-bin operations and restore one."""
+
+    def __init__(self, entries, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Bin History")
+        self.resize(520, 420)
+        self.entries = list(entries)
+        self.selected_index = -1
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QListWidget { background:#101018; color:#d8d8e6;"
+            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
+            "QListWidget::item { padding:6px; }"
+            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("BIN OPERATION HISTORY")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+        self.list = QListWidget()
+        self.list.currentRowChanged.connect(self._details)
+        layout.addWidget(self.list, 1)
+        self.detail = QLabel("")
+        self.detail.setWordWrap(True)
+        self.detail.setStyleSheet("color:#8d8da6; font-size:11px;")
+        layout.addWidget(self.detail)
+        row = QHBoxLayout()
+        restore = QPushButton("Restore Selected")
+        restore.setObjectName("assemblePrimary")
+        restore.clicked.connect(self._restore)
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        row.addStretch()
+        row.addWidget(restore)
+        row.addWidget(close)
+        layout.addLayout(row)
+        for entry in self.entries:
+            self.list.addItem(
+                f"{entry.get('time', '')}  {entry.get('action', '')}")
+        if self.entries:
+            self.list.setCurrentRow(0)
+
+    def _details(self, index):
+        if index < 0 or index >= len(self.entries):
+            self.detail.setText("")
+            return
+        before = self.entries[index].get("before", {})
+        self.detail.setText(
+            f"Bins before: {len(before.get('media_bins_order', []))} | "
+            f"Assignments: {len(before.get('media_bins', {}))}")
+
+    def _restore(self):
+        index = self.list.currentRow()
+        if index < 0:
+            return
+        self.selected_index = index
+        self.accept()
+
+
 class PresetLibraryDialog(QDialog):
     """Visual cards for effect and transition presets."""
 
@@ -3369,6 +3432,9 @@ class TimelineEditorView(QWidget):
 
     def __init__(self, project=None, project_path=None, theme="dark", parent=None):
         super().__init__(parent)
+        if project is None:
+            from core.project import Project
+            project = Project(name="Untitled")
         self.project = project
         self.project_path = project_path
         self.theme_name = theme
@@ -4314,6 +4380,7 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
+        more_menu.addAction("Bin History...", self.open_bin_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
@@ -5573,6 +5640,36 @@ class TimelineEditorView(QWidget):
                     self.project_path, label, before, after)
             except OSError:
                 pass
+
+    def _apply_bin_snapshot(self, before):
+        self.project.settings["media_bins"] = dict(
+            before.get("media_bins", {}))
+        self.project.settings["media_bins_order"] = list(
+            before.get("media_bins_order", []))
+        self.undo_stack = UndoStack()
+        self._after_bin_settings()
+        self._store_active_sequence()
+
+    def open_bin_history(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Bin history", "Save the project first.")
+            return
+        entries = bin_history_entries(self.project_path)
+        if not entries:
+            QMessageBox.information(
+                self, "Bin history", "No persisted bin operations.")
+            return
+        dialog = BinHistoryDialog(entries, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        entry = restore_bin_history(
+            self.project_path, dialog.selected_index)
+        if entry is None:
+            return
+        self._apply_bin_snapshot(entry.get("before", {}))
+        self.lbl_status_msg.setText(
+            f"Restored {entry.get('action', 'bin change')}")
 
     def restore_last_bin_state(self):
         if not self.project_path:

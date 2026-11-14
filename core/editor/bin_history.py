@@ -55,9 +55,22 @@ def append(project_path: str, action: str, before: dict,
     _write(project_path, entries)
 
 
+def entries(project_path: str) -> list:
+    return _read(project_path)
+
+
 def latest(project_path: str):
     entries = _read(project_path)
     return entries[-1] if entries else None
+
+
+def restore_at(project_path: str, index: int):
+    entries = _read(project_path)
+    if index < 0 or index >= len(entries):
+        return None
+    entry = entries[index]
+    _write(project_path, entries[:index])
+    return entry
 
 
 def pop_latest(project_path: str):

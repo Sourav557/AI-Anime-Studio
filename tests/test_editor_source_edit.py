@@ -4,7 +4,9 @@ import os
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 
-from core.editor.bin_history import append, latest, pop_latest
+from core.editor.bin_history import (
+    append, entries, latest, pop_latest, restore_at,
+)
 from core.editor.model import TimelineClip
 from core.project import Project
 from ui.components.timeline_editor import MediaBin, TimelineEditorView
@@ -137,6 +139,19 @@ def test_bin_history_roundtrip(tmp_path):
     popped = pop_latest(str(project))
     assert popped["action"] == "Assign media bin"
     assert latest(str(project)) is None
+
+
+def test_bin_history_restore_at_point(tmp_path):
+    project = tmp_path / "project.json"
+    for index in range(3):
+        append(
+            str(project), f"Action {index}",
+            {"media_bins": {}, "media_bins_order": []},
+            {"media_bins": {}, "media_bins_order": [str(index)]})
+    assert len(entries(str(project))) == 3
+    entry = restore_at(str(project), 1)
+    assert entry["action"] == "Action 1"
+    assert len(entries(str(project))) == 1
 
 
 def test_insert_source_shifts_later_footage():

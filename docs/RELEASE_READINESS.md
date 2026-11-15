@@ -17,8 +17,9 @@ Soak report:             dist/release/soak_report.json
 Latest soak measurements:
 
 ```text
-Timeline roundtrip:      0.137 s for 1,400 clips / 60 min
-25 HD frame extracts:    2.90 s
+Timeline roundtrip:      0.139 s for 1,400 clips / 60 min
+Disk save/load:          0.204 s
+25 HD frame extracts:    2.84 s
 3 4K frame extracts:     0.82 s
 12 s HD export:          3.24 s
 3 s 4K export:           3.65 s

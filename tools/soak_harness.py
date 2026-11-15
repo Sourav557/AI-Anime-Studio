@@ -101,15 +101,24 @@ def run(quick: bool, keep: bool, report_path: str) -> dict:
         timeline = build_timeline(hd, clip_count, clip_seconds, 1920, 1080)
         data = timeline.to_dict()
         restored, roundtrip_seconds = _timed(Timeline.from_dict, data)
+        project_file = os.path.join(tmp, "soak_timeline.json")
+        save_started = time.perf_counter()
+        with open(project_file, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        with open(project_file, encoding="utf-8") as handle:
+            from_disk = Timeline.from_dict(json.load(handle))
+        save_load_seconds = time.perf_counter() - save_started
         report["timeline"] = {
             "clips": len(restored.clips),
             "duration": max(c.end for c in restored.clips),
             "roundtrip_seconds": round(roundtrip_seconds, 3),
+            "save_load_seconds": round(save_load_seconds, 3),
             "json_bytes": len(json.dumps(data)),
         }
         report["checks"]["timeline_roundtrip"] = (
             roundtrip_seconds < 8.0
-            and len(restored.clips) == len(timeline.clips))
+            and save_load_seconds < 8.0
+            and len(from_disk.clips) == len(timeline.clips))
 
         frame_seconds = extract_frames(
             hd, os.path.join(tmp, "frames"), 10 if quick else 25)

@@ -1712,6 +1712,7 @@ class ExportPresetLibraryDialog(QDialog):
             " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
         self.presets = copy.deepcopy(presets or {})
         self.deleted = set()
+        self._pruned_backup = {}
         layout = QVBoxLayout(self)
         title = QLabel("EXPORT PRESETS")
         title.setObjectName("panelTitle")
@@ -1736,12 +1737,16 @@ class ExportPresetLibraryDialog(QDialog):
         sync_btn.clicked.connect(self._choose_sync)
         prune_btn = QPushButton("Prune Conflicts")
         prune_btn.clicked.connect(self._prune_conflicts)
+        self.undo_prune_btn = QPushButton("Undo Prune")
+        self.undo_prune_btn.setEnabled(False)
+        self.undo_prune_btn.clicked.connect(self._undo_prune)
         row.addWidget(rename)
         row.addWidget(remove)
         row.addWidget(import_btn)
         row.addWidget(export_btn)
         row.addWidget(sync_btn)
         row.addWidget(prune_btn)
+        row.addWidget(self.undo_prune_btn)
         row.addStretch()
         layout.addLayout(row)
         buttons = QDialogButtonBox(
@@ -1819,10 +1824,29 @@ class ExportPresetLibraryDialog(QDialog):
         if not removed:
             self.details.setText("No conflict copies found.")
             return
+        answer = QMessageBox.question(
+            self, "Prune conflicts",
+            f"Remove {len(removed)} conflict copy(ies)?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        self._pruned_backup = {
+            name: self.presets[name] for name in removed}
         self.presets = clean
         self._refresh()
+        self.undo_prune_btn.setEnabled(True)
         self.details.setText(
             f"Removed {len(removed)} conflict copy(ies).")
+
+    def _undo_prune(self):
+        if not self._pruned_backup:
+            return
+        self.presets.update(self._pruned_backup)
+        count = len(self._pruned_backup)
+        self._pruned_backup = {}
+        self._refresh()
+        self.undo_prune_btn.setEnabled(False)
+        self.details.setText(f"Restored {count} conflict copy(ies).")
 
     def _choose_sync(self):
         folder = QFileDialog.getExistingDirectory(
@@ -5782,11 +5806,22 @@ class TimelineEditorView(QWidget):
         before = copy.deepcopy(self.project.settings)
         current = dict(self.project.settings.get("export_presets", {}))
         merged, conflicts = merge_presets(current, shared)
+        modes = {}
         if conflicts:
             dialog = PresetConflictDialog(
                 conflicts, current, shared, self)
             if dialog.exec() == QDialog.Accepted:
                 merged = dialog.merged()
+                modes = dict(dialog.modes)
+        if conflicts and self.project_path:
+            try:
+                from core.editor.presets import append_conflict
+                for name, local_name in conflicts:
+                    append_conflict(
+                        self.project_path, name,
+                        modes.get(name, "both"), local_name)
+            except OSError:
+                pass
         if merged == current:
             return
         self.project.settings["export_presets"] = merged

@@ -2,9 +2,9 @@
 from PySide6.QtWidgets import QApplication
 
 from core.editor.presets import (
-    load_library, load_presets, merge_into_library, merge_presets,
-    prune_conflicts, resolve_conflicts, save_library, save_presets,
-    sync_path,
+    append_conflict, conflict_log, load_library, load_presets,
+    merge_into_library, merge_presets, prune_conflicts,
+    resolve_conflicts, save_library, save_presets, sync_path,
 )
 from core.project import Project
 from ui.components.timeline_editor import (
@@ -85,6 +85,14 @@ def test_conflict_resolution_and_pruning():
     assert removed == ["Fast (local)"]
 
 
+def test_conflict_log_roundtrip(tmp_path):
+    project = tmp_path / "project.json"
+    append_conflict(str(project), "Fast", "both", "Fast (local)")
+    items = conflict_log(str(project))
+    assert items[0]["name"] == "Fast"
+    assert items[0]["mode"] == "both"
+
+
 def test_preset_conflict_keeps_local_copy():
     merged, conflicts = merge_presets(
         {"Fast": {"width": 720}},
@@ -92,6 +100,24 @@ def test_preset_conflict_keeps_local_copy():
     assert merged["Fast"]["width"] == 1080
     assert merged["Fast (local)"]["width"] == 720
     assert conflicts == [("Fast", "Fast (local)")]
+
+
+def test_prune_conflicts_is_undoable(monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(
+        QMessageBox, "question", lambda *args, **kwargs: QMessageBox.Yes)
+    app = QApplication.instance() or QApplication([])
+    dialog = ExportPresetLibraryDialog({
+        "Fast": {"width": 1},
+        "Fast (local)": {"width": 2},
+    })
+    dialog._prune_conflicts()
+    assert "Fast (local)" not in dialog.values()
+    assert "Fast (local)" in dialog._pruned_backup
+    dialog._undo_prune()
+    assert "Fast (local)" in dialog.values()
+    dialog.close()
+    app.processEvents()
 
 
 def test_sync_watcher_loads_shared_presets(tmp_path):

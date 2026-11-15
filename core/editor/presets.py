@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 
 
 def library_path() -> str:
@@ -87,6 +88,48 @@ def resolve_conflicts(current: dict, incoming: dict,
                 merged[local_name] = merged[name]
         merged[name] = values
     return merged
+
+
+def _conflict_log_path(project_path: str) -> str:
+    return os.path.join(
+        os.path.dirname(os.path.abspath(project_path)),
+        ".anime_ai_studio", "preset_conflicts.json")
+
+
+def append_conflict(project_path: str, name: str, mode: str,
+                    local_name: str = "") -> None:
+    path = _conflict_log_path(project_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    try:
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                items = json.load(handle)
+            if not isinstance(items, list):
+                items = []
+        else:
+            items = []
+    except (OSError, ValueError):
+        items = []
+    items.append({
+        "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "name": name,
+        "mode": mode,
+        "local_name": local_name,
+    })
+    temp = path + ".tmp"
+    with open(temp, "w", encoding="utf-8") as handle:
+        json.dump(items[-100:], handle, indent=2)
+    os.replace(temp, path)
+
+
+def conflict_log(project_path: str) -> list:
+    path = _conflict_log_path(project_path)
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
 
 
 def prune_conflicts(presets: dict):

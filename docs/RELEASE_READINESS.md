@@ -9,7 +9,9 @@ Compile:                 PASS
 Workflow tests:          47 passed
 Core tests:              9 passed
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
-Long render:             600 s output in 120–136 s, PASS
+Long render (10 min):    600 s output in 69.4 s, PASS
+Long render (60 min):    3600 s output in 924.5 s, 720p, PASS
+Memory growth:           0.6 MB during 60-minute render
 Export cycles:           3 × 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
@@ -26,10 +28,17 @@ Disk save/load:          0.204 s
 3 4K frame extracts:     0.82 s
 12 s HD export:          3.24 s
 3 s 4K export:           3.65 s
-10 min HD export:        119.7 s (first run), 136.4 s (gate run)
+10 min 1080p export:     69.4 s
+60 min 720p export:      924.5 s
+60 min output duration:  3600.0 s
+60 min RSS growth:       0.6 MB
 6 s export cycles:       1.60 s each
 Cancellation cleanup:    no FFmpeg processes left
 ```
+
+The 60-minute run used 720p because the test machine had 2.49 GB free; 1080p
+60-minute rendering needs more temporary disk headroom. A 10-minute 1080p
+render passed at 69.4 s.
 
 Latest portable artifact:
 

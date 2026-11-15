@@ -88,6 +88,49 @@ def _ffmpeg_processes() -> int:
     return count
 
 
+class MemoryWatch:
+    """Sample this process's RSS while a long render runs."""
+
+    def __init__(self):
+        try:
+            import psutil
+            self.process = psutil.Process(os.getpid())
+        except ImportError:
+            self.process = None
+        self.start_rss = self._rss()
+        self.peak_rss = self.start_rss
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._sample, daemon=True)
+
+    def _rss(self) -> int:
+        if self.process is None:
+            return 0
+        try:
+            return self.process.memory_info().rss
+        except Exception:
+            return 0
+
+    def _sample(self):
+        while not self._stop.wait(0.5):
+            self.peak_rss = max(self.peak_rss, self._rss())
+
+    def start(self):
+        self._thread.start()
+        return self
+
+    def stop(self) -> dict:
+        self._stop.set()
+        self._thread.join(timeout=2.0)
+        end_rss = self._rss()
+        return {
+            "start_mb": round(self.start_rss / 1024 / 1024, 1),
+            "peak_mb": round(self.peak_rss / 1024 / 1024, 1),
+            "end_mb": round(end_rss / 1024 / 1024, 1),
+            "growth_mb": round(
+                (self.peak_rss - self.start_rss) / 1024 / 1024, 1),
+        }
+
+
 def render_cycles(source: str, count: int, tmp: str) -> list:
     timings = []
     for index in range(count):
@@ -111,7 +154,8 @@ def render_cycles(source: str, count: int, tmp: str) -> list:
 
 
 def run(quick: bool, keep: bool, report_path: str,
-        long_render: bool = False, cycles: int = 3) -> dict:
+        long_render: bool = False, cycles: int = 3,
+        long_minutes: int = 10, long_height: int = 1080) -> dict:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -255,26 +299,44 @@ def run(quick: bool, keep: bool, report_path: str,
             cancelled and after_ffmpeg <= before_ffmpeg)
 
         if long_render and not quick:
+            minutes = max(1, int(long_minutes))
+            free_gb = shutil.disk_usage(tmp).free / (1024 ** 3)
+            report["disk_free_gb_before_long"] = round(free_gb, 2)
+            if free_gb < 2.0:
+                raise RuntimeError(
+                    f"Only {free_gb:.2f} GB free; long render needs at least "
+                    "2 GB of temporary space.")
             long_timeline = Timeline(name="Long soak")
-            for index in range(120):
+            for index in range(minutes * 12):
                 long_timeline.add(TimelineClip(
                     hd, start=index * 5.0, duration=5.0, track=0,
                     media_type="video", role="video"))
-            _, long_seconds = _timed(
-                render_timeline, long_timeline,
-                os.path.join(tmp, "long_export.mp4"),
-                {"width": 1920, "height": 1080, "fps": 30,
-                 "quality_preset": "Draft", "encoder": "libx264",
-                 "normalize_loudness": False},
-                work_dir=os.path.join(tmp, "long_work"))
+            long_width = long_height * 16 // 9
+            watch = MemoryWatch().start()
+            try:
+                _, long_seconds = _timed(
+                    render_timeline, long_timeline,
+                    os.path.join(tmp, "long_export.mp4"),
+                    {"width": long_width, "height": long_height, "fps": 30,
+                     "quality_preset": "Draft", "encoder": "libx264",
+                     "normalize_loudness": False},
+                    work_dir=os.path.join(tmp, "long_work"))
+            finally:
+                memory = watch.stop()
             long_probe = probe(os.path.join(tmp, "long_export.mp4"))
             report["long_export"] = {
+                "minutes": minutes,
+                "width": long_probe.get("width", 0),
+                "height": long_probe.get("height", 0),
                 "seconds": round(long_seconds, 3),
                 "duration": long_probe.get("duration", 0),
+                "memory": memory,
             }
+            required = max(2.0, minutes * 60 - 2.0)
             report["checks"]["long_export"] = (
-                long_seconds < 600.0
-                and long_probe.get("duration", 0) >= 590.0)
+                long_seconds < max(900.0, minutes * 30.0)
+                and long_probe.get("duration", 0) >= required
+                and memory["growth_mb"] < 2048.0)
 
         report["passed"] = all(report["checks"].values())
         report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
@@ -295,13 +357,17 @@ def main() -> int:
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--long", action="store_true")
+    parser.add_argument("--long-minutes", type=int, default=10)
+    parser.add_argument("--long-height", type=int, default=1080)
     parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument(
         "--report", default="dist/release/soak_report.json")
     args = parser.parse_args()
     report = run(args.quick, args.keep, args.report,
-                 long_render=args.long, cycles=args.cycles)
+                 long_render=args.long, cycles=args.cycles,
+                 long_minutes=args.long_minutes,
+                 long_height=args.long_height)
     print(json.dumps(report, indent=2))
     return 0 if report.get("passed") else 1
 

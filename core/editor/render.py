@@ -355,6 +355,17 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     plan = plan if plan is not None else _transition_plan(
         base_clips, crossfade)
     if not any(entry["duration"] > 0.01 for entry in plan):
+        if len(normalized) > 100:
+            list_path = os.path.join(directory, "concat.txt")
+            with open(list_path, "w", encoding="utf-8") as handle:
+                for path in normalized:
+                    safe = os.path.abspath(path).replace("\\", "/")
+                    safe = safe.replace("'", "'\\''")
+                    handle.write(f"file '{safe}'\n")
+            run_ffmpeg([
+                "-f", "concat", "-safe", "0", "-i", list_path,
+                "-c", "copy", "-y", output], cancel_event=cancel_event)
+            return output
         filters = "".join(
             f"[{index}:v]" for index in range(len(normalized))) + \
             f"concat=n={len(normalized)}:v=1:a=0[v]"
@@ -363,6 +374,11 @@ def _render_base_track(base_clips, settings: dict, directory: str,
             *_video_encode(settings), "-y", output]
         run_ffmpeg(args, cancel_event=cancel_event)
         return output
+
+    if len(normalized) > 100:
+        raise RuntimeError(
+            "This timeline has more than 100 transition inputs. "
+            "Split it into shorter sequences before exporting.")
 
     durations = [c.duration for c in base_clips]
     filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]

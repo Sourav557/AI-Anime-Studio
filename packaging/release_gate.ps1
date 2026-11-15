@@ -3,7 +3,8 @@ param(
     [switch]$SkipTests,
     [switch]$SkipVerify,
     [switch]$SkipSoak,
-    [switch]$LongSoak
+    [switch]$LongSoak,
+    [int]$SoakMinutes = 10
 )
 
 $ErrorActionPreference = "Stop"
@@ -62,7 +63,7 @@ if (-not $SkipTests) {
 if (-not $SkipSoak) {
     Invoke-GateStep "Real-media soak" {
         if ($LongSoak) {
-            & $Python tools\soak_harness.py --full --long --cycles 3
+            & $Python tools\soak_harness.py --full --long --long-minutes $SoakMinutes --cycles 3
         } else {
             & $Python tools\soak_harness.py --full --cycles 3
         }

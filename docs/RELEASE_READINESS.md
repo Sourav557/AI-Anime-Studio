@@ -1,0 +1,121 @@
+# Release Readiness — Trusted Beta
+
+Status date: 2026-11-15
+
+## Current gate evidence
+
+```text
+Compile:                 PASS
+Workflow tests:          47 passed
+Core tests:              9 passed
+Release verification:    7 checks passed
+Release gate report:     dist/release/release_gate.json
+```
+
+Latest portable artifact:
+
+```text
+dist/AnimeAIStudioAssembleCore-1.1.0-portable.zip
+SHA256 6ee3f8efbfcec09e1ca382d277fd6f0f31e6312369526483a9b9707ff950b34a
+```
+
+Latest installed artifact:
+
+```text
+dist/installer/AnimeAIStudioAssembleCore-Setup-1.1.0.exe
+Signature: self-signed development certificate
+```
+
+## What is implemented
+
+```text
+Native Assemble editor
+Source monitor with insert/overwrite
+Timeline with four semantic tracks
+Bins, sequences, nested sequences and multicam
+Keyframe position curves
+LUT and audio bus controls
+Caption list and caption compositing
+Proxy preview and prefetch playback
+Export queue, retries, cancel/resume
+Atomic autosave, crash recovery and version snapshots
+Preset library, sync folder, conflict handling and audit log
+Settings and bin history
+Signed installer, portable ZIP and release manifest
+Automated release gate
+Scale tests: 1,320 clips, 800 nested clips, 1,000 undo/redo operations
+```
+
+## What is still missing before a public paid launch
+
+### External blockers
+
+These cannot be completed from this repository alone.
+
+| Blocker | Why it blocks release |
+|---|---|
+| Public CA code-signing certificate | SmartScreen warnings; users cannot verify publisher |
+| Timestamping service | Signature expires if certificate expires |
+| Clean Windows VM | Install/update/rollback/uninstall not proven on another machine |
+| Hosted CI runner | Gate currently runs locally only |
+| Support channel and owner | No accountable customer support path |
+| Legal review | EULA, privacy and third-party notices are templates |
+
+### Engineering blockers
+
+| Item | Required work |
+|---|---|
+| Endurance at scale | Real 1-hour/4K project, not only model roundtrip |
+| Decoder quality | Prefetch playback is not a continuous decoder ring |
+| Video overlay compositing | Paused compositing covers images/captions, not video overlays |
+| Effects depth | No effect graph, transitions palette, color scopes or node color |
+| Audio depth | No VST/plug-in hosting or advanced routing |
+| Collaboration | No review, shared projects or cloud media |
+| Update feed | Update scripts exist; signed network feed does not |
+| Localization | English-first; no translated UI |
+| Accessibility | No screen-reader/keyboard audit |
+| Crash/telemetry privacy | Opt-in telemetry exists; policy and retention need review |
+
+## Release gate
+
+Run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1
+```
+
+Options:
+
+```text
+-SkipTests    skip compile/tests
+-SkipVerify   skip installed-release verification
+```
+
+The gate writes:
+
+```text
+dist/release/release_gate.json
+```
+
+## Minimum trusted-beta exit criteria
+
+```text
+[ ] Publicly trusted signed installer
+[ ] Clean Windows 11 VM install/launch/update/rollback test
+[ ] 60-minute 1080p project, 500+ clips, no crash
+[ ] 30-minute 4K project, proxy and direct playback budgets met
+[ ] 10 complete export cycles with resume and cancel
+[ ] No high-severity open bugs
+[ ] Legal review of EULA/privacy/third-party notices
+[ ] Support inbox and response target
+[ ] Published SHA256 and release notes
+```
+
+## Recommended next engineering order
+
+1. Real media soak harness with FFmpeg-generated 1080p/4K media.
+2. Clean-VM release checklist automation.
+3. Public CA signing and timestamping.
+4. Crash-free session telemetry and support bundle review.
+5. Effect/transition depth and video-overlay compositing.
+6. Collaboration and update feed only after the beta gate passes.

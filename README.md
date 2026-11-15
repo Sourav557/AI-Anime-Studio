@@ -1,0 +1,87 @@
+# Anime AI Studio — Assemble
+
+A Windows-first desktop editor for narrated anime and comic recaps, built with
+Python 3.12 and PySide6.
+
+## What it does
+
+```text
+Assemble narrated recaps on a four-track semantic timeline
+Import and trim source clips, images and audio
+Add overlays, captions, keyframes and LUT grades
+Organize media in bins and split work into sequences
+Nest sequences and switch them on the timeline
+Sync multicam angles
+Preview with proxies, prefetch and JKL playback
+Export through a retrying, resumable batch queue
+Recover work after a crash with autosave and version snapshots
+Share export presets through a sync folder with conflict handling
+```
+
+## Quick start
+
+```powershell
+python -m venv venv
+venv\Scripts\pip install -r requirements.txt
+venv\Scripts\python main.py
+```
+
+Release build:
+
+```powershell
+venv\Scripts\python -m PyInstaller --noconfirm packaging\assemble_core.spec
+```
+
+## Tests and release gate
+
+```powershell
+venv\Scripts\python -m pytest -q --no-header -p no:cacheprovider tests
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1
+```
+
+The gate writes `dist/release/release_gate.json`.
+
+## Release status
+
+```text
+Current artifact:   Assemble Core 1.1.0
+Installer:          self-signed, not publicly trusted
+Platform:           Windows
+Gate:               compile, 47 workflow tests, 9 core tests, 7 release checks
+```
+
+Read [RELEASE_READINESS.md](docs/RELEASE_READINESS.md) before distributing or
+selling this build. It lists the remaining trusted-beta exit criteria.
+
+## Documentation
+
+```text
+docs/RELEASE_READINESS.md       release blockers and exit criteria
+docs/PRODUCTION_TRUST_REPORT.md recovery, export, playback and diagnostics
+docs/UI_WORKFLOW_AUDIT.md       editor workflow capabilities and gaps
+docs/PUBLIC_RELEASE_READINESS.md manifest, update and signing status
+docs/PRIVACY.md                 local data, providers and telemetry
+docs/EULA.md                    license template requiring counsel review
+docs/LICENSES.md                dependency license inventory
+docs/PERFORMANCE_BUDGETS.md     playback and render budgets
+```
+
+## Honest limitations
+
+This is not a Resolve or Premiere replacement.
+
+```text
+No public CA signature
+No clean-VM QA yet
+No macOS/Linux build
+No collaboration or cloud review
+No effect graph, node color or plug-in hosting
+Prefetch playback, not a continuous decoder ring
+Optional AI/transcription/TTS components are not in the Assemble Core build
+```
+
+## License
+
+The application is proprietary. Third-party components retain their own licenses;
+see [docs/LICENSES.md](docs/LICENSES.md). PySide6 is LGPL v3. The bundled FFmpeg
+build's configuration must be reviewed before commercial distribution.

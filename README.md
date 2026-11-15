@@ -42,6 +42,9 @@ venv\Scripts\python tools\soak_harness.py --full --project-4k-minutes 30 --cycle
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1 -LongSoak -SoakMinutes 60 -Corpus samples\test.mp4 -CorpusMinutes 60 -Project4K 30
 ```
 
+Overlay-heavy timelines are composited in 5-minute branches using four workers,
+then concatenated. The 60-minute corpus renders in about 15.6 minutes.
+
 The gate writes `dist/release/release_gate.json` and runs a real-media soak that
 generates 1080p/4K footage, builds a 60-minute timeline, renders a full 1080p
 export, samples Python and FFmpeg child-process RSS, repeats export cycles and

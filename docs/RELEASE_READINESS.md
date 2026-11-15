@@ -10,7 +10,7 @@ Workflow tests:          47 passed
 Core tests:              9 passed
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
 Corpus soak (60 min):    1320 clips, 3600 s A/V, PASS
-Corpus render time:      2269.4 s (37.8 min)
+Corpus render time:      934.6 s (15.6 min)
 4K project (30 min):     540 clips, 1800 s, PASS
 Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
 Long render (60 min):    3600 s output in 448.0 s, 1080p, PASS
@@ -40,7 +40,8 @@ Disk save/load:          0.204 s
 60 min tree RSS peak:    763.9 MB
 60 min FFmpeg RSS peak:  723.9 MB
 Corpus 60 min A/V:       3600.0 s video / 3600.0 s audio, start 0.0
-Corpus FFmpeg peak:      5394.5 MB
+Corpus FFmpeg peak:      4516.6 MB
+Corpus composition:      12 x 5 min branches, 4 workers
 4K project roundtrip:    0.057 s for 540 clips / 1800 s
 6 s export cycles:       1.60 s each
 Cancellation cleanup:    no FFmpeg processes left
@@ -102,7 +103,7 @@ These cannot be completed from this repository alone.
 
 | Item | Required work |
 |---|---|
-| Endurance at scale | 60-min corpus passes, but 60 overlays cost 37.8 min render and 5.4 GB FFmpeg RSS; full 4K render remains |
+| Endurance at scale | 60-min corpus passes in 15.6 min with 4.5 GB FFmpeg RSS; full 4K render remains |
 | Decoder quality | Prefetch playback is not a continuous decoder ring |
 | Video overlay compositing | Paused compositing covers images/captions, not video overlays |
 | Effects depth | No effect graph, transitions palette, color scopes or node color |

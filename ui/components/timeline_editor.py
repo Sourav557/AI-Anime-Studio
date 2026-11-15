@@ -1640,6 +1640,59 @@ class ExportDialog(QDialog):
         }
 
 
+class PresetConflictDialog(QDialog):
+    """Resolve same-name presets arriving from the sync folder."""
+
+    def __init__(self, conflicts, current, incoming, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Preset Conflicts")
+        self.resize(600, 380)
+        self.current = dict(current)
+        self.incoming = dict(incoming)
+        self.modes = {}
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QComboBox { background:#151522; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:5px; padding:4px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("SYNCED PRESET CONFLICTS")
+        title.setObjectName("panelTitle")
+        layout.addWidget(title)
+        layout.addWidget(QLabel(
+            "The sync folder contains presets with the same names but "
+            "different settings."))
+        grid = QGridLayout()
+        grid.addWidget(QLabel("Preset"), 0, 0)
+        grid.addWidget(QLabel("Resolution"), 0, 1)
+        for row, (name, _local) in enumerate(conflicts, 1):
+            grid.addWidget(QLabel(name), row, 0)
+            combo = QComboBox()
+            combo.addItem("Keep both (remote + local copy)", "both")
+            combo.addItem("Remote wins", "remote")
+            combo.addItem("Local wins", "local")
+            combo.currentIndexChanged.connect(
+                lambda _index, n=name, c=combo: self._set_mode(n, c))
+            grid.addWidget(combo, row, 1)
+            self.modes[name] = "both"
+        layout.addLayout(grid)
+        layout.addStretch()
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _set_mode(self, name, combo):
+        self.modes[name] = combo.currentData()
+
+    def merged(self):
+        from core.editor.presets import resolve_conflicts
+        return resolve_conflicts(self.current, self.incoming, self.modes)
+
+
 class ExportPresetLibraryDialog(QDialog):
     """Manage named export presets for the active sequence."""
 
@@ -1681,11 +1734,14 @@ class ExportPresetLibraryDialog(QDialog):
         export_btn.clicked.connect(self._export)
         sync_btn = QPushButton("Sync Folder...")
         sync_btn.clicked.connect(self._choose_sync)
+        prune_btn = QPushButton("Prune Conflicts")
+        prune_btn.clicked.connect(self._prune_conflicts)
         row.addWidget(rename)
         row.addWidget(remove)
         row.addWidget(import_btn)
         row.addWidget(export_btn)
         row.addWidget(sync_btn)
+        row.addWidget(prune_btn)
         row.addStretch()
         layout.addLayout(row)
         buttons = QDialogButtonBox(
@@ -1756,6 +1812,17 @@ class ExportPresetLibraryDialog(QDialog):
             QMessageBox.warning(self, "Import presets", str(exc))
             return
         self._refresh()
+
+    def _prune_conflicts(self):
+        from core.editor.presets import prune_conflicts
+        clean, removed = prune_conflicts(self.presets)
+        if not removed:
+            self.details.setText("No conflict copies found.")
+            return
+        self.presets = clean
+        self._refresh()
+        self.details.setText(
+            f"Removed {len(removed)} conflict copy(ies).")
 
     def _choose_sync(self):
         folder = QFileDialog.getExistingDirectory(
@@ -5715,6 +5782,11 @@ class TimelineEditorView(QWidget):
         before = copy.deepcopy(self.project.settings)
         current = dict(self.project.settings.get("export_presets", {}))
         merged, conflicts = merge_presets(current, shared)
+        if conflicts:
+            dialog = PresetConflictDialog(
+                conflicts, current, shared, self)
+            if dialog.exec() == QDialog.Accepted:
+                merged = dialog.merged()
         if merged == current:
             return
         self.project.settings["export_presets"] = merged

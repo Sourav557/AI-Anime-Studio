@@ -3,7 +3,8 @@ from PySide6.QtWidgets import QApplication
 
 from core.editor.presets import (
     load_library, load_presets, merge_into_library, merge_presets,
-    save_library, save_presets, sync_path,
+    prune_conflicts, resolve_conflicts, save_library, save_presets,
+    sync_path,
 )
 from core.project import Project
 from ui.components.timeline_editor import (
@@ -68,6 +69,20 @@ def test_merge_library_preserves_other_sessions(tmp_path):
     assert "Local" in merged
     assert "Deleted" not in merged
     assert load_library(str(path)) == merged
+
+
+def test_conflict_resolution_and_pruning():
+    current = {"Fast": {"width": 720}, "Slow": {"width": 1}}
+    incoming = {"Fast": {"width": 1080}}
+    local = resolve_conflicts(current, incoming, {"Fast": "local"})
+    assert local["Fast"]["width"] == 720
+    remote = resolve_conflicts(current, incoming, {"Fast": "remote"})
+    assert remote["Fast"]["width"] == 1080
+    both = resolve_conflicts(current, incoming, {"Fast": "both"})
+    assert both["Fast (local)"]["width"] == 720
+    clean, removed = prune_conflicts(both)
+    assert "Fast (local)" not in clean
+    assert removed == ["Fast (local)"]
 
 
 def test_preset_conflict_keeps_local_copy():

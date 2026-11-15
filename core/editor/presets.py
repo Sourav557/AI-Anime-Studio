@@ -73,6 +73,30 @@ def merge_presets(current: dict, incoming: dict):
     return merged, conflicts
 
 
+def resolve_conflicts(current: dict, incoming: dict,
+                      modes: dict) -> dict:
+    """Resolve same-name conflicts as local, remote, or both."""
+    merged = dict(current)
+    for name, values in incoming.items():
+        mode = modes.get(name, "both")
+        if name in merged and merged[name] != values:
+            if mode == "local":
+                continue
+            if mode == "both":
+                local_name = _unique_name(f"{name} (local)", merged)
+                merged[local_name] = merged[name]
+        merged[name] = values
+    return merged
+
+
+def prune_conflicts(presets: dict):
+    """Remove automatically preserved local conflict copies."""
+    clean = {name: value for name, value in presets.items()
+             if " (local)" not in name}
+    removed = sorted(set(presets) - set(clean))
+    return clean, removed
+
+
 def merge_into_library(presets: dict, deleted=None,
                        path: str | None = None,
                        fallback: str | None = None,

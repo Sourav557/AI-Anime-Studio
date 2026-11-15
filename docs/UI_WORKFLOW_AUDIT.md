@@ -65,7 +65,7 @@ Sequence-local export presets with a dedicated manager, JSON import/export and s
 Undoable bin assignment and bin tree changes
 Bin history browser with restore-to-point
 Project Settings History browser, JSON import/export, secret filtering and settings-page capture
-Shared preset library with conflict versioning, OS file watcher and project-local fallback
+Shared preset library with interactive conflict resolution, pruning, OS watcher and project-local fallback
 Core editor starts safely without a project
 ```
 
@@ -128,7 +128,7 @@ against generic NLEs. It is not a general-purpose editing workflow yet:
 ```text
 Clip roles and color labels
 Cross-machine settings history
-Conflict-resolution UI for preset names
+Field-level preset merging
 ```
 
 ### P1 — Depth

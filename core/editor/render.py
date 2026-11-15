@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
 
 from core.editor.audio_curve import (
@@ -319,7 +320,9 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     """Render a base track, optionally with global crossfade transitions."""
     normalized = []
     manifest = _read_manifest(directory)
-    for index, clip in enumerate(base_clips):
+    prepared = {}
+
+    def prepare(index, clip):
         active_source = _active_source(clip)
         if not active_source or not os.path.exists(active_source):
             raise FileNotFoundError(f"Clip media not found: {active_source}")
@@ -329,20 +332,48 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         if (entry.get("signature") == signature
                 and os.path.exists(cached)
                 and os.path.getsize(cached) > 0):
-            normalized.append(cached)
-        else:
-            path = _render_normalized_clip(
-                clip, index, settings, directory, cancel_event=cancel_event)
-            manifest["clips"][str(index)] = {
-                "signature": signature,
-                "path": os.path.basename(path),
-                "status": "complete",
-            }
-            _write_manifest(directory, manifest)
-            normalized.append(path)
-        if on_progress:
-            on_progress(((index + 1) / max(1, len(base_clips))) * 45.0)
-        _wait_for_resume(pause_event, cancel_event)
+            return index, cached, signature, True
+        path = _render_normalized_clip(
+            clip, index, settings, directory, cancel_event=cancel_event)
+        return index, path, signature, False
+
+    workers = min(4, max(1, (os.cpu_count() or 2) // 2),
+                  len(base_clips))
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            futures = {
+                pool.submit(prepare, index, clip): index
+                for index, clip in enumerate(base_clips)}
+            for done, future in enumerate(as_completed(futures), 1):
+                index, path, signature, was_cached = future.result()
+                prepared[index] = path
+                if not was_cached:
+                    manifest["clips"][str(index)] = {
+                        "signature": signature,
+                        "path": os.path.basename(path),
+                        "status": "complete",
+                    }
+                    _write_manifest(directory, manifest)
+                if on_progress:
+                    on_progress(
+                        (done / max(1, len(base_clips))) * 45.0)
+                _wait_for_resume(pause_event, cancel_event)
+    else:
+        for index, clip in enumerate(base_clips):
+            index, path, signature, was_cached = prepare(index, clip)
+            prepared[index] = path
+            if not was_cached:
+                manifest["clips"][str(index)] = {
+                    "signature": signature,
+                    "path": os.path.basename(path),
+                    "status": "complete",
+                }
+                _write_manifest(directory, manifest)
+            if on_progress:
+                on_progress(((index + 1)
+                             / max(1, len(base_clips))) * 45.0)
+            _wait_for_resume(pause_event, cancel_event)
+    normalized = [prepared[index] for index in range(len(base_clips))]
 
     if len(normalized) == 1:
         return normalized[0]

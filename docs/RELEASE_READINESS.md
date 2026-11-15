@@ -12,6 +12,8 @@ Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
 Corpus soak (60 min):    1320 clips, 3600 s A/V, PASS
 Corpus render time:      934.6 s (15.6 min)
 4K project (30 min):     540 clips, 1800 s, PASS
+4K full render (1 min):  60 s output in 92.3 s, 44.4 MB, PASS
+4K full render (10/30):  FFmpeg crashed; not openable
 Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
 Long render (60 min):    3600 s output in 448.0 s, 1080p, PASS
 Python RSS peak:         41.2 MB
@@ -103,7 +105,7 @@ These cannot be completed from this repository alone.
 
 | Item | Required work |
 |---|---|
-| Endurance at scale | 60-min corpus passes in 15.6 min with 4.5 GB FFmpeg RSS; full 4K render remains |
+| Endurance at scale | 60-min corpus passes in 15.6 min; 30-min 4K full render crashes in FFmpeg |
 | Decoder quality | Prefetch playback is not a continuous decoder ring |
 | Video overlay compositing | Paused compositing covers images/captions, not video overlays |
 | Effects depth | No effect graph, transitions palette, color scopes or node color |

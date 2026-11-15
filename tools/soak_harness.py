@@ -290,7 +290,8 @@ def run_resume_test(source: str, tmp: str) -> dict:
     }
 
 
-def run_4k_project(source: str, minutes: int, tmp: str) -> dict:
+def run_4k_project(source: str, minutes: int, tmp: str,
+                   full_render: bool = False) -> dict:
     clip_seconds = max(0.5, float(probe(source).get("duration", 0.5)))
     count = max(1, int(minutes * 60 / clip_seconds))
     timeline = build_timeline(
@@ -306,7 +307,7 @@ def run_4k_project(source: str, minutes: int, tmp: str) -> dict:
     frames = extract_frames(
         source, os.path.join(tmp, "frames_project_4k"), 5)
     expected = minutes * 60.0
-    return {
+    result = {
         "minutes": minutes,
         "clips": len(restored.clips),
         "duration": max(c.end for c in restored.clips),
@@ -317,6 +318,25 @@ def run_4k_project(source: str, minutes: int, tmp: str) -> dict:
             roundtrip < 8.0 and frames < 30.0
             and max(c.end for c in restored.clips) >= expected - 2.0),
     }
+    if full_render:
+        output = os.path.join(tmp, "project_4k_export.mp4")
+        _, seconds = _timed(
+            render_timeline, restored, output,
+            {"width": 3840, "height": 2160, "fps": 30,
+             "quality_preset": "Draft", "encoder": "libx264",
+             "normalize_loudness": False},
+            work_dir=os.path.join(tmp, "project_4k_render"))
+        info = probe(output)
+        result["export"] = {
+            "seconds": round(seconds, 3),
+            "duration": info.get("duration", 0.0),
+            "size": os.path.getsize(output),
+        }
+        result["passed"] = (
+            result["passed"]
+            and info.get("duration", 0.0) >= expected - 2.0
+            and seconds < 7200.0)
+    return result
 
 
 def render_cycles(source: str, count: int, tmp: str) -> list:
@@ -345,7 +365,8 @@ def run(quick: bool, keep: bool, report_path: str,
         long_render: bool = False, cycles: int = 3,
         long_minutes: int = 10, long_height: int = 1080,
         corpus: str = "", corpus_minutes: int = 10,
-        resume_test: bool = False, project_4k_minutes: int = 0) -> dict:
+        resume_test: bool = False, project_4k_minutes: int = 0,
+        project_4k_render: bool = False) -> dict:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -585,7 +606,8 @@ def run(quick: bool, keep: bool, report_path: str,
 
         if project_4k_minutes and not quick:
             result = run_4k_project(
-                uhd, project_4k_minutes, tmp)
+                uhd, project_4k_minutes, tmp,
+                full_render=project_4k_render)
             report["project_4k"] = result
             report["checks"]["project_4k"] = result["passed"]
 
@@ -614,6 +636,7 @@ def main() -> int:
     parser.add_argument("--corpus-minutes", type=int, default=10)
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--project-4k-minutes", type=int, default=0)
+    parser.add_argument("--project-4k-render", action="store_true")
     parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument(
@@ -626,7 +649,8 @@ def main() -> int:
                  corpus=args.corpus,
                  corpus_minutes=args.corpus_minutes,
                  resume_test=args.resume,
-                 project_4k_minutes=args.project_4k_minutes)
+                 project_4k_minutes=args.project_4k_minutes,
+                 project_4k_render=args.project_4k_render)
     print(json.dumps(report, indent=2))
     return 0 if report.get("passed") else 1
 

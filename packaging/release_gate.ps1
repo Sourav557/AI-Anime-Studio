@@ -7,7 +7,8 @@ param(
     [int]$SoakMinutes = 10,
     [string]$Corpus = "",
     [int]$CorpusMinutes = 60,
-    [int]$Project4K = 0
+    [int]$Project4K = 0,
+    [switch]$Project4KRender
 )
 
 $ErrorActionPreference = "Stop"
@@ -78,7 +79,9 @@ if (-not $SkipSoak) {
     }
     if ($Project4K -gt 0) {
         Invoke-GateStep "4K project soak" {
-            & $Python tools\soak_harness.py --full --project-4k-minutes $Project4K --cycles 1 --report dist\release\project_4k_report.json
+            $render = ""
+            if ($Project4KRender) { $render = "--project-4k-render" }
+            & $Python tools\soak_harness.py --full --project-4k-minutes $Project4K --cycles 1 $render --report dist\release\project_4k_report.json
         }
     }
 }

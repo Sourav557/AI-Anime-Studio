@@ -9,9 +9,11 @@ Compile:                 PASS
 Workflow tests:          47 passed
 Core tests:              9 passed
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
-Long render (10 min):    600 s output in 69.4 s, PASS
-Long render (60 min):    3600 s output in 924.5 s, 720p, PASS
-Memory growth:           0.6 MB during 60-minute render
+Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
+Long render (60 min):    3600 s output in 448.0 s, 1080p, PASS
+Python RSS peak:         41.2 MB
+FFmpeg RSS peak:         723.9 MB
+Process-tree peak:       763.9 MB
 Export cycles:           3 × 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
@@ -29,16 +31,17 @@ Disk save/load:          0.204 s
 12 s HD export:          3.24 s
 3 s 4K export:           3.65 s
 10 min 1080p export:     69.4 s
+60 min 1080p export:     448.0 s
 60 min 720p export:      924.5 s
 60 min output duration:  3600.0 s
-60 min RSS growth:       0.6 MB
+60 min tree RSS peak:    763.9 MB
+60 min FFmpeg RSS peak:  723.9 MB
 6 s export cycles:       1.60 s each
 Cancellation cleanup:    no FFmpeg processes left
 ```
 
-The 60-minute run used 720p because the test machine had 2.49 GB free; 1080p
-60-minute rendering needs more temporary disk headroom. A 10-minute 1080p
-render passed at 69.4 s.
+The 60-minute 1080p run required 11.73 GB free and produced a valid 3600-second
+file. The 720p full run also passed at 924.5 s.
 
 Latest portable artifact:
 
@@ -93,7 +96,7 @@ These cannot be completed from this repository alone.
 
 | Item | Required work |
 |---|---|
-| Endurance at scale | Real 1-hour/4K project, not only model roundtrip |
+| Endurance at scale | 60-min 1080p synthetic render passes; real anime and 4K full-project runs remain |
 | Decoder quality | Prefetch playback is not a continuous decoder ring |
 | Video overlay compositing | Paused compositing covers images/captions, not video overlays |
 | Effects depth | No effect graph, transitions palette, color scopes or node color |
@@ -130,7 +133,8 @@ dist/release/release_gate.json
 ```text
 [ ] Publicly trusted signed installer
 [ ] Clean Windows 11 VM install/launch/update/rollback test
-[ ] 60-minute 1080p project, 500+ clips, no crash
+[x] 60-minute 1080p synthetic project, 720 clips, no crash
+[ ] Real anime/media corpus with effects/captions for 60 minutes
 [ ] 30-minute 4K project, proxy and direct playback budgets met
 [ ] 10 complete export cycles with resume and cancel
 [ ] No high-severity open bugs
@@ -141,7 +145,7 @@ dist/release/release_gate.json
 
 ## Recommended next engineering order
 
-1. Real media soak harness with FFmpeg-generated 1080p/4K media.
+1. Real anime corpus soak and 4K full-project budgets.
 2. Clean-VM release checklist automation.
 3. Public CA signing and timestamping.
 4. Crash-free session telemetry and support bundle review.

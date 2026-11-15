@@ -89,7 +89,7 @@ def _ffmpeg_processes() -> int:
 
 
 class MemoryWatch:
-    """Sample this process's RSS while a long render runs."""
+    """Sample Python RSS and the FFmpeg child-process tree while rendering."""
 
     def __init__(self):
         try:
@@ -98,7 +98,10 @@ class MemoryWatch:
         except ImportError:
             self.process = None
         self.start_rss = self._rss()
-        self.peak_rss = self.start_rss
+        self.python_peak = self.start_rss
+        self.child_peak = 0
+        self.tree_peak = self.start_rss
+        self.max_children = 0
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._sample, daemon=True)
 
@@ -111,8 +114,25 @@ class MemoryWatch:
             return 0
 
     def _sample(self):
-        while not self._stop.wait(0.5):
-            self.peak_rss = max(self.peak_rss, self._rss())
+        while not self._stop.wait(0.25):
+            python_rss = self._rss()
+            child_rss = 0
+            children = []
+            if self.process is not None:
+                try:
+                    children = self.process.children(recursive=True)
+                    for child in children:
+                        try:
+                            child_rss += child.memory_info().rss
+                        except Exception:
+                            continue
+                except Exception:
+                    children = []
+            self.python_peak = max(self.python_peak, python_rss)
+            self.child_peak = max(self.child_peak, child_rss)
+            self.tree_peak = max(
+                self.tree_peak, python_rss + child_rss)
+            self.max_children = max(self.max_children, len(children))
 
     def start(self):
         self._thread.start()
@@ -124,10 +144,13 @@ class MemoryWatch:
         end_rss = self._rss()
         return {
             "start_mb": round(self.start_rss / 1024 / 1024, 1),
-            "peak_mb": round(self.peak_rss / 1024 / 1024, 1),
+            "python_peak_mb": round(self.python_peak / 1024 / 1024, 1),
+            "ffmpeg_peak_mb": round(self.child_peak / 1024 / 1024, 1),
+            "peak_mb": round(self.tree_peak / 1024 / 1024, 1),
             "end_mb": round(end_rss / 1024 / 1024, 1),
             "growth_mb": round(
-                (self.peak_rss - self.start_rss) / 1024 / 1024, 1),
+                (self.tree_peak - self.start_rss) / 1024 / 1024, 1),
+            "max_children": self.max_children,
         }
 
 

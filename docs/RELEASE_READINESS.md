@@ -9,6 +9,9 @@ Compile:                 PASS
 Workflow tests:          47 passed
 Core tests:              9 passed
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
+Long render:             600 s output in 120–136 s, PASS
+Export cycles:           3 × 6 s, PASS
+Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
 Soak report:             dist/release/soak_report.json
@@ -23,6 +26,9 @@ Disk save/load:          0.204 s
 3 4K frame extracts:     0.82 s
 12 s HD export:          3.24 s
 3 s 4K export:           3.65 s
+10 min HD export:        119.7 s (first run), 136.4 s (gate run)
+6 s export cycles:       1.60 s each
+Cancellation cleanup:    no FFmpeg processes left
 ```
 
 Latest portable artifact:

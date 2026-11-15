@@ -36,13 +36,14 @@ venv\Scripts\python -m PyInstaller --noconfirm packaging\assemble_core.spec
 
 ```powershell
 venv\Scripts\python -m pytest -q --no-header -p no:cacheprovider tests
-venv\Scripts\python tools\soak_harness.py --full
-powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1
+venv\Scripts\python tools\soak_harness.py --full --long --cycles 3
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1 -LongSoak
 ```
 
 The gate writes `dist/release/release_gate.json` and runs a real-media soak that
-generates 1080p/4K footage, builds a 60-minute timeline and renders HD/4K
-smoke exports.
+generates 1080p/4K footage, builds a 60-minute timeline, renders a 10-minute
+full export, repeats export cycles and verifies cancellation with no orphaned
+FFmpeg processes.
 
 ## Release status
 

@@ -12,6 +12,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.editor.model import Timeline, TimelineClip
 from core.editor.render import render_timeline
-from core.ffmpeg_utils import probe, run_ffmpeg
+from core.ffmpeg_utils import FFmpegError, probe, run_ffmpeg
 
 
 def _timed(function, *args, **kwargs):
@@ -74,7 +75,43 @@ def extract_frames(source: str, output_dir: str, count: int) -> float:
     return time.perf_counter() - started
 
 
-def run(quick: bool, keep: bool, report_path: str) -> dict:
+def _ffmpeg_processes() -> int:
+    try:
+        import psutil
+    except ImportError:
+        return -1
+    count = 0
+    for process in psutil.process_iter(["name"]):
+        name = (process.info.get("name") or "").lower()
+        if name in ("ffmpeg.exe", "ffmpeg"):
+            count += 1
+    return count
+
+
+def render_cycles(source: str, count: int, tmp: str) -> list:
+    timings = []
+    for index in range(count):
+        timeline = Timeline(name=f"Cycle {index}")
+        for offset in range(3):
+            timeline.add(TimelineClip(
+                source, start=offset * 2.0, duration=2.0, track=0,
+                media_type="video", role="video"))
+        output = os.path.join(tmp, f"cycle_{index}.mp4")
+        _, seconds = _timed(
+            render_timeline, timeline, output,
+            {"width": 1920, "height": 1080, "fps": 30,
+             "quality_preset": "Draft", "encoder": "libx264",
+             "normalize_loudness": False},
+            work_dir=os.path.join(tmp, f"cycle_work_{index}"))
+        timings.append({
+            "seconds": round(seconds, 3),
+            "duration": probe(output).get("duration", 0),
+        })
+    return timings
+
+
+def run(quick: bool, keep: bool, report_path: str,
+        long_render: bool = False, cycles: int = 3) -> dict:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -179,6 +216,66 @@ def run(quick: bool, keep: bool, report_path: str) -> dict:
             uhd_export_seconds < 120.0
             and rendered_4k.get("width") == 3840)
 
+        cycle_count = 0 if quick else max(0, cycles)
+        if cycle_count:
+            report["cycles"] = render_cycles(hd, cycle_count, tmp)
+            report["checks"]["cycles"] = all(
+                cycle["duration"] > 5.0 for cycle in report["cycles"])
+
+        before_ffmpeg = _ffmpeg_processes()
+        cancel_timeline = Timeline(name="Cancel soak")
+        for index in range(15):
+            cancel_timeline.add(TimelineClip(
+                hd, start=index * 2.0, duration=2.0, track=0,
+                media_type="video", role="video"))
+        cancel_event = threading.Event()
+        timer = threading.Timer(0.8, cancel_event.set)
+        timer.start()
+        cancelled = False
+        try:
+            render_timeline(
+                cancel_timeline, os.path.join(tmp, "cancelled.mp4"),
+                {"width": 1920, "height": 1080, "fps": 30,
+                 "quality_preset": "Draft", "encoder": "libx264",
+                 "normalize_loudness": False},
+                work_dir=os.path.join(tmp, "cancel_work"),
+                cancel_event=cancel_event)
+        except (RuntimeError, FFmpegError):
+            cancelled = True
+        finally:
+            timer.cancel()
+        time.sleep(1.0)
+        after_ffmpeg = _ffmpeg_processes()
+        report["cancel"] = {
+            "cancelled": cancelled,
+            "ffmpeg_before": before_ffmpeg,
+            "ffmpeg_after": after_ffmpeg,
+        }
+        report["checks"]["cancel"] = (
+            cancelled and after_ffmpeg <= before_ffmpeg)
+
+        if long_render and not quick:
+            long_timeline = Timeline(name="Long soak")
+            for index in range(120):
+                long_timeline.add(TimelineClip(
+                    hd, start=index * 5.0, duration=5.0, track=0,
+                    media_type="video", role="video"))
+            _, long_seconds = _timed(
+                render_timeline, long_timeline,
+                os.path.join(tmp, "long_export.mp4"),
+                {"width": 1920, "height": 1080, "fps": 30,
+                 "quality_preset": "Draft", "encoder": "libx264",
+                 "normalize_loudness": False},
+                work_dir=os.path.join(tmp, "long_work"))
+            long_probe = probe(os.path.join(tmp, "long_export.mp4"))
+            report["long_export"] = {
+                "seconds": round(long_seconds, 3),
+                "duration": long_probe.get("duration", 0),
+            }
+            report["checks"]["long_export"] = (
+                long_seconds < 600.0
+                and long_probe.get("duration", 0) >= 590.0)
+
         report["passed"] = all(report["checks"].values())
         report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         return report
@@ -197,11 +294,14 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--long", action="store_true")
+    parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument(
         "--report", default="dist/release/soak_report.json")
     args = parser.parse_args()
-    report = run(args.quick, args.keep, args.report)
+    report = run(args.quick, args.keep, args.report,
+                 long_render=args.long, cycles=args.cycles)
     print(json.dumps(report, indent=2))
     return 0 if report.get("passed") else 1
 

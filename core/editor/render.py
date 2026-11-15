@@ -479,6 +479,116 @@ def _render_audio_segments(audio_clips, duration: float, directory: str,
     return output
 
 
+def _compose_segment(base_path: str, audio_path: Optional[str],
+                     overlays, captions, start: float, end: float,
+                     settings: dict, directory: str, index: int,
+                     cancel_event=None) -> str:
+    length = end - start
+    outputs = os.path.join(directory, f"compose_{index:06d}.mp4")
+    inputs = ["-ss", f"{start:.3f}", "-t", f"{length:.3f}",
+              "-i", base_path]
+    if audio_path:
+        inputs += ["-ss", f"{start:.3f}", "-t", f"{length:.3f}",
+                   "-i", audio_path]
+    filters = ["[0:v]setpts=PTS-STARTPTS[v0]"]
+    current = "v0"
+    next_input = 2 if audio_path else 1
+    for clip in overlays:
+        if clip.end <= start or clip.start >= end:
+            continue
+        visible_start = max(start, clip.start)
+        visible_end = min(end, clip.end)
+        if visible_end - visible_start <= 0.01:
+            continue
+        inputs += ["-loop", "1", "-t",
+                   f"{visible_end - visible_start:.3f}",
+                   "-i", clip.source_path]
+        offset = visible_start - start
+        width = int(settings.get("width", _W))
+        height = int(settings.get("height", _H))
+        opacity = max(0.0, min(1.0, float(clip.opacity)))
+        filters.append(
+            f"[{next_input}:v]scale={width}:{height}:"
+            "force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+            f"format=rgba,colorchannelmixer=aa={opacity:.3f},"
+            f"setpts=PTS-STARTPTS+{offset:.3f}/TB[o{next_input}]")
+        target = f"v{next_input}"
+        filters.append(
+            f"[{current}][o{next_input}]overlay="
+            f"enable='between(t,{offset:.3f},"
+            f"{visible_end - start:.3f})'[{target}]")
+        current = target
+        next_input += 1
+    if captions:
+        shifted = []
+        for caption in captions:
+            if caption.end <= start or caption.start >= end:
+                continue
+            clone = copy.deepcopy(caption)
+            new_start = max(0.0, caption.start - start)
+            new_end = min(length, caption.end - start)
+            clone.start = new_start
+            clone.duration = max(0.0, new_end - new_start)
+            if clone.duration > 0.01:
+                shifted.append(clone)
+        if shifted:
+            caption_path = os.path.join(
+                directory, f"captions_{index:06d}.ass")
+            _write_captions(
+                shifted, caption_path,
+                int(settings.get("width", _W)),
+                int(settings.get("height", _H)),
+                settings.get("caption_style"))
+            escaped = caption_path.replace("\\", "/").replace(":", r"\:")
+            filters.append(f"[{current}]ass='{escaped}'[vcap]")
+            current = "vcap"
+    args = inputs + ["-filter_complex", ";".join(filters),
+                     "-map", f"[{current}]"]
+    if audio_path:
+        args += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "192k"]
+    else:
+        args += ["-an"]
+    args += [*_video_encode(settings), "-t", f"{length:.3f}",
+             "-y", outputs]
+    run_ffmpeg(args, cancel_event=cancel_event)
+    return outputs
+
+
+def _segmented_composite(base_path: str, audio_path: Optional[str],
+                         overlays, captions, output_path: str,
+                         duration: float, settings: dict,
+                         directory: str, cancel_event=None) -> str:
+    windows = []
+    start = 0.0
+    while start < duration:
+        windows.append((start, min(duration, start + 300.0)))
+        start += 300.0
+
+    def render_one(item):
+        index, (seg_start, seg_end) = item
+        return _compose_segment(
+            base_path, audio_path, overlays, captions,
+            seg_start, seg_end, settings, directory, index,
+            cancel_event=cancel_event)
+
+    workers = min(4, max(1, os.cpu_count() or 1), len(windows))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        segments = list(pool.map(render_one, enumerate(windows)))
+    if len(segments) == 1:
+        shutil.copyfile(segments[0], output_path)
+        return output_path
+    list_path = os.path.join(directory, "compose.txt")
+    with open(list_path, "w", encoding="utf-8") as handle:
+        for path in segments:
+            safe = os.path.abspath(path).replace("\\", "/")
+            handle.write(f"file '{safe}'\n")
+    run_ffmpeg([
+        "-f", "concat", "-safe", "0", "-i", list_path,
+        "-c", "copy", "-y", output_path], cancel_event=cancel_event)
+    return output_path
+
+
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None,
@@ -532,6 +642,21 @@ def render_timeline(timeline: Timeline, output_path: str,
             if on_progress:
                 on_progress(100.0)
             return output_path
+
+        if (base_duration > 900.0 and len(overlays) > 10
+                and crossfade <= 0.01
+                and all(c.media_type == "image" for c in overlays)):
+            audio_track = None
+            if audio_clips:
+                audio_track = _render_audio_segments(
+                    audio_clips, base_duration, tmpdir, cancel_event)
+            result = _segmented_composite(
+                base_path, audio_track, overlays, captions,
+                output_path, base_duration, settings, tmpdir,
+                cancel_event)
+            if on_progress:
+                on_progress(100.0)
+            return result
 
         inputs = ["-i", base_path]
         filters = ["[0:v]setpts=PTS-STARTPTS[v0]"]

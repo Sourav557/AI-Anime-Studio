@@ -14,7 +14,8 @@ import time
 import wave
 
 from PySide6.QtCore import (
-    QBuffer, QByteArray, QElapsedTimer, QEvent, QMimeData, QPoint, QPointF,
+    QBuffer, QByteArray, QElapsedTimer, QEvent, QFileSystemWatcher,
+    QMimeData, QPoint, QPointF,
     QRect, QRectF, QSize, Qt,
     QThread, QTimer,
     QUrl, Signal,
@@ -3556,6 +3557,11 @@ class TimelineEditorView(QWidget):
         self._preset_sync_mtime = None
         self._preset_sync_timer = QTimer(self)
         self._preset_sync_timer.timeout.connect(self._poll_preset_sync)
+        self._preset_watcher = QFileSystemWatcher(self)
+        self._preset_watcher.fileChanged.connect(
+            self._on_preset_file_changed)
+        self._preset_watcher.directoryChanged.connect(
+            self._on_preset_file_changed)
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
@@ -5664,18 +5670,37 @@ class TimelineEditorView(QWidget):
 
     def _start_preset_sync_watch(self):
         sync_dir = self.project.settings.get("preset_sync_dir", "")
+        watched = (self._preset_watcher.files()
+                   + self._preset_watcher.directories())
+        if watched:
+            self._preset_watcher.removePaths(watched)
         if not sync_dir:
             self._preset_sync_timer.stop()
             return
+        from core.editor.presets import sync_path
         self._preset_sync_mtime = None
-        self._preset_sync_timer.start(5000)
+        if os.path.isdir(sync_dir):
+            self._preset_watcher.addPath(sync_dir)
+        path = sync_path(sync_dir)
+        if os.path.exists(path):
+            self._preset_watcher.addPath(path)
+        self._preset_sync_timer.start(15000)
+
+    def _on_preset_file_changed(self, path):
+        self._poll_preset_sync()
+        from core.editor.presets import sync_path
+        sync_dir = self.project.settings.get("preset_sync_dir", "")
+        if sync_dir:
+            target = sync_path(sync_dir)
+            if os.path.exists(target) and target not in self._preset_watcher.files():
+                self._preset_watcher.addPath(target)
 
     def _poll_preset_sync(self):
         sync_dir = self.project.settings.get("preset_sync_dir", "")
         if not sync_dir:
             self._preset_sync_timer.stop()
             return
-        from core.editor.presets import load_library, sync_path
+        from core.editor.presets import load_library, merge_presets, sync_path
         path = sync_path(sync_dir)
         try:
             mtime = os.path.getmtime(path)
@@ -5689,14 +5714,16 @@ class TimelineEditorView(QWidget):
             return
         before = copy.deepcopy(self.project.settings)
         current = dict(self.project.settings.get("export_presets", {}))
-        merged = {**current, **shared}
+        merged, conflicts = merge_presets(current, shared)
         if merged == current:
             return
         self.project.settings["export_presets"] = merged
         self._store_active_sequence()
         self.record_settings_history("Synced presets", before)
-        self.lbl_status_msg.setText(
-            f"Preset sync: {len(shared)} shared preset(s)")
+        message = f"Preset sync: {len(shared)} shared preset(s)"
+        if conflicts:
+            message += f" - {len(conflicts)} conflict(s) kept as local"
+        self.lbl_status_msg.setText(message)
 
     def _preset_fallback_path(self):
         if self.project_path:
@@ -8149,6 +8176,11 @@ class TimelineEditorView(QWidget):
         self._shutdown_done = True
         if hasattr(self, "_preset_sync_timer"):
             self._preset_sync_timer.stop()
+        if hasattr(self, "_preset_watcher"):
+            watched = (self._preset_watcher.files()
+                       + self._preset_watcher.directories())
+            if watched:
+                self._preset_watcher.removePaths(watched)
         self._stop_stream()
         if hasattr(self, "_scope_timer"):
             self._scope_timer.stop()

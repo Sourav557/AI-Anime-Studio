@@ -51,6 +51,28 @@ def save_library(presets: dict, path: str | None = None,
     return False
 
 
+def _unique_name(name: str, existing: dict) -> str:
+    candidate = name
+    index = 2
+    while candidate in existing:
+        candidate = f"{name} {index}"
+        index += 1
+    return candidate
+
+
+def merge_presets(current: dict, incoming: dict):
+    """Incoming presets win, but conflicting local presets are preserved."""
+    merged = dict(current)
+    conflicts = []
+    for name, values in incoming.items():
+        if name in merged and merged[name] != values:
+            local_name = _unique_name(f"{name} (local)", merged)
+            merged[local_name] = merged[name]
+            conflicts.append((name, local_name))
+        merged[name] = values
+    return merged, conflicts
+
+
 def merge_into_library(presets: dict, deleted=None,
                        path: str | None = None,
                        fallback: str | None = None,

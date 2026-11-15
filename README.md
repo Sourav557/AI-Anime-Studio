@@ -37,7 +37,9 @@ venv\Scripts\python -m PyInstaller --noconfirm packaging\assemble_core.spec
 ```powershell
 venv\Scripts\python -m pytest -q --no-header -p no:cacheprovider tests
 venv\Scripts\python tools\soak_harness.py --full --long --long-minutes 60 --cycles 3
-powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1 -LongSoak -SoakMinutes 60
+venv\Scripts\python tools\soak_harness.py --full --corpus samples\test.mp4 --corpus-minutes 60 --cycles 1
+venv\Scripts\python tools\soak_harness.py --full --project-4k-minutes 30 --cycles 1
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1 -LongSoak -SoakMinutes 60 -Corpus samples\test.mp4 -CorpusMinutes 60 -Project4K 30
 ```
 
 The gate writes `dist/release/release_gate.json` and runs a real-media soak that

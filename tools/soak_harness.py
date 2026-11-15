@@ -10,6 +10,7 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -58,6 +59,69 @@ def build_timeline(source: str, clip_count: int, clip_seconds: float,
         timeline.add(TimelineClip(
             "", start=start + 1.0, duration=4.0, track=3,
             media_type="caption", role="caption", text=f"Week {index}"))
+    return timeline
+
+
+def stream_durations(path: str) -> dict:
+    cmd = [
+        "ffprobe", "-v", "error", "-show_entries",
+        "stream=codec_type,duration", "-of", "json", path,
+    ]
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, check=True)
+    data = json.loads(result.stdout)
+    durations = {}
+    for stream in data.get("streams", []):
+        kind = stream.get("codec_type")
+        try:
+            durations[kind] = float(stream.get("duration", 0) or 0)
+        except ValueError:
+            durations[kind] = 0.0
+    return durations
+
+
+def stream_start_times(path: str) -> dict:
+    cmd = [
+        "ffprobe", "-v", "error", "-show_entries",
+        "stream=codec_type,start_time", "-of", "json", path,
+    ]
+    result = subprocess.run(
+        cmd, capture_output=True, text=True, check=True)
+    data = json.loads(result.stdout)
+    starts = {}
+    for stream in data.get("streams", []):
+        try:
+            starts[stream.get("codec_type")] = float(
+                stream.get("start_time", 0) or 0)
+        except ValueError:
+            starts[stream.get("codec_type")] = 0.0
+    return starts
+
+
+def build_corpus_timeline(corpus: str, minutes: int,
+                          overlay_image: str) -> Timeline:
+    duration = max(0.5, float(probe(corpus).get("duration", 0.5)))
+    total = minutes * 60.0
+    count = max(1, int(total / duration))
+    timeline = Timeline(name="Corpus soak")
+    for index in range(count):
+        start = index * duration
+        timeline.add(TimelineClip(
+            corpus, start=start, duration=duration, track=0,
+            media_type="video", role="video"))
+        timeline.add(TimelineClip(
+            corpus, start=start, duration=duration, track=2,
+            media_type="video", role="audio"))
+    for index in range(max(1, count // 10)):
+        start = index * (total / max(1, count // 10))
+        timeline.add(TimelineClip(
+            overlay_image, start=start, duration=4.0, track=1,
+            media_type="image", role="video", opacity=0.7,
+            scale=0.3, position_x=24, position_y=24))
+        timeline.add(TimelineClip(
+            "", start=start + 0.5, duration=4.0, track=3,
+            media_type="caption", role="caption",
+            text=f"Corpus caption {index + 1}"))
     return timeline
 
 
@@ -154,6 +218,107 @@ class MemoryWatch:
         }
 
 
+def _manifest_count(work_dir: str) -> int:
+    path = os.path.join(work_dir, "render_manifest.json")
+    if not os.path.exists(path):
+        return 0
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return len(json.load(handle).get("clips", {}))
+    except (OSError, ValueError):
+        return 0
+
+
+def _kill_tree(process) -> None:
+    try:
+        import psutil
+        parent = psutil.Process(process.pid)
+        for child in parent.children(recursive=True):
+            try:
+                child.kill()
+            except Exception:
+                pass
+        parent.kill()
+    except Exception:
+        process.kill()
+
+
+def run_resume_test(source: str, tmp: str) -> dict:
+    work = os.path.join(tmp, "resume_work")
+    output = os.path.join(tmp, "resume_output.mp4")
+    worker = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "render_worker.py")
+    clip_seconds = min(6.0, float(probe(source).get("duration", 6.0)))
+    command = [
+        sys.executable, worker, "--source", source,
+        "--output", output, "--work", work,
+        "--clips", "30", "--duration", str(clip_seconds),
+        "--width", "640", "--height", "360",
+    ]
+    first = subprocess.Popen(
+        command, cwd=os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.time() + 60
+    while time.time() < deadline:
+        if _manifest_count(work) >= 5:
+            break
+        if first.poll() is not None:
+            break
+        time.sleep(0.1)
+    before = _manifest_count(work)
+    _kill_tree(first)
+    first.wait(timeout=10)
+    time.sleep(1.0)
+    after_kill = _manifest_count(work)
+
+    second = subprocess.run(command, cwd=os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), capture_output=True, text=True)
+    duration = probe(output).get("duration", 0) if os.path.exists(output) else 0
+    final_count = _manifest_count(work)
+    return {
+        "clips_before_kill": before,
+        "clips_after_kill": after_kill,
+        "clips_after_resume": final_count,
+        "resume_exit": second.returncode,
+        "duration": duration,
+        "reused": after_kill > 0,
+        "passed": (
+            before >= 5 and after_kill >= before and final_count == 30
+            and second.returncode == 0
+            and duration >= 30 * clip_seconds - 2.0),
+    }
+
+
+def run_4k_project(source: str, minutes: int, tmp: str) -> dict:
+    clip_seconds = max(0.5, float(probe(source).get("duration", 0.5)))
+    count = max(1, int(minutes * 60 / clip_seconds))
+    timeline = build_timeline(
+        source, count, clip_seconds, 3840, 2160)
+    data = timeline.to_dict()
+    project_file = os.path.join(tmp, "project_4k.json")
+    started = time.perf_counter()
+    with open(project_file, "w", encoding="utf-8") as handle:
+        json.dump(data, handle)
+    with open(project_file, encoding="utf-8") as handle:
+        restored = Timeline.from_dict(json.load(handle))
+    roundtrip = time.perf_counter() - started
+    frames = extract_frames(
+        source, os.path.join(tmp, "frames_project_4k"), 5)
+    expected = minutes * 60.0
+    return {
+        "minutes": minutes,
+        "clips": len(restored.clips),
+        "duration": max(c.end for c in restored.clips),
+        "json_bytes": len(json.dumps(data)),
+        "roundtrip_seconds": round(roundtrip, 3),
+        "preview_seconds": round(frames, 3),
+        "passed": (
+            roundtrip < 8.0 and frames < 30.0
+            and max(c.end for c in restored.clips) >= expected - 2.0),
+    }
+
+
 def render_cycles(source: str, count: int, tmp: str) -> list:
     timings = []
     for index in range(count):
@@ -178,7 +343,9 @@ def render_cycles(source: str, count: int, tmp: str) -> list:
 
 def run(quick: bool, keep: bool, report_path: str,
         long_render: bool = False, cycles: int = 3,
-        long_minutes: int = 10, long_height: int = 1080) -> dict:
+        long_minutes: int = 10, long_height: int = 1080,
+        corpus: str = "", corpus_minutes: int = 10,
+        resume_test: bool = False, project_4k_minutes: int = 0) -> dict:
     ffmpeg = shutil.which("ffmpeg")
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
@@ -361,6 +528,67 @@ def run(quick: bool, keep: bool, report_path: str,
                 and long_probe.get("duration", 0) >= required
                 and memory["growth_mb"] < 2048.0)
 
+        if corpus and not quick:
+            if not os.path.exists(corpus):
+                raise FileNotFoundError(f"Corpus media not found: {corpus}")
+            overlay = os.path.join(
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                "samples", "audio", "comic_title.png")
+            if not os.path.exists(overlay):
+                overlay = os.path.join(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                    "docs", "screenshots", "app_running.png")
+            corpus_timeline = build_corpus_timeline(
+                corpus, corpus_minutes, overlay)
+            watch = MemoryWatch().start()
+            try:
+                _, corpus_seconds = _timed(
+                    render_timeline, corpus_timeline,
+                    os.path.join(tmp, "corpus_export.mp4"),
+                    {"width": 1920, "height": 1080, "fps": 30,
+                     "quality_preset": "Draft", "encoder": "libx264",
+                     "normalize_loudness": False},
+                    work_dir=os.path.join(tmp, "corpus_work"))
+            finally:
+                memory = watch.stop()
+            output = os.path.join(tmp, "corpus_export.mp4")
+            streams = stream_durations(output)
+            starts = stream_start_times(output)
+            expected = corpus_minutes * 60.0
+            report["corpus"] = {
+                "source": corpus,
+                "minutes": corpus_minutes,
+                "clips": len(corpus_timeline.clips),
+                "seconds": round(corpus_seconds, 3),
+                "video_duration": streams.get("video", 0),
+                "audio_duration": streams.get("audio", 0),
+                "video_start": starts.get("video", 0),
+                "audio_start": starts.get("audio", 0),
+                "memory": memory,
+            }
+            report["checks"]["corpus_render"] = (
+                corpus_seconds < max(3600.0, corpus_minutes * 120.0)
+                and streams.get("video", 0) >= expected - 2.0)
+            report["checks"]["corpus_av_sync"] = (
+                streams.get("audio", 0) > 0
+                and abs(streams.get("video", 0)
+                        - streams.get("audio", 0)) < 0.5
+                and abs(starts.get("video", 0)
+                        - starts.get("audio", 0)) < 0.1)
+            report["checks"]["corpus_memory"] = (
+                memory["peak_mb"] < 8192.0)
+
+        if resume_test and not quick:
+            result = run_resume_test(corpus or hd, tmp)
+            report["resume"] = result
+            report["checks"]["resume"] = result["passed"]
+
+        if project_4k_minutes and not quick:
+            result = run_4k_project(
+                uhd, project_4k_minutes, tmp)
+            report["project_4k"] = result
+            report["checks"]["project_4k"] = result["passed"]
+
         report["passed"] = all(report["checks"].values())
         report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
         return report
@@ -382,6 +610,10 @@ def main() -> int:
     parser.add_argument("--long", action="store_true")
     parser.add_argument("--long-minutes", type=int, default=10)
     parser.add_argument("--long-height", type=int, default=1080)
+    parser.add_argument("--corpus", default="")
+    parser.add_argument("--corpus-minutes", type=int, default=10)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--project-4k-minutes", type=int, default=0)
     parser.add_argument("--cycles", type=int, default=3)
     parser.add_argument("--keep", action="store_true")
     parser.add_argument(
@@ -390,7 +622,11 @@ def main() -> int:
     report = run(args.quick, args.keep, args.report,
                  long_render=args.long, cycles=args.cycles,
                  long_minutes=args.long_minutes,
-                 long_height=args.long_height)
+                 long_height=args.long_height,
+                 corpus=args.corpus,
+                 corpus_minutes=args.corpus_minutes,
+                 resume_test=args.resume,
+                 project_4k_minutes=args.project_4k_minutes)
     print(json.dumps(report, indent=2))
     return 0 if report.get("passed") else 1
 

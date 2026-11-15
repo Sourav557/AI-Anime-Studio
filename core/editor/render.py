@@ -410,6 +410,44 @@ def _render_base_track(base_clips, settings: dict, directory: str,
     return output
 
 
+def _render_audio_segments(audio_clips, duration: float, directory: str,
+                           cancel_event=None) -> str:
+    """Mix long audio tracks in time segments to bound FFmpeg input count."""
+    from core.editor.preview import render_preview_audio
+
+    segment = 300.0
+    paths = []
+    start = 0.0
+    while start < duration:
+        end = min(duration, start + segment)
+        path = os.path.join(directory, f"audio_{int(start):06d}.wav")
+        overlaps = any(
+            clip.end > start and clip.start < end for clip in audio_clips)
+        if overlaps:
+            temp = Timeline(name="audio segment")
+            temp.clips = list(audio_clips)
+            render_preview_audio(temp, start, end, path)
+        else:
+            run_ffmpeg([
+                "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono",
+                "-t", f"{end - start:.3f}", "-c:a", "pcm_s16le",
+                "-y", path])
+        paths.append(path)
+        start = end
+    if len(paths) == 1:
+        return paths[0]
+    inputs = []
+    for path in paths:
+        inputs += ["-i", path]
+    labels = "".join(f"[{index}:a]" for index in range(len(paths)))
+    output = os.path.join(directory, "audio_track.wav")
+    run_ffmpeg(inputs + [
+        "-filter_complex", f"{labels}concat=n={len(paths)}:v=0:a=1[a]",
+        "-map", "[a]", "-c:a", "pcm_s16le", "-y", output],
+        cancel_event=cancel_event)
+    return output
+
+
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None,
@@ -468,6 +506,13 @@ def render_timeline(timeline: Timeline, output_path: str,
         filters = ["[0:v]setpts=PTS-STARTPTS[v0]"]
         current = "v0"
         next_input = 1
+
+        if len(audio_clips) > 100:
+            track = _render_audio_segments(
+                audio_clips, base_duration, tmpdir, cancel_event)
+            audio_clips = [TimelineClip(
+                track, start=0.0, duration=base_duration, track=2,
+                media_type="video", role="audio")]
 
         audio_labels = []
         for index, clip in enumerate(audio_clips, 1):

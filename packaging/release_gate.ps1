@@ -4,7 +4,10 @@ param(
     [switch]$SkipVerify,
     [switch]$SkipSoak,
     [switch]$LongSoak,
-    [int]$SoakMinutes = 10
+    [int]$SoakMinutes = 10,
+    [string]$Corpus = "",
+    [int]$CorpusMinutes = 60,
+    [int]$Project4K = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -66,6 +69,16 @@ if (-not $SkipSoak) {
             & $Python tools\soak_harness.py --full --long --long-minutes $SoakMinutes --cycles 3
         } else {
             & $Python tools\soak_harness.py --full --cycles 3
+        }
+    }
+    if ($Corpus) {
+        Invoke-GateStep "Corpus soak" {
+            & $Python tools\soak_harness.py --full --corpus $Corpus --corpus-minutes $CorpusMinutes --cycles 1 --report dist\release\corpus_report.json
+        }
+    }
+    if ($Project4K -gt 0) {
+        Invoke-GateStep "4K project soak" {
+            & $Python tools\soak_harness.py --full --project-4k-minutes $Project4K --cycles 1 --report dist\release\project_4k_report.json
         }
     }
 }

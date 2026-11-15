@@ -1,0 +1,201 @@
+"""Real-media soak harness for the Assemble editor.
+
+Generates synthetic 1080p and 4K footage with FFmpeg, builds a long timeline,
+measures model roundtrip, preview extraction and a short export, and writes a
+JSON report. No Qt imports.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from core.editor.model import Timeline, TimelineClip
+from core.editor.render import render_timeline
+from core.ffmpeg_utils import probe, run_ffmpeg
+
+
+def _timed(function, *args, **kwargs):
+    started = time.perf_counter()
+    result = function(*args, **kwargs)
+    return result, time.perf_counter() - started
+
+
+def generate_clip(path: str, width: int, height: int, seconds: int) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    run_ffmpeg([
+        "-f", "lavfi",
+        "-i", f"testsrc2=size={width}x{height}:rate=30",
+        "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000",
+        "-t", str(seconds), "-c:v", "libx264", "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", path,
+    ])
+
+
+def build_timeline(source: str, clip_count: int, clip_seconds: float,
+                   width: int, height: int) -> Timeline:
+    timeline = Timeline(name="Soak")
+    for index in range(clip_count):
+        timeline.add(TimelineClip(
+            source, start=index * clip_seconds, duration=clip_seconds,
+            track=0, media_type="video", role="video"))
+    overlay_count = min(100, max(1, clip_count // 10))
+    spacing = clip_count * clip_seconds / overlay_count
+    for index in range(overlay_count):
+        start = index * spacing
+        timeline.add(TimelineClip(
+            source, start=start, duration=5.0, track=1,
+            media_type="video", role="video", opacity=0.5, scale=0.3,
+            position_x=18, position_y=18))
+        timeline.add(TimelineClip(
+            "", start=start + 1.0, duration=4.0, track=3,
+            media_type="caption", role="caption", text=f"Week {index}"))
+    return timeline
+
+
+def extract_frames(source: str, output_dir: str, count: int) -> float:
+    os.makedirs(output_dir, exist_ok=True)
+    duration = max(0.1, float(probe(source).get("duration", 0.1)))
+    started = time.perf_counter()
+    for index in range(count):
+        seconds = duration * (index + 1) / (count + 1)
+        run_ffmpeg([
+            "-ss", f"{seconds:.3f}", "-i", source,
+            "-frames:v", "1", "-q:v", "2", "-y",
+            os.path.join(output_dir, f"frame_{index:02d}.jpg"),
+        ])
+    return time.perf_counter() - started
+
+
+def run(quick: bool, keep: bool, report_path: str) -> dict:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        raise RuntimeError(
+            "FFmpeg/ffprobe are not on PATH. Install them or run from a shell "
+            "with the bundled binaries on PATH.")
+    tmp = tempfile.mkdtemp(prefix="assemble_soak_")
+    report = {
+        "mode": "quick" if quick else "full",
+        "ffmpeg": ffmpeg,
+        "ffprobe": ffprobe,
+        "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "checks": {},
+    }
+    try:
+        hd = os.path.join(tmp, "hd.mp4")
+        uhd = os.path.join(tmp, "uhd.mp4")
+        generate_clip(hd, 1920, 1080, 5)
+        generate_clip(uhd, 3840, 2160, 4)
+        report["media"] = {"hd": probe(hd), "uhd": probe(uhd)}
+
+        clip_count = 300 if quick else 1200
+        clip_seconds = 3.0 if quick else 3.0
+        timeline = build_timeline(hd, clip_count, clip_seconds, 1920, 1080)
+        data = timeline.to_dict()
+        restored, roundtrip_seconds = _timed(Timeline.from_dict, data)
+        report["timeline"] = {
+            "clips": len(restored.clips),
+            "duration": max(c.end for c in restored.clips),
+            "roundtrip_seconds": round(roundtrip_seconds, 3),
+            "json_bytes": len(json.dumps(data)),
+        }
+        report["checks"]["timeline_roundtrip"] = (
+            roundtrip_seconds < 8.0
+            and len(restored.clips) == len(timeline.clips))
+
+        frame_seconds = extract_frames(
+            hd, os.path.join(tmp, "frames"), 10 if quick else 25)
+        report["preview"] = {
+            "frames": 10 if quick else 25,
+            "seconds": round(frame_seconds, 3),
+        }
+        report["checks"]["preview"] = frame_seconds < 30.0
+        uhd_frame_seconds = extract_frames(
+            uhd, os.path.join(tmp, "frames_4k"), 3)
+        report["preview_4k"] = {
+            "frames": 3,
+            "seconds": round(uhd_frame_seconds, 3),
+        }
+        report["checks"]["preview_4k"] = uhd_frame_seconds < 30.0
+
+        export_timeline = Timeline(name="Export soak")
+        for index in range(3 if quick else 6):
+            export_timeline.add(TimelineClip(
+                hd, start=index * 2.0, duration=2.0, track=0,
+                media_type="video", role="video"))
+        output = os.path.join(tmp, "soak_export.mp4")
+        work = os.path.join(tmp, "render_work")
+        _, export_seconds = _timed(
+            render_timeline, export_timeline, output,
+            {"width": 1920, "height": 1080, "fps": 30,
+             "quality_preset": "Draft", "encoder": "libx264",
+             "normalize_loudness": False},
+            work_dir=work)
+        rendered = probe(output)
+        report["export"] = {
+            "seconds": round(export_seconds, 3),
+            "duration": rendered.get("duration", 0),
+            "size": os.path.getsize(output),
+        }
+        report["checks"]["export"] = (
+            export_seconds < 90.0 and rendered.get("duration", 0) > 1.0)
+
+        uhd_timeline = Timeline(name="4K export soak")
+        for index in range(2):
+            uhd_timeline.add(TimelineClip(
+                uhd, start=index * 1.5, duration=1.5, track=0,
+                media_type="video", role="video"))
+        uhd_output = os.path.join(tmp, "soak_export_4k.mp4")
+        _, uhd_export_seconds = _timed(
+            render_timeline, uhd_timeline, uhd_output,
+            {"width": 3840, "height": 2160, "fps": 30,
+             "quality_preset": "Draft", "encoder": "libx264",
+             "normalize_loudness": False},
+            work_dir=os.path.join(tmp, "render_work_4k"))
+        rendered_4k = probe(uhd_output)
+        report["export_4k"] = {
+            "seconds": round(uhd_export_seconds, 3),
+            "duration": rendered_4k.get("duration", 0),
+            "size": os.path.getsize(uhd_output),
+        }
+        report["checks"]["export_4k"] = (
+            uhd_export_seconds < 120.0
+            and rendered_4k.get("width") == 3840)
+
+        report["passed"] = all(report["checks"].values())
+        report["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        return report
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, ignore_errors=True)
+        else:
+            report["workspace"] = tmp
+        os.makedirs(os.path.dirname(os.path.abspath(report_path)),
+                    exist_ok=True)
+        with open(report_path, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--quick", action="store_true")
+    parser.add_argument("--full", action="store_true")
+    parser.add_argument("--keep", action="store_true")
+    parser.add_argument(
+        "--report", default="dist/release/soak_report.json")
+    args = parser.parse_args()
+    report = run(args.quick, args.keep, args.report)
+    print(json.dumps(report, indent=2))
+    return 0 if report.get("passed") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

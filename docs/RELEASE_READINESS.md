@@ -8,8 +8,20 @@ Status date: 2026-11-15
 Compile:                 PASS
 Workflow tests:          47 passed
 Core tests:              9 passed
+Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
+Soak report:             dist/release/soak_report.json
+```
+
+Latest soak measurements:
+
+```text
+Timeline roundtrip:      0.137 s for 1,400 clips / 60 min
+25 HD frame extracts:    2.90 s
+3 4K frame extracts:     0.82 s
+12 s HD export:          3.24 s
+3 s 4K export:           3.65 s
 ```
 
 Latest portable artifact:

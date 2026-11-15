@@ -36,10 +36,13 @@ venv\Scripts\python -m PyInstaller --noconfirm packaging\assemble_core.spec
 
 ```powershell
 venv\Scripts\python -m pytest -q --no-header -p no:cacheprovider tests
+venv\Scripts\python tools\soak_harness.py --full
 powershell -NoProfile -ExecutionPolicy Bypass -File packaging\release_gate.ps1
 ```
 
-The gate writes `dist/release/release_gate.json`.
+The gate writes `dist/release/release_gate.json` and runs a real-media soak that
+generates 1080p/4K footage, builds a 60-minute timeline and renders HD/4K
+smoke exports.
 
 ## Release status
 
@@ -47,7 +50,7 @@ The gate writes `dist/release/release_gate.json`.
 Current artifact:   Assemble Core 1.1.0
 Installer:          self-signed, not publicly trusted
 Platform:           Windows
-Gate:               compile, 47 workflow tests, 9 core tests, 7 release checks
+Gate:               compile, 47 workflow tests, 9 core tests, real-media soak, 7 release checks
 ```
 
 Read [RELEASE_READINESS.md](docs/RELEASE_READINESS.md) before distributing or

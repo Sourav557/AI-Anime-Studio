@@ -1,7 +1,8 @@
 param(
     [string]$Python = "",
     [switch]$SkipTests,
-    [switch]$SkipVerify
+    [switch]$SkipVerify,
+    [switch]$SkipSoak
 )
 
 $ErrorActionPreference = "Stop"
@@ -54,6 +55,12 @@ if (-not $SkipTests) {
     }
     Invoke-GateStep "Core tests" {
         & $Python -m pytest -q --no-header -p no:cacheprovider tests/test_editor_keyframes.py tests/test_editor_multicam.py tests/test_editor_stream.py tests/test_editor_tracking.py tests/test_editor_color_audio.py
+    }
+}
+
+if (-not $SkipSoak) {
+    Invoke-GateStep "Real-media soak" {
+        & $Python tools\soak_harness.py --full
     }
 }
 

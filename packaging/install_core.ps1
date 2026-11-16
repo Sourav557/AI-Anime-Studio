@@ -8,7 +8,7 @@ $ErrorActionPreference = "Stop"
 $AppName = "Anime AI Studio"
 $ProductName = "Anime AI Studio Assemble Core"
 $ExeName = "AnimeAIStudioAssembleCore.exe"
-$ExpectedHash = "68ecd2488bd4d29eda7bc162f839369cc22f4ae0a2ab5a66296162d486f61e34"
+$ExpectedHash = "5bb1333b6ad82ac394b2ace09bdd236207e20a66f0cbc68dbeb42384e534f836"
 
 if (-not $SourceZip) {
     $SourceZip = Join-Path $PSScriptRoot "AnimeAIStudioAssembleCore-1.1.0-portable.zip"
@@ -67,6 +67,7 @@ if ($DesktopShortcut) {
 Write-Host "Installed: $exe"
 Write-Host "Start Menu: $startMenu"
 Write-Host "Launch it from the Start Menu shortcut."
+
 
 
 

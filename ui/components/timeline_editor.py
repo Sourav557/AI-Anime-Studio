@@ -2298,7 +2298,7 @@ class MediaCardDelegate(QStyledItemDelegate):
             meta = index.data(Qt.UserRole + 1) or {}
             kind = meta.get("kind", "video")
             name = "waveform" if kind == "audio" else (
-                "image" if kind == "image" else "film")
+                "image" if kind in ("image", "images") else "film")
             pixmap = icon_pixmap(name, EDITOR.text_muted, 28)
         painter.save()
         clip = QPainterPath()
@@ -2317,6 +2317,7 @@ class MediaCardDelegate(QStyledItemDelegate):
 
         meta = index.data(Qt.UserRole + 1) or {}
         kind = str(meta.get("kind", "video")).upper()
+        kind = "IMAGE" if kind == "IMAGES" else kind
         painter.setPen(QColor(EDITOR.accent_soft))
         font = painter.font()
         font.setPointSize(7)
@@ -2508,23 +2509,26 @@ class MediaBin(QListWidget):
         item.setData(Qt.UserRole, path)
         suffix = os.path.splitext(path)[1].lower()
         kind = self._category(path)
-        meta = {"kind": kind, "duration": None, "resolution": None}
-        if kind == "image":
+        meta = {"kind": kind, "duration": None, "resolution": None,
+                "fps": None, "has_audio": False}
+        if kind == "images":
             pixmap = QPixmap(path)
             if not pixmap.isNull():
                 item.setIcon(QIcon(pixmap.scaled(
                     144, 68, Qt.KeepAspectRatioByExpanding,
                     Qt.SmoothTransformation)))
-                meta["resolution"] = f"{pixmap.width()} -- {pixmap.height()}"
+                meta["resolution"] = f"{pixmap.width()} x {pixmap.height()}"
         else:
             try:
                 info = probe(path)
                 duration = float(info.get("duration", 0) or 0)
                 meta["duration"] = duration
+                meta["fps"] = float(info.get("fps", 0) or 0)
+                meta["has_audio"] = bool(info.get("has_audio"))
                 width = int(info.get("width", 0) or 0)
                 height = int(info.get("height", 0) or 0)
                 if width and height:
-                    meta["resolution"] = f"{width} -- {height}"
+                    meta["resolution"] = f"{width} x {height}"
             except Exception:
                 pass
         item.setData(Qt.UserRole + 1, meta)
@@ -2532,7 +2536,9 @@ class MediaBin(QListWidget):
         item.setToolTip(
             f"{os.path.basename(path)}\n{kind.title()}"
             + (f"\n{meta['resolution']}" if meta["resolution"] else "")
-            + (f"\n{meta['duration']:.1f}s" if meta["duration"] else ""))
+            + (f"\n{meta['fps']:.2f} fps" if meta.get("fps") else "")
+            + (f"\n{meta['duration']:.1f}s" if meta["duration"] else "")
+            + ("\nAudio: yes" if meta.get("has_audio") else ""))
         self.addItem(item)
         self._apply_visibility()
 

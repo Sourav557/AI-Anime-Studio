@@ -2497,6 +2497,26 @@ class MediaBin(QListWidget):
         self.search_text = text
         self._apply_visibility()
 
+    def sort_by(self, key: str):
+        if key == "file":
+            return
+        items = [self.takeItem(0) for _ in range(self.count())]
+        items = [item for item in items if item is not None]
+
+        def value(item):
+            meta = item.data(Qt.UserRole + 1) or {}
+            if key == "name":
+                return item.text().lower()
+            if key == "duration":
+                return float(meta.get("duration") or 0.0)
+            if key == "resolution":
+                return str(meta.get("resolution") or "")
+            return item.text().lower()
+
+        for item in sorted(items, key=value):
+            self.addItem(item)
+        self._apply_visibility()
+
     def add_media(self, path: str):
         path = os.path.abspath(path)
         for index in range(self.count()):
@@ -3965,7 +3985,19 @@ class TimelineEditorView(QWidget):
         self.bin_combo.currentIndexChanged.connect(
             lambda _index: self.media_bin.set_bin_filter(
                 self.bin_combo.currentData()))
-        ll.addWidget(self.bin_combo)
+        bin_row = QHBoxLayout()
+        bin_row.addWidget(self.bin_combo, 1)
+        self.media_sort = QComboBox()
+        for label, key in (("File order", "file"), ("Name", "name"),
+                           ("Duration", "duration"),
+                           ("Resolution", "resolution")):
+            self.media_sort.addItem(label, key)
+        self.media_sort.setToolTip("Sort media by metadata")
+        self.media_sort.currentIndexChanged.connect(
+            lambda _index: self.media_bin.sort_by(
+                self.media_sort.currentData()))
+        bin_row.addWidget(self.media_sort)
+        ll.addLayout(bin_row)
         self.bin_list = BinDropList()
         self.bin_list.setToolTip("Drag media here to assign it to a bin")
         self.bin_list.mediaDropped.connect(self.assign_media_bin)
@@ -4015,6 +4047,15 @@ class TimelineEditorView(QWidget):
         import_row.addWidget(source_btn)
         ll.addLayout(import_row)
         ll.addWidget(self.media_bin, 1)
+        self.media_details = QLabel("Select media to see details.")
+        self.media_details.setObjectName("assembleHint")
+        self.media_details.setWordWrap(True)
+        self.media_details.setMinimumHeight(34)
+        self.media_details.setMaximumHeight(58)
+        self.media_details.setToolTip("Selected media metadata")
+        self.media_bin.currentItemChanged.connect(
+            lambda current, _previous: self.update_media_details(current))
+        ll.addWidget(self.media_details)
         self.btn_tour = QPushButton("Take a quick tour")
         self.btn_tour.setToolTip("Four short steps for first-time editors")
         self.btn_tour.clicked.connect(self.open_tour)
@@ -4984,6 +5025,28 @@ class TimelineEditorView(QWidget):
             self.lbl_media_empty.setText(
                 "No items in this filter.\nChoose another library tab.")
         self.lbl_media_empty.setVisible(not visible)
+
+    def update_media_details(self, item):
+        if item is None:
+            self.media_details.setText("Select media to see details.")
+            return
+        meta = item.data(Qt.UserRole + 1) or {}
+        path = item.data(Qt.UserRole) or ""
+        kind = str(meta.get("kind", "video")).title()
+        parts = [kind]
+        if meta.get("resolution"):
+            parts.append(str(meta["resolution"]))
+        if meta.get("fps"):
+            parts.append(f"{float(meta['fps']):.2f} fps")
+        if meta.get("duration"):
+            parts.append(f"{float(meta['duration']):.1f}s")
+        if meta.get("has_audio"):
+            parts.append("audio")
+        assigned = self.media_bin.bin_map.get(path)
+        if assigned:
+            parts.append(f"bin: {assigned}")
+        self.media_details.setText(" | ".join(parts))
+        self.media_details.setToolTip(path)
 
     def _populate_media_bin(self, segments):
         paths = []

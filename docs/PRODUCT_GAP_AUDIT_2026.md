@@ -84,7 +84,7 @@ is real NLE behavior, not a flat mockup.
 
 Remaining problems:
 
-- Four fixed semantic tracks; no add-track control.
+- Extra overlay tracks can be added; video/audio/caption tracks remain fixed.
 - Tracks are short by default, so the timeline is squeezed under a tall monitor.
 - Dense toolbar of same-weight buttons: Add Clip, Add Audio, Add Caption,
   Split, Delete, Ripple Delete, Tools, Snap, Fit, Zoom.
@@ -308,6 +308,7 @@ Accessible names on key editor controls
 Caption style presets: Clean white, Bold yellow, Minimal top, High contrast
 Proxy quality selector: 360p / 540p / 720p
 Export queue dialog with reorder, remove and clear
+Extra overlay tracks with track-4+ rendering
 Dead duplicate home views removed
 ```
 

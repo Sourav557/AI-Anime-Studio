@@ -701,7 +701,9 @@ def render_timeline(timeline: Timeline, output_path: str,
             return _map_time(seconds, base_clips, plan)
 
         overlays = [] if 1 in timeline.hidden_tracks else [
-            c for c in timeline.clips if c.role == "video" and c.track == 1]
+            c for c in timeline.clips
+            if c.role == "video" and c.track >= 1
+            and c.track not in timeline.hidden_tracks]
         captions = [] if 3 in timeline.hidden_tracks else [
             c for c in timeline.clips if c.role == "caption"]
         audio_clips = [] if 2 in timeline.muted_tracks else [

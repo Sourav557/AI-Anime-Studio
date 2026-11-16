@@ -3169,7 +3169,7 @@ class TimelineCanvas(QWidget):
         return self.track_heights[max(0, min(3, track))]
 
     def _track_at(self, y):
-        for track in range(4):
+        for track in range(len(self.track_heights)):
             top = self._track_top(track)
             if top <= y <= top + self.track_heights[track]:
                 return track
@@ -3177,13 +3177,18 @@ class TimelineCanvas(QWidget):
 
     def set_timeline(self, timeline):
         self.timeline = timeline
+        count = max(4, len(self.track_heights),
+                    max((clip.track for clip in timeline.clips), default=0) + 1)
         self.track_heights = [
-            int(timeline.track_heights.get(index, TRACK_H))
-            for index in range(4)]
+            int(timeline.track_heights.get(
+                index, self.track_heights[index]
+                if index < len(self.track_heights) else TRACK_H))
+            for index in range(count)]
         self.setMinimumWidth(
             int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
         self.setMinimumHeight(
-            RULER_H + sum(self.track_heights) + TRACK_GAP * 3 + 8)
+            RULER_H + sum(self.track_heights)
+            + TRACK_GAP * (len(self.track_heights) - 1) + 8)
         self._sync_thumbnail_labels()
         self.update()
 
@@ -3299,22 +3304,29 @@ class TimelineCanvas(QWidget):
 
         track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
         track_icons = ("film", "layers", "music", "captions")
-        for track in range(4):
+        track_names = ["Video", "Overlay", "Audio", "Captions"]
+        track_codes = ["V1", "O1", "A1", "C1"]
+        for track in range(len(self.track_heights)):
+            color = track_colors[min(track, len(track_colors) - 1)]
+            icon_name = track_icons[min(track, len(track_icons) - 1)]
+            if track >= 4:
+                color = "#38bdf8"
+                icon_name = "layers"
+                track_names.append(f"Overlay {track - 2}")
+                track_codes.append(f"O{track - 2}")
             y = self._track_top(track)
             height = self.track_heights[track]
             painter.fillRect(0, y, self.width(), height,
                              QColor(c["bg_elevated"]))
             painter.fillRect(0, y, LEFT_GUTTER, height, QColor("#101018"))
-            painter.fillRect(0, y, 3, height, QColor(track_colors[track]))
+            painter.fillRect(0, y, 3, height, QColor(color))
             painter.drawPixmap(
                 9, y + (height - 14) // 2,
-                icon_pixmap(track_icons[track], track_colors[track], 14))
+                icon_pixmap(icon_name, color, 14))
             painter.setPen(QColor(c["text_primary"]))
-            painter.drawText(28, y + height // 2 - 2,
-                             ["Video", "Overlay", "Audio", "Captions"][track])
+            painter.drawText(28, y + height // 2 - 2, track_names[track])
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(28, y + height // 2 + 12,
-                             ["V1", "O1", "A1", "C1"][track])
+            painter.drawText(28, y + height // 2 + 12, track_codes[track])
             painter.setPen(QPen(QColor("#202030"), 1))
             painter.drawLine(0, y + height, self.width(), y + height)
             muted = track in (self.timeline.muted_tracks if track == 2
@@ -3737,7 +3749,7 @@ class TimelineCanvas(QWidget):
             self.playheadMoved.emit(self.playhead)
             self.update()
             return
-        for track in range(4):
+        for track in range(len(self.track_heights)):
             bottom = self._track_top(track) + self.track_heights[track]
             if abs(point.y() - bottom) <= 4:
                 self._resize_track = (
@@ -4910,7 +4922,8 @@ class TimelineEditorView(QWidget):
         tl_header.addWidget(sequence_settings)
         tl_header.addWidget(QLabel("Target track"))
         self.track_combo = QComboBox()
-        self.track_combo.addItems(["Video", "Overlay"])
+        self.track_combo.addItem("Video", 0)
+        self.track_combo.addItem("Overlay", 1)
         self.track_combo.setToolTip("Target visual track for new media")
         tl_header.addWidget(self.track_combo)
         tl_header.addStretch()
@@ -5011,6 +5024,10 @@ class TimelineEditorView(QWidget):
         track_up.setToolTip("Taller track rows")
         track_up.clicked.connect(lambda: self.adjust_track_zoom(8))
         tl_header.addWidget(track_up)
+        add_track = QPushButton("Add Track")
+        add_track.setToolTip("Add another overlay track")
+        add_track.clicked.connect(self.add_overlay_track)
+        tl_header.addWidget(add_track)
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
@@ -5708,6 +5725,19 @@ class TimelineEditorView(QWidget):
         self.update_mixer_meters()
         self.refresh_preview()
 
+    def add_overlay_track(self):
+        track = len(self.canvas.track_heights)
+        self.canvas.track_heights.append(TRACK_H)
+        self.timeline.track_heights[track] = TRACK_H
+        self.canvas.setMinimumHeight(
+            RULER_H + sum(self.canvas.track_heights)
+            + TRACK_GAP * (len(self.canvas.track_heights) - 1) + 8)
+        self.track_combo.addItem(f"Overlay {track - 2}", track)
+        self.canvas.update()
+        self._touch()
+        self.lbl_status_msg.setText(
+            f"Added overlay track {track - 1}")
+
     def adjust_track_zoom(self, delta):
         heights = [
             max(34, min(120, h + delta))
@@ -6197,7 +6227,7 @@ class TimelineEditorView(QWidget):
             duration=max(0.2, min(duration, 60.0)),
             name=os.path.basename(path),
             media_type="image" if is_image else "video",
-            track=self.track_combo.currentIndex(),
+            track=int(self.track_combo.currentData() or 0),
         )
         if self.timeline.overlap_for(clip) is not None:
             QMessageBox.information(
@@ -6628,7 +6658,7 @@ class TimelineEditorView(QWidget):
 
     def source_edit(self, path, mode, in_point=0.0, out_point=None):
         at = max(0.0, self.canvas.playhead)
-        track = 0 if self.track_combo.currentIndex() == 0 else 1
+        track = int(self.track_combo.currentData() or 0)
         clip = self._clip_from_path(path, at, track)
         if out_point is not None and out_point > in_point + 0.05:
             clip.in_point = max(0.0, float(in_point))
@@ -6701,9 +6731,11 @@ class TimelineEditorView(QWidget):
             media_type="audio" if audio else ("image" if image else "video"),
             role="audio" if audio else "video", linked_audio=path if audio else None)
 
-    def add_media_to_timeline(self, path, start=None, track=0):
+    def add_media_to_timeline(self, path, start=None, track=None):
         if not path:
             return
+        if track is None:
+            track = int(self.track_combo.currentData() or 0)
         clip = self._clip_from_path(
             path, self.canvas.playhead if start is None else start, track)
         if self.timeline.overlap_for(clip) is not None:
@@ -6742,7 +6774,8 @@ class TimelineEditorView(QWidget):
             return
         clip = TimelineClip.from_dict(self._clipboard)
         clip.start = self.canvas.playhead
-        clip.track = self.track_combo.currentIndex() if clip.role == "video" else clip.track
+        clip.track = (int(self.track_combo.currentData() or 0)
+                      if clip.role == "video" else clip.track)
         if self.timeline.overlap_for(clip) is not None:
             # Move past the conflicting clip instead of failing silently.
             clip.start = max((c.end for c in self.timeline.clips

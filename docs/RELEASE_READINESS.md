@@ -100,8 +100,8 @@ These cannot be completed from this repository alone.
 |---|---|
 | Public CA code-signing certificate | SmartScreen warnings; users cannot verify publisher |
 | Timestamping service | Signature expires if certificate expires |
-| Clean Windows VM | Install/update/rollback/uninstall not proven on another machine |
-| Hosted CI runner | Gate currently runs locally only |
+| Clean Windows VM | Harness passes locally; still needs a genuinely clean VM run |
+| Hosted CI runner | Workflow updated; not yet executed on GitHub Actions |
 | Support channel and owner | No accountable customer support path |
 | Legal review | EULA, privacy and third-party notices are templates |
 
@@ -145,6 +145,26 @@ The gate writes:
 ```text
 dist/release/release_gate.json
 ```
+
+## Clean VM harness
+
+Run on a disposable Windows VM:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass `
+  -File packaging\clean_vm_test.ps1 `
+  -ExpectedHash 2bf0db0aa46dfec8f429e2909690e9a4f9d57b7a75761638183013cd21c53d5f
+```
+
+It checks installer signature/hash, install, launch responsiveness, upgrade,
+shortcuts, uninstall, and preservation of a user project sentinel. Report:
+
+```text
+dist/release/clean_vm_report.json
+```
+
+Local install/upgrade/uninstall mechanics pass. The remaining requirement is
+running the same harness on a genuinely clean Windows 11 VM.
 
 ## Minimum trusted-beta exit criteria
 

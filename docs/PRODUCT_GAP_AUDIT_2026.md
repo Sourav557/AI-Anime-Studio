@@ -141,10 +141,10 @@ It is mid-level, not professional delivery.
 
 `script_studio_dark.png` shows:
 
-- 11 px table text and narrow columns.
-- Bottom action row cut off: "Double-click narration to edit - drag rows to sel..."
+- Table text is now 12 px with 68 px rows.
+- The hint moved below the action row and wraps.
 - Story brief panel is a large empty box with placeholder text.
-- "0 checks" next to "All checks passed" is contradictory.
+- The checks metric now reads "All checks clear" when nothing is wrong.
 - Vendor name "Claude 3.5 Sonnet vision (Anthropic)" is exposed as a setup
   dependency rather than an optional engine.
 - No full-width editing mode, no segment cards, no batch narration tools.
@@ -298,6 +298,9 @@ Repeating filmstrip thumbnails
 Vertical track zoom (V+/V-)
 Preview scrub bar and loop playback
 Project name and save-state badges in the editor header
+Larger Script Studio type and row height
+Script Studio hint no longer clipped
+Consistent "All checks clear" metric
 Dead duplicate home views removed
 ```
 

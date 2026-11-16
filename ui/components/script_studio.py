@@ -192,7 +192,8 @@ class ScriptStudioView(QWidget):
         header.setSectionResizeMode(4, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeToContents)
         header.setSectionResizeMode(6, QHeaderView.ResizeToContents)
-        self.table.verticalHeader().setDefaultSectionSize(58)
+        self.table.verticalHeader().setDefaultSectionSize(68)
+        self.table.setStyleSheet("QTableWidget { font-size: 12px; }")
         self.table.itemChanged.connect(self._item_changed)
         self.table.installEventFilter(self)
         th.addWidget(self.table, 1)
@@ -216,16 +217,18 @@ class ScriptStudioView(QWidget):
         row_actions.addWidget(self.btn_select_all)
         row_actions.addWidget(self.btn_delete)
         row_actions.addStretch()
-        self.hint = QLabel("Double-click narration to edit. Changes invalidate generated voice.")
-        self.hint.setObjectName("fieldHint")
-        row_actions.addWidget(self.hint)
         th.addLayout(row_actions)
+        self.hint = QLabel(
+            "Double-click narration to edit. Changes invalidate generated voice.")
+        self.hint.setObjectName("fieldHint")
+        self.hint.setWordWrap(True)
+        th.addWidget(self.hint)
         self.splitter.addWidget(table_host)
 
         side = QFrame()
         side.setObjectName("panelCard")
-        side.setMinimumWidth(270)
-        side.setMaximumWidth(340)
+        side.setMinimumWidth(280)
+        side.setMaximumWidth(360)
         sl = QVBoxLayout(side)
         sl.setContentsMargins(14, 12, 14, 12)
         sl.setSpacing(8)
@@ -251,7 +254,7 @@ class ScriptStudioView(QWidget):
         self.btn_export.clicked.connect(self.exportRequested)
         sl.addWidget(self.btn_export)
         self.splitter.addWidget(side)
-        self.splitter.setSizes([700, 300])
+        self.splitter.setSizes([820, 300])
         root.addWidget(self.splitter, 1)
 
     def _menu_button(self, title, layout):
@@ -466,9 +469,13 @@ class ScriptStudioView(QWidget):
             self.issues.addItem(item)
         errors = len(blocking_issues(issues))
         checks = len(issues) + len(critique.get("issues", []))
-        self.metric_issues.value_label.setText(
-            f"{errors} blocking" if errors
-            else f"{checks} check" + ("" if checks == 1 else "s"))
+        if errors:
+            label = f"{errors} blocking"
+        elif checks:
+            label = f"{checks} check" + ("" if checks == 1 else "s")
+        else:
+            label = "All checks clear"
+        self.metric_issues.value_label.setText(label)
         self.metric_issues.value_label.setStyleSheet(
             f"color: {TOKENS.get(self.theme_name, TOKENS['dark'])['danger' if errors else 'success']};")
 
@@ -831,16 +838,18 @@ class ScriptStudioView(QWidget):
                 gridline-color: {t["border"]};
                 selection-background-color: {t["card_hover"]};
                 selection-color: {t["text"]};
+                font-size: 12px;
             }}
+            QTableWidget::item {{ padding: 6px; }}
             QHeaderView::section {{
                 background: {t["card"]}; color: {t["muted"]};
                 border: none; border-bottom: 1px solid {t["border"]};
-                padding: 6px; font-size: 10px; font-weight: 700;
+                padding: 7px; font-size: 11px; font-weight: 700;
             }}
             QTextEdit {{
                 background: {t["card"]}; color: {t["text"]};
                 border: 1px solid {t["border"]}; border-radius: 7px;
-                padding: 8px; font-size: 11px;
+                padding: 8px; font-size: 12px;
             }}
             QListWidget {{
                 background: {t["card"]}; color: {t["text"]};

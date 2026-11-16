@@ -96,6 +96,10 @@ def _video_encode(settings: dict):
         return ["-c:v", "h264_amf", "-quality", "balanced",
                 "-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf),
                 "-pix_fmt", "yuv420p"]
+    if int(settings.get("width", 0)) >= 3840:
+        return ["-c:v", "libx264", "-preset", "ultrafast",
+                "-crf", str(crf), "-pix_fmt", "yuv420p",
+                "-threads", "2"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-pix_fmt", "yuv420p"]
 
@@ -500,9 +504,17 @@ def _compose_segment(base_path: str, audio_path: Optional[str],
         visible_end = min(end, clip.end)
         if visible_end - visible_start <= 0.01:
             continue
-        inputs += ["-loop", "1", "-t",
-                   f"{visible_end - visible_start:.3f}",
-                   "-i", clip.source_path]
+        if clip.media_type == "image":
+            inputs += ["-loop", "1", "-t",
+                       f"{visible_end - visible_start:.3f}",
+                       "-i", clip.source_path]
+        else:
+            speed = max(0.25, min(4.0, float(clip.speed)))
+            source_start = (
+                clip.in_point + (visible_start - clip.start) * speed)
+            inputs += ["-ss", f"{source_start:.3f}", "-t",
+                       f"{visible_end - visible_start:.3f}",
+                       "-i", clip.source_path]
         offset = visible_start - start
         width = int(settings.get("width", _W))
         height = int(settings.get("height", _H))
@@ -573,6 +585,8 @@ def _segmented_composite(base_path: str, audio_path: Optional[str],
             cancel_event=cancel_event)
 
     workers = min(4, max(1, os.cpu_count() or 1), len(windows))
+    if int(settings.get("width", 0)) >= 3840:
+        workers = 1
     with ThreadPoolExecutor(max_workers=workers) as pool:
         segments = list(pool.map(render_one, enumerate(windows)))
     if len(segments) == 1:
@@ -643,9 +657,10 @@ def render_timeline(timeline: Timeline, output_path: str,
                 on_progress(100.0)
             return output_path
 
-        if (base_duration > 900.0 and len(overlays) > 10
-                and crossfade <= 0.01
-                and all(c.media_type == "image" for c in overlays)):
+        if (crossfade <= 0.01 and (
+                (width >= 3840 and base_duration > 300.0)
+                or (base_duration > 900.0 and len(overlays) > 10
+                    and all(c.media_type == "image" for c in overlays)))):
             audio_track = None
             if audio_clips:
                 audio_track = _render_audio_segments(

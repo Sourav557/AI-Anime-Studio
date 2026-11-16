@@ -1,4 +1,4 @@
-# Release Readiness — Trusted Beta
+﻿# Release Readiness â€” Trusted Beta
 
 Status date: 2026-11-16
 
@@ -22,7 +22,7 @@ Python RSS peak:         44.8 MB
 FFmpeg RSS peak:         4680.6 MB
 Process-tree peak:       4720 MB
 Full gate:               PASS, all 14 steps
-Export cycles:           3 × 6 s, PASS
+Export cycles:           3 Ã— 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
@@ -59,7 +59,7 @@ Latest portable artifact:
 
 ```text
 dist/AnimeAIStudioAssembleCore-1.1.0-portable.zip
-SHA256 82183740f9193e994aa9088aeeb77b4340842e04423dd0b0d5ef84a39c768cb1
+SHA256 2bf0db0aa46dfec8f429e2909690e9a4f9d57b7a75761638183013cd21c53d5f
 ```
 
 Latest installed artifact:
@@ -168,3 +168,4 @@ dist/release/release_gate.json
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+

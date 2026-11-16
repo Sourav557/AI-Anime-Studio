@@ -780,6 +780,13 @@ def render_timeline(timeline: Timeline, output_path: str,
             bus_name = str(getattr(clip, "audio_bus", "dialogue")
                            or "dialogue")
             bus_gain = float(settings.get(f"bus_{bus_name}", 1.0) or 1.0)
+            muted = bool(settings.get(f"bus_mute_{bus_name}", False))
+            solo_active = any(
+                bool(settings.get(f"bus_solo_{name}", False))
+                for name in ("dialogue", "music", "effects"))
+            if muted or (solo_active and not settings.get(
+                    f"bus_solo_{bus_name}", False)):
+                bus_gain = 0.0
             if abs(bus_gain - 1.0) > 0.001:
                 gain = f"({gain})*{max(0.0, bus_gain):.3f}"
             filters.append(

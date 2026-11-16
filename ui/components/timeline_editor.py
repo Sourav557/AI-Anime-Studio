@@ -4548,11 +4548,29 @@ class TimelineEditorView(QWidget):
                 "QProgressBar::chunk { background:#22d3ee; border-radius:2px; }")
             slider.valueChanged.connect(
                 lambda value, key=key: self.apply_bus_gain(key, value))
+            mute = QPushButton("M")
+            mute.setCheckable(True)
+            mute.setFixedWidth(26)
+            mute.setToolTip(f"Mute {label} bus")
+            mute.setChecked(bool(self.project.settings.get(
+                "bus_mute_" + key.replace("bus_", ""), False)))
+            mute.toggled.connect(
+                lambda checked, key=key: self.apply_bus_mute(key, checked))
+            solo = QPushButton("S")
+            solo.setCheckable(True)
+            solo.setFixedWidth(26)
+            solo.setToolTip(f"Solo {label} bus")
+            solo.setChecked(bool(self.project.settings.get(
+                "bus_solo_" + key.replace("bus_", ""), False)))
+            solo.toggled.connect(
+                lambda checked, key=key: self.apply_bus_solo(key, checked))
             row.addWidget(name)
             row.addWidget(slider, 1)
             row.addWidget(meter)
+            row.addWidget(mute)
+            row.addWidget(solo)
             mixer_layout.addLayout(row)
-            self.mixer_rows[key] = (slider, meter)
+            self.mixer_rows[key] = (slider, meter, mute, solo)
         mixer_layout.addStretch()
         captions_page = QWidget()
         captions_page.setStyleSheet("background:transparent;")
@@ -5620,6 +5638,19 @@ class TimelineEditorView(QWidget):
     def apply_bus_gain(self, key, value):
         if self.project is not None:
             self.project.settings[key] = value / 100.0
+            self._touch()
+        self.update_mixer_meters()
+
+    def apply_bus_mute(self, key, checked):
+        if self.project is not None:
+            self.project.settings["bus_mute_" + key.replace("bus_", "")] = bool(checked)
+            self._touch()
+        self.update_mixer_meters()
+
+    def apply_bus_solo(self, key, checked):
+        if self.project is not None:
+            self.project.settings["bus_solo_" + key.replace("bus_", "")] = bool(checked)
+            self._touch()
         self.update_mixer_meters()
 
     def _peak_at(self, clip, seconds):
@@ -5687,7 +5718,7 @@ class TimelineEditorView(QWidget):
         if not hasattr(self, "mixer_rows"):
             return
         if not self.is_playing:
-            for _slider, meter in self.mixer_rows.values():
+            for _slider, meter, _mute, _solo in self.mixer_rows.values():
                 meter.setValue(0)
             self._meter_values.clear()
             if hasattr(self, "master_meter"):
@@ -5696,8 +5727,15 @@ class TimelineEditorView(QWidget):
         active = [clip for clip in self.timeline.clips
                   if clip.role == "audio"
                   and clip.start <= self.canvas.playhead <= clip.end]
-        for key, (slider, meter) in self.mixer_rows.items():
+        solo_active = any(
+            solo.isChecked()
+            for _slider, _meter, _mute, solo in self.mixer_rows.values())
+        for key, (slider, meter, mute, solo) in self.mixer_rows.items():
             bus = key.replace("bus_", "")
+            if mute.isChecked() or (solo_active and not solo.isChecked()):
+                meter.setValue(0)
+                self._meter_values[bus] = 0.0
+                continue
             peak = 0.0
             for clip in active:
                 if getattr(clip, "audio_bus", "dialogue") != bus:

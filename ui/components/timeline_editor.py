@@ -678,11 +678,28 @@ class ScaleKeyframesDialog(QDialog):
 
 
 class CaptionStyleDialog(QDialog):
+    PRESETS = {
+        "Clean white": {"font_size": 54, "position": "bottom",
+                        "color": "#FFFFFF"},
+        "Bold yellow": {"font_size": 64, "position": "center",
+                        "color": "#FFD166"},
+        "Minimal top": {"font_size": 44, "position": "top",
+                        "color": "#E8E8F2"},
+        "High contrast": {"font_size": 58, "position": "bottom",
+                          "color": "#FFFFFF"},
+    }
+
     def __init__(self, style, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Caption style")
         self._color = style.get("color", "#FFFFFF")
         form = QFormLayout(self)
+        self.preset = QComboBox()
+        self.preset.addItem("Custom", "")
+        for name in self.PRESETS:
+            self.preset.addItem(name, name)
+        self.preset.currentIndexChanged.connect(self.apply_preset)
+        form.addRow("Preset", self.preset)
         self.font_size = QSpinBox()
         self.font_size.setRange(16, 120)
         self.font_size.setValue(int(style.get("font_size", 54)))
@@ -700,11 +717,22 @@ class CaptionStyleDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    def apply_preset(self, _index=None):
+        name = self.preset.currentData()
+        preset = self.PRESETS.get(name)
+        if not preset:
+            return
+        self.font_size.setValue(int(preset["font_size"]))
+        self.position.setCurrentText(str(preset["position"]))
+        self._color = str(preset["color"])
+        self.btn_color.setText(self._color)
+
     def pick_color(self):
         color = QColorDialog.getColor(QColor(self._color), self)
         if color.isValid():
             self._color = color.name()
             self.btn_color.setText(self._color)
+            self.preset.setCurrentIndex(0)
 
     def values(self):
         return {"font_size": self.font_size.value(),

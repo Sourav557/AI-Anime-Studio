@@ -306,6 +306,7 @@ Stronger muted-text contrast and larger hints
 Visible keyboard focus rings
 High-DPI passthrough scaling
 Accessible names on key editor controls
+Caption style presets: Clean white, Bold yellow, Minimal top, High contrast
 Dead duplicate home views removed
 ```
 
@@ -337,14 +338,14 @@ Remaining:
 
 ```text
 Visible feature discovery for source monitor, multicam, scopes, bins
-Keyboard shortcut overlay
+
 Export queue with progress and cancel
 ```
 
 ### P2 — Competitive depth
 
 ```text
-Title and caption style presets
+Title style presets
 Audio mixer with meters and buses
 Color management and LUT workflow
 Proxy status and quality selector

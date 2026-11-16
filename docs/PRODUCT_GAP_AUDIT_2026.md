@@ -311,6 +311,7 @@ Export queue dialog with reorder, remove and clear
 Extra overlay tracks with track-4+ rendering
 Output color space and range tagging
 Audio bus mute/solo and renderer enforcement
+Title cards with per-title ASS styling and presets
 Dead duplicate home views removed
 ```
 
@@ -349,7 +350,6 @@ Visible feature discovery for source monitor, multicam, scopes, bins
 ### P2 — Competitive depth
 
 ```text
-Title style presets
 HDR color management
 Collaboration/review links
 Cloud or shared project storage

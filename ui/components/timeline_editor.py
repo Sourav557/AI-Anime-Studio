@@ -740,6 +740,44 @@ class CaptionStyleDialog(QDialog):
                 "color": self._color}
 
 
+class TitleDialog(QDialog):
+    PRESETS = {
+        "Lower third": {"font_size": 46, "position": "bottom",
+                        "color": "#FFFFFF"},
+        "Big center": {"font_size": 72, "position": "center",
+                       "color": "#FFD166"},
+        "Minimal top": {"font_size": 42, "position": "top",
+                        "color": "#E8E8F2"},
+    }
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Add title")
+        self.resize(380, 180)
+        form = QFormLayout(self)
+        self.text = QLineEdit()
+        self.text.setPlaceholderText("Title text")
+        self.preset = QComboBox()
+        self.preset.addItems(list(self.PRESETS))
+        self.duration = QDoubleSpinBox()
+        self.duration.setRange(0.5, 30.0)
+        self.duration.setValue(3.0)
+        self.duration.setSuffix(" s")
+        form.addRow("Text", self.text)
+        form.addRow("Preset", self.preset)
+        form.addRow("Duration", self.duration)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def values(self):
+        name = self.preset.currentText()
+        style = dict(self.PRESETS[name])
+        return self.text.text().strip(), style, self.duration.value()
+
+
 class CurveCanvas(QWidget):
     """Interactive polyline for keyframe time/value editing."""
     changed = Signal()
@@ -4973,6 +5011,7 @@ class TimelineEditorView(QWidget):
             ("Add Clip", self.add_clip, "Add a video or image clip"),
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
+            ("Title", self.add_title, "Add a styled title card at the playhead"),
             ("Split", self.split_clip, "Split the selected clip (S)"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
@@ -7974,6 +8013,24 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.selected_id = clip.id
         self.refresh_caption_list()
+
+    def add_title(self):
+        dialog = TitleDialog(self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        text, style, duration = dialog.values()
+        if not text:
+            return
+        clip = TimelineClip(
+            source_path="", start=self.canvas.playhead, duration=duration,
+            track=3, name="Title", media_type="caption", role="caption",
+            text=text, effects={"title_style": style})
+        self.undo_stack.do(AddClip(clip), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = clip.id
+        self.refresh_caption_list()
+        self.lbl_status_msg.setText("Title added")
 
     def refresh_caption_list(self):
         if not hasattr(self, "caption_list"):

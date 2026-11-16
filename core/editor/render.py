@@ -63,6 +63,14 @@ def _write_captions(clips, path: str, width: int, height: int,
     ]
     for clip in clips:
         text = (clip.text or "").replace("\n", r"\N").replace("{", r"\{").replace("}", r"\}")
+        title = (getattr(clip, "effects", {}) or {}).get("title_style")
+        if title:
+            size = max(16, int(title.get("font_size", 54)))
+            position = title.get("position", "bottom")
+            alignment = {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
+            ass_color = _ass_color(title.get("color", "#FFFFFF"))
+            inline = "&H" + ass_color[-6:] + "&"
+            text = f"{{\\fs{size}\\an{alignment}\\c{inline}}}{text}"
         lines.append(
             f"Dialogue: 0,{_ass_time(clip.start)},{_ass_time(clip.end)},"
             f"Default,,0,0,0,,{text}")
@@ -907,6 +915,7 @@ def render_timeline(timeline: Timeline, output_path: str,
                 end = max(start + 0.05, mapped(caption.end))
                 mapped_captions.append(type("Caption", (), {
                     "start": start, "end": end, "text": caption.text,
+                    "effects": dict(getattr(caption, "effects", {}) or {}),
                 })())
             _write_captions(mapped_captions, caption_path, width, height,
                             settings.get("caption_style"))

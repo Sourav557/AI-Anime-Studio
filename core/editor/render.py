@@ -98,7 +98,7 @@ def _video_encode(settings: dict):
                 "-pix_fmt", "yuv420p"]
     if int(settings.get("width", 0)) >= 3840:
         return ["-c:v", "libx264", "-preset", "ultrafast",
-                "-crf", str(crf), "-pix_fmt", "yuv420p",
+                "-crf", str(max(34, crf)), "-pix_fmt", "yuv420p",
                 "-threads", "2"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-pix_fmt", "yuv420p"]
@@ -292,6 +292,20 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         "-vf", video_filter, "-an", *_video_encode(settings),
         "-t", f"{clip.duration:.3f}", "-y", output]
     run_ffmpeg(args, cancel_event=cancel_event)
+    if not os.path.exists(output) or os.path.getsize(output) < 1024:
+        raise RuntimeError(
+            f"Normalized clip {index} is empty: {output}")
+    info = probe(output)
+    if abs(float(info.get("duration", 0.0)) - clip.duration) > 0.5:
+        raise RuntimeError(
+            f"Normalized clip {index} has wrong duration: "
+            f"{info.get('duration')} vs {clip.duration}")
+    if (int(info.get("width", 0)) != width
+            or int(info.get("height", 0)) != height):
+        raise RuntimeError(
+            f"Normalized clip {index} has wrong size: "
+            f"{info.get('width')}x{info.get('height')} vs "
+            f"{width}x{height}")
     return output
 
 
@@ -343,6 +357,8 @@ def _render_base_track(base_clips, settings: dict, directory: str,
 
     workers = min(4, max(1, (os.cpu_count() or 2) // 2),
                   len(base_clips))
+    if int(settings.get("width", 0)) >= 3840:
+        workers = 1
     if workers > 1:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             futures = {
@@ -641,6 +657,13 @@ def render_timeline(timeline: Timeline, output_path: str,
             pause_event=pause_event)
         _wait_for_resume(pause_event, cancel_event)
         base_duration = float(probe(base_path).get("duration", 0.0) or 0.0)
+        if width >= 3840 and base_duration > 300.0:
+            for name in os.listdir(tmpdir):
+                if name.startswith("clip_") and name.endswith(".mp4"):
+                    try:
+                        os.remove(os.path.join(tmpdir, name))
+                    except OSError:
+                        pass
 
         def mapped(seconds):
             return _map_time(seconds, base_clips, plan)

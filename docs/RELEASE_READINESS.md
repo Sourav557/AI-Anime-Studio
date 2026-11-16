@@ -15,7 +15,7 @@ Corpus render time:      600.2 s (10.0 min, latest gate)
 4K full render (1 min):  60 s output in 92.3 s, 44.4 MB, PASS
 4K full render (5 min):  300 s output in 349.5 s, 1.20 GB, PASS
 4K full render (10 min): 600 s output in 372.1 s, 2.77 GB, PASS
-4K full render (30 min): fails / not supported
+4K full render (30 min): 1800 s output in 1485.6 s, 4.56 GB, PASS
 Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
 Long render (60 min):    3600 s output in 361.5 s, 1080p, PASS
 Python RSS peak:         44.8 MB
@@ -108,7 +108,7 @@ These cannot be completed from this repository alone.
 
 | Item | Required work |
 |---|---|
-| 4K export | 1/5/10-min 4K exports pass; 30-min 4K remains unsupported |
+| 4K export | 1/5/10/30-min 4K exports pass with one 4K worker |
 | Decoder quality | Prefetch playback is not a continuous decoder ring |
 | Video overlay compositing | Paused compositing covers images/captions, not video overlays |
 | Effects depth | No effect graph, transitions palette, color scopes or node color |

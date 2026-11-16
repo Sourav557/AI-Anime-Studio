@@ -1,24 +1,25 @@
 # Release Readiness — Trusted Beta
 
-Status date: 2026-11-15
+Status date: 2026-11-16
 
 ## Current gate evidence
 
 ```text
 Compile:                 PASS
-Workflow tests:          47 passed
-Core tests:              9 passed
+Workflow tests:          47 passed, isolated per-file processes
+Core tests:              9 passed, isolated per-file processes
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
 Corpus soak (60 min):    1320 clips, 3600 s A/V, PASS
-Corpus render time:      934.6 s (15.6 min)
+Corpus render time:      600.2 s (10.0 min, latest gate)
 4K project (30 min):     540 clips, 1800 s, PASS
 4K full render (1 min):  60 s output in 92.3 s, 44.4 MB, PASS
 4K full render (10/30):  FFmpeg crashed; not openable
 Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
-Long render (60 min):    3600 s output in 448.0 s, 1080p, PASS
-Python RSS peak:         41.2 MB
-FFmpeg RSS peak:         723.9 MB
-Process-tree peak:       763.9 MB
+Long render (60 min):    3600 s output in 361.5 s, 1080p, PASS
+Python RSS peak:         44.8 MB
+FFmpeg RSS peak:         4680.6 MB
+Process-tree peak:       4720 MB
+Full gate:               PASS, all 14 steps
 Export cycles:           3 × 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
@@ -36,15 +37,15 @@ Disk save/load:          0.204 s
 12 s HD export:          3.24 s
 3 s 4K export:           3.65 s
 10 min 1080p export:     69.4 s
-60 min 1080p export:     448.0 s
+60 min 1080p export:     361.5 s
 60 min 720p export:      924.5 s
 60 min output duration:  3600.0 s
-60 min tree RSS peak:    763.9 MB
-60 min FFmpeg RSS peak:  723.9 MB
+60 min tree RSS peak:    2933.9 MB
+60 min FFmpeg RSS peak:  2891.6 MB
 Corpus 60 min A/V:       3600.0 s video / 3600.0 s audio, start 0.0
-Corpus FFmpeg peak:      4516.6 MB
+Corpus FFmpeg peak:      4680.6 MB
 Corpus composition:      12 x 5 min branches, 4 workers
-4K project roundtrip:    0.057 s for 540 clips / 1800 s
+4K project roundtrip:    0.058 s for 540 clips / 1800 s
 6 s export cycles:       1.60 s each
 Cancellation cleanup:    no FFmpeg processes left
 ```
@@ -130,6 +131,11 @@ Options:
 -SkipTests    skip compile/tests
 -SkipVerify   skip installed-release verification
 ```
+
+Each test file runs in its own pytest process. Every step has a hard timeout
+(300 s for tests, 1,800 s for 4K, 3,600 s for soak/corpus, 180 s for release
+verification). A timeout is recorded as `TIMEOUT` and fails the gate instead of
+hanging.
 
 The gate writes:
 

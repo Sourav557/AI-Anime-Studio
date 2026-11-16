@@ -1503,6 +1503,29 @@ class ExportDialog(QDialog):
             "0 uses the quality preset. Lower values are higher quality; "
             "18-28 is typical for H.264.")
         form.addRow("CRF (0 = auto)", self.crf)
+        self.video_bitrate = QComboBox()
+        for label, value in (
+                ("Auto (CRF)", ""), ("4 Mbps", "4M"),
+                ("8 Mbps", "8M"), ("12 Mbps", "12M"),
+                ("20 Mbps", "20M"), ("35 Mbps", "35M")):
+            self.video_bitrate.addItem(label, value)
+        current_bitrate = str(settings.get("video_bitrate", "") or "")
+        index = self.video_bitrate.findData(current_bitrate)
+        if index >= 0:
+            self.video_bitrate.setCurrentIndex(index)
+        self.video_bitrate.setToolTip(
+            "Target bitrate for delivery. Auto uses CRF quality.")
+        form.addRow("Video bitrate", self.video_bitrate)
+        self.audio_bitrate = QComboBox()
+        for label, value in (
+                ("128 kbps", "128k"), ("192 kbps", "192k"),
+                ("256 kbps", "256k"), ("320 kbps", "320k")):
+            self.audio_bitrate.addItem(label, value)
+        current_audio = str(settings.get("audio_bitrate", "192k"))
+        audio_index = self.audio_bitrate.findData(current_audio)
+        if audio_index >= 0:
+            self.audio_bitrate.setCurrentIndex(audio_index)
+        form.addRow("Audio bitrate", self.audio_bitrate)
         self.encoder = QComboBox()
         self.encoder.addItem("CPU (H.264)", "libx264")
         self.encoder.addItem("NVIDIA NVENC", "h264_nvenc")
@@ -1531,6 +1554,7 @@ class ExportDialog(QDialog):
                 (self.resolution, self.resolution.currentIndexChanged),
                 (self.quality, self.quality.currentIndexChanged),
                 (self.fps, self.fps.valueChanged),
+                (self.video_bitrate, self.video_bitrate.currentIndexChanged),
                 (self.crf, self.crf.valueChanged)):
             signal.connect(self._update_estimate)
         self._update_estimate()
@@ -1551,14 +1575,18 @@ class ExportDialog(QDialog):
         width, height = int(values["width"]), int(values["height"])
         fps = int(values["fps"])
         quality = values["quality_preset"]
-        bits_per_pixel = {"Draft": 0.05, "Standard": 0.09,
-                          "High": 0.14}.get(quality, 0.09)
-        crf = int(values.get("crf", 0) or 0)
-        if crf:
-            bits_per_pixel *= 2 ** ((28 - crf) / 6.0)
-        bits_per_pixel = max(0.015, min(0.40, bits_per_pixel))
-        size_mb = (self._duration * width * height * fps
-                   * bits_per_pixel / 8.0) / (1024 * 1024)
+        bitrate = str(values.get("video_bitrate", "") or "")
+        if bitrate.endswith("M"):
+            size_mb = self._duration * float(bitrate[:-1]) / 8.0
+        else:
+            bits_per_pixel = {"Draft": 0.05, "Standard": 0.09,
+                              "High": 0.14}.get(quality, 0.09)
+            crf = int(values.get("crf", 0) or 0)
+            if crf:
+                bits_per_pixel *= 2 ** ((28 - crf) / 6.0)
+            bits_per_pixel = max(0.015, min(0.40, bits_per_pixel))
+            size_mb = (self._duration * width * height * fps
+                       * bits_per_pixel / 8.0) / (1024 * 1024)
         self.estimate.setText(f"Estimated size: ~{size_mb:.0f} MB")
 
     def _apply_preset(self, _index=None):
@@ -1583,6 +1611,14 @@ class ExportDialog(QDialog):
             if quality in ("Draft", "Standard", "High"):
                 self.quality.setCurrentText(quality)
             self.crf.setValue(int(values.get("crf", 0) or 0))
+            bitrate = str(values.get("video_bitrate", "") or "")
+            bitrate_index = self.video_bitrate.findData(bitrate)
+            if bitrate_index >= 0:
+                self.video_bitrate.setCurrentIndex(bitrate_index)
+            audio_bitrate = str(values.get("audio_bitrate", "192k"))
+            audio_index = self.audio_bitrate.findData(audio_bitrate)
+            if audio_index >= 0:
+                self.audio_bitrate.setCurrentIndex(audio_index)
             encoder = values.get("encoder", "libx264")
             encoder_index = self.encoder.findData(encoder)
             if encoder_index >= 0:
@@ -1678,6 +1714,8 @@ class ExportDialog(QDialog):
             "fps": self.fps.value(),
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
+            "video_bitrate": self.video_bitrate.currentData() or "",
+            "audio_bitrate": self.audio_bitrate.currentData() or "192k",
             "normalize_loudness": self.normalize.isChecked(),
         }
         if self.crf.value() > 0:

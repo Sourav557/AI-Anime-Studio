@@ -122,10 +122,9 @@ Encoder: CPU, NVENC, Quick Sync, AMF
 Dynamic loudness normalization
 ```
 
-CRF is now exposed directly. Still missing:
+CRF, video bitrate and audio bitrate are now exposed. Still missing:
 
 ```text
-Bitrate control
 Audio codec, sample rate, channels
 Export range or selected clips
 Captions burn-in/off
@@ -290,6 +289,7 @@ Implemented in the 1.1.0 polish pass:
 ```text
 Single home version string (v1.1.0)
 CRF control in the export dialog
+Video/audio bitrate controls
 Export size estimate
 Fullscreen program monitor
 Taller timeline tracks (56 px)

@@ -86,20 +86,38 @@ def _video_encode(settings: dict):
     if settings.get("crf") is not None:
         crf = int(settings["crf"])
     encoder = str(settings.get("encoder", "libx264"))
+    bitrate = str(settings.get("video_bitrate", "") or "").strip()
     if encoder == "h264_nvenc":
-        return ["-c:v", "h264_nvenc", "-preset", "p5", "-cq", str(crf),
+        args = ["-c:v", "h264_nvenc", "-preset", "p5",
                 "-pix_fmt", "yuv420p"]
+        args += (["-b:v", bitrate] if bitrate else ["-cq", str(crf)])
+        return args
     if encoder == "h264_qsv":
-        return ["-c:v", "h264_qsv", "-global_quality", str(crf),
-                "-pix_fmt", "nv12"]
+        args = ["-c:v", "h264_qsv", "-pix_fmt", "nv12"]
+        args += (["-b:v", bitrate] if bitrate
+                 else ["-global_quality", str(crf)])
+        return args
     if encoder == "h264_amf":
-        return ["-c:v", "h264_amf", "-quality", "balanced",
-                "-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf),
+        args = ["-c:v", "h264_amf", "-quality", "balanced",
                 "-pix_fmt", "yuv420p"]
+        if bitrate:
+            args += ["-rc", "vbr", "-b:v", bitrate]
+        else:
+            args += ["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf)]
+        return args
     if int(settings.get("width", 0)) >= 3840:
+        if bitrate:
+            return ["-c:v", "libx264", "-preset", "ultrafast",
+                    "-b:v", bitrate, "-maxrate", bitrate,
+                    "-bufsize", bitrate, "-pix_fmt", "yuv420p",
+                    "-threads", "2"]
         return ["-c:v", "libx264", "-preset", "ultrafast",
                 "-crf", str(max(34, crf)), "-pix_fmt", "yuv420p",
                 "-threads", "2"]
+    if bitrate:
+        return ["-c:v", "libx264", "-preset", preset,
+                "-b:v", bitrate, "-maxrate", bitrate,
+                "-bufsize", bitrate, "-pix_fmt", "yuv420p"]
     return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
             "-pix_fmt", "yuv420p"]
 
@@ -112,6 +130,8 @@ def _clip_signature(clip, settings: dict) -> str:
         "fps": settings.get("fps"),
         "quality": settings.get("quality_preset"),
         "crf": settings.get("crf"),
+        "video_bitrate": settings.get("video_bitrate"),
+        "audio_bitrate": settings.get("audio_bitrate"),
         "encoder": settings.get("encoder", "libx264"),
     }
     return hashlib.sha256(
@@ -574,7 +594,8 @@ def _compose_segment(base_path: str, audio_path: Optional[str],
     args = inputs + ["-filter_complex", ";".join(filters),
                      "-map", f"[{current}]"]
     if audio_path:
-        args += ["-map", "1:a:0", "-c:a", "aac", "-b:a", "192k"]
+        args += ["-map", "1:a:0", "-c:a", "aac", "-b:a",
+                 str(settings.get("audio_bitrate", "192k") or "192k")]
     else:
         args += ["-an"]
     args += [*_video_encode(settings), "-t", f"{length:.3f}",
@@ -882,7 +903,9 @@ def render_timeline(timeline: Timeline, output_path: str,
         args = inputs + [
             "-filter_complex", ";".join(filters), "-map", f"[{current}]",
             *audio_map, *_video_encode(settings),
-            "-c:a", "aac", "-b:a", "192k", "-t", f"{base_duration:.3f}",
+            "-c:a", "aac", "-b:a",
+            str(settings.get("audio_bitrate", "192k") or "192k"),
+            "-t", f"{base_duration:.3f}",
             "-y", output_path,
         ]
         run_ffmpeg(args, cancel_event=cancel_event)

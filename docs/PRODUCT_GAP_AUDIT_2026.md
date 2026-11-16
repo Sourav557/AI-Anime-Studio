@@ -128,7 +128,6 @@ CRF, video bitrate and audio bitrate are now exposed. Still missing:
 Export range or selected clips
 Captions burn-in/off
 Color space and HDR handling
-Render queue/background export
 Destination presets
 ```
 
@@ -308,6 +307,7 @@ High-DPI passthrough scaling
 Accessible names on key editor controls
 Caption style presets: Clean white, Bold yellow, Minimal top, High contrast
 Proxy quality selector: 360p / 540p / 720p
+Export queue dialog with reorder, remove and clear
 Dead duplicate home views removed
 ```
 
@@ -340,7 +340,7 @@ Remaining:
 ```text
 Visible feature discovery for source monitor, multicam, scopes, bins
 
-Export queue with progress and cancel
+
 ```
 
 ### P2 — Competitive depth

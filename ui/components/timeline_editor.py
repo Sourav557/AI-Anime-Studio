@@ -2172,6 +2172,75 @@ class BatchExportDialog(QDialog):
         return jobs
 
 
+class ExportQueueDialog(QDialog):
+    """Inspect and edit the persisted batch export queue."""
+
+    def __init__(self, jobs, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Export queue")
+        self.resize(560, 360)
+        self._jobs = list(jobs)
+        layout = QVBoxLayout(self)
+        title = QLabel(f"{len(self._jobs)} queued export(s)")
+        title.setStyleSheet("font-size:15px; font-weight:700;")
+        layout.addWidget(title)
+        self.list = QListWidget()
+        layout.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        up = QPushButton("Move up")
+        up.clicked.connect(lambda: self._move(-1))
+        down = QPushButton("Move down")
+        down.clicked.connect(lambda: self._move(1))
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self._remove)
+        clear = QPushButton("Clear all")
+        clear.clicked.connect(self._clear)
+        row.addWidget(up)
+        row.addWidget(down)
+        row.addWidget(remove)
+        row.addWidget(clear)
+        row.addStretch()
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Resume queue")
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._refresh()
+
+    def _refresh(self):
+        self.list.clear()
+        for output, settings in self._jobs:
+            width = int(settings.get("width", 0) or 0)
+            height = int(settings.get("height", 0) or 0)
+            self.list.addItem(
+                f"{os.path.basename(output)}  |  {width} x {height}")
+
+    def _move(self, direction):
+        row = self.list.currentRow()
+        target = row + direction
+        if row < 0 or target < 0 or target >= len(self._jobs):
+            return
+        self._jobs[row], self._jobs[target] = (
+            self._jobs[target], self._jobs[row])
+        self._refresh()
+        self.list.setCurrentRow(target)
+
+    def _remove(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            self._jobs.pop(row)
+            self._refresh()
+
+    def _clear(self):
+        self._jobs.clear()
+        self._refresh()
+
+    def jobs(self):
+        return list(self._jobs)
+
+
 class SettingsHistoryDialog(QDialog):
     """Browse persisted project-setting snapshots."""
 
@@ -4885,6 +4954,7 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
+        more_menu.addAction("Export Queue...", self.open_export_queue)
         more_menu.addAction("Bin History...", self.open_bin_history)
         more_menu.addAction(
             "Project Settings History...", self.open_settings_history)
@@ -8057,6 +8127,37 @@ class TimelineEditorView(QWidget):
             except OSError:
                 pass
         self._start_render(*jobs[0])
+
+    def open_export_queue(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Export queue",
+                "Save the project before using the export queue.")
+            return
+        jobs = load_export_queue(self.project_path)
+        if not jobs:
+            QMessageBox.information(
+                self, "Export queue", "No queued exports.")
+            return
+        dialog = ExportQueueDialog(jobs, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        jobs = dialog.jobs()
+        try:
+            save_export_queue(self.project_path, jobs)
+        except OSError:
+            pass
+        if not jobs:
+            self._export_queue = []
+            self.lbl_status_msg.setText("Export queue cleared")
+            return
+        self._export_queue = jobs
+        self._batch_retry_limit = 0
+        self._batch_retry_index = 0
+        self._batch_continue = False
+        self._start_render(*jobs[0])
+        self.lbl_status_msg.setText(
+            f"Resuming {len(jobs)} queued export(s)")
 
     def resume_batch_export(self):
         if not self.project_path:

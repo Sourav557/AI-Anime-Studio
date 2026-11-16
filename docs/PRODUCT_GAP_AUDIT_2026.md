@@ -309,6 +309,7 @@ Caption style presets: Clean white, Bold yellow, Minimal top, High contrast
 Proxy quality selector: 360p / 540p / 720p
 Export queue dialog with reorder, remove and clear
 Extra overlay tracks with track-4+ rendering
+Output color space and range tagging
 Dead duplicate home views removed
 ```
 
@@ -349,7 +350,7 @@ Visible feature discovery for source monitor, multicam, scopes, bins
 ```text
 Title style presets
 Audio mixer with meters and buses
-Color management and LUT workflow
+HDR color management
 Collaboration/review links
 Cloud or shared project storage
 ```

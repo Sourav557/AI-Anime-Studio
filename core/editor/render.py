@@ -79,7 +79,21 @@ def _wait_for_resume(pause_event=None, cancel_event=None) -> None:
         raise RuntimeError("FFmpeg process cancelled by user.")
 
 
-def _video_encode(settings: dict):
+def _color_tags(settings: dict):
+    primaries = str(settings.get("color_primaries", "bt709") or "bt709")
+    transfer = str(settings.get("color_trc", "bt709") or "bt709")
+    space = str(settings.get("colorspace", "bt709") or "bt709")
+    color_range = str(settings.get("color_range", "tv") or "tv")
+    args = ["-color_primaries", primaries, "-color_trc", transfer,
+            "-colorspace", space, "-color_range", color_range]
+    if str(settings.get("encoder", "libx264")) == "libx264":
+        args += ["-x264-params",
+                 f"colorprim={primaries}:transfer={transfer}:"
+                 f"colormatrix={space}"]
+    return args
+
+
+def _video_encode_base(settings: dict):
     quality = str(settings.get("quality_preset", "Standard"))
     preset = {"Draft": "veryfast", "High": "slow"}.get(quality, "medium")
     crf = {"Draft": 28, "High": 16}.get(quality, 20)
@@ -122,6 +136,10 @@ def _video_encode(settings: dict):
             "-pix_fmt", "yuv420p"]
 
 
+def _video_encode(settings: dict):
+    return _video_encode_base(settings) + _color_tags(settings)
+
+
 def _audio_encode(settings: dict):
     codec = str(settings.get("audio_codec", "aac") or "aac")
     bitrate = str(settings.get("audio_bitrate", "192k") or "192k")
@@ -144,6 +162,10 @@ def _clip_signature(clip, settings: dict) -> str:
         "audio_codec": settings.get("audio_codec", "aac"),
         "audio_sample_rate": settings.get("audio_sample_rate", 48000),
         "audio_channels": settings.get("audio_channels", 2),
+        "color_primaries": settings.get("color_primaries", "bt709"),
+        "color_trc": settings.get("color_trc", "bt709"),
+        "colorspace": settings.get("colorspace", "bt709"),
+        "color_range": settings.get("color_range", "tv"),
         "encoder": settings.get("encoder", "libx264"),
     }
     return hashlib.sha256(

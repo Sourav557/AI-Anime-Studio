@@ -1571,6 +1571,16 @@ class ExportDialog(QDialog):
         self.fps.setRange(15, 60)
         self.fps.setValue(int(settings.get("fps", 30) or 30))
         form.addRow("Frame rate", self.fps)
+        self.color_space = QComboBox()
+        for label, value in (
+                ("Rec.709 (SDR)", ("bt709", "bt709", "bt709")),
+                ("sRGB (full range)", ("bt709", "bt709", "bt709"))):
+            self.color_space.addItem(label, value)
+        form.addRow("Color space", self.color_space)
+        self.color_range = QComboBox()
+        self.color_range.addItem("Limited (video)", "tv")
+        self.color_range.addItem("Full (PC)", "pc")
+        form.addRow("Color range", self.color_range)
         self.quality = QComboBox()
         self.quality.addItems(["Draft", "Standard", "High"])
         preset = settings.get("quality_preset", "Standard")
@@ -1721,6 +1731,16 @@ class ExportDialog(QDialog):
                     self.resolution.setCurrentIndex(index)
                     break
             self.fps.setValue(int(values.get("fps", 30)))
+            space = (str(values.get("color_primaries", "bt709")),
+                     str(values.get("color_trc", "bt709")),
+                     str(values.get("colorspace", "bt709")))
+            space_index = self.color_space.findData(space)
+            if space_index >= 0:
+                self.color_space.setCurrentIndex(space_index)
+            range_index = self.color_range.findData(
+                str(values.get("color_range", "tv")))
+            if range_index >= 0:
+                self.color_range.setCurrentIndex(range_index)
             quality = values.get("quality_preset", "Standard")
             if quality in ("Draft", "Standard", "High"):
                 self.quality.setCurrentText(quality)
@@ -1838,6 +1858,10 @@ class ExportDialog(QDialog):
             "width": width,
             "height": height,
             "fps": self.fps.value(),
+            "color_primaries": self.color_space.currentData()[0],
+            "color_trc": self.color_space.currentData()[1],
+            "colorspace": self.color_space.currentData()[2],
+            "color_range": self.color_range.currentData() or "tv",
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
             "video_bitrate": self.video_bitrate.currentData() or "",

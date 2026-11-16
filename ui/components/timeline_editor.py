@@ -1474,6 +1474,26 @@ class ExportDialog(QDialog):
         preset_io.addWidget(export_preset)
         preset_io.addStretch()
         form.addRow("Library", preset_io)
+        self.range_start = QDoubleSpinBox()
+        self.range_start.setRange(0.0, max(0.1, self._duration))
+        self.range_start.setDecimals(2)
+        self.range_start.setSuffix(" s")
+        self.range_end = QDoubleSpinBox()
+        self.range_end.setRange(0.1, max(0.1, self._duration))
+        self.range_end.setDecimals(2)
+        self.range_end.setSuffix(" s")
+        self.range_end.setValue(max(0.1, self._duration))
+        range_row = QHBoxLayout()
+        range_row.addWidget(QLabel("From"))
+        range_row.addWidget(self.range_start, 1)
+        range_row.addWidget(QLabel("To"))
+        range_row.addWidget(self.range_end, 1)
+        form.addRow("Range", range_row)
+        self.range_start.valueChanged.connect(self._range_changed)
+        self.range_end.valueChanged.connect(self._range_changed)
+        self.captions = QCheckBox("Burn captions")
+        self.captions.setChecked(True)
+        form.addRow("Captions", self.captions)
         width = int(settings.get("width", 1080))
         height = int(settings.get("height", 1920))
         self._project_size = (width, height)
@@ -1567,8 +1587,16 @@ class ExportDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    def _range_changed(self):
+        if self.range_end.value() <= self.range_start.value():
+            self.range_end.setValue(
+                min(self.range_end.maximum(),
+                    self.range_start.value() + 0.5))
+        self._update_estimate()
+
     def _update_estimate(self):
-        if self._duration <= 0:
+        length = max(0.0, self.range_end.value() - self.range_start.value())
+        if length <= 0:
             self.estimate.setText("Estimated size: -")
             return
         values = self.values()
@@ -1577,7 +1605,7 @@ class ExportDialog(QDialog):
         quality = values["quality_preset"]
         bitrate = str(values.get("video_bitrate", "") or "")
         if bitrate.endswith("M"):
-            size_mb = self._duration * float(bitrate[:-1]) / 8.0
+            size_mb = length * float(bitrate[:-1]) / 8.0
         else:
             bits_per_pixel = {"Draft": 0.05, "Standard": 0.09,
                               "High": 0.14}.get(quality, 0.09)
@@ -1585,7 +1613,7 @@ class ExportDialog(QDialog):
             if crf:
                 bits_per_pixel *= 2 ** ((28 - crf) / 6.0)
             bits_per_pixel = max(0.015, min(0.40, bits_per_pixel))
-            size_mb = (self._duration * width * height * fps
+            size_mb = (length * width * height * fps
                        * bits_per_pixel / 8.0) / (1024 * 1024)
         self.estimate.setText(f"Estimated size: ~{size_mb:.0f} MB")
 
@@ -1717,6 +1745,9 @@ class ExportDialog(QDialog):
             "video_bitrate": self.video_bitrate.currentData() or "",
             "audio_bitrate": self.audio_bitrate.currentData() or "192k",
             "normalize_loudness": self.normalize.isChecked(),
+            "range_start": self.range_start.value(),
+            "range_end": self.range_end.value(),
+            "include_captions": self.captions.isChecked(),
         }
         if self.crf.value() > 0:
             result["crf"] = self.crf.value()
@@ -7842,11 +7873,23 @@ class TimelineEditorView(QWidget):
             return
         settings = dict(self.project.settings)
         settings.update(dialog.values())
+        start = float(settings.pop("range_start", 0.0) or 0.0)
+        end = float(settings.pop("range_end", self.timeline.duration))
+        include_captions = bool(settings.pop("include_captions", True))
+        timeline = self.timeline
+        if (start > 0.0 or end < self.timeline.duration
+                or not include_captions):
+            timeline = self.timeline.slice_range(
+                start, end, include_captions=include_captions)
+            if not timeline.clips:
+                QMessageBox.information(
+                    self, "Export", "The selected range has no clips.")
+                return
         self._export_queue = []
         self._batch_retry_limit = 0
         self._batch_retry_index = 0
         self._batch_continue = False
-        self._start_render(output, settings)
+        self._start_render(output, settings, timeline)
 
     def batch_export(self):
         if self.project is None or not self.timeline.clips:
@@ -7895,7 +7938,7 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Resuming {len(jobs)} queued export(s)")
 
-    def _start_render(self, output, settings):
+    def _start_render(self, output, settings, timeline=None):
         self.btn_export.setEnabled(False)
         self.btn_export.setText("Rendering...")
         work_dir = None
@@ -7904,8 +7947,8 @@ class TimelineEditorView(QWidget):
                 os.path.dirname(os.path.abspath(self.project_path)),
                 ".anime_ai_studio", "render_cache")
         worker = TimelineRenderWorker(
-            self.timeline, output, settings, self, work_dir=work_dir,
-            sequence_map=self.sequence_map())
+            timeline or self.timeline, output, settings, self,
+            work_dir=work_dir, sequence_map=self.sequence_map())
         worker.progress.connect(self._render_progress)
         worker.done.connect(self._render_done)
         worker.failed.connect(self._render_failed)

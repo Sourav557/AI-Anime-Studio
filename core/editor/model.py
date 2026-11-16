@@ -178,6 +178,49 @@ class Timeline:
     def duration(self) -> float:
         return max((clip.end for clip in self.clips), default=0.0)
 
+    def slice_range(self, start: float, end: float,
+                    include_captions: bool = True) -> "Timeline":
+        """Return a copy cropped to [start, end) with times rebased to zero."""
+        start = max(0.0, min(float(start), float(end)))
+        end = max(start, float(end))
+        result = Timeline(
+            name=self.name,
+            muted_tracks=set(self.muted_tracks),
+            hidden_tracks=set(self.hidden_tracks),
+            locked_tracks=set(self.locked_tracks),
+            track_heights=dict(self.track_heights))
+        for clip in self.clips:
+            if clip.role == "caption" and not include_captions:
+                continue
+            left = max(clip.start, start)
+            right = min(clip.end, end)
+            if right - left <= 0.01:
+                continue
+            item = copy.deepcopy(clip)
+            item.start = left - start
+            item.duration = right - left
+            item.in_point = max(0.0, clip.in_point + (left - clip.start))
+            item.id = next(_clip_ids)
+            for attr in ("volume_keyframes", "opacity_keyframes",
+                         "position_keyframes", "scale_keyframes"):
+                points = []
+                for key in getattr(item, attr):
+                    absolute = clip.start + float(key.get("time", 0.0))
+                    if start <= absolute <= end:
+                        shifted = copy.deepcopy(key)
+                        shifted["time"] = absolute - start
+                        points.append(shifted)
+                setattr(item, attr, points)
+            result.clips.append(item)
+        for marker in self.markers:
+            absolute = float(marker.get("time", 0.0))
+            if start <= absolute <= end:
+                shifted = copy.deepcopy(marker)
+                shifted["time"] = absolute - start
+                result.markers.append(shifted)
+        result._sort()
+        return result
+
     def add(self, clip: TimelineClip) -> TimelineClip:
         self.clips.append(clip)
         self._sort()

@@ -128,6 +128,26 @@ def test_duplicate_and_autosave_roundtrip(tmp_path):
     assert restored.clips[1].start == 10
 
 
+def test_slice_range_rebases_and_trims():
+    timeline = _timeline()
+    sliced = timeline.slice_range(3, 8)
+    assert len(sliced.clips) == 1
+    clip = sliced.clips[0]
+    assert round(clip.start, 2) == 0
+    assert round(clip.duration, 2) == 5
+    assert round(clip.in_point, 2) == 5
+    assert timeline.clips[0].duration == 10
+
+
+def test_slice_range_can_drop_captions():
+    timeline = _timeline()
+    timeline.add(TimelineClip(
+        "", start=0, duration=10, track=3, role="caption",
+        text="Hello", media_type="caption"))
+    sliced = timeline.slice_range(0, 5, include_captions=False)
+    assert all(clip.role != "caption" for clip in sliced.clips)
+
+
 def test_trim_undo():
     timeline = _timeline()
     clip = timeline.clips[0]

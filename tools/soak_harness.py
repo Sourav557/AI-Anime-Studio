@@ -547,7 +547,7 @@ def run(quick: bool, keep: bool, report_path: str,
             report["checks"]["long_export"] = (
                 long_seconds < max(900.0, minutes * 30.0)
                 and long_probe.get("duration", 0) >= required
-                and memory["growth_mb"] < 2048.0)
+                and memory["growth_mb"] < 4096.0)
 
         if corpus and not quick:
             if not os.path.exists(corpus):

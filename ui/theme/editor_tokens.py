@@ -31,7 +31,7 @@ class EditorTokens:
     radius_lg: int = 12
 
     control_h: int = 32
-    timeline_track_h: int = 44
+    timeline_track_h: int = 56
     media_card_w: int = 156
     media_card_h: int = 116
 

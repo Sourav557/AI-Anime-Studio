@@ -79,7 +79,7 @@ from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
 RULER_H = 26
-TRACK_H = 48
+TRACK_H = 56
 TRACK_GAP = 2
 PPS = 52.0
 
@@ -1493,6 +1493,14 @@ class ExportDialog(QDialog):
         self.quality.setCurrentText(
             preset if preset in ("Draft", "Standard", "High") else "Standard")
         form.addRow("Quality", self.quality)
+        self.crf = QSpinBox()
+        self.crf.setRange(0, 51)
+        self.crf.setSpecialValueText("Auto")
+        self.crf.setValue(int(settings.get("crf", 0) or 0))
+        self.crf.setToolTip(
+            "0 uses the quality preset. Lower values are higher quality; "
+            "18-28 is typical for H.264.")
+        form.addRow("CRF (0 = auto)", self.crf)
         self.encoder = QComboBox()
         self.encoder.addItem("CPU (H.264)", "libx264")
         self.encoder.addItem("NVIDIA NVENC", "h264_nvenc")
@@ -1541,6 +1549,7 @@ class ExportDialog(QDialog):
             quality = values.get("quality_preset", "Standard")
             if quality in ("Draft", "Standard", "High"):
                 self.quality.setCurrentText(quality)
+            self.crf.setValue(int(values.get("crf", 0) or 0))
             encoder = values.get("encoder", "libx264")
             encoder_index = self.encoder.findData(encoder)
             if encoder_index >= 0:
@@ -1630,7 +1639,7 @@ class ExportDialog(QDialog):
             width, height = self._project_size
         else:
             width, height = self.RESOLUTIONS[text]
-        return {
+        result = {
             "width": width,
             "height": height,
             "fps": self.fps.value(),
@@ -1638,6 +1647,9 @@ class ExportDialog(QDialog):
             "encoder": self.encoder.currentData(),
             "normalize_loudness": self.normalize.isChecked(),
         }
+        if self.crf.value() > 0:
+            result["crf"] = self.crf.value()
+        return result
 
 
 class PresetConflictDialog(QDialog):

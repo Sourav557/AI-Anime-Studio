@@ -15,13 +15,13 @@ editor**.
 
 ```text
 Recap pipeline:          8/10  (clear differentiation)
-General NLE depth:       4/10  (below CapCut/Filmora)
-Timeline UX:             4/10  (functional, visually weak)
-Preview/transport UX:    4/10  (minimal)
-Export UX:               3/10  (too few controls)
-Media management:        4/10  (flat, metadata-poor)
-Visual design:           5/10  (coherent but prototype-like)
-Discoverability:         4/10  (features hidden or undocumented in UI)
+General NLE depth:       5/10  (below CapCut/Filmora)
+Timeline UX:             6/10  (rich canvas, cramped layout)
+Preview/transport UX:    5/10  (functional, minimal feedback)
+Export UX:               5/10  (presets/encoder, missing delivery controls)
+Media management:        4/10  (bins exist, metadata poor)
+Visual design:           6/10  (coherent, dense in the editor)
+Discoverability:         5/10  (many features, weak hierarchy)
 Performance:             7/10  (good for 1080p; 4K is slow)
 Release readiness:       6/10  (self-signed, no clean-VM proof)
 ```
@@ -34,13 +34,13 @@ The product should compete on **recap workflow**, not on "better than Resolve".
 
 | Area | DaVinci Resolve | Premiere Pro | Final Cut Pro | CapCut | Filmora | Assemble Core |
 |---|---|---|---|---|---|---|
-| Timeline depth | Excellent | Excellent | Excellent | Good | Good | Basic |
-| Media bins/metadata | Excellent | Excellent | Good | Basic | Good | Basic |
-| Source/record editing | Yes | Yes | Yes | Partial | Partial | Documented, not visible |
-| Effects/templates | Excellent | Excellent | Good | Excellent | Excellent | Minimal |
-| Color | Excellent | Excellent | Good | Basic | Basic | Basic |
-| Audio mixer | Excellent | Excellent | Good | Basic | Good | Basic |
-| Captions | Good | Good | Good | Excellent | Good | Basic |
+| Timeline depth | Excellent | Excellent | Excellent | Good | Good | Good, 4 fixed tracks |
+| Media bins/metadata | Excellent | Excellent | Good | Basic | Good | Bins, weak metadata |
+| Source/record editing | Yes | Yes | Yes | Partial | Partial | Source dialog, no dual monitor |
+| Effects/templates | Excellent | Excellent | Good | Excellent | Excellent | Basic dialogs |
+| Color | Excellent | Excellent | Good | Basic | Basic | Wheels/scopes/LUTs, no management |
+| Audio mixer | Excellent | Excellent | Good | Basic | Good | Ducking/loudness, no buses |
+| Captions | Good | Good | Good | Excellent | Good | Caption track + ASS |
 | Collaboration | Yes | Yes | Yes | Yes | Partial | No |
 | Ecosystem/plugins | Excellent | Excellent | Good | Limited | Limited | No |
 | Learning curve | Steep | Steep | Medium | Low | Low | Medium |
@@ -76,59 +76,66 @@ This is a real niche workflow that generic editors do not provide.
 
 ## Concrete UI flaws
 
-### 1. Timeline is visually underpowered
+### 1. Timeline is rich but cramped
 
-Observed in `phase-8/timeline_real_segments.png` and
-`phase-9/timeline_polished_preview.png`:
+The live canvas paints video thumbnails, audio waveforms, trim handles,
+keyframe dots, transition handles, markers, a snap guide, and a playhead. That
+is real NLE behavior, not a flat mockup.
 
-- Clips are flat colored rectangles with no thumbnails or waveforms.
-- No trim handles, transition badges, or effect indicators are visible.
-- No audio meters or waveform peak display.
-- Playhead is a thin line with no draggable head or time ruler ticks.
-- Only four fixed semantic tracks; no add-track control.
-- Timeline height is small relative to the empty preview.
-- No visible snapping guides, ripple markers, or selection outlines.
+Remaining problems:
 
-This is the single largest reason the editor reads as a prototype.
+- Four fixed semantic tracks; no add-track control.
+- Tracks are short, so the timeline is squeezed under a tall monitor.
+- Dense toolbar of same-weight buttons: Add Clip, Add Audio, Add Caption,
+  Split, Delete, Ripple Delete, Tools, Snap, Fit, Zoom.
+- No visible audio meters or peak readout.
+- No track-height resize or vertical zoom.
+- One thumbnail per clip; no repeating filmstrip.
+- The empty timeline hides the canvas strength until media is added.
 
-### 2. Preview/transport is minimal
+The gap is layout and hierarchy, not missing timeline primitives.
 
-Observed in `timeline_polished_preview.png`:
+### 2. Preview/transport is functional but under-instrumented
 
-- Large blank preview area with only centered "Timeline Preview".
-- Transport is Play plus timecode; no scrub bar, frame step, loop, fullscreen,
-  quality selector, or safe-area toggle.
-- No audio level meter, frame rate badge, or resolution badge.
-- Scopes/color features exist in docs but are not visible in this layout.
-
-### 3. Export dialog is too thin
-
-`export_dialog.png` contains only:
-
-```text
-Output path
-Resolution
-Frame rate
-Quality
-Format label
-Export / Cancel
-```
+The monitor exposes Scopes, Safe Areas, Composite Preview, 9:16 and Fit.
+Transport exposes previous, play, next, start, end, stop, and audition.
 
 Missing:
 
+- Scrub bar or click-to-seek on the monitor.
+- Frame step, loop, and fullscreen.
+- Audio level meters.
+- Quality/proxy selector and resolution/fps badge.
+- Visible scopes or safe-area state when toggled.
+
+### 3. Export dialog has presets but weak delivery controls
+
+Current dialog does include:
+
 ```text
-Codec and bitrate controls
+Output path
+Preset save/delete/import/export
+Resolution
+Frame rate
+Quality
+Encoder: CPU, NVENC, Quick Sync, AMF
+Dynamic loudness normalization
+```
+
+Still missing:
+
+```text
+Bitrate / CRF control
 Audio codec, sample rate, channels
 Export range or selected clips
-Hardware encoder selection
 Captions burn-in/off
 Color space and HDR handling
 Estimated file size and duration
 Render queue/background export
-Preset management and destination presets
+Destination presets
 ```
 
-For a professional workflow, this dialog is the weakest screen.
+It is mid-level, not professional delivery.
 
 ### 4. Script Studio is cramped and truncates
 
@@ -142,16 +149,19 @@ For a professional workflow, this dialog is the weakest screen.
   dependency rather than an optional engine.
 - No full-width editing mode, no segment cards, no batch narration tools.
 
-### 5. Media and Asset Board are sparse
+### 5. Media Library is sparse at the edges
 
-`asset_board_dark.png` shows:
+The live editor has real bins (All Bins, Unassigned, New Bin), search, media
+type filters, import, source, effects and transitions.
 
-- Three tiny cards in a large empty canvas.
-- Metadata limited to dimensions and duration.
+Remaining problems:
+
+- Metadata is limited to dimensions and duration.
 - No tags, ratings, usage counts, codec, frame rate, or audio channels.
-- No list view density or column controls.
-- "Project media / All media / samples / audio / comic_pages" is a shallow
-  grouping, not a real bin/metadata system.
+- No column/list density with sortable metadata.
+- Effects and Transitions are small dropdown buttons, not browsable libraries
+  with previews.
+- Empty state uses a large blank area.
 
 ### 6. Home screen is clean but not productized
 
@@ -163,42 +173,40 @@ For a professional workflow, this dialog is the weakest screen.
 - No duration, resolution, last-export status, or storage indicator on recents.
 - Version shown as v1.0.0 while the product is 1.1.0.
 
-### 7. Navigation and state inconsistencies
+### 7. Header and state inconsistencies
 
-- An empty child item appears under "Assemble" in the timeline screenshot.
-- Left nav mixes stages, tools, and settings with different visual weights.
-- Version text differs between home (`v1.0.0`) and status bar
-  (`Anime AI Studio v1.1.0`).
-- Some screenshots show "Video Track"/"Narration Audio"; others mention
-  V1/O1/A1/C1 conventions. The UI vocabulary is inconsistent.
-- Footer reports "0 segments" even when the Script Studio shows 2 segments.
+- Home footer uses `v1.0.0`; the main status bar uses `1.1.0`.
+- The editor header has no project name, save state, or export status.
+- Workspace tabs (Edit/Color/Audio/Delivery) are shallow; they do not rearrange
+  panels or expose page-specific tools.
+- The top menu is only File/Help; project/generate/export actions are elsewhere.
+- Focus, Undo, Redo, Apply and Export are text buttons of similar visual weight.
 
 ### 8. Typography, contrast, and density
 
-- Many labels are 10-11 px and low-contrast gray.
+- Many labels are 10-11 px.
+- Low-contrast gray secondary text on dark panels.
+- Dense toolbar buttons compete with clip content.
 - Large unused areas coexist with cramped tables.
-- Purple and cyan accents are used inconsistently between screens.
-- No visible focus outlines, hover states, or disabled-state styling in stills.
 - No documented 125%/150%/200% UI scaling behavior.
+- Focus rings and disabled states are not consistently styled.
 
-### 9. Feature discoverability is poor
+### 9. Feature discoverability is uneven
 
-The docs claim many advanced features:
+The live UI now exposes Scopes, Safe Areas, Composite Preview, Effects,
+Transitions, bins, keyframe curves, markers, and export presets.
 
-```text
-Source monitor
-Nested sequences
-Multicam viewer
-Curves
-Scopes
-Bins
-Preset manager
-Batch export
-```
+Still hard to discover:
 
-The default UI does not expose most of them. A user cannot discover these
-features from the main editor without documentation. This is a product gap even
-where the feature exists.
+- Source monitor and insert/overwrite workflow.
+- Nested sequences and multicam.
+- Batch export queue.
+- Preset manager/library.
+- Track targeting and patching.
+- Keyboard shortcut reference beyond the status bar.
+
+Docs and screenshots lag behind the code, which makes the product look less
+capable than it is.
 
 ### 10. Performance is acceptable but not competitive
 
@@ -278,22 +286,25 @@ The defensible feature is the **pipeline**, not the timeline.
 
 ### P0 — Make the editor feel credible
 
-1. Timeline visual upgrade:
-   - Clip thumbnails and audio waveforms.
-   - Trim handles and transition/effect badges.
-   - Track headers with mute/solo/lock.
-   - Proper ruler, draggable playhead, snap guides.
-   - Audio meters.
-2. Export dialog upgrade:
-   - Presets, codec, bitrate, audio, range, captions, size estimate, queue.
+1. Timeline layout upgrade:
+   - Taller tracks, add-track control, vertical zoom.
+   - Audio meters and peak readout.
+   - Repeating filmstrip thumbnails and better clip labels.
+   - Reduce toolbar competition with clip content.
+2. Export delivery upgrade:
+   - Bitrate/CRF, audio codec, range, captions, size estimate, queue.
+   - Keep existing presets and encoder choice.
 3. Preview transport:
-   - Scrub bar, frame step, loop, fullscreen, quality, safe areas.
+   - Scrub bar, frame step, loop, fullscreen, audio meters.
+   - Keep existing scopes/safe-area/composite controls.
 4. Media panel:
-   - Thumbnail/list views, metadata columns, tags, search, bins.
+   - Metadata columns, tags, sortable list view.
+   - Browsable effects/transition library with previews.
 5. Script Studio:
    - Full-width table, 13 px text, no truncation, inline narration editor.
-6. Fix version/nav inconsistencies:
-   - One version source; remove empty nav item; consistent track names.
+6. Fix header/version inconsistencies:
+   - One version source.
+   - Project name, save state, export status in the editor header.
 
 ### P1 — Productization
 
@@ -309,11 +320,10 @@ Export queue with progress and cancel
 ### P2 — Competitive depth
 
 ```text
-Effects/transition browser with previews
 Title and caption style presets
 Audio mixer with meters and buses
 Color management and LUT workflow
-Proxy status and hardware encoder selection
+Proxy status and quality selector
 Collaboration/review links
 Cloud or shared project storage
 ```

@@ -1,4 +1,4 @@
-"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
+﻿"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
 
 Signals kept from the old HomeView:
     newProjectClicked(), openProjectClicked(), settingsClicked(), projectSelected(str)
@@ -502,7 +502,7 @@ class HomeView(QWidget):
              ("shorts", "phone", "Shorts", "Vertical 9:16 clips")]
 
     def __init__(self, theme="dark", product_name="Anime AI Studio", tagline="AI recap studio",
-                 version="v1.0.0", parent=None):
+                 version="v1.1.0", parent=None):
         super().__init__(parent)
         self.theme = theme if theme in THEMES else "dark"
         self.selected_type = "video"
@@ -859,3 +859,4 @@ def apply_titlebar_theme(window, theme):
                 break
     except Exception:
         pass
+

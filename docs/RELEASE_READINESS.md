@@ -59,7 +59,7 @@ Latest portable artifact:
 
 ```text
 dist/AnimeAIStudioAssembleCore-1.1.0-portable.zip
-SHA256 6ee3f8efbfcec09e1ca382d277fd6f0f31e6312369526483a9b9707ff950b34a
+SHA256 82183740f9193e994aa9088aeeb77b4340842e04423dd0b0d5ef84a39c768cb1
 ```
 
 Latest installed artifact:

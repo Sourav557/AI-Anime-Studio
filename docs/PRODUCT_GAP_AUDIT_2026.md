@@ -168,8 +168,8 @@ Remaining problems:
 `home_final_dark.png`:
 
 - One recent project card with a gradient placeholder, no thumbnail.
-- No template gallery, tutorial project, or sample project.
-- "1 setup item needs attention (API key)" appears before the user can edit.
+- A template row now starts anime, comic or short projects.
+- An API key is no longer treated as a blocking first-run issue.
 - No duration, resolution, last-export status, or storage indicator on recents.
 - Version shown as v1.0.0 while the product is 1.1.0.
 
@@ -332,8 +332,6 @@ Remaining:
 ### P1 — Productization
 
 ```text
-Template gallery and sample project
-First-run setup that does not require an API key
 Visible feature discovery for source monitor, multicam, scopes, bins
 Keyboard shortcut overlay
 Accessibility pass: contrast, scaling, focus states

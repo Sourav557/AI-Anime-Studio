@@ -1,4 +1,4 @@
-﻿"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
+"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
 
 Signals kept from the old HomeView:
     newProjectClicked(), openProjectClicked(), settingsClicked(), projectSelected(str)
@@ -699,7 +699,27 @@ class HomeView(QWidget):
         self.search.textChanged.connect(self._render_rows)
         head.addWidget(self.search)
         lay.addLayout(head)
-        lay.addSpacing(17)
+        lay.addSpacing(13)
+
+        templates_title = QLabel("Start from a template")
+        templates_title.setObjectName("muted")
+        lay.addWidget(templates_title)
+        template_row = QHBoxLayout()
+        template_row.setSpacing(8)
+        for label, key in (
+                ("60s anime", "video"),
+                ("Comic chapter", "comic"),
+                ("Vertical short", "shorts")):
+            button = QPushButton(label)
+            button.setObjectName("secondary")
+            button.setCursor(Qt.PointingHandCursor)
+            button.setToolTip(f"Start a {label.lower()} project")
+            button.clicked.connect(
+                lambda checked=False, k=key:
+                (self.select_type(k), self.newProjectClicked.emit()))
+            template_row.addWidget(button)
+        lay.addLayout(template_row)
+        lay.addSpacing(16)
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)

@@ -361,8 +361,6 @@ class MainWindow(QMainWindow):
         issues = []
         if not checks.get("ffmpeg") or not checks.get("ffprobe"):
             issues.append("FFmpeg")
-        if not (checks.get("anthropic_key_set") or checks.get("openai_key_set")):
-            issues.append("API key")
         if "CPU" in str(checks.get("video_encoder", "")):
             issues.append("GPU encoder")
         if not checks.get("disk_ok"):

@@ -2739,16 +2739,17 @@ class ProxyWorker(QThread):
     done = Signal(int)
     failed = Signal(str)
 
-    def __init__(self, project_path, sources, parent=None):
+    def __init__(self, project_path, sources, width=540, parent=None):
         super().__init__(parent)
         self.project_path = project_path
         self.sources = list(sources)
+        self.width = int(width)
 
     def run(self):
         count = 0
         try:
             for source in self.sources:
-                build_proxy(self.project_path, source)
+                build_proxy(self.project_path, source, width=self.width)
                 count += 1
             self.done.emit(count)
         except Exception as exc:
@@ -4861,6 +4862,16 @@ class TimelineEditorView(QWidget):
         self.btn_more.setText("Tools")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.btn_more)
+        proxy_menu = more_menu.addMenu("Proxy quality")
+        current_proxy = int(
+            self.project.settings.get("proxy_width", 540) or 540)
+        for label, width in (("360p", 360), ("540p", 540), ("720p", 720)):
+            action = proxy_menu.addAction(label)
+            action.setCheckable(True)
+            action.setChecked(width == current_proxy)
+            action.triggered.connect(
+                lambda checked=False, w=width: self.set_proxy_quality(w))
+        more_menu.addSeparator()
         for text, slot in (
             ("Copy", self.copy_clip), ("Paste", self.paste_clip),
             ("Duplicate", self.duplicate_clip),
@@ -6673,6 +6684,16 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self.canvas.set_timeline(self.timeline)
 
+    def set_proxy_quality(self, width):
+        width = int(width)
+        if width not in (360, 540, 720):
+            return
+        self.project.settings["proxy_width"] = width
+        self._frame_cache.clear()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"Proxy quality: {width}p; build proxies to apply")
+
     def build_proxies(self):
         if self._proxy_worker is not None:
             return
@@ -6685,7 +6706,8 @@ class TimelineEditorView(QWidget):
                 self, "Proxies", "Add a video clip first.")
             return
         project_path = self.project_path or os.path.abspath("project.json")
-        worker = ProxyWorker(project_path, sources, self)
+        width = int(self.project.settings.get("proxy_width", 540) or 540)
+        worker = ProxyWorker(project_path, sources, width=width, parent=self)
         worker.done.connect(self._proxies_done)
         worker.failed.connect(self._proxies_failed)
         worker.finished.connect(worker.deleteLater)
@@ -6719,7 +6741,8 @@ class TimelineEditorView(QWidget):
         if not self.project_path or clip.media_type != "video":
             return source
         try:
-            proxy = proxy_path(self.project_path, source)
+            width = int(self.project.settings.get("proxy_width", 540) or 540)
+            proxy = proxy_path(self.project_path, source, width)
         except OSError:
             return source
         return proxy if os.path.exists(proxy) else source

@@ -307,6 +307,7 @@ Visible keyboard focus rings
 High-DPI passthrough scaling
 Accessible names on key editor controls
 Caption style presets: Clean white, Bold yellow, Minimal top, High contrast
+Proxy quality selector: 360p / 540p / 720p
 Dead duplicate home views removed
 ```
 
@@ -348,7 +349,6 @@ Export queue with progress and cancel
 Title style presets
 Audio mixer with meters and buses
 Color management and LUT workflow
-Proxy status and quality selector
 Collaboration/review links
 Cloud or shared project storage
 ```

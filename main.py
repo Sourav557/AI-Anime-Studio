@@ -2108,6 +2108,8 @@ def exception_hook(exctype, value, tb):
 
 if __name__ == "__main__":
     sys.excepthook = exception_hook
+    QApplication.setHighDpiScaleFactorRoundingPolicy(
+        Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
     lock = QLockFile(str(Path(tempfile.gettempdir()) / "anime_ai_studio.lock"))
     lock.setStaleLockTime(30000)

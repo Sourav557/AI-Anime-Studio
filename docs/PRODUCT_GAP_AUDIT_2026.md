@@ -302,6 +302,10 @@ Script Studio hint no longer clipped
 Consistent "All checks clear" metric
 Master audio peak meter in the transport
 Audio codec, sample-rate and channel controls
+Stronger muted-text contrast and larger hints
+Visible keyboard focus rings
+High-DPI passthrough scaling
+Accessible names on key editor controls
 Dead duplicate home views removed
 ```
 
@@ -334,7 +338,6 @@ Remaining:
 ```text
 Visible feature discovery for source monitor, multicam, scopes, bins
 Keyboard shortcut overlay
-Accessibility pass: contrast, scaling, focus states
 Export queue with progress and cancel
 ```
 

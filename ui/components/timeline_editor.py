@@ -3926,22 +3926,25 @@ class TimelineEditorView(QWidget):
             "QFrame#assemblePanel QLabel { color:#c9c9d8; }"
             "QLabel#assembleTitle { font-size:15px; font-weight:700;"
             " letter-spacing:1px; color:#f2f2f8; }"
-            "QLabel#panelTitle { font-size:10px; font-weight:700;"
-            " letter-spacing:1.5px; color:#8d8da6; }"
-            "QLabel#assembleHint { color:#77778f; font-size:11px; }"
-            "QLabel#formatBadge { color:#a78bfa; background:#1b1730;"
+            "QLabel#panelTitle { font-size:11px; font-weight:700;"
+            " letter-spacing:1.2px; color:#a3a3bd; }"
+            "QLabel#assembleHint { color:#9a9ab2; font-size:12px; }"
+            "QLabel#formatBadge { color:#b9a4ff; background:#1b1730;"
             " border:1px solid #3d2f68; border-radius:9px;"
-            " padding:2px 8px; font-size:10px; font-weight:600; }"
+            " padding:2px 8px; font-size:11px; font-weight:600; }"
             "QLabel#projectBadge { color:#e8e8f2; background:#1b1b28;"
             " border:1px solid #303044; border-radius:9px;"
             " padding:2px 8px; font-size:11px; font-weight:600; }"
-            "QLabel#saveBadge { color:#34d399; font-size:10px;"
+            "QLabel#saveBadge { color:#4ade80; font-size:11px;"
             " font-weight:600; padding:2px 4px; }"
             "QPushButton { background:#1b1b28; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:6px;"
             " padding:6px 11px; }"
             "QPushButton:hover { background:#27273a; border-color:#4b4b68; }"
             "QPushButton:pressed { background:#15151f; }"
+            "QPushButton:focus, QToolButton:focus, QComboBox:focus,"
+            " QLineEdit:focus, QSlider:focus { border:2px solid #a78bfa;"
+            " outline:none; }"
             "QToolButton { background:#1b1b28; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:6px;"
             " padding:6px 11px; }"
@@ -4042,6 +4045,7 @@ class TimelineEditorView(QWidget):
         self.btn_export.setIcon(icon("external", "#ffffff", 15))
         self.btn_export.setToolTip("Choose resolution, frame rate and quality")
         self.btn_export.setObjectName("assemblePrimary")
+        self.btn_export.setAccessibleName("Export video")
         self.btn_export.clicked.connect(self.export_video)
         header.addWidget(self.btn_export)
         self.btn_pause_export = QPushButton("Pause")
@@ -4080,6 +4084,7 @@ class TimelineEditorView(QWidget):
         self.media_search = QLineEdit()
         self.media_search.setPlaceholderText("Search media...")
         self.media_search.setObjectName("mediaSearch")
+        self.media_search.setAccessibleName("Media search")
         self.media_search.setClearButtonEnabled(True)
         ll.addWidget(self.media_search)
         self.bin_combo = QComboBox()
@@ -4248,6 +4253,7 @@ class TimelineEditorView(QWidget):
         monitor_row.addWidget(self.lbl_monitor)
         cl.addLayout(monitor_row)
         self.preview = QLabel("Timeline Preview")
+        self.preview.setAccessibleName("Program monitor")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
@@ -4899,6 +4905,7 @@ class TimelineEditorView(QWidget):
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
+        self.canvas.setAccessibleName("Timeline")
         self.canvas.selected.connect(self.on_selected)
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)

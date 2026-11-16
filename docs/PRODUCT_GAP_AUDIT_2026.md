@@ -85,12 +85,12 @@ is real NLE behavior, not a flat mockup.
 Remaining problems:
 
 - Four fixed semantic tracks; no add-track control.
-- Tracks are short, so the timeline is squeezed under a tall monitor.
+- Tracks are short by default, so the timeline is squeezed under a tall monitor.
 - Dense toolbar of same-weight buttons: Add Clip, Add Audio, Add Caption,
   Split, Delete, Ripple Delete, Tools, Snap, Fit, Zoom.
-- No visible audio meters or peak readout.
-- No track-height resize or vertical zoom.
-- One thumbnail per clip; no repeating filmstrip.
+- No visible timeline audio meters or peak readout.
+- Track-height resize now exists (V+/V-); tracks can be 34-120 px.
+- Repeating filmstrip thumbnails now exist.
 - The empty timeline hides the canvas strength until media is added.
 
 The gap is layout and hierarchy, not missing timeline primitives.
@@ -103,10 +103,9 @@ Transport exposes previous, play, next, start, end, stop, and audition.
 Missing:
 
 - Scrub bar or click-to-seek on the monitor.
-- Loop playback.
 - Audio level meters.
 - Quality/proxy selector and resolution/fps badge.
-- Frame step and fullscreen now exist.
+- Frame step, scrub bar, loop and fullscreen now exist.
 - Visible scopes or safe-area state when toggled.
 
 ### 3. Export dialog has presets but weak delivery controls
@@ -294,6 +293,9 @@ CRF control in the export dialog
 Export size estimate
 Fullscreen program monitor
 Taller timeline tracks (56 px)
+Repeating filmstrip thumbnails
+Vertical track zoom (V+/V-)
+Preview scrub bar and loop playback
 Dead duplicate home views removed
 ```
 

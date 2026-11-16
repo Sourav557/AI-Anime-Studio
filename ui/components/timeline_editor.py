@@ -3137,31 +3137,13 @@ class TimelineCanvas(QWidget):
             if clip.role != "audio" and clip.media_type == "image":
                 thumb = QPixmap(clip.source_path)
                 if not thumb.isNull():
-                    thumb = thumb.scaled(
-                        38, max(20, int(rect.height()) - 8),
-                        Qt.KeepAspectRatioByExpanding,
-                        Qt.SmoothTransformation)
-                    painter.drawImage(
-                        QRectF(rect.left() + 4, rect.top() + 4,
-                               thumb.width(), thumb.height()),
-                        thumb.toImage())
-                    painter.setPen(QPen(QColor("#0b0b14"), 1))
-                    painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
-                                     thumb.width(), thumb.height())
-                    text_left = rect.left() + 48
+                    self._paint_filmstrip(painter, thumb, rect)
+                    text_left = rect.left() + 46
             elif clip.role != "audio" and clip.media_type == "video":
                 thumb = self.thumbnails.get(
                     (clip.source_path, round(clip.in_point, 2)))
                 if thumb is not None and not thumb.isNull():
-                    thumb = thumb.scaled(
-                        38, max(20, int(rect.height()) - 8),
-                        Qt.KeepAspectRatioByExpanding,
-                        Qt.SmoothTransformation)
-                    painter.drawPixmap(
-                        int(rect.left() + 4), int(rect.top() + 4), thumb)
-                    painter.setPen(QPen(QColor("#0b0b14"), 1))
-                    painter.drawRect(int(rect.left() + 4), int(rect.top() + 4),
-                                     thumb.width(), thumb.height())
+                    self._paint_filmstrip(painter, thumb, rect)
                 else:
                     tile = QRectF(rect.left() + 4, rect.top() + 5, 34,
                                   rect.height() - 10)
@@ -3394,6 +3376,26 @@ class TimelineCanvas(QWidget):
             self.begin_rename(clip)
             return
         super().mouseDoubleClickEvent(event)
+
+    def _paint_filmstrip(self, painter, pixmap, rect):
+        if pixmap is None or pixmap.isNull():
+            return
+        tile_w = 38
+        step = tile_w + 2
+        top = int(rect.top() + 4)
+        height = max(20, int(rect.height()) - 8)
+        painter.save()
+        painter.setClipRect(rect.adjusted(4, 4, -4, -4))
+        x = int(rect.left() + 4)
+        while x + tile_w <= int(rect.right() - 4):
+            tile = pixmap.scaled(
+                tile_w, height, Qt.KeepAspectRatioByExpanding,
+                Qt.SmoothTransformation)
+            painter.drawPixmap(x, top, tile)
+            painter.setPen(QPen(QColor("#0b0b14"), 1))
+            painter.drawRect(x, top, tile_w, height)
+            x += step
+        painter.restore()
 
     def _paint_waveform(self, painter, clip, rect):
         key = (clip.source_path, int(rect.width()))
@@ -3675,6 +3677,7 @@ class TimelineEditorView(QWidget):
         self._sequence_counter = 1
         self.selected_id = None
         self.is_playing = False
+        self.loop_enabled = False
         self._extractor = None
         self._render_worker = None
         self._export_queue = []
@@ -4060,6 +4063,11 @@ class TimelineEditorView(QWidget):
         self._scope_timer.setInterval(250)
         self._scope_timer.timeout.connect(self.update_scopes)
         cl.addWidget(self.preview, 1)
+        self.scrub = QSlider(Qt.Horizontal)
+        self.scrub.setRange(0, 1000)
+        self.scrub.setToolTip("Scrub the sequence")
+        self.scrub.sliderMoved.connect(self.scrub_to)
+        cl.addWidget(self.scrub)
         transport = QHBoxLayout()
         go_start = QPushButton("|<")
         go_start.setFixedWidth(34)
@@ -4090,6 +4098,11 @@ class TimelineEditorView(QWidget):
         stop.setToolTip("Stop playback without moving the playhead")
         stop.clicked.connect(self.transport_stop)
         transport.addWidget(stop)
+        self.btn_loop = QPushButton("Loop")
+        self.btn_loop.setCheckable(True)
+        self.btn_loop.setToolTip("Loop playback")
+        self.btn_loop.toggled.connect(self.set_loop_enabled)
+        transport.addWidget(self.btn_loop)
         self.btn_audition = QPushButton("Audition")
         self.btn_audition.setToolTip("Audition the selected clip's narration")
         self.btn_audition.clicked.connect(self.toggle_audition)
@@ -4668,6 +4681,16 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
+        track_down = QPushButton("V-")
+        track_down.setFixedWidth(30)
+        track_down.setToolTip("Shorter track rows")
+        track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))
+        tl_header.addWidget(track_down)
+        track_up = QPushButton("V+")
+        track_up.setFixedWidth(30)
+        track_up.setToolTip("Taller track rows")
+        track_up.clicked.connect(lambda: self.adjust_track_zoom(8))
+        tl_header.addWidget(track_up)
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
@@ -5301,8 +5324,28 @@ class TimelineEditorView(QWidget):
             self._meter_values[bus] = value
             meter.setValue(int(value * 100))
 
+    def scrub_to(self, value):
+        duration = float(self.timeline.duration or 0.0)
+        if duration <= 0:
+            return
+        self._stop_playback()
+        seconds = max(0.0, min(duration, duration * value / 1000.0))
+        self.canvas.playhead = seconds
+        self.on_playhead(seconds)
+        self.canvas.update()
+
+    def set_loop_enabled(self, enabled):
+        self.loop_enabled = bool(enabled)
+        self.btn_loop.setText("Loop on" if enabled else "Loop")
+
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
+        duration = float(self.timeline.duration or 0.0)
+        if duration > 0 and not self.scrub.isSliderDown():
+            self.scrub.blockSignals(True)
+            self.scrub.setValue(
+                max(0, min(1000, int(seconds / duration * 1000))))
+            self.scrub.blockSignals(False)
         nested = next(
             (clip for clip in self.timeline.clips
              if clip.track == 0 and clip.media_type == "sequence"
@@ -5314,6 +5357,17 @@ class TimelineEditorView(QWidget):
                 f"NESTED: {nested.name or nested.sequence_id}")
         self.update_mixer_meters()
         self.refresh_preview()
+
+    def adjust_track_zoom(self, delta):
+        heights = [
+            max(34, min(120, h + delta))
+            for h in self.canvas.track_heights]
+        self.canvas.track_heights = heights
+        self.canvas.setMinimumHeight(
+            RULER_H + sum(heights) + TRACK_GAP * 3 + 8)
+        self.canvas.update()
+        self.lbl_status_msg.setText(
+            f"Track height: {heights[0]} px")
 
     def on_zoom(self, value):
         self.canvas.set_zoom(value)
@@ -8072,6 +8126,11 @@ class TimelineEditorView(QWidget):
         if self._play_direction > 0 and seconds >= self._play_end:
             self.canvas.playhead = self._play_end
             self._stop_playback()
+            if self.loop_enabled:
+                self.canvas.playhead = 0.0
+                self.on_playhead(0.0)
+                QTimer.singleShot(40, self.transport_play)
+                return
         elif self._play_direction < 0 and seconds <= 0.0:
             self.canvas.playhead = 0.0
             self._stop_playback()

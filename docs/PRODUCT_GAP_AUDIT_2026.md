@@ -176,7 +176,8 @@ Remaining problems:
 ### 7. Header and state inconsistencies
 
 - Home version is now `v1.1.0`, matching the main status bar.
-- The editor header has no project name, save state, or export status.
+- The editor header now shows project name and save state; export status is
+  still carried by the Export button.
 - Workspace tabs (Edit/Color/Audio/Delivery) are shallow; they do not rearrange
   panels or expose page-specific tools.
 - The top menu is only File/Help; project/generate/export actions are elsewhere.
@@ -296,6 +297,7 @@ Taller timeline tracks (56 px)
 Repeating filmstrip thumbnails
 Vertical track zoom (V+/V-)
 Preview scrub bar and loop playback
+Project name and save-state badges in the editor header
 Dead duplicate home views removed
 ```
 

@@ -3802,6 +3802,11 @@ class TimelineEditorView(QWidget):
             "QLabel#formatBadge { color:#a78bfa; background:#1b1730;"
             " border:1px solid #3d2f68; border-radius:9px;"
             " padding:2px 8px; font-size:10px; font-weight:600; }"
+            "QLabel#projectBadge { color:#e8e8f2; background:#1b1b28;"
+            " border:1px solid #303044; border-radius:9px;"
+            " padding:2px 8px; font-size:11px; font-weight:600; }"
+            "QLabel#saveBadge { color:#34d399; font-size:10px;"
+            " font-weight:600; padding:2px 4px; }"
             "QPushButton { background:#1b1b28; color:#e8e8f2;"
             " border:1px solid #303044; border-radius:6px;"
             " padding:6px 11px; }"
@@ -3847,6 +3852,15 @@ class TimelineEditorView(QWidget):
         title.setObjectName("assembleTitle")
         title.setMinimumHeight(22)
         header.addWidget(title)
+        self.lbl_project_name = QLabel("Untitled")
+        self.lbl_project_name.setObjectName("projectBadge")
+        self.lbl_project_name.setToolTip("Current project")
+        header.addWidget(self.lbl_project_name)
+        self.lbl_save_state = QLabel("Saved")
+        self.lbl_save_state.setObjectName("saveBadge")
+        self.lbl_save_state.setToolTip("Project save state")
+        header.addWidget(self.lbl_save_state)
+        header.addSpacing(8)
         self.workspace_tabs = QTabBar()
         self.workspace_tabs.setDrawBase(False)
         self.workspace_tabs.setExpanding(False)
@@ -4817,6 +4831,8 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = None
         self.canvas.selected_ids.clear()
         self._dirty = False
+        self.lbl_project_name.setText(project.name or "Untitled")
+        self.lbl_save_state.setText("Saved")
         self._frame_cache.clear()
         self._prefetch_frames.clear()
         self._prefetch_worker = None
@@ -7362,6 +7378,7 @@ class TimelineEditorView(QWidget):
 
     def _touch(self):
         self._dirty = True
+        self.lbl_save_state.setText("Unsaved")
         self._preview_dirty = True
         self._update_history_buttons()
         if hasattr(self, "media_bin"):
@@ -7501,6 +7518,7 @@ class TimelineEditorView(QWidget):
                     self.timeline, self.project_path,
                     create_version=self._autosave_count % 30 == 0)
                 self._dirty = False
+                self.lbl_save_state.setText("Saved")
                 self._autosave_failures = 0
             except Exception as exc:
                 self._autosave_failures += 1
@@ -7709,6 +7727,7 @@ class TimelineEditorView(QWidget):
             if self.project_path:
                 clear_autosave(self.project_path)
             self._dirty = False
+            self.lbl_save_state.setText("Saved")
             self.timelineApplied.emit()
             QMessageBox.information(self, "Timeline", "Edits applied to the project.")
 

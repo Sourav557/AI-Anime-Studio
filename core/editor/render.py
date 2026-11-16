@@ -122,6 +122,15 @@ def _video_encode(settings: dict):
             "-pix_fmt", "yuv420p"]
 
 
+def _audio_encode(settings: dict):
+    codec = str(settings.get("audio_codec", "aac") or "aac")
+    bitrate = str(settings.get("audio_bitrate", "192k") or "192k")
+    sample_rate = int(settings.get("audio_sample_rate", 48000) or 48000)
+    channels = int(settings.get("audio_channels", 2) or 2)
+    return ["-c:a", codec, "-b:a", bitrate, "-ar", str(sample_rate),
+            "-ac", str(channels)]
+
+
 def _clip_signature(clip, settings: dict) -> str:
     payload = {
         "clip": clip.to_dict(),
@@ -132,6 +141,9 @@ def _clip_signature(clip, settings: dict) -> str:
         "crf": settings.get("crf"),
         "video_bitrate": settings.get("video_bitrate"),
         "audio_bitrate": settings.get("audio_bitrate"),
+        "audio_codec": settings.get("audio_codec", "aac"),
+        "audio_sample_rate": settings.get("audio_sample_rate", 48000),
+        "audio_channels": settings.get("audio_channels", 2),
         "encoder": settings.get("encoder", "libx264"),
     }
     return hashlib.sha256(
@@ -594,8 +606,7 @@ def _compose_segment(base_path: str, audio_path: Optional[str],
     args = inputs + ["-filter_complex", ";".join(filters),
                      "-map", f"[{current}]"]
     if audio_path:
-        args += ["-map", "1:a:0", "-c:a", "aac", "-b:a",
-                 str(settings.get("audio_bitrate", "192k") or "192k")]
+        args += ["-map", "1:a:0", *_audio_encode(settings)]
     else:
         args += ["-an"]
     args += [*_video_encode(settings), "-t", f"{length:.3f}",
@@ -903,8 +914,7 @@ def render_timeline(timeline: Timeline, output_path: str,
         args = inputs + [
             "-filter_complex", ";".join(filters), "-map", f"[{current}]",
             *audio_map, *_video_encode(settings),
-            "-c:a", "aac", "-b:a",
-            str(settings.get("audio_bitrate", "192k") or "192k"),
+            *_audio_encode(settings),
             "-t", f"{base_duration:.3f}",
             "-y", output_path,
         ]

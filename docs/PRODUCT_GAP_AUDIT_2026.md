@@ -125,7 +125,6 @@ Dynamic loudness normalization
 CRF, video bitrate and audio bitrate are now exposed. Still missing:
 
 ```text
-Audio codec, sample rate, channels
 Export range or selected clips
 Captions burn-in/off
 Color space and HDR handling
@@ -302,6 +301,7 @@ Larger Script Studio type and row height
 Script Studio hint no longer clipped
 Consistent "All checks clear" metric
 Master audio peak meter in the transport
+Audio codec, sample-rate and channel controls
 Dead duplicate home views removed
 ```
 

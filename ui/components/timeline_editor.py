@@ -1570,6 +1570,14 @@ class ExportDialog(QDialog):
         self.video_bitrate.setToolTip(
             "Target bitrate for delivery. Auto uses CRF quality.")
         form.addRow("Video bitrate", self.video_bitrate)
+        self.audio_codec = QComboBox()
+        for label, value in (("AAC", "aac"), ("MP3", "libmp3lame")):
+            self.audio_codec.addItem(label, value)
+        codec_index = self.audio_codec.findData(
+            str(settings.get("audio_codec", "aac")))
+        if codec_index >= 0:
+            self.audio_codec.setCurrentIndex(codec_index)
+        form.addRow("Audio codec", self.audio_codec)
         self.audio_bitrate = QComboBox()
         for label, value in (
                 ("128 kbps", "128k"), ("192 kbps", "192k"),
@@ -1580,6 +1588,22 @@ class ExportDialog(QDialog):
         if audio_index >= 0:
             self.audio_bitrate.setCurrentIndex(audio_index)
         form.addRow("Audio bitrate", self.audio_bitrate)
+        self.audio_sample_rate = QComboBox()
+        for label, value in (("44.1 kHz", 44100), ("48 kHz", 48000)):
+            self.audio_sample_rate.addItem(label, value)
+        rate_index = self.audio_sample_rate.findData(
+            int(settings.get("audio_sample_rate", 48000) or 48000))
+        if rate_index >= 0:
+            self.audio_sample_rate.setCurrentIndex(rate_index)
+        form.addRow("Sample rate", self.audio_sample_rate)
+        self.audio_channels = QComboBox()
+        for label, value in (("Stereo", 2), ("Mono", 1)):
+            self.audio_channels.addItem(label, value)
+        channel_index = self.audio_channels.findData(
+            int(settings.get("audio_channels", 2) or 2))
+        if channel_index >= 0:
+            self.audio_channels.setCurrentIndex(channel_index)
+        form.addRow("Channels", self.audio_channels)
         self.encoder = QComboBox()
         self.encoder.addItem("CPU (H.264)", "libx264")
         self.encoder.addItem("NVIDIA NVENC", "h264_nvenc")
@@ -1681,6 +1705,18 @@ class ExportDialog(QDialog):
             audio_index = self.audio_bitrate.findData(audio_bitrate)
             if audio_index >= 0:
                 self.audio_bitrate.setCurrentIndex(audio_index)
+            codec_index = self.audio_codec.findData(
+                str(values.get("audio_codec", "aac")))
+            if codec_index >= 0:
+                self.audio_codec.setCurrentIndex(codec_index)
+            rate_index = self.audio_sample_rate.findData(
+                int(values.get("audio_sample_rate", 48000) or 48000))
+            if rate_index >= 0:
+                self.audio_sample_rate.setCurrentIndex(rate_index)
+            channel_index = self.audio_channels.findData(
+                int(values.get("audio_channels", 2) or 2))
+            if channel_index >= 0:
+                self.audio_channels.setCurrentIndex(channel_index)
             encoder = values.get("encoder", "libx264")
             encoder_index = self.encoder.findData(encoder)
             if encoder_index >= 0:
@@ -1777,7 +1813,10 @@ class ExportDialog(QDialog):
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
             "video_bitrate": self.video_bitrate.currentData() or "",
+            "audio_codec": self.audio_codec.currentData() or "aac",
             "audio_bitrate": self.audio_bitrate.currentData() or "192k",
+            "audio_sample_rate": self.audio_sample_rate.currentData() or 48000,
+            "audio_channels": self.audio_channels.currentData() or 2,
             "normalize_loudness": self.normalize.isChecked(),
             "range_start": self.range_start.value(),
             "range_end": self.range_end.value(),

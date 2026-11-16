@@ -88,7 +88,7 @@ Remaining problems:
 - Tracks are short by default, so the timeline is squeezed under a tall monitor.
 - Dense toolbar of same-weight buttons: Add Clip, Add Audio, Add Caption,
   Split, Delete, Ripple Delete, Tools, Snap, Fit, Zoom.
-- No visible timeline audio meters or peak readout.
+- A master audio peak meter now sits in the transport.
 - Track-height resize now exists (V+/V-); tracks can be 34-120 px.
 - Repeating filmstrip thumbnails now exist.
 - The empty timeline hides the canvas strength until media is added.
@@ -301,6 +301,7 @@ Project name and save-state badges in the editor header
 Larger Script Studio type and row height
 Script Studio hint no longer clipped
 Consistent "All checks clear" metric
+Master audio peak meter in the transport
 Dead duplicate home views removed
 ```
 

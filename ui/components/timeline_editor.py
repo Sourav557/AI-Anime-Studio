@@ -158,6 +158,40 @@ class SafeAreaOverlay(QWidget):
         painter.end()
 
 
+class AudioMeter(QWidget):
+    """Horizontal master peak meter for the transport bar."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._level = 0.0
+        self.setFixedSize(96, 10)
+        self.setToolTip("Master audio peak")
+
+    def set_level(self, level):
+        value = max(0.0, min(1.0, float(level)))
+        if abs(value - self._level) > 0.01:
+            self._level = value
+            self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0, 1, 0, -1)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#202030"))
+        painter.drawRoundedRect(rect, 4, 4)
+        if self._level > 0:
+            filled = QRectF(rect.left(), rect.top(),
+                            rect.width() * self._level, rect.height())
+            gradient = QLinearGradient(rect.left(), 0, rect.right(), 0)
+            gradient.setColorAt(0.0, QColor("#34d399"))
+            gradient.setColorAt(0.75, QColor("#fbbf24"))
+            gradient.setColorAt(1.0, QColor("#ef4444"))
+            painter.setBrush(gradient)
+            painter.drawRoundedRect(filled, 4, 4)
+        painter.end()
+
+
 class ScopesOverlay(QWidget):
     """Live RGB histogram scopes for the program monitor."""
 
@@ -4242,6 +4276,8 @@ class TimelineEditorView(QWidget):
         fullscreen.clicked.connect(self.toggle_fullscreen_preview)
         transport.addWidget(fullscreen)
         transport.addStretch()
+        self.master_meter = AudioMeter()
+        transport.addWidget(self.master_meter)
         self.lbl_time = QLabel("00:00:00:00")
         self.lbl_time.setStyleSheet(
             "font-family:Consolas,monospace; font-weight:600; color:#c9c9dc;")
@@ -5458,6 +5494,8 @@ class TimelineEditorView(QWidget):
             for _slider, meter in self.mixer_rows.values():
                 meter.setValue(0)
             self._meter_values.clear()
+            if hasattr(self, "master_meter"):
+                self.master_meter.set_level(0.0)
             return
         active = [clip for clip in self.timeline.clips
                   if clip.role == "audio"
@@ -5477,6 +5515,9 @@ class TimelineEditorView(QWidget):
             value = max(target, previous)
             self._meter_values[bus] = value
             meter.setValue(int(value * 100))
+        if hasattr(self, "master_meter"):
+            self.master_meter.set_level(
+                max(self._meter_values.values(), default=0.0))
 
     def scrub_to(self, value):
         duration = float(self.timeline.duration or 0.0)

@@ -122,10 +122,10 @@ Encoder: CPU, NVENC, Quick Sync, AMF
 Dynamic loudness normalization
 ```
 
-Still missing:
+CRF is now exposed directly. Still missing:
 
 ```text
-Bitrate / CRF control
+Bitrate control
 Audio codec, sample rate, channels
 Export range or selected clips
 Captions burn-in/off
@@ -175,7 +175,7 @@ Remaining problems:
 
 ### 7. Header and state inconsistencies
 
-- Home footer uses `v1.0.0`; the main status bar uses `1.1.0`.
+- Home version is now `v1.1.0`, matching the main status bar.
 - The editor header has no project name, save state, or export status.
 - Workspace tabs (Edit/Color/Audio/Delivery) are shallow; they do not rearrange
   panels or expose page-specific tools.
@@ -283,6 +283,17 @@ Fast repeatable series production
 The defensible feature is the **pipeline**, not the timeline.
 
 ## Priority fixes
+
+Implemented in the 1.1.0 polish pass:
+
+```text
+Single home version string (v1.1.0)
+CRF control in the export dialog
+Taller timeline tracks (56 px)
+Dead duplicate home views removed
+```
+
+Remaining:
 
 ### P0 — Make the editor feel credible
 

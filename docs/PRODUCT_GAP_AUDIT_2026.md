@@ -103,9 +103,10 @@ Transport exposes previous, play, next, start, end, stop, and audition.
 Missing:
 
 - Scrub bar or click-to-seek on the monitor.
-- Frame step, loop, and fullscreen.
+- Loop playback.
 - Audio level meters.
 - Quality/proxy selector and resolution/fps badge.
+- Frame step and fullscreen now exist.
 - Visible scopes or safe-area state when toggled.
 
 ### 3. Export dialog has presets but weak delivery controls
@@ -130,10 +131,11 @@ Audio codec, sample rate, channels
 Export range or selected clips
 Captions burn-in/off
 Color space and HDR handling
-Estimated file size and duration
 Render queue/background export
 Destination presets
 ```
+
+An estimated file size is now shown.
 
 It is mid-level, not professional delivery.
 
@@ -289,6 +291,8 @@ Implemented in the 1.1.0 polish pass:
 ```text
 Single home version string (v1.1.0)
 CRF control in the export dialog
+Export size estimate
+Fullscreen program monitor
 Taller timeline tracks (56 px)
 Dead duplicate home views removed
 ```

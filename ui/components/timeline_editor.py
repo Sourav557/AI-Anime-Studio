@@ -1424,11 +1424,13 @@ class ExportDialog(QDialog):
         "Landscape 1280 -- 720": (1280, 720),
     }
 
-    def __init__(self, settings, default_output, parent=None, presets=None):
+    def __init__(self, settings, default_output, parent=None, presets=None,
+                 duration=0.0):
         super().__init__(parent)
         self.setWindowTitle("Export video")
-        self.resize(460, 390)
+        self.resize(460, 430)
         self.presets = dict(presets or {})
+        self._duration = max(0.0, float(duration or 0.0))
         self.deleted_presets = set()
         self._applying_preset = False
         self.setStyleSheet(
@@ -1519,6 +1521,19 @@ class ExportDialog(QDialog):
         note = QLabel("H.264 MP4 -- AAC -- timeline duration")
         note.setStyleSheet("color:#77778f;")
         form.addRow("Format", note)
+        self.estimate = QLabel("Estimated size: -")
+        self.estimate.setStyleSheet("color:#9a9ab2;")
+        self.estimate.setToolTip(
+            "Rough estimate from resolution, frame rate and quality. "
+            "Actual size depends on the source content.")
+        form.addRow("Estimate", self.estimate)
+        for widget, signal in (
+                (self.resolution, self.resolution.currentIndexChanged),
+                (self.quality, self.quality.currentIndexChanged),
+                (self.fps, self.fps.valueChanged),
+                (self.crf, self.crf.valueChanged)):
+            signal.connect(self._update_estimate)
+        self._update_estimate()
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         ok = buttons.button(QDialogButtonBox.Ok)
@@ -1527,6 +1542,24 @@ class ExportDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
+
+    def _update_estimate(self):
+        if self._duration <= 0:
+            self.estimate.setText("Estimated size: -")
+            return
+        values = self.values()
+        width, height = int(values["width"]), int(values["height"])
+        fps = int(values["fps"])
+        quality = values["quality_preset"]
+        bits_per_pixel = {"Draft": 0.05, "Standard": 0.09,
+                          "High": 0.14}.get(quality, 0.09)
+        crf = int(values.get("crf", 0) or 0)
+        if crf:
+            bits_per_pixel *= 2 ** ((28 - crf) / 6.0)
+        bits_per_pixel = max(0.015, min(0.40, bits_per_pixel))
+        size_mb = (self._duration * width * height * fps
+                   * bits_per_pixel / 8.0) / (1024 * 1024)
+        self.estimate.setText(f"Estimated size: ~{size_mb:.0f} MB")
 
     def _apply_preset(self, _index=None):
         if self._applying_preset:
@@ -4061,6 +4094,10 @@ class TimelineEditorView(QWidget):
         self.btn_audition.setToolTip("Audition the selected clip's narration")
         self.btn_audition.clicked.connect(self.toggle_audition)
         transport.addWidget(self.btn_audition)
+        fullscreen = QPushButton("Full")
+        fullscreen.setToolTip("Fullscreen program monitor (Esc to close)")
+        fullscreen.clicked.connect(self.toggle_fullscreen_preview)
+        transport.addWidget(fullscreen)
         transport.addStretch()
         self.lbl_time = QLabel("00:00:00:00")
         self.lbl_time.setStyleSheet(
@@ -7173,6 +7210,33 @@ class TimelineEditorView(QWidget):
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
 
+    def toggle_fullscreen_preview(self):
+        dialog = getattr(self, "_fullscreen_dialog", None)
+        if dialog is not None:
+            dialog.close()
+            self._fullscreen_dialog = None
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Program Monitor")
+        dialog.setStyleSheet("QDialog { background:#000000; }")
+        dialog.setWindowFlag(Qt.FramelessWindowHint, True)
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(0, 0, 0, 0)
+        label = QLabel()
+        label.setAlignment(Qt.AlignCenter)
+        label.setStyleSheet("background:#000000;")
+        pixmap = self.preview.pixmap()
+        if pixmap is not None and not pixmap.isNull():
+            target = self.screen().availableGeometry().size()
+            label.setPixmap(pixmap.scaled(
+                target, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        else:
+            label.setStyleSheet("background:#000000; color:#77778f;")
+            label.setText("No frame at playhead")
+        layout.addWidget(label)
+        dialog.showFullScreen()
+        self._fullscreen_dialog = dialog
+
     def transport_stop(self):
         self._stop_playback()
         self.canvas.update()
@@ -7577,7 +7641,8 @@ class TimelineEditorView(QWidget):
         dialog = ExportDialog(
             self.project.settings, default_output, self,
             presets={**shared,
-                     **self.project.settings.get("export_presets", {})})
+                     **self.project.settings.get("export_presets", {})},
+            duration=self.timeline.duration)
         if dialog.exec() != QDialog.Accepted:
             return
         try:

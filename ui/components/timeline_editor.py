@@ -1160,7 +1160,7 @@ class AgentWorker(QThread):
     failed = Signal(str)
 
     def __init__(self, settings, project, project_path, timeline, prompt,
-                 style, constraints, autopilot, parent=None):
+                 style, constraints, autopilot, vision=False, parent=None):
         super().__init__(parent)
         self.settings = dict(settings)
         self.project = project
@@ -1170,6 +1170,7 @@ class AgentWorker(QThread):
         self.style = style
         self.constraints = constraints
         self.autopilot = autopilot
+        self.vision = vision
 
     def run(self):
         try:
@@ -1184,7 +1185,9 @@ class AgentWorker(QThread):
             result = RecapAgent(provider, session).run(
                 self.prompt, self.project, self.timeline,
                 style=self.style, constraints=self.constraints,
-                autopilot=self.autopilot)
+                autopilot=self.autopilot,
+                vision_provider=provider if self.vision else None,
+                enable_vision=self.vision)
             self.done.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -1261,6 +1264,12 @@ class AgentDialog(QDialog):
         self.mode.addItem("Copilot - review before apply", False)
         self.mode.addItem("Autopilot - apply and verify", True)
         mode_row.addWidget(self.mode)
+        self.vision = QCheckBox("Visual critic (proxy render)")
+        self.vision.setToolTip(
+            "Render a 360p proxy and ask a vision model to review frames. "
+            "Adds render time.")
+        self.vision.setChecked(False)
+        mode_row.addWidget(self.vision)
         mode_row.addStretch()
         self.btn_apply = QPushButton("Apply changes")
         self.btn_apply.setObjectName("agentPrimary")
@@ -1323,7 +1332,8 @@ class AgentDialog(QDialog):
         self._worker = AgentWorker(
             self.view.project.settings, self.view.project,
             self.view.project_path, self.view.timeline, prompt, style,
-            constraints, bool(self.mode.currentData()), self)
+            constraints, bool(self.mode.currentData()),
+            vision=self.vision.isChecked(), parent=self)
         self._worker.done.connect(self._done)
         self._worker.failed.connect(self._failed)
         self._worker.finished.connect(self._finished)
@@ -1347,6 +1357,13 @@ class AgentDialog(QDialog):
             self._append("\nChanges:")
             for change in result.changes:
                 self._append("  - " + change)
+        if result.critic:
+            scores = result.critic.get("scores", {})
+            self._append(
+                "\nVisual critic: "
+                + ", ".join(f"{k} {v:g}" for k, v in scores.items())
+                + f" | weighted {result.critic.get('weighted', 0):g}/10"
+                + f" | {result.critic.get('verdict', 'pass')}")
         if result.issues:
             self._append("\nIssues:")
             for issue in result.issues:

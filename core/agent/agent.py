@@ -6,9 +6,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from core.agent.constraints import ConstraintLedger
+from core.agent.critic import CriticResult, critique_frames
 from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
 )
+from core.agent.proxy import render_proxy_and_frames
 from core.agent.session import AgentSession
 from core.agent.tools import apply_patch, tool_catalog
 
@@ -23,6 +25,7 @@ class AgentResult:
     summary: str = ""
     session_dir: str = ""
     raw: str = ""
+    critic: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -38,7 +41,9 @@ class RecapAgent:
     def run(self, user_prompt: str, project, timeline,
             style: Dict[str, Any] | None = None,
             constraints: Dict[str, Any] | None = None,
-            autopilot: bool = False, max_repairs: int = 1) -> AgentResult:
+            autopilot: bool = False, max_repairs: int = 1,
+            vision_provider=None, enable_vision: bool = False,
+            proxy_size=(360, 640), proxy_renderer=None) -> AgentResult:
         style = dict(style or {})
         ledger = ConstraintLedger.from_dict(constraints)
         context = build_context(project, timeline, style, ledger.as_dict())
@@ -99,14 +104,80 @@ class RecapAgent:
             changes.extend(repaired.changes)
             session.write(f"repair_{repairs}.json", repair)
             issues = ledger.verify(working)
+        critic_data = None
+        bundle = None
+        if enable_vision and vision_provider is not None and not any(
+                issue.get("severity") == "error" for issue in issues):
+            try:
+                if proxy_renderer is not None:
+                    bundle = proxy_renderer(working)
+                else:
+                    bundle = render_proxy_and_frames(
+                        working, width=int(proxy_size[0]),
+                        height=int(proxy_size[1]))
+                context = build_context(
+                    project, working, style, ledger.as_dict())
+                context = {
+                    "duration": round(float(working.duration), 2),
+                    "clips": context["clips"],
+                    "style": style,
+                    "constraints": ledger.as_dict(),
+                }
+                critique = critique_frames(
+                    vision_provider, bundle.frames, context)
+                critic_data = {
+                    "scores": critique.scores,
+                    "weighted": critique.weighted,
+                    "verdict": critique.verdict,
+                    "issues": critique.issues,
+                    "suggestions": critique.suggestions,
+                }
+                session.write("critic.json", critic_data)
+                if critique.verdict == "revise":
+                    issues.extend(critique.issues or [{
+                        "severity": "warning", "code": "critic",
+                        "message": "Visual critic requested a revision.",
+                    }])
+                    if autopilot and repairs < max_repairs:
+                        repairs += 1
+                        critic_prompt = (
+                            f"Original request: {user_prompt}\n"
+                            f"Critic issues: {critique.issues}\n"
+                            f"Suggestions: {critique.suggestions}\n"
+                            "Repair only what the critic flagged."
+                        )
+                        repair_context = build_context(
+                            project, working, style, ledger.as_dict())
+                        repair = parse_plan(self._plan(
+                            critic_prompt, repair_context))
+                        repaired = apply_patch(
+                            working, repair.get("steps", []))
+                        if repaired.ok:
+                            working = repaired.timeline
+                            changes.extend(repaired.changes)
+                            issues = ledger.verify(working)
+                            session.write(
+                                f"critic_repair_{repairs}.json", repair)
+            except Exception as exc:
+                issues.append({
+                    "severity": "warning", "code": "critic_unavailable",
+                    "message": f"Visual critic skipped: {exc}",
+                })
+            finally:
+                if bundle is not None:
+                    try:
+                        bundle.cleanup()
+                    except Exception:
+                        pass
         result = AgentResult(
             plan=plan, timeline=working, changes=changes, issues=issues,
             message=plan.get("message", ""),
             summary=plan.get("summary", ""), session_dir=session.root,
-            raw=raw)
+            raw=raw, critic=critic_data)
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,
+            "critic": result.critic,
         })
         return result
 

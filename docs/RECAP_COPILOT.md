@@ -83,6 +83,23 @@ Model:    deepseek-chat or deepseek-reasoner
 The same configured provider is used for planning and chat. Vision critique is
 not yet wired; do not expect the planner to judge frame composition.
 
+## Visual critic
+
+Enable **Visual critic (proxy render)** in the agent panel.
+
+```text
+Render a 360p proxy of the edited timeline
+Sample 5 frames
+Ask the vision model to score emotion, story, rhythm,
+eye trace, screen direction and spatial continuity
+Murch-weighted score
+If verdict is revise, autopilot plans a repair
+Critic output is saved as critic.json
+```
+
+The critic is independent from the planner and is never asked to defend the
+previous plan.
+
 ## Modes
 
 ### Copilot
@@ -122,8 +139,6 @@ Each run writes:
 ## Current limitations
 
 ```text
-No frame-level vision critic
-No proxy-render feedback loop
 No music beat analysis
 No multi-episode story memory yet
 No comment/review server
@@ -133,7 +148,6 @@ Planner quality depends on the selected model
 ## Next steps
 
 ```text
-Add independent vision critic on rendered proxy frames
 Add coverage map and story blueprint stage
 Add music/rhythm planning
 Add series memory and spoiler ledger

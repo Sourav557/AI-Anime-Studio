@@ -117,7 +117,11 @@ def plans_for(timeline: Timeline) -> List[Dict[str, Any]]:
     ]
 
 
-def run_benchmark(source: str, vision: bool = True) -> Dict[str, Any]:
+def run_benchmark(source: str, vision: bool = True,
+                  provider_name: str = "fake", model: str | None = None,
+                  base_url: str | None = None,
+                  vision_provider_name: str | None = None,
+                  vision_model: str | None = None) -> Dict[str, Any]:
     base = tempfile.mkdtemp(prefix="agent_benchmark_")
     results: List[BenchmarkResult] = []
     for name in ("tighten", "captions", "title"):
@@ -125,7 +129,18 @@ def run_benchmark(source: str, vision: bool = True) -> Dict[str, Any]:
         task = next(
             item for item in plans_for(timeline) if item["name"] == name)
         project = Project(name="Autopilot benchmark")
-        provider = ScriptedProvider(task["plan"])
+        if provider_name == "fake":
+            provider = ScriptedProvider(task["plan"])
+            vision_provider = provider
+        else:
+            from core.ai.script import get_provider
+            provider = get_provider(
+                provider_name, model=model, base_url=base_url)
+            vision_provider = provider
+            if vision_provider_name:
+                vision_provider = get_provider(
+                    vision_provider_name, model=vision_model,
+                    base_url=base_url)
         session = AgentSession(None, root=os.path.join(base, name))
         agent = RecapAgent(provider, session)
         started = time.monotonic()
@@ -136,7 +151,7 @@ def run_benchmark(source: str, vision: bool = True) -> Dict[str, Any]:
                        "target_duration")},
             constraints=task["constraints"],
             autopilot=True, enable_vision=vision,
-            vision_provider=provider if vision else None,
+            vision_provider=vision_provider if vision else None,
             max_repairs=1)
         elapsed = time.monotonic() - started
         session_files = sorted(os.listdir(session.root))
@@ -151,6 +166,10 @@ def run_benchmark(source: str, vision: bool = True) -> Dict[str, Any]:
                 "clips": len(result.timeline.clips),
             }))
     return {
+        "provider": provider_name,
+        "model": model or "",
+        "vision_provider": vision_provider_name or provider_name,
+        "vision_model": vision_model or model or "",
         "vision": vision,
         "tasks": [item.as_dict() for item in results],
         "passed": all(not any(
@@ -162,12 +181,22 @@ def run_benchmark(source: str, vision: bool = True) -> Dict[str, Any]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", default="samples/test.mp4")
+    parser.add_argument("--provider", default="fake")
+    parser.add_argument("--model", default="")
+    parser.add_argument("--vision-provider", default="")
+    parser.add_argument("--vision-model", default="")
+    parser.add_argument("--base-url", default="")
     parser.add_argument("--no-vision", action="store_true")
     parser.add_argument("--report", default="dist/release/agent_benchmark.json")
     args = parser.parse_args()
     if not os.path.exists(args.source):
         raise SystemExit(f"Source not found: {args.source}")
-    report = run_benchmark(args.source, vision=not args.no_vision)
+    report = run_benchmark(
+        args.source, vision=not args.no_vision,
+        provider_name=args.provider, model=args.model or None,
+        base_url=args.base_url or None,
+        vision_provider_name=args.vision_provider or None,
+        vision_model=args.vision_model or None)
     os.makedirs(os.path.dirname(args.report) or ".", exist_ok=True)
     with open(args.report, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)

@@ -88,4 +88,11 @@ def critique_frames(provider, frame_paths: List[str],
     )
     raw = provider.generate_with_images(
         prompt, frame_paths, system_prompt=CRITIC_SYSTEM)
-    return parse_critic(raw)
+    try:
+        return parse_critic(raw)
+    except (ValueError, json.JSONDecodeError):
+        repaired = provider.generate_text(
+            "Convert this critic response into valid JSON only, preserving "
+            "the verdict, scores, issues and suggestions:\n" + raw,
+            system_prompt=CRITIC_SYSTEM)
+        return parse_critic(repaired)

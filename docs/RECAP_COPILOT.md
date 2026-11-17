@@ -215,6 +215,31 @@ Each task renders a real 360p proxy, samples frames, runs the critic and writes
 the full artifact set. The current deterministic-provider benchmark passes all
 three tasks.
 
+## Real-provider findings (2026-11-17)
+
+Local OmniRoute was used with real routed models.
+
+```text
+Planner: auto/claude-sonnet
+Vision:  openrouter/nvidia/nemotron-3.5-super-vl:free
+Source:  qa_webtoon_live_demo.mp4
+```
+
+Results:
+
+```text
+tighten  worked but missed 4.0s target by 0.67s; critic returned revise
+captions planner returned non-JSON; critic returned malformed JSON
+title    planner returned non-JSON
+```
+
+A direct `auto/pro-vision` model returned valid JSON on a short probe but
+routed to an unsupported upstream on the full agent prompt. The local router
+also reported cooldown/rate limits for free models.
+
+The agent now retries once with a strict JSON instruction for both planner and
+critic. This improves resilience but does not fix provider/model routing.
+
 ## Current limitations
 
 ```text

@@ -45,7 +45,18 @@ class RecapAgent:
     def _plan(self, prompt: str, context: Dict[str, Any]) -> str:
         raw = self.provider.generate_text(
             build_prompt(prompt, context), system_prompt=PLANNER_SYSTEM)
-        return raw
+        try:
+            parse_plan(raw)
+            return raw
+        except (PlanError, ValueError) as exc:
+            retry_prompt = (
+                build_prompt(prompt, context)
+                + "\n\nYour previous response was invalid JSON: "
+                + str(exc)
+                + "\nReturn only the JSON object. No markdown, no prose."
+            )
+            return self.provider.generate_text(
+                retry_prompt, system_prompt=PLANNER_SYSTEM)
 
     def run(self, user_prompt: str, project, timeline,
             style: Dict[str, Any] | None = None,

@@ -60,7 +60,7 @@ Latest portable artifact:
 
 ```text
 dist/AnimeAIStudioAssembleCore-1.1.0-portable.zip
-SHA256 4a34a9d4efbaa33b837c5c2cee44084fc49e666229bfd9cb0d2e28d8b9d8af7f
+SHA256 2121cf5fbeb9d0d00fd2ad66c1813ab05bf4fa5c5489536a6de1f691d6404620
 ```
 
 Latest installed artifact:
@@ -71,7 +71,7 @@ Signature: self-signed development certificate
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 57a488abfbfe1efee93abab421c2b747d9769696a34f40e168a1c6fcb18b7987
+SHA256 ff3c7201ca59ee7f0d1ab88b7eb15cdce230f3ed19dbc088aa484c80d93b1339
 ```
 
 ## What is implemented
@@ -157,7 +157,7 @@ Run on a disposable Windows VM:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File packaging\clean_vm_test.ps1 `
-  -ExpectedHash 4a34a9d4efbaa33b837c5c2cee44084fc49e666229bfd9cb0d2e28d8b9d8af7f
+  -ExpectedHash 2121cf5fbeb9d0d00fd2ad66c1813ab05bf4fa5c5489536a6de1f691d6404620
 ```
 
 It checks installer signature/hash, install, launch responsiveness, upgrade,
@@ -193,6 +193,8 @@ running the same harness on a genuinely clean Windows 11 VM.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
+
 
 
 

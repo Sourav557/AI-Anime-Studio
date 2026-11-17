@@ -1353,6 +1353,15 @@ class AgentDialog(QDialog):
         self._append("Agent: " + (result.message or result.summary or "Plan ready"))
         if result.summary:
             self._append("\nPlan: " + result.summary)
+        if result.blueprint:
+            sections = ", ".join(
+                f"{item.get('name')} {item.get('seconds', 0):g}s"
+                for item in result.blueprint.get("sections", []))
+            self._append(f"Blueprint: {sections}")
+        if result.rhythm:
+            self._append(
+                f"Rhythm: {result.rhythm.get('target_cut_interval')}s cuts, "
+                f"{result.rhythm.get('bpm')} BPM")
         if result.changes:
             self._append("\nChanges:")
             for change in result.changes:

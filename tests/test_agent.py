@@ -107,6 +107,9 @@ def test_agent_run_returns_patch_and_artifacts(tmp_path):
     assert result.changes
     assert result.issues == []
     assert result.session_dir
+    assert result.coverage["beats"]
+    assert result.blueprint["sections"]
+    assert result.rhythm["cut_policy"]
     assert "trim_clip" in tool_catalog()
 
 

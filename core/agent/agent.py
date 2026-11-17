@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from core.agent.constraints import ConstraintLedger
+from core.agent.coverage import build_blueprint, build_coverage, build_rhythm
 from core.agent.critic import CriticResult, critique_frames
 from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
@@ -26,6 +27,9 @@ class AgentResult:
     session_dir: str = ""
     raw: str = ""
     critic: Dict[str, Any] | None = None
+    coverage: Dict[str, Any] | None = None
+    blueprint: Dict[str, Any] | None = None
+    rhythm: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -46,13 +50,22 @@ class RecapAgent:
             proxy_size=(360, 640), proxy_renderer=None) -> AgentResult:
         style = dict(style or {})
         ledger = ConstraintLedger.from_dict(constraints)
-        context = build_context(project, timeline, style, ledger.as_dict())
+        coverage = build_coverage(project, timeline)
+        blueprint = build_blueprint(
+            coverage, style, ledger.target_duration)
+        rhythm = build_rhythm(style, blueprint)
+        context = build_context(
+            project, timeline, style, ledger.as_dict(),
+            coverage=coverage, blueprint=blueprint, rhythm=rhythm)
         session = self.session or AgentSession(
             getattr(project, "path", None) if project else None)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
             "constraints": ledger.as_dict(),
         })
+        session.write("coverage.json", coverage)
+        session.write("blueprint.json", blueprint)
+        session.write("rhythm.json", rhythm)
         session.write("context.json", context)
         raw = ""
         try:
@@ -85,7 +98,8 @@ class RecapAgent:
                 "Use current clip IDs from the context."
             )
             repair_context = build_context(
-                project, working, style, ledger.as_dict())
+                project, working, style, ledger.as_dict(),
+                coverage=coverage, blueprint=blueprint, rhythm=rhythm)
             try:
                 raw = self._plan(repair_prompt, repair_context)
                 repair = parse_plan(raw)
@@ -147,7 +161,9 @@ class RecapAgent:
                             "Repair only what the critic flagged."
                         )
                         repair_context = build_context(
-                            project, working, style, ledger.as_dict())
+                            project, working, style, ledger.as_dict(),
+                            coverage=coverage, blueprint=blueprint,
+                            rhythm=rhythm)
                         repair = parse_plan(self._plan(
                             critic_prompt, repair_context))
                         repaired = apply_patch(
@@ -173,7 +189,8 @@ class RecapAgent:
             plan=plan, timeline=working, changes=changes, issues=issues,
             message=plan.get("message", ""),
             summary=plan.get("summary", ""), session_dir=session.root,
-            raw=raw, critic=critic_data)
+            raw=raw, critic=critic_data, coverage=coverage,
+            blueprint=blueprint, rhythm=rhythm)
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

@@ -26,7 +26,9 @@ Do not wrap the JSON in markdown.
 
 
 def build_context(project, timeline, style: Dict[str, Any],
-                  ledger: Dict[str, Any]) -> Dict[str, Any]:
+                  ledger: Dict[str, Any], coverage: Dict[str, Any] | None = None,
+                  blueprint: Dict[str, Any] | None = None,
+                  rhythm: Dict[str, Any] | None = None) -> Dict[str, Any]:
     clips = []
     for clip in timeline.clips:
         clips.append({
@@ -53,6 +55,9 @@ def build_context(project, timeline, style: Dict[str, Any],
         "constraints": ledger,
         "clips": clips,
         "markers": timeline.markers,
+        "coverage": coverage or {},
+        "blueprint": blueprint or {},
+        "rhythm": rhythm or {},
     }
 
 
@@ -60,6 +65,9 @@ def build_prompt(user_prompt: str, context: Dict[str, Any]) -> str:
     return (
         "USER REQUEST:\n" + user_prompt.strip() + "\n\n"
         "PROJECT CONTEXT:\n" + json.dumps(context, ensure_ascii=False) + "\n\n"
+        "Follow the story blueprint sections and rhythm plan. "
+        "Prefer beats that serve the section purpose. "
+        "Never cut on every musical beat. Preserve reaction shots.\n\n"
         "TOOLS:\n" + tool_catalog() + "\n"
         "Maximum 40 steps. Use absolute timeline seconds. "
         "If the request is clear, produce a complete plan. "

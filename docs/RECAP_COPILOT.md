@@ -83,6 +83,19 @@ Model:    deepseek-chat or deepseek-reasoner
 The same configured provider is used for planning and chat. Vision critique is
 not yet wired; do not expect the planner to judge frame composition.
 
+## Coverage, blueprint and rhythm
+
+Before the planner runs, the agent builds:
+
+```text
+coverage.json   story beats, characters, visual clips
+blueprint.json  hook / setup / rising / climax / resolution
+rhythm.json     pacing, BPM, target cut interval, ducking policy
+```
+
+The plan prompt must follow the blueprint sections and rhythm plan. These
+artifacts are saved with every run and shown in the chat summary.
+
 ## Visual critic
 
 Enable **Visual critic (proxy render)** in the agent panel.
@@ -130,16 +143,20 @@ Each run writes:
 ```text
 .anime_ai_studio/agent_sessions/<timestamp>/
   brief.json
+  coverage.json
+  blueprint.json
+  rhythm.json
   context.json
   plan.json
   result.json
+  critic.json
   repair_*.json
 ```
 
 ## Current limitations
 
 ```text
-No music beat analysis
+Music BPM comes from the style profile, not source-audio detection.
 No multi-episode story memory yet
 No comment/review server
 Planner quality depends on the selected model
@@ -148,8 +165,7 @@ Planner quality depends on the selected model
 ## Next steps
 
 ```text
-Add coverage map and story blueprint stage
-Add music/rhythm planning
+Add source-audio beat detection
 Add series memory and spoiler ledger
 Add evaluation bench with real recap tasks
 ```

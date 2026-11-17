@@ -10,19 +10,19 @@ Workflow tests:          47 passed, isolated per-file processes
 Core tests:              9 passed, isolated per-file processes
 Real-media soak:         1,400 clips / 60 min / 1080p + 4K, PASS
 Corpus soak (60 min):    1320 clips, 3600 s A/V, PASS
-Corpus render time:      600.2 s (10.0 min, latest gate)
+Corpus render time:      635.8 s (latest full gate)
 4K project (30 min):     540 clips, 1800 s, PASS
 4K full render (1 min):  60 s output in 92.3 s, 44.4 MB, PASS
 4K full render (5 min):  300 s output in 349.5 s, 1.20 GB, PASS
 4K full render (10 min): 600 s output in 372.1 s, 2.77 GB, PASS
-4K full render (30 min): 1800 s output in 1503.2 s, 4.56 GB, PASS
+4K full render (30 min): 1800 s output in 1830.6 s, 4.44 GB, PASS
 Long render (10 min):    600 s output in 69.4 s, 1080p, PASS
 Long render (60 min):    3600 s output in 361.5 s, 1080p, PASS
 Python RSS peak:         44.8 MB
 FFmpeg RSS peak:         4680.6 MB
 Process-tree peak:       4720 MB
 Full gate:               PASS, all 14 steps incl. 30-min 4K
-4K gate export:          1800 s output in 1503.2 s, 4.56 GB
+4K gate export:          1800 s output in 1830.6 s, 4.44 GB
 Export cycles:           3 Ãƒâ€” 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
@@ -189,6 +189,7 @@ running the same harness on a genuinely clean Windows 11 VM.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

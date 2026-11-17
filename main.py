@@ -65,6 +65,7 @@ from ui.dialogs.story_bible import StoryBibleDialog
 VISION_MODEL_CHOICES = {
     "anthropic": ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
     "openai": ["gpt-4o", "gpt-4.1", "gpt-5.4"],
+    "deepseek": ["deepseek-chat", "deepseek-reasoner"],
     "omniroute": ["auto/vision", "auto/best-vision", "auto/claude-sonnet",
                   "auto/gemini", "auto/gpt"],
     "ollama": ["qwen2.5vl:7b", "llama3.2-vision:11b", "llava:latest", "gemma3:12b"],
@@ -888,7 +889,8 @@ class MainWindow(QMainWindow):
         ac_layout.addWidget(ac_title)
         ac_layout.addWidget(QLabel("LLM provider"))
         self.combo_llm = QComboBox()
-        self.combo_llm.addItems(["mock", "anthropic", "openai", "omniroute", "ollama"])
+        self.combo_llm.addItems(
+            ["mock", "anthropic", "openai", "deepseek", "omniroute", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
         ac_layout.addWidget(self.combo_llm)
         ac_layout.addWidget(QLabel("Vision model ID"))
@@ -913,8 +915,9 @@ class MainWindow(QMainWindow):
         self.input_base_url.setPlaceholderText("http://localhost:20128/v1")
         ac_layout.addWidget(self.input_base_url)
         key_hint = QLabel(
-            "Keys are read from ANTHROPIC_API_KEY, OPENAI_API_KEY, or "
-            "OMNIROUTE_API_KEY. Keys are never stored in the project.")
+            "Keys are read from ANTHROPIC_API_KEY, OPENAI_API_KEY, "
+            "DEEPSEEK_API_KEY, or OMNIROUTE_API_KEY. Keys are never stored "
+            "in the project.")
         key_hint.setObjectName("muted")
         key_hint.setWordWrap(True)
         ac_layout.addWidget(key_hint)

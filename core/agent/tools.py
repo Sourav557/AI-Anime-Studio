@@ -1,0 +1,214 @@
+"""Typed timeline tools used by the recap agent."""
+from __future__ import annotations
+
+import copy
+from dataclasses import dataclass
+from typing import Any, Dict, List, Tuple
+
+from core.editor.model import Timeline, TimelineClip
+
+
+class AgentToolError(ValueError):
+    """Raised when an agent patch is invalid."""
+
+
+TOOL_NAMES = (
+    "trim_clip",
+    "split_clip",
+    "move_clip",
+    "delete_clip",
+    "set_speed",
+    "set_volume",
+    "set_transition",
+    "add_caption",
+    "add_title",
+    "apply_effect",
+    "set_bus",
+)
+
+
+TITLE_PRESETS = {
+    "lower_third": {"font_size": 46, "position": "bottom",
+                    "color": "#FFFFFF"},
+    "big_center": {"font_size": 72, "position": "center",
+                   "color": "#FFD166"},
+    "minimal_top": {"font_size": 42, "position": "top",
+                    "color": "#E8E8F2"},
+}
+
+
+@dataclass
+class PatchResult:
+    timeline: Timeline
+    changes: List[str]
+    errors: List[str]
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def _clip(timeline: Timeline, value: Any) -> TimelineClip:
+    try:
+        clip_id = int(value)
+    except (TypeError, ValueError) as exc:
+        raise AgentToolError(f"Invalid clip_id: {value!r}") from exc
+    clip = timeline.find(clip_id)
+    if clip is None:
+        raise AgentToolError(f"Clip {clip_id} does not exist.")
+    return clip
+
+
+def _seconds(value: Any, name: str, minimum: float = 0.0) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise AgentToolError(f"{name} must be a number.") from exc
+    return max(minimum, number)
+
+
+def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
+    if tool == "trim_clip":
+        clip = _clip(timeline, args.get("clip_id"))
+        start = args.get("start")
+        end = args.get("end")
+        if start is None and end is None:
+            raise AgentToolError("trim_clip needs start or end.")
+        if start is not None:
+            clip.trim_start(_seconds(start, "start"))
+        if end is not None:
+            clip.trim_end(_seconds(end, "end", 0.05))
+        timeline._sort()
+        return f"trimmed clip {clip.id} to {clip.start:.2f}-{clip.end:.2f}s"
+
+    if tool == "split_clip":
+        clip = _clip(timeline, args.get("clip_id"))
+        at = _seconds(args.get("at"), "at")
+        right = timeline.split(clip.id, at)
+        if right is None:
+            raise AgentToolError("Split point is outside the clip.")
+        return f"split clip {clip.id} at {at:.2f}s"
+
+    if tool == "move_clip":
+        clip = _clip(timeline, args.get("clip_id"))
+        clip.start = _seconds(args.get("start"), "start")
+        if args.get("track") is not None:
+            clip.track = max(0, int(args["track"]))
+        timeline._sort()
+        return f"moved clip {clip.id} to {clip.start:.2f}s"
+
+    if tool == "delete_clip":
+        clip = _clip(timeline, args.get("clip_id"))
+        timeline.remove(clip.id)
+        return f"deleted clip {clip.id}"
+
+    if tool == "set_speed":
+        clip = _clip(timeline, args.get("clip_id"))
+        speed = _seconds(args.get("speed"), "speed", 0.25)
+        clip.speed = min(4.0, speed)
+        return f"set clip {clip.id} speed to {clip.speed:.2f}x"
+
+    if tool == "set_volume":
+        clip = _clip(timeline, args.get("clip_id"))
+        clip.volume = min(2.0, _seconds(args.get("volume"), "volume"))
+        return f"set clip {clip.id} volume to {clip.volume:.2f}"
+
+    if tool == "set_transition":
+        clip = _clip(timeline, args.get("clip_id"))
+        clip.transition = min(
+            2.0, _seconds(args.get("duration", 0.4), "duration", 0.05))
+        clip.transition_style = str(args.get("style", "fade"))
+        return f"set transition on clip {clip.id} to {clip.transition:.2f}s"
+
+    if tool == "add_caption":
+        start = _seconds(args.get("start", 0.0), "start")
+        duration = _seconds(args.get("duration", 2.0), "duration", 0.1)
+        text = str(args.get("text", "")).strip()
+        if not text:
+            raise AgentToolError("add_caption needs text.")
+        clip = TimelineClip(
+            source_path="", start=start, duration=duration, track=3,
+            name="Caption", media_type="caption", role="caption", text=text)
+        timeline.add(clip)
+        return f"added caption {clip.id} at {start:.2f}s"
+
+    if tool == "add_title":
+        start = _seconds(args.get("start", 0.0), "start")
+        duration = _seconds(args.get("duration", 3.0), "duration", 0.1)
+        text = str(args.get("text", "")).strip()
+        if not text:
+            raise AgentToolError("add_title needs text.")
+        preset = TITLE_PRESETS.get(
+            str(args.get("preset", "lower_third")), TITLE_PRESETS["lower_third"])
+        clip = TimelineClip(
+            source_path="", start=start, duration=duration, track=3,
+            name="Title", media_type="caption", role="caption", text=text,
+            effects={"title_style": dict(preset)})
+        timeline.add(clip)
+        return f"added title {clip.id} at {start:.2f}s"
+
+    if tool == "apply_effect":
+        clip = _clip(timeline, args.get("clip_id"))
+        effects = args.get("effects")
+        if not isinstance(effects, dict):
+            raise AgentToolError("apply_effect needs an effects object.")
+        clip.effects.update({
+            str(key): float(value) for key, value in effects.items()
+            if isinstance(value, (int, float))})
+        return f"applied effects to clip {clip.id}"
+
+    if tool == "set_bus":
+        clip = _clip(timeline, args.get("clip_id"))
+        if clip.role != "audio":
+            raise AgentToolError("set_bus only applies to audio clips.")
+        bus = str(args.get("bus", "dialogue"))
+        if bus not in ("dialogue", "music", "effects"):
+            raise AgentToolError(f"Unknown bus: {bus}")
+        clip.audio_bus = bus
+        return f"assigned clip {clip.id} to {bus} bus"
+
+    raise AgentToolError(f"Unknown tool: {tool}")
+
+
+def apply_patch(timeline: Timeline, steps: List[Dict[str, Any]]) -> PatchResult:
+    working = copy.deepcopy(timeline)
+    changes: List[str] = []
+    errors: List[str] = []
+    if not isinstance(steps, list):
+        return PatchResult(working, changes, ["Plan steps must be a list."])
+    for index, step in enumerate(steps, 1):
+        if not isinstance(step, dict):
+            errors.append(f"Step {index} is not an object.")
+            break
+        tool = str(step.get("tool", ""))
+        args = step.get("args", {})
+        if tool not in TOOL_NAMES:
+            errors.append(f"Step {index}: unknown tool {tool!r}.")
+            break
+        if not isinstance(args, dict):
+            errors.append(f"Step {index}: args must be an object.")
+            break
+        try:
+            changes.append(_apply_one(working, tool, args))
+        except AgentToolError as exc:
+            errors.append(f"Step {index}: {exc}")
+            break
+    if errors:
+        return PatchResult(timeline, changes, errors)
+    return PatchResult(working, changes, errors)
+
+
+def tool_catalog() -> str:
+    return """Available tools (JSON):
+- trim_clip {clip_id, start?, end?}  absolute timeline seconds
+- split_clip {clip_id, at}
+- move_clip {clip_id, start, track?}
+- delete_clip {clip_id}
+- set_speed {clip_id, speed 0.25-4.0}
+- set_volume {clip_id, volume 0-2.0}
+- set_transition {clip_id, duration, style?}
+- add_caption {text, start, duration}
+- add_title {text, start, duration, preset: lower_third|big_center|minimal_top}
+- apply_effect {clip_id, effects: {brightness, contrast, saturation, fade_in, fade_out}}
+- set_bus {clip_id, bus: dialogue|music|effects}
+"""

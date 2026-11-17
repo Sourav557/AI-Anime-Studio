@@ -90,6 +90,7 @@ DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-4o",
     "omniroute": "auto/vision",
+    "deepseek": "deepseek-chat",
     "ollama": "qwen2.5vl:7b",
     "mock": "mock",
 }
@@ -112,6 +113,11 @@ def get_provider(
             model=model or DEFAULT_MODELS["omniroute"],
             base_url=base_url or "http://localhost:20128/v1",
         )
+    elif name == "deepseek":
+        from core.ai.deepseek_provider import DeepSeekProvider
+        return DeepSeekProvider(
+            model=model or DEFAULT_MODELS["deepseek"],
+            base_url=base_url)
     elif name == "ollama":
         return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])
     else:

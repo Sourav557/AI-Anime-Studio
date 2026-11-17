@@ -35,7 +35,8 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-    QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
+    QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
+    QScrollArea,
     QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
@@ -1152,6 +1153,232 @@ class AssembleHelpDialog(QDialog):
             is_header = item.flags() == Qt.NoItemFlags
             item.setHidden(bool(query) and (
                 is_header or query not in item.text().lower()))
+
+
+class AgentWorker(QThread):
+    done = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, settings, project, project_path, timeline, prompt,
+                 style, constraints, autopilot, parent=None):
+        super().__init__(parent)
+        self.settings = dict(settings)
+        self.project = project
+        self.project_path = project_path
+        self.timeline = copy.deepcopy(timeline)
+        self.prompt = prompt
+        self.style = style
+        self.constraints = constraints
+        self.autopilot = autopilot
+
+    def run(self):
+        try:
+            from core.agent import RecapAgent
+            from core.agent.session import AgentSession
+            from core.ai.script import get_provider
+            provider = get_provider(
+                str(self.settings.get("llm", "mock")),
+                model=self.settings.get("model"),
+                base_url=self.settings.get("api_base_url"))
+            session = AgentSession(self.project_path)
+            result = RecapAgent(provider, session).run(
+                self.prompt, self.project, self.timeline,
+                style=self.style, constraints=self.constraints,
+                autopilot=self.autopilot)
+            self.done.emit(result)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
+class AgentDialog(QDialog):
+    """Chat surface for the recap-editing agent."""
+
+    def __init__(self, view, parent=None):
+        super().__init__(parent or view)
+        self.view = view
+        self._worker = None
+        self._result = None
+        self._applied = False
+        self.setWindowTitle("Recap Copilot")
+        self.resize(760, 660)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel#agentHint { color:#9a9ab2; font-size:12px; }"
+            "QTextEdit, QPlainTextEdit, QLineEdit, QComboBox,"
+            " QDoubleSpinBox { background:#151520; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 8px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:7px 14px; }"
+            "QPushButton#agentPrimary { background:#7c5cff;"
+            " border:none; font-weight:600; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("RECAP COPILOT")
+        title.setStyleSheet("font-size:17px; font-weight:700;")
+        layout.addWidget(title)
+        provider = str(view.project.settings.get("llm", "mock"))
+        model = str(view.project.settings.get("model", ""))
+        hint = QLabel(
+            f"Provider: {provider} | Model: {model or 'default'}. "
+            "The agent edits the current timeline through typed tools.")
+        hint.setObjectName("agentHint")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        style_row = QHBoxLayout()
+        style_row.addWidget(QLabel("Target s"))
+        self.duration = QDoubleSpinBox()
+        self.duration.setRange(0.0, 7200.0)
+        self.duration.setDecimals(1)
+        self.duration.setValue(float(view.timeline.duration))
+        style_row.addWidget(self.duration)
+        style_row.addWidget(QLabel("Pacing"))
+        self.pacing = QComboBox()
+        self.pacing.addItems(["fast", "balanced", "slow"])
+        style_row.addWidget(self.pacing)
+        style_row.addWidget(QLabel("Language"))
+        self.language = QLineEdit(
+            str(view.project.settings.get("language", "")))
+        self.language.setMaximumWidth(90)
+        style_row.addWidget(self.language)
+        style_row.addWidget(QLabel("No-spoiler terms"))
+        self.spoilers = QLineEdit()
+        self.spoilers.setPlaceholderText("comma separated")
+        style_row.addWidget(self.spoilers, 1)
+        layout.addLayout(style_row)
+
+        self.transcript = QPlainTextEdit()
+        self.transcript.setReadOnly(True)
+        self.transcript.setPlaceholderText(
+            "Ask for edits. Example: tighten the first 10 seconds, "
+            "add bold yellow captions, and keep it under 60 seconds.")
+        layout.addWidget(self.transcript, 1)
+
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode"))
+        self.mode = QComboBox()
+        self.mode.addItem("Copilot - review before apply", False)
+        self.mode.addItem("Autopilot - apply and verify", True)
+        mode_row.addWidget(self.mode)
+        mode_row.addStretch()
+        self.btn_apply = QPushButton("Apply changes")
+        self.btn_apply.setObjectName("agentPrimary")
+        self.btn_apply.setEnabled(False)
+        self.btn_apply.clicked.connect(self.apply_result)
+        mode_row.addWidget(self.btn_apply)
+        layout.addLayout(mode_row)
+
+        input_row = QHBoxLayout()
+        self.input = QPlainTextEdit()
+        self.input.setMaximumHeight(74)
+        self.input.setPlaceholderText(
+            "Make this recap faster, add yellow captions, "
+            "dark cinematic grade, no episode 2 spoilers...")
+        input_row.addWidget(self.input, 1)
+        self.btn_send = QPushButton("Send")
+        self.btn_send.setObjectName("agentPrimary")
+        self.btn_send.clicked.connect(self.send)
+        input_row.addWidget(self.btn_send)
+        layout.addLayout(input_row)
+        self.status = QLabel("Ready")
+        self.status.setObjectName("agentHint")
+        layout.addWidget(self.status)
+
+    def _append(self, text):
+        self.transcript.appendPlainText(text)
+        self.transcript.verticalScrollBar().setValue(
+            self.transcript.verticalScrollBar().maximum())
+
+    def send(self):
+        prompt = self.input.toPlainText().strip()
+        if not prompt:
+            return
+        provider = str(self.view.project.settings.get("llm", "mock"))
+        if provider == "mock":
+            QMessageBox.information(
+                self, "Recap Copilot",
+                "Choose a real AI provider in Settings first.")
+            return
+        if self._worker is not None:
+            return
+        style = {
+            "pacing": self.pacing.currentText(),
+            "language": self.language.text().strip(),
+            "target_duration": self.duration.value() or None,
+        }
+        constraints = {
+            "target_duration": self.duration.value() or None,
+            "duration_tolerance": 2.0,
+            "language": style["language"],
+            "forbidden_terms": [
+                term.strip() for term in self.spoilers.text().split(",")
+                if term.strip()],
+        }
+        self._append("You: " + prompt)
+        self.input.clear()
+        self.btn_send.setEnabled(False)
+        self.btn_apply.setEnabled(False)
+        self.status.setText("Planning...")
+        self._worker = AgentWorker(
+            self.view.project.settings, self.view.project,
+            self.view.project_path, self.view.timeline, prompt, style,
+            constraints, bool(self.mode.currentData()), self)
+        self._worker.done.connect(self._done)
+        self._worker.failed.connect(self._failed)
+        self._worker.finished.connect(self._finished)
+        self._worker.start()
+
+    def _finished(self):
+        self._worker = None
+        self.btn_send.setEnabled(True)
+
+    def _failed(self, message):
+        self._append("Agent error: " + message)
+        self.status.setText("Failed")
+
+    def _done(self, result):
+        self._result = result
+        self._applied = False
+        self._append("Agent: " + (result.message or result.summary or "Plan ready"))
+        if result.summary:
+            self._append("\nPlan: " + result.summary)
+        if result.changes:
+            self._append("\nChanges:")
+            for change in result.changes:
+                self._append("  - " + change)
+        if result.issues:
+            self._append("\nIssues:")
+            for issue in result.issues:
+                self._append(f"  - {issue.get('message', issue)}")
+        self.status.setText(
+            f"Artifacts: {result.session_dir}" if result.session_dir else "Plan ready")
+        if result.changes and not any(
+                issue.get("severity") == "error" for issue in result.issues):
+            if self.mode.currentData():
+                self.apply_result()
+            else:
+                self.btn_apply.setEnabled(True)
+        elif result.issues:
+            self.btn_apply.setEnabled(bool(result.changes))
+
+    def apply_result(self):
+        if self._result is None or self._applied:
+            return
+        before = copy.deepcopy(self.view.timeline.clips)
+        after = copy.deepcopy(self._result.timeline.clips)
+        self.view.undo_stack.do(
+            ReplaceTimeline(before, after, "Recap Copilot edit"),
+            self.view.timeline)
+        self.view._touch()
+        self.view.canvas.set_timeline(self.view.timeline)
+        self.view.selected_id = None
+        self.view.canvas.selected_id = None
+        self.view.refresh_preview()
+        self.view.lbl_status_msg.setText("Recap Copilot applied")
+        self._applied = True
+        self.btn_apply.setEnabled(False)
+        self._append("\nApplied. Use Undo to revert this agent edit.")
 
 
 class SequenceSettingsDialog(QDialog):
@@ -4232,6 +4459,12 @@ class TimelineEditorView(QWidget):
             elif label == "Redo":
                 self.btn_redo = button
             header.addWidget(button)
+        self.btn_agent = QPushButton("Agent")
+        self.btn_agent.setIcon(icon("sparkles", "#d8d8e6", 15))
+        self.btn_agent.setToolTip(
+            "Recap Copilot: chat instructions and autopilot editing")
+        self.btn_agent.clicked.connect(self.open_agent)
+        header.addWidget(self.btn_agent)
         self.btn_export = QPushButton("Export Video")
         self.btn_export.setIcon(icon("external", "#ffffff", 15))
         self.btn_export.setToolTip("Choose resolution, frame rate and quality")
@@ -5081,6 +5314,7 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
+        more_menu.addAction("Recap Copilot...", self.open_agent)
         more_menu.addAction("Quick tour", self.open_tour)
         more_menu.addAction("Assemble help (F1)", self.open_help)
         self.btn_more.setToolTip("Clipboard, proxies, captions and recovery")
@@ -6994,6 +7228,13 @@ class TimelineEditorView(QWidget):
 
     def open_tour(self):
         AssembleTourDialog(self).exec()
+
+    def open_agent(self):
+        if self.project is None or not self.timeline.clips:
+            QMessageBox.information(
+                self, "Recap Copilot", "Add media and clips first.")
+            return
+        AgentDialog(self, self).exec()
 
     def open_help(self):
         AssembleHelpDialog(self).exec()

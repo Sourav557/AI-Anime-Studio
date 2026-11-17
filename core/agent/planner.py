@@ -1,0 +1,100 @@
+"""Planner prompt construction and JSON parsing for the recap agent."""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, List
+
+from core.agent.tools import TOOL_NAMES, tool_catalog
+
+
+class PlanError(ValueError):
+    """Raised when the planner returns an unusable plan."""
+
+
+PLANNER_SYSTEM = """You are a senior recap video editor.
+You edit an existing timeline; you never generate stock footage.
+Every cut must serve emotion first, then story, rhythm, eye trace,
+screen direction and spatial continuity.
+Prefer few, deliberate edits. Preserve performance and reaction shots.
+Never invent clip IDs. Only use IDs present in the timeline.
+Respect every constraint in the ledger.
+Return JSON only, in this exact shape:
+{"summary": "...", "message": "...", "steps": [{"tool": "...", "args": {...}}]}
+Do not wrap the JSON in markdown.
+"""
+
+
+def build_context(project, timeline, style: Dict[str, Any],
+                  ledger: Dict[str, Any]) -> Dict[str, Any]:
+    clips = []
+    for clip in timeline.clips:
+        clips.append({
+            "clip_id": clip.id,
+            "track": clip.track,
+            "role": clip.role,
+            "name": clip.name or clip.source_path.rsplit("\\", 1)[-1],
+            "start": round(clip.start, 3),
+            "duration": round(clip.duration, 3),
+            "in_point": round(clip.in_point, 3),
+            "speed": clip.speed,
+            "text": clip.text,
+            "audio_bus": clip.audio_bus,
+        })
+    return {
+        "project": {
+            "name": project.name if project is not None else "Untitled",
+            "width": int((project.settings if project else {}).get("width", 1080)),
+            "height": int((project.settings if project else {}).get("height", 1920)),
+            "fps": int((project.settings if project else {}).get("fps", 30)),
+            "duration": round(float(timeline.duration), 3),
+        },
+        "style": style,
+        "constraints": ledger,
+        "clips": clips,
+        "markers": timeline.markers,
+    }
+
+
+def build_prompt(user_prompt: str, context: Dict[str, Any]) -> str:
+    return (
+        "USER REQUEST:\n" + user_prompt.strip() + "\n\n"
+        "PROJECT CONTEXT:\n" + json.dumps(context, ensure_ascii=False) + "\n\n"
+        "TOOLS:\n" + tool_catalog() + "\n"
+        "Maximum 40 steps. Use absolute timeline seconds. "
+        "If the request is clear, produce a complete plan. "
+        "If it is impossible, return a plan with an empty steps list and "
+        "explain why in message."
+    )
+
+
+def parse_plan(text: str) -> Dict[str, Any]:
+    text = (text or "").strip()
+    fenced = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fenced:
+        text = fenced.group(1).strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        raise PlanError("Planner did not return a JSON object.")
+    try:
+        data = json.loads(text[start:end + 1])
+    except json.JSONDecodeError as exc:
+        raise PlanError(f"Planner JSON is invalid: {exc}") from exc
+    if not isinstance(data, dict):
+        raise PlanError("Planner JSON must be an object.")
+    steps = data.get("steps", [])
+    if not isinstance(steps, list):
+        raise PlanError("Plan steps must be a list.")
+    if len(steps) > 40:
+        raise PlanError("Plan has more than 40 steps.")
+    for index, step in enumerate(steps, 1):
+        if not isinstance(step, dict) or step.get("tool") not in TOOL_NAMES:
+            raise PlanError(f"Step {index} has an unknown tool.")
+        if not isinstance(step.get("args", {}), dict):
+            raise PlanError(f"Step {index} args must be an object.")
+    return {
+        "summary": str(data.get("summary", "")),
+        "message": str(data.get("message", "")),
+        "steps": steps,
+    }

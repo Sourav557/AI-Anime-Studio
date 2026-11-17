@@ -235,9 +235,18 @@ All three tasks produced zero planner/patch/verifier issues. This confirms the
 real planner path, typed patches, coverage, blueprint, rhythm, artifacts and
 constraint verifier.
 
-Vision critic could not run because the available free vision model was
-cooling down (`429`, reset at midnight). The full autopilot task report therefore
-contains `critic_unavailable` warnings, not critic scores.
+A second DeepSeek run enabled vision. Results:
+
+```text
+tighten  plan produced 6.0s instead of 4.0s; verifier caught it
+captions proxy render failed (FFmpeg exit 3131621040)
+title    critic returned revise with specific issues:
+         no visual hook, static repeated images, caption overload,
+         illegible source text, arbitrary cut rhythm
+```
+
+The title critique is genuine visual feedback from the model, not a fake pass.
+The run is intentionally recorded as FAILED because the errors are real.
 
 ## Real-provider findings (2026-11-17)
 
@@ -263,6 +272,20 @@ also reported cooldown/rate limits for free models.
 
 The agent now retries once with a strict JSON instruction for both planner and
 critic. This improves resilience but does not fix provider/model routing.
+
+## Frame-quality fallback
+
+If the vision model is unavailable, the agent can use a deterministic
+frame-quality critic:
+
+```text
+brightness, contrast, colorfulness
+near-black and blown-highlight ratio
+frame-to-frame motion
+```
+
+It reports `backend: heuristic` and never claims to be a professional visual
+critic.
 
 ## Current limitations
 

@@ -1175,6 +1175,7 @@ class AgentWorker(QThread):
     def run(self):
         try:
             from core.agent import RecapAgent
+            from core.agent.heuristic import critique_heuristic
             from core.agent.session import AgentSession
             from core.ai.script import get_provider
             provider = get_provider(
@@ -1190,7 +1191,8 @@ class AgentWorker(QThread):
                 enable_vision=self.vision,
                 project_path=self.project_path,
                 max_repairs=2 if self.autopilot else 1,
-                critic_min_score=6.5)
+                critic_min_score=6.5,
+                frame_critic=critique_heuristic)
             self.done.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")

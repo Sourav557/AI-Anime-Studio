@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List
 
 from core.agent.agent import RecapAgent
+from core.agent.heuristic import critique_heuristic
 from core.agent.session import AgentSession
 from core.editor.model import Timeline, TimelineClip
 from core.project import Project
@@ -121,7 +122,8 @@ def run_benchmark(source: str, vision: bool = True,
                   provider_name: str = "fake", model: str | None = None,
                   base_url: str | None = None,
                   vision_provider_name: str | None = None,
-                  vision_model: str | None = None) -> Dict[str, Any]:
+                  vision_model: str | None = None,
+                  heuristic_critic: bool = False) -> Dict[str, Any]:
     base = tempfile.mkdtemp(prefix="agent_benchmark_")
     results: List[BenchmarkResult] = []
     for name in ("tighten", "captions", "title"):
@@ -152,7 +154,8 @@ def run_benchmark(source: str, vision: bool = True,
             constraints=task["constraints"],
             autopilot=True, enable_vision=vision,
             vision_provider=vision_provider if vision else None,
-            max_repairs=1)
+            max_repairs=1,
+            frame_critic=critique_heuristic if heuristic_critic else None)
         elapsed = time.monotonic() - started
         session_files = sorted(os.listdir(session.root))
         results.append(BenchmarkResult(
@@ -171,6 +174,7 @@ def run_benchmark(source: str, vision: bool = True,
         "vision_provider": vision_provider_name or provider_name,
         "vision_model": vision_model or model or "",
         "vision": vision,
+        "heuristic_critic": heuristic_critic,
         "tasks": [item.as_dict() for item in results],
         "passed": all(not any(
             issue.get("severity") == "error" for issue in item.issues)
@@ -187,6 +191,7 @@ def main() -> int:
     parser.add_argument("--vision-model", default="")
     parser.add_argument("--base-url", default="")
     parser.add_argument("--no-vision", action="store_true")
+    parser.add_argument("--heuristic-critic", action="store_true")
     parser.add_argument("--report", default="dist/release/agent_benchmark.json")
     args = parser.parse_args()
     if not os.path.exists(args.source):
@@ -196,7 +201,8 @@ def main() -> int:
         provider_name=args.provider, model=args.model or None,
         base_url=args.base_url or None,
         vision_provider_name=args.vision_provider or None,
-        vision_model=args.vision_model or None)
+        vision_model=args.vision_model or None,
+        heuristic_critic=args.heuristic_critic)
     os.makedirs(os.path.dirname(args.report) or ".", exist_ok=True)
     with open(args.report, "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2)

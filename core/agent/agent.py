@@ -65,7 +65,7 @@ class RecapAgent:
             vision_provider=None, enable_vision: bool = False,
             proxy_size=(360, 640), proxy_renderer=None,
             project_path: str | None = None,
-            critic_min_score: float = 6.0) -> AgentResult:
+            critic_min_score: float = 6.0, frame_critic=None) -> AgentResult:
         style = dict(style or {})
         memory = SeriesMemory.load(project_path, project)
         merged_constraints = dict(constraints or {})
@@ -173,14 +173,20 @@ class RecapAgent:
                 "style": style,
                 "constraints": ledger.as_dict(),
             }
-            critique = critique_frames(
-                vision_provider, bundle.frames, context)
+            try:
+                critique = critique_frames(
+                    vision_provider, bundle.frames, context)
+            except Exception:
+                if frame_critic is None:
+                    raise
+                critique = frame_critic(bundle.frames, context)
             data = {
                 "scores": critique.scores,
                 "weighted": critique.weighted,
                 "verdict": critique.verdict,
                 "issues": critique.issues,
                 "suggestions": critique.suggestions,
+                "backend": critique.backend,
             }
             return data, bundle
 

@@ -30,6 +30,7 @@ $files = @(
     "dist\release\agent_benchmark_real_webtoon.json",
     "dist\release\agent_benchmark_deepseek.json",
     "dist\release\agent_benchmark_deepseek_vision.json",
+    "dist\release\agent_benchmark_deepseek_heuristic.json",
     "docs\EULA.md",
     "docs\PRIVACY.md",
     "docs\LICENSES.md",

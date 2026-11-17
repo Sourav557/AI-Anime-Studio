@@ -27,6 +27,7 @@ class CriticResult:
     issues: List[Dict[str, str]] = field(default_factory=list)
     suggestions: List[str] = field(default_factory=list)
     raw: str = ""
+    backend: str = "vision"
 
     @property
     def weighted(self) -> float:

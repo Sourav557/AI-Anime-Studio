@@ -1187,7 +1187,8 @@ class AgentWorker(QThread):
                 style=self.style, constraints=self.constraints,
                 autopilot=self.autopilot,
                 vision_provider=provider if self.vision else None,
-                enable_vision=self.vision)
+                enable_vision=self.vision,
+                project_path=self.project_path)
             self.done.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -1358,10 +1359,22 @@ class AgentDialog(QDialog):
                 f"{item.get('name')} {item.get('seconds', 0):g}s"
                 for item in result.blueprint.get("sections", []))
             self._append(f"Blueprint: {sections}")
+            hook = result.blueprint.get("hook") or {}
+            if hook:
+                self._append(
+                    f"Hook: {hook.get('beat_id')} ({hook.get('reason', '')})")
         if result.rhythm:
             self._append(
                 f"Rhythm: {result.rhythm.get('target_cut_interval')}s cuts, "
-                f"{result.rhythm.get('bpm')} BPM")
+                f"{result.rhythm.get('bpm')} BPM "
+                f"({result.rhythm.get('bpm_source', 'style')})")
+        if result.series_memory:
+            self._append(
+                "Series memory: "
+                f"{len(result.series_memory.get('prior_episodes', []))} prior "
+                "episode(s), "
+                f"{len(result.series_memory.get('blocked_terms', []))} "
+                "blocked term(s)")
         if result.changes:
             self._append("\nChanges:")
             for change in result.changes:

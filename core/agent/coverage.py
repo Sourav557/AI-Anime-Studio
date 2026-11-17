@@ -74,6 +74,41 @@ def build_coverage(project, timeline) -> Dict[str, Any]:
     }
 
 
+HOOK_WORDS = (
+    "kill", "die", "death", "betray", "secret", "reveal", "attack",
+    "trap", "revenge", "truth", "missing", "disappear", "shock",
+    "impossible", "final", "confess", "destroy",
+)
+
+
+def rank_hook(beats: List[Dict[str, Any]]) -> tuple[Dict[str, Any], str]:
+    if not beats:
+        return {}, ""
+    scored = []
+    for beat in beats:
+        text = str(beat.get("text", "")).lower()
+        reasons = []
+        score = float(beat.get("hook_score") or 0.0) * 10.0
+        if score:
+            reasons.append("hook_score")
+        matched = [word for word in HOOK_WORDS if word in text]
+        if matched:
+            score += min(3, len(matched))
+            reasons.extend(matched[:3])
+        if "!" in text:
+            score += 0.7
+            reasons.append("exclamation")
+        if "?" in text:
+            score += 0.5
+            reasons.append("question")
+        if len(text) < 25:
+            score += 0.2
+        scored.append((score, beat, reasons))
+    scored.sort(key=lambda item: item[0], reverse=True)
+    _, beat, reasons = scored[0]
+    return beat, ", ".join(reasons) or "first available beat"
+
+
 def build_blueprint(coverage: Dict[str, Any], style: Dict[str, Any],
                     target_duration: float | None = None) -> Dict[str, Any]:
     beats = list(coverage.get("beats", []))
@@ -81,19 +116,22 @@ def build_blueprint(coverage: Dict[str, Any], style: Dict[str, Any],
         return {"sections": [], "beats": []}
     target = float(target_duration or style.get("target_duration")
                    or max(beat["end"] for beat in beats))
-    count = len(beats)
+    hook_beat, hook_reason = rank_hook(beats)
+    rest = [beat for beat in beats if beat is not hook_beat]
+    ordered = [hook_beat] + rest
+    count = len(ordered)
     if count >= 5:
         groups = [
-            ("hook", beats[:1]),
-            ("setup", beats[1:max(2, int(count * 0.25))]),
-            ("rising", beats[max(2, int(count * 0.25)):
-                             max(3, int(count * 0.6))]),
-            ("climax", beats[max(3, int(count * 0.6)):
-                             max(4, int(count * 0.85))]),
-            ("resolution", beats[max(4, int(count * 0.85)):]),
+            ("hook", ordered[:1]),
+            ("setup", ordered[1:max(2, int(count * 0.25))]),
+            ("rising", ordered[max(2, int(count * 0.25)):
+                               max(3, int(count * 0.6))]),
+            ("climax", ordered[max(3, int(count * 0.6)):
+                               max(4, int(count * 0.85))]),
+            ("resolution", ordered[max(4, int(count * 0.85)):]),
         ]
     else:
-        groups = [("hook", beats[:1]), ("setup", beats[1:]),
+        groups = [("hook", ordered[:1]), ("setup", ordered[1:]),
                   ("rising", []), ("climax", []), ("resolution", [])]
     sections = []
     for name, group in groups:
@@ -114,19 +152,35 @@ def build_blueprint(coverage: Dict[str, Any], style: Dict[str, Any],
         })
     return {
         "target_duration": round(target, 2),
+        "hook": {
+            "beat_id": hook_beat.get("beat_id"),
+            "reason": hook_reason,
+            "text": hook_beat.get("text", ""),
+        },
         "sections": sections,
-        "beats": beats,
+        "beats": ordered,
     }
 
 
-def build_rhythm(style: Dict[str, Any], blueprint: Dict[str, Any]) -> Dict[str, Any]:
+def build_rhythm(style: Dict[str, Any], blueprint: Dict[str, Any],
+                 audio: Dict[str, Any] | None = None) -> Dict[str, Any]:
     pacing = str(style.get("pacing", "balanced"))
-    bpm = max(40.0, float(style.get("bpm", 120) or 120))
+    audio = audio or {}
+    detected = audio.get("bpm")
+    bpm = max(40.0, float(detected or style.get("bpm", 120) or 120))
     interval = {"fast": 1.6, "balanced": 2.6, "slow": 4.0}.get(pacing, 2.6)
+    if detected:
+        # Keep the style target, but align it to a musical subdivision.
+        beat = 60.0 / bpm
+        interval = max(0.8, min(6.0, round(interval / beat) * beat))
     return {
         "bpm": bpm,
+        "bpm_source": "audio" if detected else "style",
+        "bpm_confidence": float(audio.get("confidence", 0.0)),
         "beat_interval": round(60.0 / bpm, 3),
-        "target_cut_interval": interval,
+        "target_cut_interval": round(interval, 3),
+        "beat_times": list(audio.get("beat_times", []))[:120],
+        "audio_source": audio.get("source", ""),
         "cut_policy": (
             "Cut on story beats and musical phrases, not on every beat. "
             "Hold reaction shots after emotional lines."),

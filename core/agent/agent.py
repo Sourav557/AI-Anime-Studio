@@ -5,9 +5,11 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from core.agent.beats import detect_source_audio
 from core.agent.constraints import ConstraintLedger
 from core.agent.coverage import build_blueprint, build_coverage, build_rhythm
 from core.agent.critic import CriticResult, critique_frames
+from core.agent.memory import SeriesMemory
 from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
 )
@@ -30,6 +32,7 @@ class AgentResult:
     coverage: Dict[str, Any] | None = None
     blueprint: Dict[str, Any] | None = None
     rhythm: Dict[str, Any] | None = None
+    series_memory: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -47,21 +50,34 @@ class RecapAgent:
             constraints: Dict[str, Any] | None = None,
             autopilot: bool = False, max_repairs: int = 1,
             vision_provider=None, enable_vision: bool = False,
-            proxy_size=(360, 640), proxy_renderer=None) -> AgentResult:
+            proxy_size=(360, 640), proxy_renderer=None,
+            project_path: str | None = None) -> AgentResult:
         style = dict(style or {})
-        ledger = ConstraintLedger.from_dict(constraints)
+        memory = SeriesMemory.load(project_path, project)
+        merged_constraints = dict(constraints or {})
+        blocked = list(merged_constraints.get("forbidden_terms", []))
+        for term in memory.blocked_terms():
+            if term not in blocked:
+                blocked.append(term)
+        merged_constraints["forbidden_terms"] = blocked
+        ledger = ConstraintLedger.from_dict(merged_constraints)
         coverage = build_coverage(project, timeline)
         blueprint = build_blueprint(
             coverage, style, ledger.target_duration)
-        rhythm = build_rhythm(style, blueprint)
+        audio = detect_source_audio(project, timeline)
+        rhythm = build_rhythm(style, blueprint, audio)
         context = build_context(
             project, timeline, style, ledger.as_dict(),
-            coverage=coverage, blueprint=blueprint, rhythm=rhythm)
-        session = self.session or AgentSession(
-            getattr(project, "path", None) if project else None)
+            coverage=coverage, blueprint=blueprint, rhythm=rhythm,
+            series_memory=memory.context())
+        session = self.session or AgentSession(project_path)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
             "constraints": ledger.as_dict(),
+        })
+        session.write("series_memory.json", memory.context())
+        session.write("spoiler_ledger.json", {
+            "blocked_terms": memory.blocked_terms(),
         })
         session.write("coverage.json", coverage)
         session.write("blueprint.json", blueprint)
@@ -99,7 +115,8 @@ class RecapAgent:
             )
             repair_context = build_context(
                 project, working, style, ledger.as_dict(),
-                coverage=coverage, blueprint=blueprint, rhythm=rhythm)
+                coverage=coverage, blueprint=blueprint, rhythm=rhythm,
+                series_memory=memory.context())
             try:
                 raw = self._plan(repair_prompt, repair_context)
                 repair = parse_plan(raw)
@@ -163,7 +180,8 @@ class RecapAgent:
                         repair_context = build_context(
                             project, working, style, ledger.as_dict(),
                             coverage=coverage, blueprint=blueprint,
-                            rhythm=rhythm)
+                            rhythm=rhythm,
+                            series_memory=memory.context())
                         repair = parse_plan(self._plan(
                             critic_prompt, repair_context))
                         repaired = apply_patch(
@@ -190,7 +208,8 @@ class RecapAgent:
             message=plan.get("message", ""),
             summary=plan.get("summary", ""), session_dir=session.root,
             raw=raw, critic=critic_data, coverage=coverage,
-            blueprint=blueprint, rhythm=rhythm)
+            blueprint=blueprint, rhythm=rhythm,
+            series_memory=memory.context())
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

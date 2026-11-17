@@ -88,10 +88,27 @@ not yet wired; do not expect the planner to judge frame composition.
 Before the planner runs, the agent builds:
 
 ```text
-coverage.json   story beats, characters, visual clips
-blueprint.json  hook / setup / rising / climax / resolution
-rhythm.json     pacing, BPM, target cut interval, ducking policy
+coverage.json       story beats, characters, visual clips
+blueprint.json      hook / setup / rising / climax / resolution
+rhythm.json         BPM, target cut interval, ducking policy
+series_memory.json  prior episodes, characters, continuity
+spoiler_ledger.json blocked terms
 ```
+
+Hook ranking uses segment hook scores, stakes keywords, exclamation/question
+marks and short setup beats. The result records why the hook was chosen.
+
+Rhythm detection decodes a timeline audio clip (music bus preferred), estimates
+BPM from onset autocorrelation and returns beat times. If no audio is available,
+it falls back to the style BPM and marks `bpm_source: style`.
+
+Series memory lives at:
+
+```text
+<project folder>/.anime_ai_studio/series_memory.json
+```
+
+It contributes blocked spoiler terms to the constraint ledger.
 
 The plan prompt must follow the blueprint sections and rhythm plan. These
 artifacts are saved with every run and shown in the chat summary.
@@ -146,6 +163,8 @@ Each run writes:
   coverage.json
   blueprint.json
   rhythm.json
+  series_memory.json
+  spoiler_ledger.json
   context.json
   plan.json
   result.json
@@ -156,8 +175,8 @@ Each run writes:
 ## Current limitations
 
 ```text
-Music BPM comes from the style profile, not source-audio detection.
-No multi-episode story memory yet
+BPM detection is monophonic-friendly and confidence-scored; dense mixes may be unreliable.
+Series memory is a local JSON ledger, not a cloud service.
 No comment/review server
 Planner quality depends on the selected model
 ```
@@ -165,7 +184,7 @@ Planner quality depends on the selected model
 ## Next steps
 
 ```text
-Add source-audio beat detection
-Add series memory and spoiler ledger
+Add critic-driven story repair
+Add multi-episode visual continuity checks
 Add evaluation bench with real recap tasks
 ```

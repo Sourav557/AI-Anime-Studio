@@ -28,7 +28,8 @@ Do not wrap the JSON in markdown.
 def build_context(project, timeline, style: Dict[str, Any],
                   ledger: Dict[str, Any], coverage: Dict[str, Any] | None = None,
                   blueprint: Dict[str, Any] | None = None,
-                  rhythm: Dict[str, Any] | None = None) -> Dict[str, Any]:
+                  rhythm: Dict[str, Any] | None = None,
+                  series_memory: Dict[str, Any] | None = None) -> Dict[str, Any]:
     clips = []
     for clip in timeline.clips:
         clips.append({
@@ -58,6 +59,7 @@ def build_context(project, timeline, style: Dict[str, Any],
         "coverage": coverage or {},
         "blueprint": blueprint or {},
         "rhythm": rhythm or {},
+        "series_memory": series_memory or {},
     }
 
 

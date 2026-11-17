@@ -1,4 +1,4 @@
-# Release Readiness Ã¢â‚¬â€ Trusted Beta
+﻿# Release Readiness ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -23,7 +23,7 @@ FFmpeg RSS peak:         4680.6 MB
 Process-tree peak:       4720 MB
 Full gate:               PASS, all 14 steps incl. 30-min 4K
 4K gate export:          1800 s output in 1830.6 s, 4.44 GB
-Export cycles:           3 Ãƒâ€” 6 s, PASS
+Export cycles:           3 ÃƒÆ’Ã¢â‚¬â€ 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
@@ -60,7 +60,7 @@ Latest portable artifact:
 
 ```text
 dist/AnimeAIStudioAssembleCore-1.1.0-portable.zip
-SHA256 82a3e2dbad385f015942cb9fd5faa82f5a1e95a54cd1e782894354a8e4460446
+SHA256 b08daf63954eb7af66944386a70533577880e413c828fb715ef57f6cb863445f
 ```
 
 Latest installed artifact:
@@ -71,7 +71,7 @@ Signature: self-signed development certificate
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 cd4a3e4d13db7ec9ed5ef0c572833723dfa067bf2ba79840b7c24bdc4196e399
+SHA256 62f6398044c293483faafdc24298860b5c840a9a65d683eee7f947a80fb22c5b
 ```
 
 ## What is implemented
@@ -157,7 +157,7 @@ Run on a disposable Windows VM:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File packaging\clean_vm_test.ps1 `
-  -ExpectedHash 82a3e2dbad385f015942cb9fd5faa82f5a1e95a54cd1e782894354a8e4460446
+  -ExpectedHash b08daf63954eb7af66944386a70533577880e413c828fb715ef57f6cb863445f
 ```
 
 It checks installer signature/hash, install, launch responsiveness, upgrade,
@@ -193,6 +193,8 @@ running the same harness on a genuinely clean Windows 11 VM.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿# Release Readiness Ã¢â‚¬â€ Trusted Beta
+# Release Readiness Ã¢â‚¬â€ Trusted Beta
 
 Status date: 2026-11-16
 
@@ -68,6 +68,10 @@ Latest installed artifact:
 ```text
 dist/installer/AnimeAIStudioAssembleCore-Setup-1.1.0.exe
 Signature: self-signed development certificate
+
+Release bundle:
+dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
+SHA256 cd4a3e4d13db7ec9ed5ef0c572833723dfa067bf2ba79840b7c24bdc4196e399
 ```
 
 ## What is implemented

@@ -313,6 +313,7 @@ Output color space and range tagging
 Audio bus mute/solo and renderer enforcement
 Title cards with per-title ASS styling and presets
 HDR10 10-bit HEVC export with BT.2020/PQ tags
+Local review package: HTML summary, project/timeline JSON, ZIP
 Dead duplicate home views removed
 ```
 
@@ -351,8 +352,7 @@ Visible feature discovery for source monitor, multicam, scopes, bins
 ### P2 — Competitive depth
 
 ```text
-Collaboration/review links
-Cloud or shared project storage
+Cloud collaboration and shared project storage (server)
 ```
 
 ## Honest answer to "is our video editor good?"

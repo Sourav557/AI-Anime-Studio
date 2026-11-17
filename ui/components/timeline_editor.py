@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import array
 import copy
+import html
 import json
 import logging
 import os
@@ -5067,6 +5068,7 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Export Queue...", self.open_export_queue)
+        more_menu.addAction("Export Review Package...", self.export_review_package)
         more_menu.addAction("Bin History...", self.open_bin_history)
         more_menu.addAction(
             "Project Settings History...", self.open_settings_history)
@@ -8297,6 +8299,78 @@ class TimelineEditorView(QWidget):
             except OSError:
                 pass
         self._start_render(*jobs[0])
+
+    def export_review_package(self):
+        base = (os.path.dirname(self.project_path)
+                if self.project_path else os.getcwd())
+        folder = QFileDialog.getExistingDirectory(
+            self, "Choose review package folder", base)
+        if not folder:
+            return
+        notes, ok = QInputDialog.getMultiLineText(
+            self, "Review notes", "Notes for reviewers:", "")
+        if not ok:
+            return
+        try:
+            archive = self.write_review_package(folder, notes)
+        except OSError as exc:
+            QMessageBox.warning(self, "Review package", str(exc))
+            return
+        self.lbl_status_msg.setText(f"Review package: {archive}")
+        QMessageBox.information(
+            self, "Review package",
+            f"Created:\n{archive}\n\nShare the ZIP with reviewers.")
+
+    def write_review_package(self, folder, notes=""):
+        stamp = time.strftime("%Y%m%d_%H%M%S")
+        destination = os.path.join(folder, f"review_{stamp}")
+        os.makedirs(destination, exist_ok=True)
+        if self.project_path and os.path.exists(self.project_path):
+            shutil.copy2(
+                self.project_path,
+                os.path.join(destination, "project.json"))
+        timeline = self.timeline.to_dict()
+        with open(os.path.join(destination, "timeline.json"),
+                  "w", encoding="utf-8") as handle:
+            json.dump(timeline, handle, indent=2)
+        rows = "".join(
+            f"<tr><td>{html.escape(str(c.get('track')))}</td>"
+            f"<td>{html.escape(str(c.get('name') or c.get('source_path')))}</td>"
+            f"<td>{float(c.get('start', 0)):.2f}s</td>"
+            f"<td>{float(c.get('duration', 0)):.2f}s</td>"
+            f"<td>{html.escape(str(c.get('role')))}</td></tr>"
+            for c in timeline.get("clips", []))
+        markers = "".join(
+            f"<li>{float(m.get('time', 0)):.2f}s - "
+            f"{html.escape(str(m.get('name', '')))}</li>"
+            for m in timeline.get("markers", []))
+        width = int(self.project.settings.get("width", 1080))
+        height = int(self.project.settings.get("height", 1920))
+        duration = self.timeline.duration
+        page = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Review</title>
+<style>body{{font-family:Arial,sans-serif;margin:32px;color:#222}}
+table{{border-collapse:collapse;width:100%}}td,th{{border:1px solid #ccc;
+padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
+</head><body>
+<h1>{html.escape(self.project.name or 'Untitled project')}</h1>
+<p><b>{width} x {height}</b> | <b>{duration:.2f}s</b> |
+{len(timeline.get('clips', []))} clips</p>
+<h2>Reviewer notes</h2><pre>{html.escape(notes or 'No notes')}</pre>
+<h2>Markers</h2><ul>{markers or '<li>None</li>'}</ul>
+<h2>Timeline</h2><table><tr><th>Track</th><th>Clip</th>
+<th>Start</th><th>Duration</th><th>Role</th></tr>{rows}</table>
+</body></html>"""
+        with open(os.path.join(destination, "review.html"),
+                  "w", encoding="utf-8") as handle:
+            handle.write(page)
+        with open(os.path.join(destination, "README.txt"),
+                  "w", encoding="utf-8") as handle:
+            handle.write(
+                "Review package\n"
+                "Open review.html for the summary. project.json and "
+                "timeline.json are the editable source data.\n")
+        return shutil.make_archive(destination, "zip", destination)
 
     def open_export_queue(self):
         if not self.project_path:

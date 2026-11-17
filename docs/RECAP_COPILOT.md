@@ -110,6 +110,10 @@ Series memory lives at:
 
 It contributes blocked spoiler terms to the constraint ledger.
 
+The agent panel's **Series memory...** button edits series name, characters,
+blocked terms, continuity notes and prior episodes. Autopilot loads the saved
+ledger on the next run.
+
 The plan prompt must follow the blueprint sections and rhythm plan. These
 artifacts are saved with every run and shown in the chat summary.
 
@@ -123,8 +127,9 @@ Sample 5 frames
 Ask the vision model to score emotion, story, rhythm,
 eye trace, screen direction and spatial continuity
 Murch-weighted score
-If verdict is revise, autopilot plans a repair
-Critic output is saved as critic.json
+If verdict is revise or weighted score is below 6.5, autopilot plans a repair
+The repaired cut is re-rendered and re-critiqued once
+Critic output is saved as critic.json and critic_after.json
 ```
 
 The critic is independent from the planner and is never asked to defend the
@@ -177,6 +182,7 @@ Each run writes:
 ```text
 BPM detection is monophonic-friendly and confidence-scored; dense mixes may be unreliable.
 Series memory is a local JSON ledger, not a cloud service.
+Critic feedback is frame-sampled, not full-motion review.
 No comment/review server
 Planner quality depends on the selected model
 ```

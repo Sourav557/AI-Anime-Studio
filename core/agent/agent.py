@@ -51,7 +51,8 @@ class RecapAgent:
             autopilot: bool = False, max_repairs: int = 1,
             vision_provider=None, enable_vision: bool = False,
             proxy_size=(360, 640), proxy_renderer=None,
-            project_path: str | None = None) -> AgentResult:
+            project_path: str | None = None,
+            critic_min_score: float = 6.0) -> AgentResult:
         style = dict(style or {})
         memory = SeriesMemory.load(project_path, project)
         merged_constraints = dict(constraints or {})
@@ -136,36 +137,42 @@ class RecapAgent:
             session.write(f"repair_{repairs}.json", repair)
             issues = ledger.verify(working)
         critic_data = None
-        bundle = None
+
+        def evaluate(current):
+            bundle = (proxy_renderer(current) if proxy_renderer is not None
+                      else render_proxy_and_frames(
+                          current, width=int(proxy_size[0]),
+                          height=int(proxy_size[1])))
+            context = build_context(
+                project, current, style, ledger.as_dict())
+            context = {
+                "duration": round(float(current.duration), 2),
+                "clips": context["clips"],
+                "style": style,
+                "constraints": ledger.as_dict(),
+            }
+            critique = critique_frames(
+                vision_provider, bundle.frames, context)
+            data = {
+                "scores": critique.scores,
+                "weighted": critique.weighted,
+                "verdict": critique.verdict,
+                "issues": critique.issues,
+                "suggestions": critique.suggestions,
+            }
+            return data, bundle
+
         if enable_vision and vision_provider is not None and not any(
                 issue.get("severity") == "error" for issue in issues):
+            bundle = None
             try:
-                if proxy_renderer is not None:
-                    bundle = proxy_renderer(working)
-                else:
-                    bundle = render_proxy_and_frames(
-                        working, width=int(proxy_size[0]),
-                        height=int(proxy_size[1]))
-                context = build_context(
-                    project, working, style, ledger.as_dict())
-                context = {
-                    "duration": round(float(working.duration), 2),
-                    "clips": context["clips"],
-                    "style": style,
-                    "constraints": ledger.as_dict(),
-                }
-                critique = critique_frames(
-                    vision_provider, bundle.frames, context)
-                critic_data = {
-                    "scores": critique.scores,
-                    "weighted": critique.weighted,
-                    "verdict": critique.verdict,
-                    "issues": critique.issues,
-                    "suggestions": critique.suggestions,
-                }
+                critic_data, bundle = evaluate(working)
                 session.write("critic.json", critic_data)
-                if critique.verdict == "revise":
-                    issues.extend(critique.issues or [{
+                needs_revision = (
+                    critic_data["verdict"] == "revise"
+                    or float(critic_data["weighted"]) < float(critic_min_score))
+                if needs_revision:
+                    issues.extend(critic_data["issues"] or [{
                         "severity": "warning", "code": "critic",
                         "message": "Visual critic requested a revision.",
                     }])
@@ -173,15 +180,15 @@ class RecapAgent:
                         repairs += 1
                         critic_prompt = (
                             f"Original request: {user_prompt}\n"
-                            f"Critic issues: {critique.issues}\n"
-                            f"Suggestions: {critique.suggestions}\n"
+                            f"Critic issues: {critic_data['issues']}\n"
+                            f"Suggestions: {critic_data['suggestions']}\n"
+                            f"Weighted score: {critic_data['weighted']}/10.\n"
                             "Repair only what the critic flagged."
                         )
                         repair_context = build_context(
                             project, working, style, ledger.as_dict(),
                             coverage=coverage, blueprint=blueprint,
-                            rhythm=rhythm,
-                            series_memory=memory.context())
+                            rhythm=rhythm, series_memory=memory.context())
                         repair = parse_plan(self._plan(
                             critic_prompt, repair_context))
                         repaired = apply_patch(
@@ -192,6 +199,17 @@ class RecapAgent:
                             issues = ledger.verify(working)
                             session.write(
                                 f"critic_repair_{repairs}.json", repair)
+                            if not any(issue.get("severity") == "error"
+                                       for issue in issues):
+                                before = critic_data
+                                bundle.cleanup()
+                                bundle = None
+                                after, bundle = evaluate(working)
+                                critic_data = dict(after)
+                                critic_data["before"] = before
+                                session.write("critic_after.json", critic_data)
+                                issues = list(issues) + list(
+                                    after.get("issues", []))
             except Exception as exc:
                 issues.append({
                     "severity": "warning", "code": "critic_unavailable",

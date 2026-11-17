@@ -59,6 +59,60 @@ def test_critique_frames_requires_images():
         raise AssertionError("expected ValueError")
 
 
+class RepairVision(FakeVision):
+    def __init__(self):
+        super().__init__("")
+        self.calls = 0
+
+    def generate_text(self, prompt, system_prompt=None):
+        return json.dumps({
+            "summary": "caption", "message": "ok",
+            "steps": [{"tool": "add_caption",
+                       "args": {"text": "Hook", "start": 0,
+                                "duration": 1}}],
+        })
+
+    def generate_with_images(self, prompt, image_paths, system_prompt=None):
+        self.calls += 1
+        if self.calls == 1:
+            return json.dumps({
+                "scores": {"emotion": 4, "story": 4, "rhythm": 4,
+                           "eye_trace": 4, "screen_direction": 4,
+                           "spatial": 4},
+                "verdict": "revise",
+                "issues": [{"severity": "warning", "code": "hook",
+                            "message": "Hook is weak."}],
+                "suggestions": ["Move the strongest beat first."],
+            })
+        return json.dumps({
+            "scores": {"emotion": 8, "story": 8, "rhythm": 8,
+                       "eye_trace": 8, "screen_direction": 8,
+                       "spatial": 8},
+            "verdict": "pass", "issues": [], "suggestions": [],
+        })
+
+
+def test_autopilot_repairs_low_scoring_critic(tmp_path):
+    vision = RepairVision()
+    bundles = []
+
+    def renderer(timeline):
+        bundle = FakeBundle()
+        bundles.append(bundle)
+        return bundle
+
+    agent = RecapAgent(vision, AgentSession(
+        None, root=str(tmp_path / "agent")))
+    result = agent.run(
+        "caption", Project(name="repair"), _timeline(),
+        autopilot=True, vision_provider=vision, enable_vision=True,
+        proxy_renderer=renderer, max_repairs=2)
+    assert result.critic["before"]["verdict"] == "revise"
+    assert result.critic["verdict"] == "pass"
+    assert len(bundles) == 2
+    assert all(bundle.cleaned for bundle in bundles)
+
+
 def test_agent_attaches_visual_critic(tmp_path):
     vision = FakeVision(json.dumps({
         "scores": {"emotion": 8, "story": 7, "rhythm": 6,

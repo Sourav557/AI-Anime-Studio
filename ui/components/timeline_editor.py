@@ -1188,7 +1188,9 @@ class AgentWorker(QThread):
                 autopilot=self.autopilot,
                 vision_provider=provider if self.vision else None,
                 enable_vision=self.vision,
-                project_path=self.project_path)
+                project_path=self.project_path,
+                max_repairs=2 if self.autopilot else 1,
+                critic_min_score=6.5)
             self.done.emit(result)
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
@@ -1229,6 +1231,12 @@ class AgentDialog(QDialog):
         hint.setObjectName("agentHint")
         hint.setWordWrap(True)
         layout.addWidget(hint)
+        memory_row = QHBoxLayout()
+        memory_row.addStretch()
+        memory = QPushButton("Series memory...")
+        memory.clicked.connect(self.open_memory)
+        memory_row.addWidget(memory)
+        layout.addLayout(memory_row)
 
         style_row = QHBoxLayout()
         style_row.addWidget(QLabel("Target s"))
@@ -1294,6 +1302,13 @@ class AgentDialog(QDialog):
         self.status = QLabel("Ready")
         self.status.setObjectName("agentHint")
         layout.addWidget(self.status)
+
+    def open_memory(self):
+        dialog = SeriesMemoryDialog(self.view, self)
+        if dialog.exec() == QDialog.Accepted:
+            self._append(
+                "Series memory updated; blocked terms apply on the next run.")
+            self.status.setText("Series memory saved")
 
     def _append(self, text):
         self.transcript.appendPlainText(text)
@@ -1418,6 +1433,145 @@ class AgentDialog(QDialog):
         self._applied = True
         self.btn_apply.setEnabled(False)
         self._append("\nApplied. Use Undo to revert this agent edit.")
+
+
+class SeriesMemoryDialog(QDialog):
+    """Edit persistent series facts, episodes and spoiler terms."""
+
+    def __init__(self, view, parent=None):
+        super().__init__(parent or view)
+        from core.agent.memory import SeriesMemory
+        self.view = view
+        self.memory = SeriesMemory.load(view.project_path, view.project)
+        self.episodes = list(self.memory.data.get("episodes", []))
+        self.setWindowTitle("Series memory")
+        self.resize(760, 620)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QLineEdit, QPlainTextEdit, QListWidget {"
+            " background:#151520; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:6px 8px; }"
+            "QPushButton { background:#1b1b28; color:#e8e8f2;"
+            " border:1px solid #303044; border-radius:6px;"
+            " padding:7px 14px; }"
+            "QPushButton#memoryPrimary { background:#7c5cff;"
+            " border:none; font-weight:600; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("SERIES MEMORY")
+        title.setStyleSheet("font-size:17px; font-weight:700;")
+        layout.addWidget(title)
+        hint = QLabel(
+            "Blocked terms are merged into every agent run. "
+            "Prior episodes give the planner continuity without future spoilers.")
+        hint.setObjectName("agentHint")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
+        form = QFormLayout()
+        self.series = QLineEdit(str(self.memory.data.get("series", "")))
+        form.addRow("Series", self.series)
+        self.characters = QLineEdit(
+            ", ".join(self.memory.data.get("characters", [])))
+        form.addRow("Characters", self.characters)
+        self.blocked = QLineEdit(
+            ", ".join(self.memory.data.get("spoiler_terms", [])))
+        self.blocked.setPlaceholderText("comma separated terms to block")
+        form.addRow("Blocked terms", self.blocked)
+        self.continuity = QPlainTextEdit(
+            "\n".join(self.memory.data.get("continuity", [])))
+        self.continuity.setMaximumHeight(90)
+        form.addRow("Continuity", self.continuity)
+        layout.addLayout(form)
+
+        body = QHBoxLayout()
+        self.episode_list = QListWidget()
+        body.addWidget(self.episode_list, 1)
+        edit = QVBoxLayout()
+        self.episode_name = QLineEdit()
+        self.episode_name.setPlaceholderText("Episode name")
+        self.episode_summary = QPlainTextEdit()
+        self.episode_summary.setPlaceholderText("What happened")
+        self.episode_summary.setMaximumHeight(110)
+        self.episode_spoilers = QLineEdit()
+        self.episode_spoilers.setPlaceholderText(
+            "Spoilers from this episode, comma separated")
+        edit.addWidget(QLabel("Episode"))
+        edit.addWidget(self.episode_name)
+        edit.addWidget(self.episode_summary)
+        edit.addWidget(self.episode_spoilers)
+        add = QPushButton("Add / update")
+        add.clicked.connect(self.add_episode)
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_episode)
+        edit.addWidget(add)
+        edit.addWidget(remove)
+        edit.addStretch()
+        body.addLayout(edit, 1)
+        layout.addLayout(body, 1)
+
+        self.episode_list.currentRowChanged.connect(self._select_episode)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Save).setObjectName("memoryPrimary")
+        buttons.accepted.connect(self.save)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._refresh_episodes()
+
+    def _refresh_episodes(self):
+        self.episode_list.clear()
+        for episode in self.episodes:
+            self.episode_list.addItem(episode.get("name", "Episode"))
+
+    def _select_episode(self, row):
+        if 0 <= row < len(self.episodes):
+            episode = self.episodes[row]
+            self.episode_name.setText(episode.get("name", ""))
+            self.episode_summary.setPlainText(episode.get("summary", ""))
+            self.episode_spoilers.setText(
+                ", ".join(episode.get("spoilers", [])))
+
+    def add_episode(self):
+        name = self.episode_name.text().strip()
+        if not name:
+            return
+        episode = {
+            "name": name,
+            "summary": self.episode_summary.toPlainText().strip(),
+            "spoilers": [item.strip() for item in
+                         self.episode_spoilers.text().split(",")
+                         if item.strip()],
+        }
+        for index, existing in enumerate(self.episodes):
+            if existing.get("name") == name:
+                self.episodes[index] = episode
+                break
+        else:
+            self.episodes.append(episode)
+        self._refresh_episodes()
+
+    def remove_episode(self):
+        row = self.episode_list.currentRow()
+        if 0 <= row < len(self.episodes):
+            self.episodes.pop(row)
+            self._refresh_episodes()
+
+    def save(self):
+        self.memory.data["series"] = self.series.text().strip()
+        self.memory.data["characters"] = [
+            item.strip() for item in self.characters.text().split(",")
+            if item.strip()]
+        self.memory.data["spoiler_terms"] = [
+            item.strip() for item in self.blocked.text().split(",")
+            if item.strip()]
+        self.memory.data["continuity"] = [
+            line.strip() for line in
+            self.continuity.toPlainText().splitlines() if line.strip()]
+        self.memory.data["episodes"] = self.episodes
+        self.memory.save()
+        self.accept()
 
 
 class SequenceSettingsDialog(QDialog):

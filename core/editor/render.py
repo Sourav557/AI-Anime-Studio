@@ -94,7 +94,11 @@ def _color_tags(settings: dict):
     color_range = str(settings.get("color_range", "tv") or "tv")
     args = ["-color_primaries", primaries, "-color_trc", transfer,
             "-colorspace", space, "-color_range", color_range]
-    if str(settings.get("encoder", "libx264")) == "libx264":
+    if settings.get("hdr"):
+        args += ["-x265-params",
+                 f"colorprim={primaries}:transfer={transfer}:"
+                 f"colormatrix={space}:hdr-opt=1:repeat-headers=1"]
+    elif str(settings.get("encoder", "libx264")) == "libx264":
         args += ["-x264-params",
                  f"colorprim={primaries}:transfer={transfer}:"
                  f"colormatrix={space}"]
@@ -102,6 +106,13 @@ def _color_tags(settings: dict):
 
 
 def _video_encode_base(settings: dict):
+    if settings.get("hdr"):
+        crf = {"Draft": 30, "High": 20}.get(
+            str(settings.get("quality_preset", "Standard")), 25)
+        if settings.get("crf") is not None:
+            crf = int(settings["crf"])
+        return ["-c:v", "libx265", "-preset", "medium",
+                "-crf", str(crf), "-pix_fmt", "yuv420p10le"]
     quality = str(settings.get("quality_preset", "Standard"))
     preset = {"Draft": "veryfast", "High": "slow"}.get(quality, "medium")
     crf = {"Draft": 28, "High": 16}.get(quality, 20)
@@ -174,6 +185,8 @@ def _clip_signature(clip, settings: dict) -> str:
         "color_trc": settings.get("color_trc", "bt709"),
         "colorspace": settings.get("colorspace", "bt709"),
         "color_range": settings.get("color_range", "tv"),
+        "hdr": settings.get("hdr", False),
+        "pix_fmt": settings.get("pix_fmt", "yuv420p"),
         "encoder": settings.get("encoder", "libx264"),
     }
     return hashlib.sha256(
@@ -349,7 +362,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     video_filter = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
-        f"fps={fps}{speed_filter}{transform},format=yuv420p{effects}")
+        f"fps={fps}{speed_filter}{transform},format="
+        f"{settings.get('pix_fmt', 'yuv420p')}{effects}")
     args = inputs + [
         "-vf", video_filter, "-an", *_video_encode(settings),
         "-t", f"{clip.duration:.3f}", "-y", output]

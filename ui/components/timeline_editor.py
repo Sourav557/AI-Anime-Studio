@@ -1612,9 +1612,16 @@ class ExportDialog(QDialog):
         self.color_space = QComboBox()
         for label, value in (
                 ("Rec.709 (SDR)", ("bt709", "bt709", "bt709")),
-                ("sRGB (full range)", ("bt709", "bt709", "bt709"))):
+                ("sRGB (full range)", ("bt709", "bt709", "bt709")),
+                ("HDR10 (BT.2020 PQ)",
+                 ("bt2020", "smpte2084", "bt2020nc"))):
             self.color_space.addItem(label, value)
         form.addRow("Color space", self.color_space)
+        self.hdr = QCheckBox("HDR10 (HEVC 10-bit)")
+        self.hdr.setToolTip(
+            "Export 10-bit HEVC with BT.2020/PQ tags. Use only for HDR sources.")
+        self.hdr.toggled.connect(self._hdr_toggled)
+        form.addRow("HDR", self.hdr)
         self.color_range = QComboBox()
         self.color_range.addItem("Limited (video)", "tv")
         self.color_range.addItem("Full (PC)", "pc")
@@ -1721,6 +1728,13 @@ class ExportDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    def _hdr_toggled(self, enabled):
+        target = ("bt2020", "smpte2084", "bt2020nc") if enabled else (
+            "bt709", "bt709", "bt709")
+        index = self.color_space.findData(target)
+        if index >= 0:
+            self.color_space.setCurrentIndex(index)
+
     def _range_changed(self):
         if self.range_end.value() <= self.range_start.value():
             self.range_end.setValue(
@@ -1772,6 +1786,8 @@ class ExportDialog(QDialog):
             space = (str(values.get("color_primaries", "bt709")),
                      str(values.get("color_trc", "bt709")),
                      str(values.get("colorspace", "bt709")))
+            hdr = bool(values.get("hdr", False))
+            self.hdr.setChecked(hdr)
             space_index = self.color_space.findData(space)
             if space_index >= 0:
                 self.color_space.setCurrentIndex(space_index)
@@ -1900,6 +1916,8 @@ class ExportDialog(QDialog):
             "color_trc": self.color_space.currentData()[1],
             "colorspace": self.color_space.currentData()[2],
             "color_range": self.color_range.currentData() or "tv",
+            "hdr": self.hdr.isChecked(),
+            "pix_fmt": "yuv420p10le" if self.hdr.isChecked() else "yuv420p",
             "quality_preset": self.quality.currentText(),
             "encoder": self.encoder.currentData(),
             "video_bitrate": self.video_bitrate.currentData() or "",

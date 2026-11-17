@@ -194,6 +194,27 @@ Each run writes:
   repair_*.json
 ```
 
+## End-to-end benchmark
+
+Run:
+
+```powershell
+venv\Scripts\python.exe tools\agent_benchmark.py `
+  --report dist\release\agent_benchmark.json
+```
+
+It runs three autopilot tasks against a synthetic timeline:
+
+```text
+tighten  -> 4.0s base track
+caption  -> add a hook caption
+title    -> add a centered title card
+```
+
+Each task renders a real 360p proxy, samples frames, runs the critic and writes
+the full artifact set. The current deterministic-provider benchmark passes all
+three tasks.
+
 ## Current limitations
 
 ```text

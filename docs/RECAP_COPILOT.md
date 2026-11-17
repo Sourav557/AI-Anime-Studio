@@ -215,6 +215,30 @@ Each task renders a real 360p proxy, samples frames, runs the critic and writes
 the full artifact set. The current deterministic-provider benchmark passes all
 three tasks.
 
+## Real DeepSeek test (2026-11-17)
+
+DeepSeek planner with the real webtoon source:
+
+```text
+Provider: DeepSeek
+Model:    deepseek-chat
+Source:   qa_webtoon_live_demo.mp4
+```
+
+| Task | Time | Duration | Result |
+|---|---:|---:|---|
+| Tighten to 4s | 2.11s | 4.0s | PASS |
+| Add caption | 1.47s | 6.0s | PASS |
+| Add title | 0.91s | 6.0s | PASS |
+
+All three tasks produced zero planner/patch/verifier issues. This confirms the
+real planner path, typed patches, coverage, blueprint, rhythm, artifacts and
+constraint verifier.
+
+Vision critic could not run because the available free vision model was
+cooling down (`429`, reset at midnight). The full autopilot task report therefore
+contains `critic_unavailable` warnings, not critic scores.
+
 ## Real-provider findings (2026-11-17)
 
 Local OmniRoute was used with real routed models.

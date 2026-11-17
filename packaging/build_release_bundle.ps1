@@ -28,6 +28,8 @@ $files = @(
     "dist\release\agent_benchmark.json",
     "dist\release\agent_benchmark_real.json",
     "dist\release\agent_benchmark_real_webtoon.json",
+    "dist\release\agent_benchmark_deepseek.json",
+    "dist\release\agent_benchmark_deepseek_vision.json",
     "docs\EULA.md",
     "docs\PRIVACY.md",
     "docs\LICENSES.md",

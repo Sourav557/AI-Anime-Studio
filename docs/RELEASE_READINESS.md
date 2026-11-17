@@ -71,7 +71,7 @@ Signature: self-signed development certificate
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 1e6d1451f2847df496fd21e92203fefee1002162054ead0735d1628cd8a8958e
+SHA256 5ace8c5ba92aec76c0dbfdf24982f76ce7021ca2c7a30a6e4745bdc36486e1e7
 ```
 
 ## What is implemented
@@ -193,6 +193,7 @@ running the same harness on a genuinely clean Windows 11 VM.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

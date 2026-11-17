@@ -1390,6 +1390,9 @@ class AgentDialog(QDialog):
                 "episode(s), "
                 f"{len(result.series_memory.get('blocked_terms', []))} "
                 "blocked term(s)")
+        if result.continuity:
+            count = len(result.continuity.get("issues", []))
+            self._append(f"Continuity: {count} note(s)")
         if result.changes:
             self._append("\nChanges:")
             for change in result.changes:

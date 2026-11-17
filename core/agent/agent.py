@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional
 from core.agent.beats import detect_source_audio
 from core.agent.constraints import ConstraintLedger
 from core.agent.coverage import build_blueprint, build_coverage, build_rhythm
+from core.agent.continuity import check_continuity
 from core.agent.critic import CriticResult, critique_frames
 from core.agent.memory import SeriesMemory
 from core.agent.planner import (
@@ -33,6 +34,7 @@ class AgentResult:
     blueprint: Dict[str, Any] | None = None
     rhythm: Dict[str, Any] | None = None
     series_memory: Dict[str, Any] | None = None
+    continuity: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -67,10 +69,11 @@ class RecapAgent:
             coverage, style, ledger.target_duration)
         audio = detect_source_audio(project, timeline)
         rhythm = build_rhythm(style, blueprint, audio)
+        continuity = check_continuity(project, coverage, memory, timeline)
         context = build_context(
             project, timeline, style, ledger.as_dict(),
             coverage=coverage, blueprint=blueprint, rhythm=rhythm,
-            series_memory=memory.context())
+            series_memory=memory.context(), continuity=continuity)
         session = self.session or AgentSession(project_path)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
@@ -80,6 +83,7 @@ class RecapAgent:
         session.write("spoiler_ledger.json", {
             "blocked_terms": memory.blocked_terms(),
         })
+        session.write("continuity.json", continuity)
         session.write("coverage.json", coverage)
         session.write("blueprint.json", blueprint)
         session.write("rhythm.json", rhythm)
@@ -105,7 +109,8 @@ class RecapAgent:
         if not issues:
             issues = ledger.verify(working)
         repairs = 0
-        while autopilot and issues and repairs < max_repairs:
+        while (autopilot and repairs < max_repairs
+               and any(issue.get("severity") == "error" for issue in issues)):
             repairs += 1
             repair_prompt = (
                 f"Original request: {user_prompt}\n"
@@ -117,7 +122,7 @@ class RecapAgent:
             repair_context = build_context(
                 project, working, style, ledger.as_dict(),
                 coverage=coverage, blueprint=blueprint, rhythm=rhythm,
-                series_memory=memory.context())
+                series_memory=memory.context(), continuity=continuity)
             try:
                 raw = self._plan(repair_prompt, repair_context)
                 repair = parse_plan(raw)
@@ -136,6 +141,12 @@ class RecapAgent:
             changes.extend(repaired.changes)
             session.write(f"repair_{repairs}.json", repair)
             issues = ledger.verify(working)
+        existing_codes = {(issue.get("code"), issue.get("message"))
+                          for issue in issues}
+        for issue in continuity.get("issues", []):
+            key = (issue.get("code"), issue.get("message"))
+            if key not in existing_codes:
+                issues.append(issue)
         critic_data = None
 
         def evaluate(current):
@@ -188,7 +199,8 @@ class RecapAgent:
                         repair_context = build_context(
                             project, working, style, ledger.as_dict(),
                             coverage=coverage, blueprint=blueprint,
-                            rhythm=rhythm, series_memory=memory.context())
+                            rhythm=rhythm, series_memory=memory.context(),
+                            continuity=continuity)
                         repair = parse_plan(self._plan(
                             critic_prompt, repair_context))
                         repaired = apply_patch(
@@ -227,7 +239,7 @@ class RecapAgent:
             summary=plan.get("summary", ""), session_dir=session.root,
             raw=raw, critic=critic_data, coverage=coverage,
             blueprint=blueprint, rhythm=rhythm,
-            series_memory=memory.context())
+            series_memory=memory.context(), continuity=continuity)
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

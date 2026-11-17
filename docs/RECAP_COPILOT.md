@@ -114,6 +114,21 @@ The agent panel's **Series memory...** button edits series name, characters,
 blocked terms, continuity notes and prior episodes. Autopilot loads the saved
 ledger on the next run.
 
+## Multi-episode continuity
+
+Every run writes `continuity.json` and reports:
+
+```text
+Unknown characters not in series memory
+Known characters absent from this episode
+Duplicate episode name
+Blocked spoiler terms found in the timeline
+Base-track gaps longer than 1 second
+```
+
+Continuity warnings appear in the agent summary. Spoiler leaks are errors and
+block the visual critic until repaired.
+
 The plan prompt must follow the blueprint sections and rhythm plan. These
 artifacts are saved with every run and shown in the chat summary.
 
@@ -174,6 +189,8 @@ Each run writes:
   plan.json
   result.json
   critic.json
+  critic_after.json
+  continuity.json
   repair_*.json
 ```
 
@@ -182,6 +199,7 @@ Each run writes:
 ```text
 BPM detection is monophonic-friendly and confidence-scored; dense mixes may be unreliable.
 Series memory is a local JSON ledger, not a cloud service.
+Continuity checks are rule-based, not visual identity recognition.
 Critic feedback is frame-sampled, not full-motion review.
 No comment/review server
 Planner quality depends on the selected model

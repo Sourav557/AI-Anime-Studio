@@ -26,7 +26,7 @@ class TopBar(QWidget):
     def __init__(self, project_name: str, theme="dark", parent=None):
         super().__init__(parent)
         self.setObjectName("topBar")
-        self.setFixedHeight(54)
+        self.setFixedHeight(58)
         self.theme_name = theme
 
         layout = QHBoxLayout(self)
@@ -68,7 +68,11 @@ class TopBar(QWidget):
             "Untitled project" if project_name in ("", "unnamed")
             else project_name)
         self.name_edit.setFixedWidth(250)
-        self.name_edit.setFixedHeight(22)
+        self.name_edit.setFixedHeight(24)
+        self.name_edit.setStyleSheet(
+            "QLineEdit { background: #181C26; border: 1px solid #2A3040;"
+            " border-radius: 5px; color: #F2F5FA; font-size: 13px;"
+            " font-weight: 600; padding: 1px 6px; }")
         self.name_edit.setAlignment(Qt.AlignLeft)
         self.name_edit.setPlaceholderText("Untitled project")
         self.name_edit.editingFinished.connect(

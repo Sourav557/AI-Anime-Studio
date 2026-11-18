@@ -4841,7 +4841,12 @@ class TimelineEditorView(QWidget):
         library_row.addWidget(transitions_btn)
         library_row.addWidget(new_bin)
         ll.addLayout(library_row)
-        upper.addWidget(left)
+        left_scroll = QScrollArea()
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QFrame.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.setWidget(left)
+        upper.addWidget(left_scroll)
         self.library_panel = left
 
         center = QFrame()
@@ -5429,7 +5434,7 @@ class TimelineEditorView(QWidget):
         # ---------- timeline ----------
         timeline_panel = QFrame()
         timeline_panel.setObjectName("assemblePanel")
-        timeline_panel.setMinimumHeight(300)
+        timeline_panel.setMinimumHeight(230)
         tl = QVBoxLayout(timeline_panel)
         tl.setContentsMargins(10, 8, 10, 8)
         tl.setSpacing(6)
@@ -7491,10 +7496,21 @@ class TimelineEditorView(QWidget):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
+        if hasattr(self, "inspector_panel"):
+            dock_open = (self._agent_dock is not None
+                         and self._agent_dock.isVisible())
+            if compact or dock_open:
+                self.inspector_panel.hide()
+            elif getattr(self, "_inspector_was_visible", True):
+                self.inspector_panel.show()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._apply_responsive_layout()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        QTimer.singleShot(0, self._apply_responsive_layout)
 
     def open_help(self):
         AssembleHelpDialog(self).exec()

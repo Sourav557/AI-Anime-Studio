@@ -16,6 +16,10 @@ Single global Studio header
 Removed duplicate editor header
 Global Agent and Export actions
 Agent is now a reusable right-side dock, not a modal
+Visible project name field in the global header
+Media library scrolls vertically at short heights
+Inspector collapses below 1250px editor width
+1280x720 responsive layout
 Fixed clipped V-/V+ track controls
 Moved secondary timeline actions into Tools
 Raised persistent editor text to 12–13px
@@ -44,6 +48,10 @@ A focused, premium anime/comic production suite.
 
 The gap is not feature count. It is hierarchy, spacing, typography, state
 clarity, responsive layout, and brand cohesion.
+
+At 1280x720:
+
+![Studio at 1280](screenshots/studio_1280.png)
 
 ## Scorecard against commercial editors
 

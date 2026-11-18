@@ -5,6 +5,21 @@ Build reviewed: installed Assemble Core 1.1.0
 
 ![Current editor](screenshots/current_editor_1.1.0.png)
 
+## P0 pass applied
+
+![Unified editor 1.1.1](screenshots/unified_editor_1.1.1.png)
+
+Implemented in the 1.1.1 build:
+
+```text
+Fixed clipped V-/V+ track controls
+Raised persistent editor text to 12–13px
+Replaced pure black with graphite surfaces
+Added explicit panel borders and elevation
+Strengthened project badge and save badge
+Increased brand, rail and status typography
+```
+
 ## Verdict
 
 The editor is functional and has real professional features. It does **not yet

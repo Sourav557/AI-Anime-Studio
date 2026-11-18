@@ -32,6 +32,8 @@ $files = @(
     "dist\release\agent_benchmark_deepseek_vision.json",
     "dist\release\agent_benchmark_deepseek_heuristic.json",
     "dist\release\agent_benchmark_gemini.json",
+    "dist\release\agent_benchmark_gemini_varied.json",
+    "dist\release\agent_benchmark_varied.json",
     "docs\EULA.md",
     "docs\PRIVACY.md",
     "docs\LICENSES.md",

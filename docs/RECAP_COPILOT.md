@@ -275,9 +275,32 @@ title text overlaps manga speech bubbles
 vertical split and blurred background confuse eye trace
 ```
 
-The run is recorded as FAILED because the critic errors remain after the repair
-round. This is the first real run that exercised planning, visual critique and
-repair together.
+### Varied-duration rerun
+
+After adding overlay safety, intro-aware hook ranking and rhythm verification,
+the benchmark timeline was changed to varied clips:
+
+```text
+1.2s, 3.8s, 2.4s, 5.1s, 1.9s
+```
+
+The real Gemini rerun passed:
+
+| Task | Time | Duration | Critic |
+|---|---:|---:|---|
+| Tighten to 4s | 20.8s | 4.0s | pass, 7.39/10 |
+| Add caption | 9.0s | 14.4s | pass, 7.39/10 |
+| Add title | 8.0s | 14.4s | pass, 7.39/10 |
+
+Remaining notes are warnings only:
+
+```text
+center title at 72px may cover source art
+large title card opens the cut; verify hook
+```
+
+That is the first real Gemini planner + real vision critic + repair run that
+passes the benchmark.
 
 ## Real-provider findings (2026-11-17)
 

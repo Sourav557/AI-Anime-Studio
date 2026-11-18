@@ -1395,6 +1395,9 @@ class AgentDialog(QDialog):
         if result.continuity:
             count = len(result.continuity.get("issues", []))
             self._append(f"Continuity: {count} note(s)")
+        if result.overlay_safety:
+            count = len(result.overlay_safety.get("issues", []))
+            self._append(f"Overlay safety: {count} note(s)")
         if result.changes:
             self._append("\nChanges:")
             for change in result.changes:

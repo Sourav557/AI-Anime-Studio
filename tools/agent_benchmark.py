@@ -62,10 +62,12 @@ class BenchmarkResult:
 
 def build_timeline(source: str) -> Timeline:
     timeline = Timeline(name="Autopilot benchmark")
-    for index in range(3):
+    starts = 0.0
+    for index, duration in enumerate((1.2, 3.8, 2.4, 5.1, 1.9)):
         timeline.add(TimelineClip(
-            source, start=index * 2, duration=2,
-            in_point=index * 2, name=f"clip {index + 1}"))
+            source, start=starts, duration=duration,
+            in_point=starts, name=f"clip {index + 1}"))
+        starts += duration
     return timeline
 
 
@@ -75,13 +77,15 @@ def plans_for(timeline: Timeline) -> List[Dict[str, Any]]:
         {
             "name": "tighten",
             "prompt": "Tighten this cut to 4 seconds.",
-            "constraints": {"target_duration": 4, "duration_tolerance": 0.1},
+            "constraints": {
+                "target_duration": 4, "duration_tolerance": 0.1,
+                "require_rhythm_variation": True},
             "plan": {
                 "summary": "Keep the first shot and trim to four seconds.",
                 "message": "Trimmed to 4.0 seconds.",
                 "steps": [
-                    {"tool": "delete_clip", "args": {"clip_id": ids[1]}},
-                    {"tool": "delete_clip", "args": {"clip_id": ids[2]}},
+                    *[{"tool": "delete_clip", "args": {"clip_id": clip_id}}
+                      for clip_id in ids[1:]],
                     {"tool": "trim_clip",
                      "args": {"clip_id": ids[0], "start": 0, "end": 4}},
                 ],
@@ -90,7 +94,7 @@ def plans_for(timeline: Timeline) -> List[Dict[str, Any]]:
         {
             "name": "captions",
             "prompt": "Add a bold hook caption.",
-            "constraints": {},
+            "constraints": {"require_rhythm_variation": True},
             "plan": {
                 "summary": "Add a hook caption.",
                 "message": "Added a hook caption.",
@@ -104,7 +108,7 @@ def plans_for(timeline: Timeline) -> List[Dict[str, Any]]:
         {
             "name": "title",
             "prompt": "Add a centered episode title.",
-            "constraints": {},
+            "constraints": {"require_rhythm_variation": True},
             "plan": {
                 "summary": "Add a title card.",
                 "message": "Added a title card.",

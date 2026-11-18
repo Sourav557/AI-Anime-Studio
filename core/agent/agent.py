@@ -15,6 +15,7 @@ from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
 )
 from core.agent.proxy import render_proxy_and_frames
+from core.agent.safety import assess_overlays
 from core.agent.session import AgentSession
 from core.agent.tools import apply_patch, tool_catalog
 
@@ -35,6 +36,7 @@ class AgentResult:
     rhythm: Dict[str, Any] | None = None
     series_memory: Dict[str, Any] | None = None
     continuity: Dict[str, Any] | None = None
+    overlay_safety: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -158,6 +160,17 @@ class RecapAgent:
             key = (issue.get("code"), issue.get("message"))
             if key not in existing_codes:
                 issues.append(issue)
+        overlay_safety = assess_overlays(
+            working,
+            int(getattr(project, "settings", {}).get("width", 1080)),
+            int(getattr(project, "settings", {}).get("height", 1920)))
+        session.write("overlay_safety.json", overlay_safety)
+        existing_codes = {(issue.get("code"), issue.get("message"))
+                          for issue in issues}
+        for issue in overlay_safety.get("issues", []):
+            key = (issue.get("code"), issue.get("message"))
+            if key not in existing_codes:
+                issues.append(issue)
         critic_data = None
 
         def evaluate(current):
@@ -256,7 +269,8 @@ class RecapAgent:
             summary=plan.get("summary", ""), session_dir=session.root,
             raw=raw, critic=critic_data, coverage=coverage,
             blueprint=blueprint, rhythm=rhythm,
-            series_memory=memory.context(), continuity=continuity)
+            series_memory=memory.context(), continuity=continuity,
+            overlay_safety=overlay_safety)
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

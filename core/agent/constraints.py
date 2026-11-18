@@ -15,6 +15,8 @@ class ConstraintLedger:
     forbidden_terms: List[str] = field(default_factory=list)
     language: str = ""
     platform: str = ""
+    require_rhythm_variation: bool = False
+    min_cut_variation: float = 0.15
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any] | None) -> "ConstraintLedger":
@@ -30,6 +32,9 @@ class ConstraintLedger:
                              for term in data.get("forbidden_terms", [])],
             language=str(data.get("language", "")),
             platform=str(data.get("platform", "")),
+            require_rhythm_variation=bool(
+                data.get("require_rhythm_variation", False)),
+            min_cut_variation=float(data.get("min_cut_variation", 0.15)),
         )
 
     def as_dict(self) -> Dict[str, Any]:
@@ -41,6 +46,8 @@ class ConstraintLedger:
             "forbidden_terms": self.forbidden_terms,
             "language": self.language,
             "platform": self.platform,
+            "require_rhythm_variation": self.require_rhythm_variation,
+            "min_cut_variation": self.min_cut_variation,
         }
 
     def verify(self, timeline) -> List[Dict[str, str]]:
@@ -59,6 +66,17 @@ class ConstraintLedger:
                 })
         visual = [clip for clip in timeline.clips
                   if clip.role == "video" and clip.track == 0]
+        if self.require_rhythm_variation and len(visual) >= 3:
+            starts = sorted(clip.start for clip in visual)
+            intervals = [b - a for a, b in zip(starts, starts[1:])]
+            if max(intervals) - min(intervals) < self.min_cut_variation:
+                issues.append({
+                    "severity": "error",
+                    "code": "fixed_rhythm",
+                    "message": (
+                        "Cut intervals are too uniform; vary the rhythm "
+                        "instead of cutting every fixed interval."),
+                })
         if self.max_cuts is not None and len(visual) - 1 > self.max_cuts:
             issues.append({
                 "severity": "error",

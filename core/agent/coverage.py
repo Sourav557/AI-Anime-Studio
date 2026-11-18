@@ -9,6 +9,15 @@ SECTION_SHARE = {
     "hook": 0.08, "setup": 0.17, "rising": 0.30,
     "climax": 0.25, "resolution": 0.20,
 }
+INTRO_WORDS = (
+    "intro", "opening", "logo", "channel", "subscribe", "watermark",
+    "episode title", "title card", "branding",
+)
+
+
+def _kind_for(text: str, name: str = "") -> str:
+    haystack = f"{name} {text}".lower()
+    return "intro" if any(word in haystack for word in INTRO_WORDS) else "scene"
 
 
 @dataclass
@@ -58,14 +67,14 @@ def build_coverage(project, timeline) -> Dict[str, Any]:
                 beat_id=f"b{index + 1}", start=clip.start,
                 end=clip.end, text=text[:220],
                 characters=characters, clip_id=clip.id,
-                hook_score=hook))
+                hook_score=hook, kind=_kind_for(text, clip.name)))
     else:
         for index, clip in enumerate(clips):
+            name = clip.name or clip.source_path.rsplit("\\", 1)[-1]
             beats.append(Beat(
                 beat_id=f"b{index + 1}", start=clip.start,
-                end=clip.end,
-                text=clip.name or clip.source_path.rsplit("\\", 1)[-1],
-                clip_id=clip.id))
+                end=clip.end, text=name, clip_id=clip.id,
+                kind=_kind_for(name, clip.name)))
     return {
         "beats": [beat.as_dict() for beat in beats],
         "characters": sorted({name for beat in beats
@@ -84,6 +93,9 @@ HOOK_WORDS = (
 def rank_hook(beats: List[Dict[str, Any]]) -> tuple[Dict[str, Any], str]:
     if not beats:
         return {}, ""
+    candidates = [beat for beat in beats if beat.get("kind") != "intro"]
+    if not candidates:
+        candidates = list(beats)
     scored = []
     for beat in beats:
         text = str(beat.get("text", "")).lower()

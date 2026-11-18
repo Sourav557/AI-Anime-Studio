@@ -70,6 +70,7 @@ docs/PRODUCTION_TRUST_REPORT.md recovery, export, playback and diagnostics
 docs/UI_WORKFLOW_AUDIT.md       editor workflow capabilities and gaps
 docs/PRODUCT_GAP_AUDIT_2026.md  competitive UI and product gap audit
 docs/COMPARISON_2026_FINAL.md   final competitor comparison
+docs/UI_COMMERCIAL_AUDIT.md     commercial UI audit and redesign direction
 docs/RECAP_COPILOT.md           editing agent, tools and provider keys
 docs/PUBLIC_RELEASE_READINESS.md manifest, update and signing status
 docs/PRIVACY.md                 local data, providers and telemetry

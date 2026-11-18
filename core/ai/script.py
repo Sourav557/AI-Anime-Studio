@@ -91,6 +91,7 @@ DEFAULT_MODELS = {
     "openai": "gpt-4o",
     "omniroute": "auto/vision",
     "deepseek": "deepseek-chat",
+    "gemini": "gemini-3.8-flash",
     "ollama": "qwen2.5vl:7b",
     "mock": "mock",
 }
@@ -117,6 +118,11 @@ def get_provider(
         from core.ai.deepseek_provider import DeepSeekProvider
         return DeepSeekProvider(
             model=model or DEFAULT_MODELS["deepseek"],
+            base_url=base_url)
+    elif name == "gemini":
+        from core.ai.gemini_provider import GeminiProvider
+        return GeminiProvider(
+            model=model or DEFAULT_MODELS["gemini"],
             base_url=base_url)
     elif name == "ollama":
         return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])

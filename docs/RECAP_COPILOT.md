@@ -248,6 +248,37 @@ title    critic returned revise with specific issues:
 The title critique is genuine visual feedback from the model, not a fake pass.
 The run is intentionally recorded as FAILED because the errors are real.
 
+## Real Gemini test (2026-11-18)
+
+```text
+Provider: Gemini (Google AI Studio key)
+Model:    gemini-flash-lite-latest
+Source:   qa_webtoon_live_demo.mp4
+```
+
+All three edits executed and each was reviewed by the real vision critic:
+
+| Task | Time | Duration | Critic |
+|---|---:|---:|---|
+| Tighten to 4s | 8.83s | 4.0s | revise |
+| Add caption | 11.0s | 6.0s | revise |
+| Add title | 17.0s | 6.0s | revise |
+
+Critic findings:
+
+```text
+generic channel intro instead of a story hook
+rigid 2.0s clip splits / mechanical pacing
+watermark overlaps the visual frame
+static pans for a fast pacing target
+title text overlaps manga speech bubbles
+vertical split and blurred background confuse eye trace
+```
+
+The run is recorded as FAILED because the critic errors remain after the repair
+round. This is the first real run that exercised planning, visual critique and
+repair together.
+
 ## Real-provider findings (2026-11-17)
 
 Local OmniRoute was used with real routed models.

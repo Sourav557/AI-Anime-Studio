@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
+from core.editor.project_sync import ensure_timeline
 from core.crash_reporting import exception_report
 from core import telemetry
 from core.security import (
@@ -156,6 +157,7 @@ class WorkerThread(QThread):
 
                 prog(70.0)
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
+                ensure_timeline(self.project)
 
                 prog(90.0)
                 out_path = self.extra_arg or "out.mp4"
@@ -167,6 +169,7 @@ class WorkerThread(QThread):
 
             elif self.task_type == "ingest":
                 count = ingest_project_sources(self.project, prog)
+                ensure_timeline(self.project)
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(
@@ -177,6 +180,7 @@ class WorkerThread(QThread):
                     ingest_project_sources(self.project, prog)
                 prog(20.0)
                 transcribe_project_segments(self.project, prog)
+                ensure_timeline(self.project)
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit(f"Transcribed {len(self.project.segments)} segments")
@@ -280,6 +284,7 @@ class WorkerThread(QThread):
                 prog(30.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"), base_url=self.project.settings.get("api_base_url"))
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
+                ensure_timeline(self.project)
                 save_project(self.project, self.project_path)
                 prog(100.0)
                 self.finished.emit("Voice track generated and fitted")
@@ -1921,8 +1926,6 @@ class MainWindow(QMainWindow):
         activity_item.set_progress(100)
         self.statusbar.showMessage(msg)
         task = getattr(self.worker, "task_type", "") if self.worker else ""
-        if task in ("ingest", "transcribe", "voice", "long", "comic"):
-            self.project.settings["timeline_outdated"] = True
         if stage_idx in self.stage_rail.items:
             if stage_idx == 1 and task in (
                     "analyze", "outline", "bible", "facts", "critic", "script", "rewrite") \

@@ -53,6 +53,21 @@ def test_outdated_timeline_is_not_rendered():
     assert sequence_map == {}
 
 
+def test_pipeline_sync_writes_canonical_timeline():
+    from core.editor.project_sync import ensure_timeline
+    from core.project import Segment, Visual
+    project = Project(name="Pipeline")
+    project.segments = [Segment(
+        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+                            start=0.0, end=3.0))]
+    project.settings["timeline_outdated"] = True
+    timeline = ensure_timeline(project)
+    assert timeline is not None
+    assert len(timeline.clips) == 1
+    assert project.settings["timeline_outdated"] is False
+    assert "seq1" in project.settings["sequences"]
+
+
 def test_project_render_uses_editor_timeline(monkeypatch):
     import core.editor.render as editor_render
     import main

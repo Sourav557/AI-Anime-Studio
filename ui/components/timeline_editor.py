@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
     QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
+    QDockWidget,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea,
@@ -1240,26 +1241,23 @@ class AgentDialog(QDialog):
         memory_row.addWidget(memory)
         layout.addLayout(memory_row)
 
-        style_row = QHBoxLayout()
-        style_row.addWidget(QLabel("Target s"))
+        style_row = QFormLayout()
+        style_row.setHorizontalSpacing(8)
+        style_row.setVerticalSpacing(6)
         self.duration = QDoubleSpinBox()
         self.duration.setRange(0.0, 7200.0)
         self.duration.setDecimals(1)
         self.duration.setValue(float(view.timeline.duration))
-        style_row.addWidget(self.duration)
-        style_row.addWidget(QLabel("Pacing"))
+        style_row.addRow("Target seconds", self.duration)
         self.pacing = QComboBox()
         self.pacing.addItems(["fast", "balanced", "slow"])
-        style_row.addWidget(self.pacing)
-        style_row.addWidget(QLabel("Language"))
+        style_row.addRow("Pacing", self.pacing)
         self.language = QLineEdit(
             str(view.project.settings.get("language", "")))
-        self.language.setMaximumWidth(90)
-        style_row.addWidget(self.language)
-        style_row.addWidget(QLabel("No-spoiler terms"))
+        style_row.addRow("Language", self.language)
         self.spoilers = QLineEdit()
         self.spoilers.setPlaceholderText("comma separated")
-        style_row.addWidget(self.spoilers, 1)
+        style_row.addRow("No-spoiler terms", self.spoilers)
         layout.addLayout(style_row)
 
         self.transcript = QPlainTextEdit()
@@ -1274,20 +1272,22 @@ class AgentDialog(QDialog):
         self.mode = QComboBox()
         self.mode.addItem("Copilot - review before apply", False)
         self.mode.addItem("Autopilot - apply and verify", True)
-        mode_row.addWidget(self.mode)
-        self.vision = QCheckBox("Visual critic (proxy render)")
+        mode_row.addWidget(self.mode, 1)
+        layout.addLayout(mode_row)
+        action_row = QHBoxLayout()
+        self.vision = QCheckBox("Visual critic")
         self.vision.setToolTip(
             "Render a 360p proxy and ask a vision model to review frames. "
             "Adds render time.")
         self.vision.setChecked(False)
-        mode_row.addWidget(self.vision)
-        mode_row.addStretch()
-        self.btn_apply = QPushButton("Apply changes")
+        action_row.addWidget(self.vision)
+        action_row.addStretch()
+        self.btn_apply = QPushButton("Apply")
         self.btn_apply.setObjectName("agentPrimary")
         self.btn_apply.setEnabled(False)
         self.btn_apply.clicked.connect(self.apply_result)
-        mode_row.addWidget(self.btn_apply)
-        layout.addLayout(mode_row)
+        action_row.addWidget(self.btn_apply)
+        layout.addLayout(action_row)
 
         input_row = QHBoxLayout()
         self.input = QPlainTextEdit()
@@ -4469,6 +4469,7 @@ class TimelineEditorView(QWidget):
         self.loop_enabled = False
         self._extractor = None
         self._render_worker = None
+        self._agent_dock = None
         self._export_queue = []
         self._track_worker = None
         self._sync_worker = None
@@ -4948,6 +4949,7 @@ class TimelineEditorView(QWidget):
         self.btn_audition.clicked.connect(self.toggle_audition)
         transport.addWidget(self.btn_audition)
         fullscreen = QPushButton("Full")
+        self.btn_fullscreen = fullscreen
         fullscreen.setToolTip("Fullscreen program monitor (Esc to close)")
         fullscreen.clicked.connect(self.toggle_fullscreen_preview)
         transport.addWidget(fullscreen)
@@ -5482,6 +5484,8 @@ class TimelineEditorView(QWidget):
             button.setToolTip(tip)
             button.clicked.connect(slot)
             tl_header.addWidget(button)
+            if text == "Title":
+                self.btn_title = button
             if text in ("Add Audio", "Add Caption", "Ripple Delete"):
                 button.hide()
         self.btn_more = QToolButton()
@@ -7454,7 +7458,43 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Recap Copilot", "Add media and clips first.")
             return
-        AgentDialog(self, self).exec()
+        if self._agent_dock is None:
+            dialog = AgentDialog(self, self)
+            dialog.setWindowFlags(Qt.Widget)
+            dock = QDockWidget("Recap Copilot", self.window())
+            dock.setObjectName("agentDock")
+            dock.setAllowedAreas(
+                Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+            dock.setWidget(dialog)
+            dock.setMinimumWidth(360)
+            dock.setMaximumWidth(420)
+            dock.resize(390, 780)
+            self.window().addDockWidget(Qt.RightDockWidgetArea, dock)
+            self._inspector_was_visible = self.inspector_panel.isVisible()
+            self.inspector_panel.hide()
+            dock.visibilityChanged.connect(
+                self._on_agent_dock_visibility)
+            self._agent_dock = dock
+        self._agent_dock.show()
+        self._agent_dock.raise_()
+
+    def _on_agent_dock_visibility(self, visible):
+        if hasattr(self, "inspector_panel"):
+            self.inspector_panel.setVisible(
+                not visible and getattr(self, "_inspector_was_visible", True))
+        self._apply_responsive_layout()
+
+    def _apply_responsive_layout(self):
+        compact = self.width() < 1250
+        for name in ("btn_title", "btn_snap", "btn_fit",
+                     "btn_audition", "btn_fullscreen"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setVisible(not compact)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._apply_responsive_layout()
 
     def open_help(self):
         AssembleHelpDialog(self).exec()
@@ -8651,17 +8691,18 @@ class TimelineEditorView(QWidget):
         """Write the canonical timeline into the project without losing tracks."""
         if self.project is None:
             return
+        from core.editor.session import EditSession
         self._store_active_sequence()
-        self.project.settings["sequences"] = self.sequence_store
-        self.project.settings["active_sequence"] = self.active_sequence_id
-        self.project.settings["timeline_outdated"] = False
         applied = self.timeline
         if any(clip.media_type == "sequence" for clip in self.timeline.clips):
             from core.editor.render import flatten_sequences
             applied = flatten_sequences(self.timeline, self.sequence_map())
-        self.project.segments = applied.to_segments()
-        self.project.settings["timeline_markers"] = copy.deepcopy(
-            self.timeline.markers)
+        session = EditSession(
+            self.project, self.timeline, self.project_path,
+            sequences=self.sequence_store,
+            active_sequence=self.active_sequence_id)
+        session.sync_to_project(applied.to_segments())
+        self.sequence_store = session.sequences
         self._segments_fingerprint = self._fingerprint(self.project.segments)
 
     def apply_edits(self):

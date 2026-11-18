@@ -15,6 +15,7 @@ Implemented in the 1.1.1 build:
 Single global Studio header
 Removed duplicate editor header
 Global Agent and Export actions
+Agent is now a reusable right-side dock, not a modal
 Fixed clipped V-/V+ track controls
 Moved secondary timeline actions into Tools
 Raised persistent editor text to 12–13px

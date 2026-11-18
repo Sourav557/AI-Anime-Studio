@@ -53,6 +53,19 @@ def test_outdated_timeline_is_not_rendered():
     assert sequence_map == {}
 
 
+def test_edit_session_syncs_sequence_and_segments():
+    from core.editor.session import EditSession
+    project = Project(name="Session")
+    timeline = Timeline(name="Sequence 01")
+    timeline.add(TimelineClip("samples/test.mp4", 0, 3))
+    session = EditSession(project, timeline, active_sequence="seq1")
+    session.sync_to_project()
+    assert project.settings["active_sequence"] == "seq1"
+    assert project.settings["timeline_outdated"] is False
+    assert len(project.settings["sequences"]["seq1"]["timeline"]["clips"]) == 1
+    assert len(project.segments) == 1
+
+
 def test_pipeline_sync_writes_canonical_timeline():
     from core.editor.project_sync import ensure_timeline
     from core.project import Segment, Visual

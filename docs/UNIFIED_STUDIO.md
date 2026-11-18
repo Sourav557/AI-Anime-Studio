@@ -142,15 +142,48 @@ Add Overlay Track
 
 This removes the 1600px toolbar clipping.
 
+## Shared EditSession
+
+`core/editor/session.py` now owns the project/timeline write:
+
+```text
+EditSession(project, timeline, path).sync_to_project()
+  writes sequences
+  writes active sequence
+  writes markers
+  writes compatibility segments
+  clears timeline_outdated
+```
+
+`TimelineEditorView.sync_to_project()` uses this class. Pipeline stages use
+`ensure_timeline()` to write the same canonical sequence.
+
+## Agent dock
+
+The Recap Copilot is no longer a modal dialog. `open_agent()` creates one
+`QDockWidget` in the Studio window and reuses it:
+
+```text
+Right dock
+  chat
+  plan
+  preview
+  Apply / Undo
+  series memory
+```
+
+Closing the dock keeps the conversation; reopening shows the same panel.
+
 ## Remaining unification work
 
-This pass unifies data persistence and the render path. It does not yet:
+This pass unifies persistence, the render path, the Studio header, the agent
+dock and the pipeline-to-timeline write. It does not yet:
 
 ```text
 replace Project.segments with Timeline as the pipeline's only working model
 move pipeline orchestration out of main.py
-merge the pipeline header and editor header into one shell
-dock the agent panel across both modes
+make every pipeline page a pure timeline editor view
 ```
 
-Those are the next structural steps. The render and save paths are now one.
+`Project.segments` remains the compatibility view for ingest, script, voice and
+legacy CLI code. The render and save paths are canonical.

@@ -4539,28 +4539,28 @@ class TimelineEditorView(QWidget):
 
         self.setObjectName("assembleRoot")
         self.setStyleSheet(
-            "QWidget#assembleRoot { background:#08080d; }"
-            "QFrame#assemblePanel { background:#0d0d14;"
-            " border:1px solid #242433; border-radius:10px; }"
-            "QFrame#assemblePanel QLabel { color:#c9c9d8; }"
-            "QLabel#assembleTitle { font-size:15px; font-weight:700;"
-            " letter-spacing:1px; color:#f2f2f8; }"
-            "QLabel#panelTitle { font-size:11px; font-weight:700;"
-            " letter-spacing:1.2px; color:#a3a3bd; }"
-            "QLabel#assembleHint { color:#9a9ab2; font-size:12px; }"
-            "QLabel#formatBadge { color:#b9a4ff; background:#1b1730;"
-            " border:1px solid #3d2f68; border-radius:9px;"
+            "QWidget#assembleRoot { background:#0B0D12; }"
+            "QFrame#assemblePanel { background:#12151D;"
+            " border:1px solid #2A3040; border-radius:10px; }"
+            "QFrame#assemblePanel QLabel { color:#E7EAF0; }"
+            "QLabel#assembleTitle { font-size:16px; font-weight:700;"
+            " letter-spacing:1px; color:#F2F5FA; }"
+            "QLabel#panelTitle { font-size:12px; font-weight:700;"
+            " letter-spacing:1px; color:#9AA4B2; }"
+            "QLabel#assembleHint { color:#9AA4B2; font-size:13px; }"
+            "QLabel#formatBadge { color:#C7B9FF; background:#1B1730;"
+            " border:1px solid #3D2F68; border-radius:9px;"
             " padding:2px 8px; font-size:11px; font-weight:600; }"
-            "QLabel#projectBadge { color:#e8e8f2; background:#1b1b28;"
-            " border:1px solid #303044; border-radius:9px;"
-            " padding:2px 8px; font-size:11px; font-weight:600; }"
-            "QLabel#saveBadge { color:#4ade80; font-size:11px;"
+            "QLabel#projectBadge { color:#F2F5FA; background:#181C26;"
+            " border:1px solid #2A3040; border-radius:9px;"
+            " padding:3px 10px; font-size:12px; font-weight:600; }"
+            "QLabel#saveBadge { color:#34D399; font-size:12px;"
             " font-weight:600; padding:2px 4px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:6px 11px; }"
-            "QPushButton:hover { background:#27273a; border-color:#4b4b68; }"
-            "QPushButton:pressed { background:#15151f; }"
+            "QPushButton { background:#181C26; color:#E7EAF0;"
+            " border:1px solid #2A3040; border-radius:6px;"
+            " padding:6px 11px; font-size:12px; min-height:20px; }"
+            "QPushButton:hover { background:#202635; border-color:#3A4358; }"
+            "QPushButton:pressed { background:#151922; }"
             "QPushButton:focus, QToolButton:focus, QComboBox:focus,"
             " QLineEdit:focus, QSlider:focus { border:2px solid #a78bfa;"
             " outline:none; }"
@@ -4584,9 +4584,9 @@ class TimelineEditorView(QWidget):
             "QListWidget#mediaBin::item { border-radius:4px; padding:3px; }"
             "QListWidget#mediaBin::item:selected { background:#2b2448;"
             " color:#ffffff; }"
-            "QPushButton#assemblePrimary { background:#7c5cff; color:#fff;"
+            "QPushButton#assemblePrimary { background:#7C5CFF; color:#fff;"
             " border:none; border-radius:6px; padding:7px 14px;"
-            " font-weight:600; }"
+            " font-size:13px; font-weight:700; }"
             "QPushButton#assemblePrimary:hover { background:#8d73ff; }"
             "QTabBar#workspaceTabs::tab { color:#8d8da6; background:transparent;"
             " padding:7px 13px; margin-right:2px; border-radius:6px; }"
@@ -5550,13 +5550,13 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        track_down = QPushButton("V-")
-        track_down.setFixedWidth(30)
+        track_down = QPushButton("V−")
+        track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
         track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))
         tl_header.addWidget(track_down)
         track_up = QPushButton("V+")
-        track_up.setFixedWidth(30)
+        track_up.setFixedWidth(38)
         track_up.setToolTip("Taller track rows")
         track_up.clicked.connect(lambda: self.adjust_track_zoom(8))
         tl_header.addWidget(track_up)
@@ -8628,24 +8628,26 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def sync_to_project(self):
+        """Write the canonical timeline into the project without losing tracks."""
+        if self.project is None:
+            return
+        self._store_active_sequence()
+        self.project.settings["sequences"] = self.sequence_store
+        self.project.settings["active_sequence"] = self.active_sequence_id
+        self.project.settings["timeline_outdated"] = False
+        applied = self.timeline
+        if any(clip.media_type == "sequence" for clip in self.timeline.clips):
+            from core.editor.render import flatten_sequences
+            applied = flatten_sequences(self.timeline, self.sequence_map())
+        self.project.segments = applied.to_segments()
+        self.project.settings["timeline_markers"] = copy.deepcopy(
+            self.timeline.markers)
+        self._segments_fingerprint = self._fingerprint(self.project.segments)
+
     def apply_edits(self):
         if self.project is not None:
-            if any(clip.role != "audio" and clip.track > 0
-                   for clip in self.timeline.clips):
-                QMessageBox.information(
-                    self, "Timeline",
-                    "Overlay clips export from the editor, but Apply writes only "
-                    "the base Video track into comic_project.json.")
-            applied = self.timeline
-            if any(clip.media_type == "sequence"
-                   for clip in self.timeline.clips):
-                from core.editor.render import flatten_sequences
-                applied = flatten_sequences(
-                    self.timeline, self.sequence_map())
-            self.project.segments = applied.to_segments()
-            self.project.settings["timeline_markers"] = copy.deepcopy(
-                self.timeline.markers)
-            self._segments_fingerprint = self._fingerprint(self.project.segments)
+            self.sync_to_project()
             if self.project_path:
                 clear_autosave(self.project_path)
             self._dirty = False

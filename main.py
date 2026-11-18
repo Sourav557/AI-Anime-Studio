@@ -77,7 +77,40 @@ APP_ROOT = Path(__file__).resolve().parent
 APP_ICON_PATH = APP_ROOT / "ui" / "assets" / "app_icon.ico"
 
 
+def _editor_timeline(project: Project):
+    """Return the canonical editor timeline, or None for legacy projects."""
+    from core.editor.model import Timeline
+    if project.settings.get("timeline_outdated"):
+        return None, {}
+    store = project.settings.get("sequences")
+    if not isinstance(store, dict) or not store:
+        return None, {}
+    active = str(project.settings.get("active_sequence", ""))
+    if active not in store:
+        active = next(iter(store))
+    data = store.get(active, {}).get("timeline")
+    if not isinstance(data, dict) or not data.get("clips"):
+        return None, {}
+    timeline = Timeline.from_dict(data)
+    sequence_map = {
+        key: value.get("timeline", {}) for key, value in store.items()
+        if isinstance(value, dict)}
+    return timeline, sequence_map
+
+
 def _render_project_video(project: Project, output_path: str) -> None:
+    """Render through the editor timeline when one exists.
+
+    The editor timeline is the canonical edit state. Legacy projects without a
+    timeline fall back to the original pipeline renderer.
+    """
+    timeline, sequence_map = _editor_timeline(project)
+    if timeline is not None:
+        from core.editor.render import render_timeline
+        render_timeline(
+            timeline, output_path, dict(project.settings),
+            sequence_map=sequence_map)
+        return
     if project.source_type == "comic" or all(
             seg.visual.type == "image" for seg in project.segments):
         render_comic_video(project, output_path)
@@ -1668,6 +1701,8 @@ class MainWindow(QMainWindow):
             self.open_project_path(path)
 
     def save_project_file(self):
+        if hasattr(self, "page_timeline") and self.page_timeline is not None:
+            self.page_timeline.sync_to_project()
         save_project(self.project, self.project_path)
         from ui.components.home_view import add_recent
         add_recent(self.project_path)
@@ -1689,6 +1724,9 @@ class MainWindow(QMainWindow):
                 self.project.source_type = "comic"
             if merged != old_sources and self.project.segments:
                 self.project.segments = []
+                self.project.settings.pop("sequences", None)
+                self.project.settings.pop("active_sequence", None)
+                self.project.settings["timeline_outdated"] = True
                 self.project.settings["script_approved"] = False
                 if hasattr(self, "script_view"):
                     self.script_view.refresh()
@@ -1879,6 +1917,8 @@ class MainWindow(QMainWindow):
         activity_item.set_progress(100)
         self.statusbar.showMessage(msg)
         task = getattr(self.worker, "task_type", "") if self.worker else ""
+        if task in ("ingest", "transcribe", "voice", "long", "comic"):
+            self.project.settings["timeline_outdated"] = True
         if stage_idx in self.stage_rail.items:
             if stage_idx == 1 and task in (
                     "analyze", "outline", "bible", "facts", "critic", "script", "rewrite") \

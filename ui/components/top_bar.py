@@ -162,9 +162,9 @@ class TopBar(QWidget):
                 border-bottom: 1px solid {t["border"]};
             }}
             QLabel#brandName {{ color: {t["text"]}; font-size: 14px; font-weight: 700; }}
-            QLabel#brandSub {{ color: {t["muted"]}; font-size: 8px; font-weight: 700; letter-spacing: 1.4px; }}
-            QLabel#tinyLabel {{ color: {t["muted"]}; font-size: 8px; font-weight: 700; letter-spacing: 1.2px; }}
-            QLabel#saveStatus {{ color: {t["success"]}; font-size: 11px; padding-left: 4px; }}
+            QLabel#brandSub {{ color: {t["muted"]}; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }}
+            QLabel#tinyLabel {{ color: {t["muted"]}; font-size: 9px; font-weight: 700; letter-spacing: 1px; }}
+            QLabel#saveStatus {{ color: {t["success"]}; font-size: 12px; padding-left: 4px; }}
             QFrame#barDivider {{ color: {t["border"]}; max-width: 1px; margin: 10px 2px; }}
             QLineEdit {{
                 background: transparent; border: 1px solid transparent; border-radius: 5px;
@@ -174,7 +174,7 @@ class TopBar(QWidget):
             QLineEdit:focus {{ background: {t["card"]}; border-color: {t["accent"]}; }}
             QComboBox {{
                 background: {t["card"]}; color: {t["text"]}; border: 1px solid {t["border"]};
-                border-radius: 6px; padding: 5px 8px; font-size: 11px;
+                border-radius: 6px; padding: 5px 8px; font-size: 12px;
             }}
             QPushButton#searchBtn {{
                 color: {t["muted"]}; background: {t["card"]}; border: 1px solid {t["border"]};

@@ -111,8 +111,8 @@ class StageRailItem(QWidget):
             self.lbl.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {t['muted']}; background: transparent;")
 
         if self.sub:
-            self.sub.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
-        self.state_lbl.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")
+            self.sub.setStyleSheet(f"font-size: 11px; color: {t['muted']}; background: transparent;")
+        self.state_lbl.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
 
         if self.pbar:
             self.pbar.setStyleSheet(f"""
@@ -241,7 +241,7 @@ class StageRail(QWidget):
         self.card_title.setStyleSheet(
             f"font-size: 8px; font-weight: 700; color: {t['muted']}; letter-spacing: 1.2px; background: transparent;")
         self.project_meta.setStyleSheet(f"font-size: 11px; color: {t['text']}; background: transparent;")
-        self.project_stats.setStyleSheet(f"font-size: 10px; color: {t['muted']}; background: transparent;")
+        self.project_stats.setStyleSheet(f"font-size: 11px; color: {t['muted']}; background: transparent;")
 
         for item in self.items.values():
             item.update_theme(theme)

@@ -20,6 +20,8 @@ class TopBar(QWidget):
     themeToggled = Signal()
     pipelineToggled = Signal()
     activityToggled = Signal()
+    agentRequested = Signal()
+    exportRequested = Signal()
 
     def __init__(self, project_name: str, theme="dark", parent=None):
         super().__init__(parent)
@@ -62,8 +64,11 @@ class TopBar(QWidget):
         project = QVBoxLayout()
         project.setSpacing(1)
         project.addWidget(self._tiny("PROJECT"))
-        self.name_edit = QLineEdit("" if project_name in ("", "unnamed") else project_name)
+        self.name_edit = QLineEdit(
+            "Untitled project" if project_name in ("", "unnamed")
+            else project_name)
         self.name_edit.setFixedWidth(250)
+        self.name_edit.setFixedHeight(22)
         self.name_edit.setAlignment(Qt.AlignLeft)
         self.name_edit.setPlaceholderText("Untitled project")
         self.name_edit.editingFinished.connect(
@@ -120,6 +125,22 @@ class TopBar(QWidget):
         self.mode_combo.currentTextChanged.connect(self.modeChanged)
         layout.addWidget(self.mode_combo)
 
+        self.btn_agent_top = QPushButton("Agent")
+        self.btn_agent_top.setObjectName("topAgentBtn")
+        self.btn_agent_top.setCursor(Qt.PointingHandCursor)
+        self.btn_agent_top.setToolTip("Recap Copilot")
+        self.btn_agent_top.clicked.connect(self.agentRequested)
+        self.btn_agent_top.hide()
+        layout.addWidget(self.btn_agent_top)
+
+        self.btn_export_top = QPushButton("Export")
+        self.btn_export_top.setObjectName("topExportBtn")
+        self.btn_export_top.setCursor(Qt.PointingHandCursor)
+        self.btn_export_top.setToolTip("Export the current timeline")
+        self.btn_export_top.clicked.connect(self.exportRequested)
+        self.btn_export_top.hide()
+        layout.addWidget(self.btn_export_top)
+
         self.update_theme(theme)
 
     @staticmethod
@@ -129,7 +150,7 @@ class TopBar(QWidget):
         return label
 
     def set_project_name(self, name: str):
-        display = "" if name in ("", "unnamed") else name
+        display = "Untitled project" if name in ("", "unnamed") else name
         if self.name_edit.text() != display:
             self.name_edit.setText(display)
 
@@ -186,4 +207,20 @@ class TopBar(QWidget):
             }}
             QPushButton#iconBtn:hover {{ background: {t["card_hover"]}; border-color: {t["border"]}; }}
             QPushButton#iconBtn:checked {{ background: {t["card"]}; border-color: {t["border"]}; }}
+            QPushButton#topAgentBtn {{
+                background: {t["card"]}; color: {t["text"]};
+                border: 1px solid {t["border"]}; border-radius: 6px;
+                padding: 6px 12px; font-size: 12px; font-weight: 600;
+            }}
+            QPushButton#topAgentBtn:hover {{ border-color: {t["accent"]}; }}
+            QPushButton#topExportBtn {{
+                background: {t["accent"]}; color: #ffffff; border: none;
+                border-radius: 6px; padding: 7px 14px;
+                font-size: 12px; font-weight: 700;
+            }}
+            QPushButton#topExportBtn:hover {{ background: #9279FF; }}
         """)
+
+    def set_editor_actions_visible(self, visible: bool):
+        self.btn_agent_top.setVisible(visible)
+        self.btn_export_top.setVisible(visible)

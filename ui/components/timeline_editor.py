@@ -4449,8 +4449,10 @@ class TimelineEditorView(QWidget):
     timelineApplied = Signal()
     exportRequested = Signal()
 
-    def __init__(self, project=None, project_path=None, theme="dark", parent=None):
+    def __init__(self, project=None, project_path=None, theme="dark",
+                 parent=None, embedded=False):
         super().__init__(parent)
+        self.embedded = embedded
         if project is None:
             from core.project import Project
             project = Project(name="Untitled")
@@ -4681,7 +4683,11 @@ class TimelineEditorView(QWidget):
         self.btn_cancel_export.clicked.connect(self.cancel_export)
         self.btn_cancel_export.hide()
         header.addWidget(self.btn_cancel_export)
-        layout.addLayout(header)
+        self.header_widget = QWidget()
+        self.header_widget.setLayout(header)
+        layout.addWidget(self.header_widget)
+        if self.embedded:
+            self.header_widget.hide()
 
         # ---------- upper work area ----------
         upper = QSplitter(Qt.Horizontal)
@@ -5448,12 +5454,14 @@ class TimelineEditorView(QWidget):
         nest_sequence = QPushButton("Nest")
         nest_sequence.setToolTip("Insert another sequence as a nested clip")
         nest_sequence.clicked.connect(self.insert_nested_sequence)
+        nest_sequence.hide()
         tl_header.addWidget(nest_sequence)
         sequence_settings = QPushButton("Settings")
         sequence_settings.setToolTip("Sequence name and shared output settings")
         sequence_settings.clicked.connect(self.open_sequence_settings)
+        sequence_settings.hide()
         tl_header.addWidget(sequence_settings)
-        tl_header.addWidget(QLabel("Target track"))
+        tl_header.addWidget(QLabel("Track"))
         self.track_combo = QComboBox()
         self.track_combo.addItem("Video", 0)
         self.track_combo.addItem("Overlay", 1)
@@ -5474,10 +5482,20 @@ class TimelineEditorView(QWidget):
             button.setToolTip(tip)
             button.clicked.connect(slot)
             tl_header.addWidget(button)
+            if text in ("Add Audio", "Add Caption", "Ripple Delete"):
+                button.hide()
         self.btn_more = QToolButton()
         self.btn_more.setText("Tools")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.btn_more)
+        more_menu.addAction("Add Audio...", self.add_audio)
+        more_menu.addAction("Add Caption...", self.add_caption)
+        more_menu.addAction("Ripple Delete", self.ripple_delete)
+        more_menu.addSeparator()
+        more_menu.addAction("Nest Sequence...", self.insert_nested_sequence)
+        more_menu.addAction("Sequence Settings...", self.open_sequence_settings)
+        more_menu.addAction("Add Overlay Track", self.add_overlay_track)
+        more_menu.addSeparator()
         proxy_menu = more_menu.addMenu("Proxy quality")
         current_proxy = int(
             self.project.settings.get("proxy_width", 540) or 540)
@@ -5563,6 +5581,7 @@ class TimelineEditorView(QWidget):
         add_track = QPushButton("Add Track")
         add_track.setToolTip("Add another overlay track")
         add_track.clicked.connect(self.add_overlay_track)
+        add_track.hide()
         tl_header.addWidget(add_track)
         tl.addLayout(tl_header)
 

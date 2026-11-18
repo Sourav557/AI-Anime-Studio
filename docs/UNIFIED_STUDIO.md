@@ -109,6 +109,39 @@ tests/test_editor_project_bridge.py
   legacy project falls back
 ```
 
+## Single Studio header
+
+`TimelineEditorView` now accepts `embedded=True`. In the Studio the duplicate
+editor header is hidden, and the global header carries:
+
+```text
+brand
+project name
+save state
+Agent
+Export
+```
+
+The timeline toolbar now keeps only the primary actions:
+
+```text
+sequence tabs · Track · Add Clip · Title · Split · Delete
+Tools · Snap · Fit · Zoom · V- · V+ · Add Track (in Tools)
+```
+
+Low-frequency actions moved into **Tools**:
+
+```text
+Add Audio
+Add Caption
+Ripple Delete
+Nest Sequence
+Sequence Settings
+Add Overlay Track
+```
+
+This removes the 1600px toolbar clipping.
+
 ## Remaining unification work
 
 This pass unifies data persistence and the render path. It does not yet:

@@ -1143,8 +1143,10 @@ class MainWindow(QMainWindow):
         timeline_layout.setSpacing(0)
         self.page_timeline = TimelineEditorView(
             project=self.project, project_path=self.project_path,
-            theme=self.current_theme)
+            theme=self.current_theme, embedded=True)
         self.page_timeline.timelineApplied.connect(self.save_project_file)
+        self.top_bar.agentRequested.connect(self.page_timeline.open_agent)
+        self.top_bar.exportRequested.connect(self.page_timeline.export_video)
         timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
 
@@ -1231,6 +1233,8 @@ class MainWindow(QMainWindow):
                  4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Assemble"}
         self.stack.setCurrentIndex(index)
         self.stage_rail.set_current(index)
+        if hasattr(self, "top_bar"):
+            self.top_bar.set_editor_actions_visible(index == 8)
         if hasattr(self, "statusbar"):
             self.statusbar.clearMessage()
         if index != 0 and getattr(self, "_asset_focus_active", False):

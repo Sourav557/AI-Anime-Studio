@@ -7,12 +7,16 @@ Build reviewed: installed Assemble Core 1.1.0
 
 ## P0 pass applied
 
-![Unified editor 1.1.1](screenshots/unified_editor_1.1.1.png)
+![Unified Studio 1.1.1](screenshots/unified_studio_1.1.1.png)
 
 Implemented in the 1.1.1 build:
 
 ```text
+Single global Studio header
+Removed duplicate editor header
+Global Agent and Export actions
 Fixed clipped V-/V+ track controls
+Moved secondary timeline actions into Tools
 Raised persistent editor text to 12–13px
 Replaced pure black with graphite surfaces
 Added explicit panel borders and elevation

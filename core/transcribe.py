@@ -1,9 +1,11 @@
 """Transcription module using faster-whisper and ffmpeg audio extraction."""
+import inspect
 import logging
 import os
 import subprocess
 from typing import Any, Callable, Dict, List, Optional
 
+import av
 from faster_whisper import WhisperModel
 
 from core.ffmpeg_utils import probe, FFmpegError
@@ -11,6 +13,23 @@ from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.project import Dialogue
 
 logger = logging.getLogger(__name__)
+
+
+def _ensure_av_compatibility() -> None:
+    """faster-whisper passes metadata_errors, removed by av 19."""
+    try:
+        parameters = inspect.signature(av.open).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    if "metadata_errors" in parameters:
+        return
+    original = av.open
+
+    def compatible_open(*args, **kwargs):
+        kwargs.pop("metadata_errors", None)
+        return original(*args, **kwargs)
+
+    av.open = compatible_open
 
 def extract_audio(video_path: str, wav_path: str) -> None:
     """Extract 16kHz mono WAV audio from video using ffmpeg."""
@@ -55,7 +74,7 @@ def transcribe_video(
             on_progress(30.0)
 
         logger.info(f"Loading faster-whisper model '{model_size}' on {device} ({compute_type})")
-        # Ensure safe parameters for newer huggingface_hub / tokenizers compatibility if needed
+        _ensure_av_compatibility()
         model = WhisperModel(model_size, device=device, compute_type=compute_type)
 
         if on_progress:

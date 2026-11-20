@@ -164,6 +164,41 @@ class TimelineClip:
         )
 
 
+def caption_groups(dialogues, visual_start: float, duration: float,
+                   max_words: int = 7, max_chars: int = 42,
+                   max_span: float = 2.8):
+    """Group word timestamps into readable caption phrases."""
+    items = []
+    for dialogue in dialogues:
+        text = (getattr(dialogue, "text", "") or "").strip()
+        if not text:
+            continue
+        start = max(0.0, float(dialogue.start or 0.0) - visual_start)
+        end = max(start + 0.1, float(dialogue.end or start + 0.1) - visual_start)
+        items.append((text, start, min(duration, end)))
+    items.sort(key=lambda item: item[1])
+    groups = []
+    current = []
+    for item in items:
+        candidate = current + [item]
+        words = sum(len(part[0].split()) for part in candidate)
+        text_len = sum(len(part[0]) + 1 for part in candidate)
+        span = candidate[-1][2] - candidate[0][1]
+        if current and (words > max_words or text_len > max_chars
+                        or span > max_span):
+            groups.append(current)
+            current = [item]
+        else:
+            current = candidate
+    if current:
+        groups.append(current)
+    return [
+        (group[0][1], group[-1][2],
+         " ".join(part[0] for part in group))
+        for group in groups
+    ]
+
+
 @dataclass
 class Timeline:
     clips: List[TimelineClip] = field(default_factory=list)
@@ -343,15 +378,11 @@ class Timeline:
                     duration=audio_duration, track=2, media_type="audio",
                     name=f"Narration {segment.id}", linked_audio=segment.audio.file,
                     role="audio"))
-            for dialogue in getattr(segment, "dialogue", []):
-                text = (getattr(dialogue, "text", "") or "").strip()
-                if not text:
-                    continue
-                d_start_time = max(0.0, float(dialogue.start or 0.0))
-                d_end_time = max(d_start_time + 0.1,
-                                 float(dialogue.end or d_start_time + 0.1))
+            for d_start_time, d_end_time, text in caption_groups(
+                    getattr(segment, "dialogue", []),
+                    float(visual.start or 0.0), duration):
                 d_start = cursor + d_start_time
-                d_end = cursor + d_end_time
+                d_end = cursor + max(d_start_time + 0.1, d_end_time)
                 timeline.add(TimelineClip(
                     "", start=d_start, duration=d_end - d_start, track=3,
                     media_type="caption", role="caption", text=text,

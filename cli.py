@@ -11,12 +11,42 @@ from core.ingest_comic import ingest_comic_folder
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
+from core.editor.model import Timeline
+from core.editor.project_sync import ensure_timeline
+from core.editor.render import render_timeline
 from core.render.long_video import render_long_video, render_comic_video
 from core.render.shorts import render_shorts
 from core.thumbnails.compose import compose_thumbnails
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+
+LLM_CHOICES = [
+    "anthropic", "openai", "deepseek", "gemini", "omniroute", "ollama", "mock",
+]
+
+
+def _canonical_render(project, output):
+    """Render the canonical editor timeline, building it if needed."""
+    store = project.settings.get("sequences")
+    if not isinstance(store, dict) or not store:
+        ensure_timeline(project)
+        store = project.settings.get("sequences", {})
+    active = str(project.settings.get("active_sequence", "")) or "seq1"
+    if active not in store and store:
+        active = next(iter(store))
+    data = store.get(active, {}).get("timeline", {})
+    timeline = Timeline.from_dict(data) if data.get("clips") else None
+    if timeline is None:
+        ensure_timeline(project)
+        store = project.settings.get("sequences", {})
+        active = project.settings.get("active_sequence", "seq1")
+        timeline = Timeline.from_dict(store[active]["timeline"])
+    sequence_map = {
+        key: value.get("timeline", {}) for key, value in store.items()
+        if isinstance(value, dict)}
+    render_timeline(timeline, output, dict(project.settings),
+                    sequence_map=sequence_map)
 
 def main():
     parser = argparse.ArgumentParser(description="Anime AI Studio CLI")
@@ -41,7 +71,7 @@ def main():
     parser_comic.add_argument("comic_folder", help="Path to folder containing comic/webtoon chapter images")
     parser_comic.add_argument("--out", default="comic.mp4", help="Output MP4 video path")
     parser_comic.add_argument("--project-out", default="comic_project.json", help="Project JSON output path")
-    parser_comic.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_comic.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_comic.add_argument("--model", default=None, help="LLM model name")
 
     # transcribe command
@@ -54,13 +84,13 @@ def main():
     # script command
     parser_script = subparsers.add_parser("script", help="Generate narration script using LLM")
     parser_script.add_argument("project_path", help="Path to project json file")
-    parser_script.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_script.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
 
     # voice command
     parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
     parser_voice.add_argument("project_path", help="Path to project json file")
-    parser_voice.add_argument("--provider", default="anthropic", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider for shortener retry")
+    parser_voice.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider for shortener retry")
     parser_voice.add_argument("--model", default=None, help="LLM model name")
 
     # render command
@@ -75,14 +105,14 @@ def main():
     parser_shorts.add_argument("--mode", default="highlights", choices=["highlights", "series"], help="Shorts mode")
     parser_shorts.add_argument("--count", type=int, default=3, help="Number of shorts to generate")
     parser_shorts.add_argument("--out", default="shorts/", help="Output directory for shorts")
-    parser_shorts.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_shorts.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_shorts.add_argument("--model", default=None, help="LLM model name")
 
     # thumbnails command
     parser_thumbs = subparsers.add_parser("thumbnails", help="Generate eye-catching YouTube/TikTok thumbnails")
     parser_thumbs.add_argument("project_path", help="Path to project json file")
     parser_thumbs.add_argument("--out", default="thumbs/", help="Output directory for thumbnails")
-    parser_thumbs.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_thumbs.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_thumbs.add_argument("--model", default=None, help="LLM model name")
 
     # run-all command
@@ -90,7 +120,7 @@ def main():
     parser_runall.add_argument("video_path", help="Path to source video file")
     parser_runall.add_argument("--out", default="out.mp4", help="Output MP4 video path")
     parser_runall.add_argument("--project-out", default="project.json", help="Project JSON output path")
-    parser_runall.add_argument("--provider", default="mock", choices=["anthropic", "openai", "ollama", "mock"], help="LLM provider")
+    parser_runall.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_runall.add_argument("--model", default=None, help="LLM model name")
 
     args = parser.parse_args()
@@ -232,6 +262,7 @@ def main():
                 set_cached_result("logs/cache", cache_key, dialogues)
 
             attach_dialogue_to_segments(proj.segments, dialogues)
+            ensure_timeline(proj)
             save_project(proj, args.project_path)
 
             print(f"Transcribed and attached dialogue to project segments:")
@@ -299,11 +330,15 @@ def main():
                 sys.exit(1)
 
             proj = load_project(args.project_path)
-            render_long_video(proj, args.out, bgm_path=args.bgm)
+            _canonical_render(proj, args.out)
+            save_project(proj, args.project_path)
             print(f"Successfully rendered final video to {args.out}")
 
         except Exception as e:
             print(f"Error during render: {e}", file=sys.stderr)
+            detail = getattr(e, "stderr", "")
+            if detail:
+                print(detail, file=sys.stderr)
             sys.exit(1)
 
     elif args.command == "shorts":
@@ -375,12 +410,17 @@ def main():
             asyncio.run(process_segment_audio_and_timing(proj, provider))
             save_project(proj, args.project_out)
 
-            print("Step 5/5: Rendering final long video...")
-            render_long_video(proj, args.out)
+            print("Step 5/5: Rendering canonical editor timeline...")
+            ensure_timeline(proj)
+            save_project(proj, args.project_out)
+            _canonical_render(proj, args.out)
 
             print(f"\nPipeline complete! Final video rendered to {args.out}")
         except Exception as e:
             print(f"Error during run-all pipeline: {e}", file=sys.stderr)
+            detail = getattr(e, "stderr", "")
+            if detail:
+                print(detail, file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

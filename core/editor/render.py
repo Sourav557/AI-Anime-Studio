@@ -361,7 +361,7 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     video_filter = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
         f"fps={fps}{speed_filter}{transform},format="
         f"{settings.get('pix_fmt', 'yuv420p')}{effects}")
     args = inputs + [
@@ -614,7 +614,7 @@ def _compose_segment(base_path: str, audio_path: Optional[str],
         filters.append(
             f"[{next_input}:v]scale={width}:{height}:"
             "force_original_aspect_ratio=decrease,"
-            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
             f"format=rgba,colorchannelmixer=aa={opacity:.3f},"
             f"setpts=PTS-STARTPTS+{offset:.3f}/TB[o{next_input}]")
         target = f"v{next_input}"
@@ -878,7 +878,7 @@ def render_timeline(timeline: Timeline, output_path: str,
                 clip.duration)
             filters.append(
                 f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
                 f"{scale_filter}{transform}{clip_effects}{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"

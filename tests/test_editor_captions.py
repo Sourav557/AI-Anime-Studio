@@ -1,0 +1,33 @@
+"""Caption grouping and timing for word-level transcripts."""
+from core.editor.model import Timeline, caption_groups
+from core.project import Dialogue, Project, Segment, Visual
+
+
+def test_caption_groups_merge_short_words():
+    words = [
+        Dialogue(start=1.0 + index * 0.2, end=1.2 + index * 0.2,
+                 text=word)
+        for index, word in enumerate(
+            "Shocking proof exposes a hidden trader".split())
+    ]
+    groups = caption_groups(words, visual_start=1.0, duration=6.0)
+    assert len(groups) == 1
+    assert groups[0][2] == "Shocking proof exposes a hidden trader"
+
+
+def test_from_project_groups_word_dialogues_and_rebases_time():
+    project = Project(name="Captions")
+    segment = Segment(
+        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+                            start=2.0, end=8.0))
+    segment.dialogue = [
+        Dialogue(start=2.5, end=2.9, text="One"),
+        Dialogue(start=3.0, end=3.4, text="two"),
+        Dialogue(start=3.5, end=3.9, text="three"),
+    ]
+    project.segments = [segment]
+    timeline = Timeline.from_project(project)
+    captions = [clip for clip in timeline.clips if clip.role == "caption"]
+    assert len(captions) == 1
+    assert captions[0].start == 0.5
+    assert captions[0].text == "One two three"

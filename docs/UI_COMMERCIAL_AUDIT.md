@@ -340,6 +340,24 @@ workspace tabs centered
 secondary actions in icon buttons or menus
 ```
 
+## Home templates
+
+The three Home cards are real presets, not type shortcuts:
+
+```text
+60s anime
+  vertical 1080x1920, 30 fps, Standard, fast pacing, 60s target
+
+Comic chapter
+  vertical 1080x1920, 30 fps, Standard, balanced pacing, 90s target
+
+Vertical short
+  vertical 1080x1920, 30 fps, Standard, fast pacing, 30s target
+```
+
+Choosing one opens New Project with name, type, resolution, FPS, quality and
+description already filled.
+
 ## Home screen redesign
 
 ```text

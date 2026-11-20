@@ -24,6 +24,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 LLM_CHOICES = [
     "anthropic", "openai", "deepseek", "gemini", "omniroute", "ollama", "mock",
 ]
+CAPTION_MODES = ["safe_area", "burn_in", "off"]
 
 
 def _canonical_render(project, output):
@@ -98,6 +99,9 @@ def main():
     parser_render.add_argument("project_path", help="Path to project json file")
     parser_render.add_argument("--out", default="out.mp4", help="Output MP4 video path")
     parser_render.add_argument("--bgm", default=None, help="Optional background music file path")
+    parser_render.add_argument(
+        "--captions", default=None, choices=CAPTION_MODES,
+        help="Caption policy: safe area, burn-in, or off")
 
     # shorts command
     parser_shorts = subparsers.add_parser("shorts", help="Generate vertical Shorts from project")
@@ -122,6 +126,9 @@ def main():
     parser_runall.add_argument("--project-out", default="project.json", help="Project JSON output path")
     parser_runall.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_runall.add_argument("--model", default=None, help="LLM model name")
+    parser_runall.add_argument(
+        "--captions", default="safe_area", choices=CAPTION_MODES,
+        help="Caption policy: safe area, burn-in, or off")
 
     args = parser.parse_args()
 
@@ -330,6 +337,9 @@ def main():
                 sys.exit(1)
 
             proj = load_project(args.project_path)
+            if getattr(args, "captions", None):
+                proj.settings["caption_mode"] = args.captions
+                ensure_timeline(proj)
             _canonical_render(proj, args.out)
             save_project(proj, args.project_path)
             print(f"Successfully rendered final video to {args.out}")
@@ -386,7 +396,9 @@ def main():
 
             print("Step 1/5: Ingesting video...")
             segments_data = ingest_video(args.video_path)
-            proj = Project(name="recap_full", source_type="anime", source_files=[args.video_path])
+            proj = Project(name="recap_full", source_type="anime",
+                           source_files=[args.video_path])
+            proj.settings["caption_mode"] = args.captions
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])

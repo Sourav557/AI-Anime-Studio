@@ -113,20 +113,38 @@ Result: 94 words → 17 readable caption phrases.
 | Visual framing | 5/10 | Vertical panel, blurred side fill. |
 | **Overall** | **5.5/10** | Functional, not yet premium. |
 
+## Caption policy implemented
+
+The policy is now explicit:
+
+```text
+safe_area  captions at the top safe area, away from bottom source text
+burn_in    captions at the bottom, previous behavior
+off        no narration captions
+```
+
+Available in:
+
+```text
+Settings -> Output -> Captions
+CLI: --captions safe_area|burn_in|off
+New projects default to safe_area
+```
+
+Verified:
+
+```text
+acceptance/recap_safe.mp4  captions at top, source text visible at bottom
+acceptance/recap_off.mp4   source text only, no duplicate captions
+```
+
 ## Remaining product defect
 
 The source video already contains burned-in captions. The app adds narration
 captions from Whisper, so the final frame shows both.
 
-This needs an explicit product policy:
-
-```text
-Detect existing captions / OCR text regions
-or
-Offer Captions: Off / Safe area / Burn-in
-```
-
-Do not silently stack two caption systems.
+The policy is now implemented. Automatic OCR detection of burned-in source
+text is still future work; Safe Area and Off are the current mitigations.
 
 ## Verdict
 

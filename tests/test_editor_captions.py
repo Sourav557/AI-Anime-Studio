@@ -15,6 +15,22 @@ def test_caption_groups_merge_short_words():
     assert groups[0][2] == "Shocking proof exposes a hidden trader"
 
 
+def test_caption_mode_off_and_safe_area():
+    project = Project(name="Modes")
+    project.settings["caption_mode"] = "off"
+    segment = Segment(
+        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+                            start=0.0, end=4.0))
+    segment.dialogue = [Dialogue(start=0.2, end=1.0, text="Hello")]
+    project.segments = [segment]
+    assert not [c for c in Timeline.from_project(project).clips
+                if c.role == "caption"]
+    project.settings["caption_mode"] = "safe_area"
+    caption = next(c for c in Timeline.from_project(project).clips
+                   if c.role == "caption")
+    assert caption.effects.get("caption_safe_area") is True
+
+
 def test_from_project_groups_word_dialogues_and_rebases_time():
     project = Project(name="Captions")
     segment = Segment(

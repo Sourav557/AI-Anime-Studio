@@ -358,6 +358,9 @@ class Timeline:
             for item in (getattr(project, "settings", {}) or {}).get(
                 "timeline_markers", [])
         ]
+        caption_mode = str(
+            (getattr(project, "settings", {}) or {}).get(
+                "caption_mode", "burn_in"))
         cursor = 0.0
         for segment in getattr(project, "segments", []):
             visual = segment.visual
@@ -378,15 +381,18 @@ class Timeline:
                     duration=audio_duration, track=2, media_type="audio",
                     name=f"Narration {segment.id}", linked_audio=segment.audio.file,
                     role="audio"))
-            for d_start_time, d_end_time, text in caption_groups(
-                    getattr(segment, "dialogue", []),
-                    float(visual.start or 0.0), duration):
-                d_start = cursor + d_start_time
-                d_end = cursor + max(d_start_time + 0.1, d_end_time)
-                timeline.add(TimelineClip(
-                    "", start=d_start, duration=d_end - d_start, track=3,
-                    media_type="caption", role="caption", text=text,
-                    name="Caption"))
+            if caption_mode != "off":
+                effects = ({"caption_safe_area": True}
+                           if caption_mode == "safe_area" else {})
+                for d_start_time, d_end_time, text in caption_groups(
+                        getattr(segment, "dialogue", []),
+                        float(visual.start or 0.0), duration):
+                    d_start = cursor + d_start_time
+                    d_end = cursor + max(d_start_time + 0.1, d_end_time)
+                    timeline.add(TimelineClip(
+                        "", start=d_start, duration=d_end - d_start, track=3,
+                        media_type="caption", role="caption", text=text,
+                        name="Caption", effects=effects))
             cursor += duration
         return timeline
 

@@ -63,7 +63,10 @@ def _write_captions(clips, path: str, width: int, height: int,
     ]
     for clip in clips:
         text = (clip.text or "").replace("\n", r"\N").replace("{", r"\{").replace("}", r"\}")
-        title = (getattr(clip, "effects", {}) or {}).get("title_style")
+        effects = getattr(clip, "effects", {}) or {}
+        if effects.get("caption_safe_area"):
+            text = r"{\an8}" + text
+        title = effects.get("title_style")
         if title:
             size = max(16, int(title.get("font_size", 54)))
             position = title.get("position", "bottom")
@@ -748,7 +751,8 @@ def render_timeline(timeline: Timeline, output_path: str,
             c for c in timeline.clips
             if c.role == "video" and c.track >= 1
             and c.track not in timeline.hidden_tracks]
-        captions = [] if 3 in timeline.hidden_tracks else [
+        captions = [] if (3 in timeline.hidden_tracks
+                          or settings.get("caption_mode") == "off") else [
             c for c in timeline.clips if c.role == "caption"]
         audio_clips = [] if 2 in timeline.muted_tracks else [
             c for c in timeline.clips if c.role == "audio"]

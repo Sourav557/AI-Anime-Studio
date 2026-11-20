@@ -443,6 +443,7 @@ class NewProjectDialog(QDialog):
                 "height": height,
                 "fps": self.fps_combo.currentData(),
                 "aspect_ratio": aspect,
+                "caption_mode": "safe_area",
                 "description": self.description_edit.toPlainText().strip(),
             },
         }

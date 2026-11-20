@@ -941,6 +941,19 @@ class MainWindow(QMainWindow):
         self.combo_preset.addItems(["Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"])
         self.combo_preset.setCurrentText(self.project.settings.get("quality_preset", "Standard (1080p)"))
         oc_layout.addWidget(self.combo_preset)
+        oc_layout.addWidget(QLabel("Captions"))
+        self.combo_captions = QComboBox()
+        self.combo_captions.addItem("Safe area (recommended)", "safe_area")
+        self.combo_captions.addItem("Burn-in at bottom", "burn_in")
+        self.combo_captions.addItem("Off", "off")
+        caption_index = self.combo_captions.findData(
+            self.project.settings.get("caption_mode", "safe_area"))
+        if caption_index >= 0:
+            self.combo_captions.setCurrentIndex(caption_index)
+        self.combo_captions.setToolTip(
+            "Off avoids stacking narration over source text already burned "
+            "into the footage.")
+        oc_layout.addWidget(self.combo_captions)
         sb_layout.addWidget(output_card)
 
         ai_card = QFrame()
@@ -2128,6 +2141,13 @@ class MainWindow(QMainWindow):
         self.project.settings["resolution"] = f"{width}x{height}"
         self.project.settings["aspect_ratio"] = aspect
         self.project.settings["fps"] = self.combo_fps.currentData()
+        self.project.settings["caption_mode"] = (
+            self.combo_captions.currentData() or "safe_area")
+        caption_changed = (
+            before_settings.get("caption_mode", "safe_area")
+            != self.project.settings["caption_mode"])
+        if caption_changed and self.project.segments:
+            ensure_timeline(self.project)
         for key, spin in self.bus_spins.items():
             self.project.settings[key] = spin.value()
         self.project.settings["language"] = self.combo_language.currentData()
@@ -2144,6 +2164,8 @@ class MainWindow(QMainWindow):
         telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
         if hasattr(self, "page_timeline"):
+            if caption_changed:
+                self.page_timeline.set_project(self.project)
             self.page_timeline.record_settings_history(
                 "Settings page", before_settings)
         if hasattr(self, "page_voice"):

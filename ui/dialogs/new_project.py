@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QWidget, QSizePolicy,
 )
 
+from core.templates import TEMPLATES
 from ui.theme.components import build_component_qss
 from ui.theme.tokens import TOKENS
 
@@ -56,10 +57,23 @@ LANGUAGES = [
 QUALITY = ["Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"]
 
 
+def _select_data(combo, value):
+    """Select a combo entry whose tuple data matches value."""
+    for index in range(combo.count()):
+        if tuple(combo.itemData(index)) == tuple(value):
+            combo.setCurrentIndex(index)
+            return True
+    return False
+
+
 class NewProjectDialog(QDialog):
-    def __init__(self, parent=None, theme="dark", default_type="video"):
+    def __init__(self, parent=None, theme="dark", default_type="video",
+                 template: str | None = None):
         super().__init__(parent)
         self.theme_name = theme
+        self.template = TEMPLATES.get(template or "")
+        if self.template:
+            default_type = self.template["type"]
         self.default_type = default_type if default_type in {t[0] for t in TYPES} else "video"
         self._config = None
         self.setObjectName("newProjectDialog")
@@ -70,6 +84,8 @@ class NewProjectDialog(QDialog):
         self._build()
         self._apply_style()
         self._type_changed()
+        if self.template:
+            self._apply_template()
         self._refresh_summary()
 
     def showEvent(self, event):
@@ -330,13 +346,27 @@ class NewProjectDialog(QDialog):
         if folder:
             self.location_edit.setText(folder)
 
+    def _apply_template(self):
+        data = self.template
+        self.name_edit.setText(data["name"])
+        index = self.type_combo.findData(data["type"])
+        if index >= 0:
+            self.type_combo.setCurrentIndex(index)
+        _select_data(self.resolution_combo, data["resolution"])
+        index = self.fps_combo.findData(data["fps"])
+        if index >= 0:
+            self.fps_combo.setCurrentIndex(index)
+        index = self.quality_combo.findText(data["quality"])
+        if index >= 0:
+            self.quality_combo.setCurrentIndex(index)
+        self.description_edit.setPlainText(data.get("description", ""))
+        self.import_check.setChecked(True)
+
     def _type_changed(self):
         key = self.type_combo.currentData()
         if hasattr(self, "resolution_combo"):
             data = (1080, 1920, "9:16") if key == "shorts" else (1920, 1080, "16:9")
-            index = self.resolution_combo.findData(data)
-            if index >= 0:
-                self.resolution_combo.setCurrentIndex(index)
+            _select_data(self.resolution_combo, data)
         self._refresh_summary()
 
     def _video_changed(self):

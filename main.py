@@ -381,6 +381,7 @@ class MainWindow(QMainWindow):
             app.setStyleSheet("")
         self.home_view = HomeView(theme=self.current_theme)
         self.home_view.newProjectClicked.connect(self.on_home_new_project)
+        self.home_view.templateSelected.connect(self.on_home_template)
         self.home_view.openProjectClicked.connect(self.on_home_open_project)
         self.home_view.settingsClicked.connect(self.on_home_settings)
         self.home_view.voicesClicked.connect(self.on_home_voices)
@@ -416,6 +417,13 @@ class MainWindow(QMainWindow):
         dialog = NewProjectDialog(
             self, theme=self.current_theme,
             default_type=getattr(self.home_view, "selected_type", "video"))
+        if dialog.exec() != QDialog.Accepted:
+            return
+        self.create_project(dialog.config())
+
+    def on_home_template(self, template: str):
+        dialog = NewProjectDialog(
+            self, theme=self.current_theme, template=template)
         if dialog.exec() != QDialog.Accepted:
             return
         self.create_project(dialog.config())

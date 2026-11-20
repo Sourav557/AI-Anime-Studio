@@ -487,6 +487,7 @@ class DropZone(QFrame):
 # ------------------------------------------------------------------- view
 class HomeView(QWidget):
     newProjectClicked = Signal()
+    templateSelected = Signal(str)
     openProjectClicked = Signal()
     settingsClicked = Signal()
     voicesClicked = Signal()
@@ -706,17 +707,15 @@ class HomeView(QWidget):
         lay.addWidget(templates_title)
         template_row = QHBoxLayout()
         template_row.setSpacing(8)
-        for label, key in (
-                ("60s anime", "video"),
-                ("Comic chapter", "comic"),
-                ("Vertical short", "shorts")):
-            button = QPushButton(label)
+        from core.templates import TEMPLATES
+        for key, data in TEMPLATES.items():
+            button = QPushButton(data["label"])
             button.setObjectName("secondary")
             button.setCursor(Qt.PointingHandCursor)
-            button.setToolTip(f"Start a {label.lower()} project")
+            button.setToolTip(
+                f"Create a {data['label'].lower()} project with preset format")
             button.clicked.connect(
-                lambda checked=False, k=key:
-                (self.select_type(k), self.newProjectClicked.emit()))
+                lambda checked=False, k=key: self.templateSelected.emit(k))
             template_row.addWidget(button)
         lay.addLayout(template_row)
         lay.addSpacing(16)

@@ -48,6 +48,62 @@ def _text_boxes(image_path: str) -> Dict[str, Any]:
     }
 
 
+def _frame_at(source: str, seconds: float) -> str:
+    extension = os.path.splitext(source)[1].lower()
+    if extension in (".png", ".jpg", ".jpeg", ".webp"):
+        return source
+    directory = tempfile.mkdtemp(prefix="caption_region_")
+    path = os.path.join(directory, "frame.png")
+    run_ffmpeg([
+        "-ss", f"{max(0.0, float(seconds)):.3f}", "-i", source,
+        "-frames:v", "1", "-y", path])
+    return path
+
+
+def _regions(image_path: str) -> List[Dict[str, float]]:
+    image = cv2.imread(image_path)
+    if image is None:
+        return []
+    height, width = image.shape[:2]
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    gray = cv2.resize(gray, (640, int(640 * height / max(1, width))))
+    height, width = gray.shape[:2]
+    regions = []
+    for polarity in (cv2.THRESH_BINARY, cv2.THRESH_BINARY_INV):
+        _, binary = cv2.threshold(
+            gray, 0, 255, polarity + cv2.THRESH_OTSU)
+        count, _labels, stats, _centroids = cv2.connectedComponentsWithStats(
+            binary, 8)
+        for index in range(1, count):
+            x, y, w, h, area = stats[index]
+            if (3 <= w <= 80 and 7 <= h <= 55 and area >= 12
+                    and 0.12 <= w / max(1, h) <= 8.0):
+                regions.append({
+                    "x": x / width, "y": y / height,
+                    "w": w / width, "h": h / height,
+                })
+    return regions
+
+
+def caption_side(source: str, seconds: float = 0.0) -> str:
+    """Choose top/bottom for a caption based on source text position."""
+    frame = _frame_at(source, seconds)
+    try:
+        regions = _regions(frame)
+    finally:
+        if os.path.basename(os.path.dirname(frame)).startswith(
+                "caption_region_"):
+            shutil.rmtree(os.path.dirname(frame), ignore_errors=True)
+    top = sum(1 for region in regions
+              if region["y"] + region["h"] / 2 < 0.5)
+    bottom = len(regions) - top
+    if bottom > top * 1.3:
+        return "top"
+    if top > bottom * 1.3:
+        return "bottom"
+    return "top"
+
+
 def _sample_frames(source: str) -> List[str]:
     extension = os.path.splitext(source)[1].lower()
     if extension in (".png", ".jpg", ".jpeg", ".webp"):

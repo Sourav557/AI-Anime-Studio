@@ -959,6 +959,11 @@ class MainWindow(QMainWindow):
             "Off avoids stacking narration over source text already burned "
             "into the footage.")
         oc_layout.addWidget(self.combo_captions)
+        self.check_caption_avoid = QCheckBox(
+            "Keep captions away from source text")
+        self.check_caption_avoid.setChecked(
+            bool(self.project.settings.get("caption_avoid_source", True)))
+        oc_layout.addWidget(self.check_caption_avoid)
         oc_layout.addWidget(QLabel("Frame fill"))
         self.combo_fill = QComboBox()
         self.combo_fill.addItem("Blurred background (recommended)", "blur")
@@ -2172,6 +2177,8 @@ class MainWindow(QMainWindow):
         self.project.settings["fps"] = self.combo_fps.currentData()
         self.project.settings["caption_mode"] = (
             self.combo_captions.currentData() or "auto")
+        self.project.settings["caption_avoid_source"] = (
+            self.check_caption_avoid.isChecked())
         self.project.settings["frame_fill"] = (
             self.combo_fill.currentData() or "blur")
         self.project.settings["panel_crop"] = self.check_panel_crop.isChecked()
@@ -2184,7 +2191,11 @@ class MainWindow(QMainWindow):
         panel_changed = (
             before_settings.get("panel_crop", True)
             != self.project.settings["panel_crop"])
-        if (caption_changed or panel_changed) and self.project.segments:
+        avoid_changed = (
+            before_settings.get("caption_avoid_source", True)
+            != self.project.settings["caption_avoid_source"])
+        if ((caption_changed or panel_changed or avoid_changed)
+                and self.project.segments):
             ensure_timeline(self.project)
         for key, spin in self.bus_spins.items():
             self.project.settings[key] = spin.value()
@@ -2202,7 +2213,7 @@ class MainWindow(QMainWindow):
         telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
         if hasattr(self, "page_timeline"):
-            if caption_changed or panel_changed:
+            if caption_changed or panel_changed or avoid_changed:
                 self.page_timeline.set_project(self.project)
             self.page_timeline.record_settings_history(
                 "Settings page", before_settings)

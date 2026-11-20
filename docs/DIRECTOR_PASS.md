@@ -143,14 +143,45 @@ acceptance/sample_crop.mp4
 9.0s, 1080x1920
 ```
 
+## Source-aware caption placement
+
+When enabled, the editor samples the source frame for each segment and chooses
+the opposite side from detected source text.
+
+```text
+source text at bottom -> narration captions at top
+source text at top    -> narration captions at bottom
+ambiguous             -> top safe area
+```
+
+Available in:
+
+```text
+Settings -> Output -> Keep captions away from source text
+CLI run-all enables it
+```
+
+## Video first-frame crop
+
+Video clips are analysed at their in-point. A crop is applied only when the
+detected content covers a substantial area:
+
+```text
+area >= 35% of frame
+width >= 40%
+height >= 30%
+```
+
+Otherwise the video is left uncropped. This avoids turning a title strip or logo
+into the whole picture.
+
 ## Not yet implemented
 
 ```text
 Per-frame caption-region avoidance
 Gradient fill
 Music ducking beyond the existing audio bus mixer
-Video-first-frame panel crop
 ```
 
-Director Pass v1 now covers hook, loudness, background fill and image panel crop.
-The next framing step is video/content-aware crop and per-frame caption regions.
+Director Pass v1 now covers hook, loudness, background fill, image panel crop,
+guarded video crop and source-aware caption placement.

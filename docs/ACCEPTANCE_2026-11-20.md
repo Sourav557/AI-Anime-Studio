@@ -181,6 +181,13 @@ panel_crop=on
 9.0s, 1080x1920
 ```
 
+Source-aware captions:
+
+```text
+17/17 captions moved to top for the pre-captioned demo
+unsafe video crop rejected
+```
+
 See [DIRECTOR_PASS.md](DIRECTOR_PASS.md).
 
 ## Remaining product defect

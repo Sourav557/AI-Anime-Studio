@@ -370,10 +370,17 @@ class Timeline:
             duration = max(0.05, end - in_point) if end > in_point else 3.0
             clip_effects = {}
             media_type = "image" if visual.type == "image" else "video"
-            if (project.settings.get("panel_crop") and media_type == "image"
+            if (project.settings.get("panel_crop")
+                    and media_type in ("image", "video")
                     and path and os.path.exists(path)):
                 from core.editor.framing import content_box
                 box = content_box(path, in_point)
+                if box and media_type == "video":
+                    # A video crop must cover a substantial, stable area;
+                    # otherwise a title band or logo becomes the whole frame.
+                    area = box[2] * box[3]
+                    if area < 0.35 or box[2] < 0.40 or box[3] < 0.30:
+                        box = None
                 if box:
                     clip_effects["crop_box"] = list(box)
             timeline.add(TimelineClip(
@@ -390,8 +397,18 @@ class Timeline:
                     name=f"Narration {segment.id}", linked_audio=segment.audio.file,
                     role="audio"))
             if caption_mode != "off":
+                safe_area = caption_mode == "safe_area"
+                if (project.settings.get("caption_avoid_source", False)
+                        and path and os.path.exists(path)):
+                    try:
+                        from core.editor.source_text import caption_side
+                        side = caption_side(
+                            path, float(visual.start or 0.0) + duration / 2)
+                        safe_area = safe_area or side == "top"
+                    except Exception:
+                        pass
                 effects = ({"caption_safe_area": True}
-                           if caption_mode == "safe_area" else {})
+                           if safe_area else {})
                 for d_start_time, d_end_time, text in caption_groups(
                         getattr(segment, "dialogue", []),
                         float(visual.start or 0.0), duration):

@@ -419,6 +419,7 @@ def main():
             proj.settings["caption_mode"] = args.captions
             proj.settings["frame_fill"] = args.frame_fill
             proj.settings["panel_crop"] = not args.no_panel_crop
+            proj.settings["caption_avoid_source"] = True
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])

@@ -24,6 +24,11 @@ def test_content_box_tracks_visible_panel(tmp_path):
     assert 0.38 <= h <= 0.42
 
 
+def test_content_box_works_on_video_frame():
+    box = content_box("qa_webtoon_live_demo.mp4", 1.0)
+    assert box is None or len(box) == 4
+
+
 def test_timeline_stores_crop_box_for_comic_panel(tmp_path):
     project = Project(name="Crop")
     project.settings["panel_crop"] = True

@@ -397,27 +397,30 @@ class Timeline:
                     name=f"Narration {segment.id}", linked_audio=segment.audio.file,
                     role="audio"))
             if caption_mode != "off":
-                safe_area = caption_mode == "safe_area"
-                if (project.settings.get("caption_avoid_source", False)
-                        and path and os.path.exists(path)):
-                    try:
-                        from core.editor.source_text import caption_side
-                        side = caption_side(
-                            path, float(visual.start or 0.0) + duration / 2)
-                        safe_area = safe_area or side == "top"
-                    except Exception:
-                        pass
-                effects = ({"caption_safe_area": True}
-                           if safe_area else {})
+                base_safe = caption_mode == "safe_area"
                 for d_start_time, d_end_time, text in caption_groups(
                         getattr(segment, "dialogue", []),
                         float(visual.start or 0.0), duration):
+                    safe_area = base_safe
+                    if (project.settings.get("caption_avoid_source", False)
+                            and path and os.path.exists(path)):
+                        try:
+                            from core.editor.source_text import caption_side
+                            source_time = (
+                                float(visual.start or 0.0) + d_start_time)
+                            safe_area = (
+                                safe_area
+                                or caption_side(path, source_time) == "top")
+                        except Exception:
+                            pass
                     d_start = cursor + d_start_time
                     d_end = cursor + max(d_start_time + 0.1, d_end_time)
                     timeline.add(TimelineClip(
                         "", start=d_start, duration=d_end - d_start, track=3,
                         media_type="caption", role="caption", text=text,
-                        name="Caption", effects=effects))
+                        name="Caption",
+                        effects=({"caption_safe_area": True}
+                                 if safe_area else {})))
             cursor += duration
         return timeline
 

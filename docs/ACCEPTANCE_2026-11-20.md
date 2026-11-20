@@ -188,6 +188,15 @@ Source-aware captions:
 unsafe video crop rejected
 ```
 
+Per-caption and music ducking verification:
+
+```text
+17 captions placed per caption time
+acceptance/recap_duck.mp4
+music bus sidechain-compressed by dialogue
+39.733s, 1080x1920, H.264 + AAC
+```
+
 See [DIRECTOR_PASS.md](DIRECTOR_PASS.md).
 
 ## Remaining product defect

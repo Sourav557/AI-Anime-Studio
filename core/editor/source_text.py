@@ -85,8 +85,14 @@ def _regions(image_path: str) -> List[Dict[str, float]]:
     return regions
 
 
+_CAPTION_SIDE_CACHE: Dict[tuple, str] = {}
+
+
 def caption_side(source: str, seconds: float = 0.0) -> str:
     """Choose top/bottom for a caption based on source text position."""
+    key = (os.path.abspath(source), round(max(0.0, seconds), 2))
+    if key in _CAPTION_SIDE_CACHE:
+        return _CAPTION_SIDE_CACHE[key]
     frame = _frame_at(source, seconds)
     try:
         regions = _regions(frame)
@@ -98,10 +104,15 @@ def caption_side(source: str, seconds: float = 0.0) -> str:
               if region["y"] + region["h"] / 2 < 0.5)
     bottom = len(regions) - top
     if bottom > top * 1.3:
-        return "top"
-    if top > bottom * 1.3:
-        return "bottom"
-    return "top"
+        result = "top"
+    elif top > bottom * 1.3:
+        result = "bottom"
+    else:
+        result = "top"
+    if len(_CAPTION_SIDE_CACHE) > 512:
+        _CAPTION_SIDE_CACHE.clear()
+    _CAPTION_SIDE_CACHE[key] = result
+    return result
 
 
 def _sample_frames(source: str) -> List[str]:

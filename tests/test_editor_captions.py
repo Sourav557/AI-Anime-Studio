@@ -31,6 +31,28 @@ def test_caption_mode_off_and_safe_area():
     assert caption.effects.get("caption_safe_area") is True
 
 
+def test_caption_side_is_chosen_per_caption(monkeypatch):
+    import core.editor.source_text as source_text
+    project = Project(name="PerCaption")
+    project.settings["caption_avoid_source"] = True
+    segment = Segment(
+        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+                            start=0.0, end=8.0))
+    segment.dialogue = [
+        Dialogue(start=0.2, end=0.9, text="First line"),
+        Dialogue(start=5.0, end=5.8, text="Second line"),
+    ]
+    project.segments = [segment]
+    monkeypatch.setattr(
+        source_text, "caption_side",
+        lambda _path, seconds: "top" if seconds < 2 else "bottom")
+    captions = [clip for clip in Timeline.from_project(project).clips
+                if clip.role == "caption"]
+    assert len(captions) == 2
+    assert captions[0].effects.get("caption_safe_area") is True
+    assert not captions[1].effects.get("caption_safe_area")
+
+
 def test_auto_caption_mode_uses_detection(monkeypatch):
     import core.editor.project_sync as sync
     project = Project(name="Auto")

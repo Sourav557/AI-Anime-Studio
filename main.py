@@ -988,6 +988,11 @@ class MainWindow(QMainWindow):
         self.check_normalize.setChecked(
             bool(self.project.settings.get("normalize_loudness", True)))
         oc_layout.addWidget(self.check_normalize)
+        self.check_duck = QCheckBox(
+            "Auto-duck music under narration")
+        self.check_duck.setChecked(
+            bool(self.project.settings.get("auto_duck", True)))
+        oc_layout.addWidget(self.check_duck)
         sb_layout.addWidget(output_card)
 
         ai_card = QFrame()
@@ -2185,6 +2190,7 @@ class MainWindow(QMainWindow):
         self.project.settings["director_pass"] = self.check_director.isChecked()
         self.project.settings["normalize_loudness"] = (
             self.check_normalize.isChecked())
+        self.project.settings["auto_duck"] = self.check_duck.isChecked()
         caption_changed = (
             before_settings.get("caption_mode", "auto")
             != self.project.settings["caption_mode"])

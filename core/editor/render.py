@@ -81,6 +81,34 @@ def _write_captions(clips, path: str, width: int, height: int,
         handle.write("\n".join(lines))
 
 
+def _duck_audio_buses(bus_labels, settings):
+    """Return (labels, filters) with music ducked under dialogue."""
+    dialogue = (
+        list(bus_labels.get("dialogue", []))
+        + list(bus_labels.get("effects", [])))
+    music = list(bus_labels.get("music", []))
+    if not (settings.get("auto_duck", True) and dialogue and music):
+        return None, []
+    filters = []
+
+    def mix_bus(labels, name):
+        if len(labels) == 1:
+            filters.append(f"[{labels[0]}]anull[{name}]")
+        else:
+            filters.append(
+                "".join(f"[{item}]" for item in labels) +
+                f"amix=inputs={len(labels)}:normalize=0[{name}]")
+
+    mix_bus(dialogue, "a_main")
+    mix_bus(music, "a_music")
+    filters.append("[a_main]asplit=2[a_main_sc][a_main_out]")
+    filters.append(
+        "[a_music][a_main_sc]sidechaincompress="
+        "threshold=0.04:ratio=6:attack=20:release=500"
+        "[a_music_duck]")
+    return ["a_main_out", "a_music_duck"], filters
+
+
 def _wait_for_resume(pause_event=None, cancel_event=None) -> None:
     while pause_event is not None and pause_event.is_set():
         if cancel_event is not None and cancel_event.is_set():
@@ -822,6 +850,7 @@ def render_timeline(timeline: Timeline, output_path: str,
                 media_type="video", role="audio")]
 
         audio_labels = []
+        bus_labels = {"dialogue": [], "music": [], "effects": []}
         for index, clip in enumerate(audio_clips, 1):
             if not clip.source_path or not os.path.exists(clip.source_path):
                 raise FileNotFoundError(
@@ -873,7 +902,13 @@ def render_timeline(timeline: Timeline, output_path: str,
                         f"[{ducked}]")
                     label = ducked
             audio_labels.append(label)
+            bus_labels.setdefault(bus_name, []).append(label)
             next_input += 1
+
+        ducked_labels, duck_filters = _duck_audio_buses(bus_labels, settings)
+        if ducked_labels:
+            filters.extend(duck_filters)
+            audio_labels = ducked_labels
 
         for index, clip in enumerate(overlays, 1):
             if not clip.source_path or not os.path.exists(clip.source_path):

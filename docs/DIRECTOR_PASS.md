@@ -145,7 +145,7 @@ acceptance/sample_crop.mp4
 
 ## Source-aware caption placement
 
-When enabled, the editor samples the source frame for each segment and chooses
+When enabled, the editor samples the source frame for each caption and chooses
 the opposite side from detected source text.
 
 ```text
@@ -175,13 +175,40 @@ height >= 30%
 Otherwise the video is left uncropped. This avoids turning a title strip or logo
 into the whole picture.
 
+## Music ducking
+
+When audio clips use the `music` and `dialogue` buses:
+
+```text
+dialogue mix + effects
+music mix
+music sidechain-compressed by dialogue
+final dialogue + ducked music mix
+loudness normalization
+```
+
+Settings:
+
+```text
+Settings -> Output -> Auto-duck music under narration
+New projects default: on
+CLI run-all enables it
+```
+
+Real verification with a generated music track:
+
+```text
+acceptance/recap_duck.mp4
+39.733s, 1080x1920, H.264 + AAC
+sidechaincompress present in the final graph
+```
+
 ## Not yet implemented
 
 ```text
-Per-frame caption-region avoidance
 Gradient fill
-Music ducking beyond the existing audio bus mixer
+Music beat detection for automatic ducking windows
 ```
 
 Director Pass v1 now covers hook, loudness, background fill, image panel crop,
-guarded video crop and source-aware caption placement.
+guarded video crop, per-caption source avoidance and sidechain music ducking.

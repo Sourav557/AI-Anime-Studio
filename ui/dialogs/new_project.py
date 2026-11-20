@@ -449,6 +449,7 @@ class NewProjectDialog(QDialog):
                 "panel_crop": True,
                 "director_pass": True,
                 "normalize_loudness": True,
+                "auto_duck": True,
                 "description": self.description_edit.toPlainText().strip(),
             },
         }

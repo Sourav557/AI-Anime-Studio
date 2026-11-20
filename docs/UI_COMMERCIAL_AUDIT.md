@@ -21,6 +21,7 @@ Media library scrolls vertically at short heights
 Inspector collapses below 1250px editor width
 1280x720 responsive layout
 Home templates now pre-fill type, resolution, FPS, quality and description
+Auto caption policy detects burned-in source text
 Fixed clipped V-/V+ track controls
 Moved secondary timeline actions into Tools
 Raised persistent editor text to 12–13px

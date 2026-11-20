@@ -24,7 +24,7 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(na
 LLM_CHOICES = [
     "anthropic", "openai", "deepseek", "gemini", "omniroute", "ollama", "mock",
 ]
-CAPTION_MODES = ["safe_area", "burn_in", "off"]
+CAPTION_MODES = ["auto", "safe_area", "burn_in", "off"]
 
 
 def _canonical_render(project, output):
@@ -127,7 +127,7 @@ def main():
     parser_runall.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
     parser_runall.add_argument("--model", default=None, help="LLM model name")
     parser_runall.add_argument(
-        "--captions", default="safe_area", choices=CAPTION_MODES,
+        "--captions", default="auto", choices=CAPTION_MODES,
         help="Caption policy: safe area, burn-in, or off")
 
     args = parser.parse_args()

@@ -31,6 +31,21 @@ def test_caption_mode_off_and_safe_area():
     assert caption.effects.get("caption_safe_area") is True
 
 
+def test_auto_caption_mode_uses_detection(monkeypatch):
+    import core.editor.project_sync as sync
+    project = Project(name="Auto")
+    project.settings["caption_mode"] = "auto"
+    project.segments = [Segment(
+        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+                            start=0.0, end=4.0))]
+    monkeypatch.setattr(
+        sync, "detect_project_captions",
+        lambda _project: {"has_source_captions": True, "confidence": 0.8})
+    sync.ensure_timeline(project)
+    assert project.settings["caption_mode"] == "safe_area"
+    assert project.settings["source_caption_detection"]["confidence"] == 0.8
+
+
 def test_from_project_groups_word_dialogues_and_rebases_time():
     project = Project(name="Captions")
     segment = Segment(

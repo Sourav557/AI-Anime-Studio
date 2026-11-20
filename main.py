@@ -943,11 +943,12 @@ class MainWindow(QMainWindow):
         oc_layout.addWidget(self.combo_preset)
         oc_layout.addWidget(QLabel("Captions"))
         self.combo_captions = QComboBox()
-        self.combo_captions.addItem("Safe area (recommended)", "safe_area")
+        self.combo_captions.addItem("Auto detect (recommended)", "auto")
+        self.combo_captions.addItem("Safe area", "safe_area")
         self.combo_captions.addItem("Burn-in at bottom", "burn_in")
         self.combo_captions.addItem("Off", "off")
         caption_index = self.combo_captions.findData(
-            self.project.settings.get("caption_mode", "safe_area"))
+            self.project.settings.get("caption_mode", "auto"))
         if caption_index >= 0:
             self.combo_captions.setCurrentIndex(caption_index)
         self.combo_captions.setToolTip(
@@ -2142,9 +2143,9 @@ class MainWindow(QMainWindow):
         self.project.settings["aspect_ratio"] = aspect
         self.project.settings["fps"] = self.combo_fps.currentData()
         self.project.settings["caption_mode"] = (
-            self.combo_captions.currentData() or "safe_area")
+            self.combo_captions.currentData() or "auto")
         caption_changed = (
-            before_settings.get("caption_mode", "safe_area")
+            before_settings.get("caption_mode", "auto")
             != self.project.settings["caption_mode"])
         if caption_changed and self.project.segments:
             ensure_timeline(self.project)

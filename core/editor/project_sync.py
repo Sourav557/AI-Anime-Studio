@@ -4,6 +4,16 @@ from __future__ import annotations
 from typing import Optional
 
 from core.editor.model import Timeline
+from core.editor.source_text import detect_project_captions
+
+
+def _resolve_caption_mode(project) -> None:
+    if project.settings.get("caption_mode") != "auto":
+        return
+    result = detect_project_captions(project)
+    project.settings["source_caption_detection"] = result
+    project.settings["caption_mode"] = (
+        "safe_area" if result.get("has_source_captions") else "burn_in")
 
 
 def ensure_timeline(project) -> Optional[Timeline]:
@@ -14,6 +24,7 @@ def ensure_timeline(project) -> Optional[Timeline]:
     """
     if not getattr(project, "segments", None):
         return None
+    _resolve_caption_mode(project)
     timeline = Timeline.from_project(project)
     sequence_id = str(project.settings.get("active_sequence", "") or "seq1")
     store = project.settings.get("sequences")

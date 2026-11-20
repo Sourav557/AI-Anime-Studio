@@ -127,8 +127,19 @@ Available in:
 
 ```text
 Settings -> Output -> Captions
-CLI: --captions safe_area|burn_in|off
-New projects default to safe_area
+CLI: --captions auto|safe_area|burn_in|off
+New projects default to auto
+```
+
+Automatic detection uses connected-component text detection on sampled frames.
+
+Real demo result:
+
+```text
+boxes      168
+confidence 1.0
+verdict    source captions detected
+resolved   safe_area
 ```
 
 Verified:

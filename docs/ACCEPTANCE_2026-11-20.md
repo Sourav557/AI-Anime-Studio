@@ -168,13 +168,17 @@ duration 39.733s
 loudnorm applied from measured -19.36 LUFS
 ```
 
-Background fill added:
+Background fill and panel crop added:
 
 ```text
 acceptance/recap_blur.mp4
 frame_fill=blur
 SAR normalized after the blur overlay
 39.733s, 1080x1920, H.264 + AAC
+
+acceptance/sample_crop.mp4
+panel_crop=on
+9.0s, 1080x1920
 ```
 
 See [DIRECTOR_PASS.md](DIRECTOR_PASS.md).

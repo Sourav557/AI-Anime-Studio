@@ -109,14 +109,48 @@ acceptance/recap_blur.mp4
 39.733s, 1080x1920, H.264 + AAC
 ```
 
+## Content-aware panel crop
+
+For image/comic clips, the editor detects the visible content box:
+
+```text
+sample border colour
+difference mask
+morphological close
+largest contour bounding box
+normalized crop box
+```
+
+The crop box is stored with the clip and applied before scaling:
+
+```text
+crop_box: [x, y, w, h] relative to the source
+```
+
+Available in:
+
+```text
+Settings -> Output -> Auto-crop comic panels to content
+New projects default to on
+CLI run-all enables it by default
+CLI render --panel-crop rebuilds the crop
+```
+
+Verified:
+
+```text
+acceptance/sample_crop.mp4
+9.0s, 1080x1920
+```
+
 ## Not yet implemented
 
 ```text
-Content-aware panel crop
 Per-frame caption-region avoidance
 Gradient fill
 Music ducking beyond the existing audio bus mixer
+Video-first-frame panel crop
 ```
 
-Director Pass v1 covers hook, loudness and background fill. Content-aware crop
-is the next framing step.
+Director Pass v1 now covers hook, loudness, background fill and image panel crop.
+The next framing step is video/content-aware crop and per-frame caption regions.

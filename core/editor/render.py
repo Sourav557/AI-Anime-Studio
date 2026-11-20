@@ -249,6 +249,18 @@ def _static_transform(clip, width: int, height: int) -> str:
     return ("," + ",".join(parts)) if parts else ""
 
 
+def _crop_prefix(clip) -> str:
+    box = (getattr(clip, "effects", {}) or {}).get("crop_box")
+    if not isinstance(box, (list, tuple)) or len(box) != 4:
+        return ""
+    x, y, w, h = (max(0.0, min(1.0, float(value))) for value in box)
+    w = max(0.05, min(w, 1.0 - x))
+    h = max(0.05, min(h, 1.0 - y))
+    return (
+        f"crop=trunc(iw*{w:.4f}/2)*2:trunc(ih*{h:.4f}/2)*2:"
+        f"trunc(iw*{x:.4f}/2)*2:trunc(ih*{y:.4f}/2)*2,")
+
+
 def flatten_sequences(timeline: Timeline, sequence_map, depth=0) -> Timeline:
     """Expand nested sequence clips into ordinary timeline clips."""
     if not sequence_map or depth > 4:
@@ -363,12 +375,15 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     transform = _static_transform(clip, width, height)
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     fill = str(settings.get("frame_fill", "black") or "black")
+    crop_prefix = _crop_prefix(clip)
     foreground = (
+        f"{crop_prefix}"
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
         f"fps={fps}{speed_filter}{transform}")
     if fill == "blur":
         background = (
+            f"{crop_prefix}"
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
             f"crop={width}:{height},gblur=sigma=28")
         graph = (

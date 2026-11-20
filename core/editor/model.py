@@ -368,10 +368,18 @@ class Timeline:
             in_point = float(visual.start or 0.0)
             end = float(visual.end or 0.0)
             duration = max(0.05, end - in_point) if end > in_point else 3.0
+            clip_effects = {}
+            media_type = "image" if visual.type == "image" else "video"
+            if (project.settings.get("panel_crop") and media_type == "image"
+                    and path and os.path.exists(path)):
+                from core.editor.framing import content_box
+                box = content_box(path, in_point)
+                if box:
+                    clip_effects["crop_box"] = list(box)
             timeline.add(TimelineClip(
                 source_path=path, start=cursor, duration=duration,
                 in_point=in_point, name=f"Scene {segment.id}",
-                media_type="image" if visual.type == "image" else "video",
+                media_type=media_type, effects=clip_effects,
                 linked_audio=segment.audio.file, original_segment=segment,
             ))
             if segment.audio.file and os.path.exists(segment.audio.file):

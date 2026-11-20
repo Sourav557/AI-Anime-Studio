@@ -106,6 +106,9 @@ def main():
     parser_render.add_argument(
         "--frame-fill", default=None, choices=["blur", "black"],
         help="Background fill for vertical framing")
+    parser_render.add_argument(
+        "--panel-crop", action="store_true", default=None,
+        help="Rebuild with automatic comic panel crop")
 
     # shorts command
     parser_shorts = subparsers.add_parser("shorts", help="Generate vertical Shorts from project")
@@ -136,6 +139,9 @@ def main():
     parser_runall.add_argument(
         "--frame-fill", default="blur", choices=["blur", "black"],
         help="Background fill for vertical framing")
+    parser_runall.add_argument(
+        "--no-panel-crop", action="store_true",
+        help="Disable automatic content crop for comic panels")
 
     args = parser.parse_args()
 
@@ -349,6 +355,9 @@ def main():
                 ensure_timeline(proj)
             if getattr(args, "frame_fill", None):
                 proj.settings["frame_fill"] = args.frame_fill
+            if getattr(args, "panel_crop", None):
+                proj.settings["panel_crop"] = True
+                ensure_timeline(proj)
             _canonical_render(proj, args.out)
             save_project(proj, args.project_path)
             print(f"Successfully rendered final video to {args.out}")
@@ -409,6 +418,7 @@ def main():
                            source_files=[args.video_path])
             proj.settings["caption_mode"] = args.captions
             proj.settings["frame_fill"] = args.frame_fill
+            proj.settings["panel_crop"] = not args.no_panel_crop
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])

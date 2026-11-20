@@ -445,6 +445,7 @@ class NewProjectDialog(QDialog):
                 "aspect_ratio": aspect,
                 "caption_mode": "auto",
                 "frame_fill": "blur",
+                "panel_crop": True,
                 "director_pass": True,
                 "normalize_loudness": True,
                 "description": self.description_edit.toPlainText().strip(),

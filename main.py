@@ -968,6 +968,11 @@ class MainWindow(QMainWindow):
         if fill_index >= 0:
             self.combo_fill.setCurrentIndex(fill_index)
         oc_layout.addWidget(self.combo_fill)
+        self.check_panel_crop = QCheckBox(
+            "Auto-crop comic panels to content")
+        self.check_panel_crop.setChecked(
+            bool(self.project.settings.get("panel_crop", True)))
+        oc_layout.addWidget(self.check_panel_crop)
         self.check_director = QCheckBox(
             "Director pass: move the strongest hook first")
         self.check_director.setChecked(
@@ -2169,13 +2174,17 @@ class MainWindow(QMainWindow):
             self.combo_captions.currentData() or "auto")
         self.project.settings["frame_fill"] = (
             self.combo_fill.currentData() or "blur")
+        self.project.settings["panel_crop"] = self.check_panel_crop.isChecked()
         self.project.settings["director_pass"] = self.check_director.isChecked()
         self.project.settings["normalize_loudness"] = (
             self.check_normalize.isChecked())
         caption_changed = (
             before_settings.get("caption_mode", "auto")
             != self.project.settings["caption_mode"])
-        if caption_changed and self.project.segments:
+        panel_changed = (
+            before_settings.get("panel_crop", True)
+            != self.project.settings["panel_crop"])
+        if (caption_changed or panel_changed) and self.project.segments:
             ensure_timeline(self.project)
         for key, spin in self.bus_spins.items():
             self.project.settings[key] = spin.value()
@@ -2193,7 +2202,7 @@ class MainWindow(QMainWindow):
         telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
         if hasattr(self, "page_timeline"):
-            if caption_changed:
+            if caption_changed or panel_changed:
                 self.page_timeline.set_project(self.project)
             self.page_timeline.record_settings_history(
                 "Settings page", before_settings)

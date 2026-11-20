@@ -103,6 +103,9 @@ def main():
     parser_render.add_argument(
         "--captions", default=None, choices=CAPTION_MODES,
         help="Caption policy: safe area, burn-in, or off")
+    parser_render.add_argument(
+        "--frame-fill", default=None, choices=["blur", "black"],
+        help="Background fill for vertical framing")
 
     # shorts command
     parser_shorts = subparsers.add_parser("shorts", help="Generate vertical Shorts from project")
@@ -130,6 +133,9 @@ def main():
     parser_runall.add_argument(
         "--captions", default="auto", choices=CAPTION_MODES,
         help="Caption policy: safe area, burn-in, or off")
+    parser_runall.add_argument(
+        "--frame-fill", default="blur", choices=["blur", "black"],
+        help="Background fill for vertical framing")
 
     args = parser.parse_args()
 
@@ -341,6 +347,8 @@ def main():
             if getattr(args, "captions", None):
                 proj.settings["caption_mode"] = args.captions
                 ensure_timeline(proj)
+            if getattr(args, "frame_fill", None):
+                proj.settings["frame_fill"] = args.frame_fill
             _canonical_render(proj, args.out)
             save_project(proj, args.project_path)
             print(f"Successfully rendered final video to {args.out}")
@@ -400,6 +408,7 @@ def main():
             proj = Project(name="recap_full", source_type="anime",
                            source_files=[args.video_path])
             proj.settings["caption_mode"] = args.captions
+            proj.settings["frame_fill"] = args.frame_fill
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])

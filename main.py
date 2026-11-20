@@ -959,6 +959,15 @@ class MainWindow(QMainWindow):
             "Off avoids stacking narration over source text already burned "
             "into the footage.")
         oc_layout.addWidget(self.combo_captions)
+        oc_layout.addWidget(QLabel("Frame fill"))
+        self.combo_fill = QComboBox()
+        self.combo_fill.addItem("Blurred background (recommended)", "blur")
+        self.combo_fill.addItem("Black bars", "black")
+        fill_index = self.combo_fill.findData(
+            self.project.settings.get("frame_fill", "blur"))
+        if fill_index >= 0:
+            self.combo_fill.setCurrentIndex(fill_index)
+        oc_layout.addWidget(self.combo_fill)
         self.check_director = QCheckBox(
             "Director pass: move the strongest hook first")
         self.check_director.setChecked(
@@ -2158,6 +2167,8 @@ class MainWindow(QMainWindow):
         self.project.settings["fps"] = self.combo_fps.currentData()
         self.project.settings["caption_mode"] = (
             self.combo_captions.currentData() or "auto")
+        self.project.settings["frame_fill"] = (
+            self.combo_fill.currentData() or "blur")
         self.project.settings["director_pass"] = self.check_director.isChecked()
         self.project.settings["normalize_loudness"] = (
             self.check_normalize.isChecked())

@@ -168,6 +168,15 @@ duration 39.733s
 loudnorm applied from measured -19.36 LUFS
 ```
 
+Background fill added:
+
+```text
+acceptance/recap_blur.mp4
+frame_fill=blur
+SAR normalized after the blur overlay
+39.733s, 1080x1920, H.264 + AAC
+```
+
 See [DIRECTOR_PASS.md](DIRECTOR_PASS.md).
 
 ## Remaining product defect

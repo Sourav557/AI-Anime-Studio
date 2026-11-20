@@ -362,14 +362,30 @@ def _render_normalized_clip(clip, index: int, settings: dict,
                   f"{source_duration:.3f}", "-i", source_path]
     transform = _static_transform(clip, width, height)
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
-    video_filter = (
+    fill = str(settings.get("frame_fill", "black") or "black")
+    foreground = (
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
-        f"fps={fps}{speed_filter}{transform},format="
-        f"{settings.get('pix_fmt', 'yuv420p')}{effects}")
-    args = inputs + [
-        "-vf", video_filter, "-an", *_video_encode(settings),
-        "-t", f"{clip.duration:.3f}", "-y", output]
+        f"fps={fps}{speed_filter}{transform}")
+    if fill == "blur":
+        background = (
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},gblur=sigma=28")
+        graph = (
+            f"[0:v]{foreground}[fg];"
+            f"[0:v]{background}[bg];"
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format="
+            f"{settings.get('pix_fmt', 'yuv420p')}{effects}[v]")
+        args = inputs + [
+            "-filter_complex", graph, "-map", "[v]", "-an",
+            *_video_encode(settings), "-t", f"{clip.duration:.3f}",
+            "-y", output]
+    else:
+        video_filter = (
+            f"{foreground},format={settings.get('pix_fmt', 'yuv420p')}{effects}")
+        args = inputs + [
+            "-vf", video_filter, "-an", *_video_encode(settings),
+            "-t", f"{clip.duration:.3f}", "-y", output]
     run_ffmpeg(args, cancel_event=cancel_event)
     if not os.path.exists(output) or os.path.getsize(output) < 1024:
         raise RuntimeError(

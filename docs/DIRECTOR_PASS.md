@@ -85,13 +85,38 @@ Real render with loudnorm:         PASS
 Duration 39.733s, 1080x1920, AAC
 ```
 
+## Background framing
+
+Implemented in the canonical renderer:
+
+```text
+blur   scale the source to fill the frame, crop, gaussian blur, overlay content
+black  pad the content with black bars
+```
+
+Available in:
+
+```text
+Settings -> Output -> Frame fill
+New projects default to blur
+CLI --frame-fill blur|black
+```
+
+Verified on the real project:
+
+```text
+acceptance/recap_blur.mp4
+39.733s, 1080x1920, H.264 + AAC
+```
+
 ## Not yet implemented
 
 ```text
-Panel-aware framing
-Blur / black / gradient background selection
+Content-aware panel crop
 Per-frame caption-region avoidance
+Gradient fill
 Music ducking beyond the existing audio bus mixer
 ```
 
-Director Pass v1 covers hook and loudness. Framing is the next quality pass.
+Director Pass v1 covers hook, loudness and background fill. Content-aware crop
+is the next framing step.

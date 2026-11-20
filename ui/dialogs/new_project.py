@@ -444,6 +444,7 @@ class NewProjectDialog(QDialog):
                 "fps": self.fps_combo.currentData(),
                 "aspect_ratio": aspect,
                 "caption_mode": "auto",
+                "frame_fill": "blur",
                 "director_pass": True,
                 "normalize_loudness": True,
                 "description": self.description_edit.toPlainText().strip(),

@@ -11,6 +11,7 @@ from core.ingest_comic import ingest_comic_folder
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
 from core.ai.script import generate_segment_narration, get_provider
 from core.audio.mixer import process_segment_audio_and_timing
+from core.director import apply_director_pass
 from core.editor.model import Timeline
 from core.editor.project_sync import ensure_timeline
 from core.editor.render import render_timeline
@@ -420,6 +421,12 @@ def main():
 
             print("Step 4/5: Synthesizing voice and applying timing fit...")
             asyncio.run(process_segment_audio_and_timing(proj, provider))
+            proj.settings["director_pass"] = True
+            director = apply_director_pass(proj)
+            print(
+                "Director hook: segment "
+                f"{director.get('hook_segment_id')} "
+                f"({director.get('hook_score')})")
             save_project(proj, args.project_out)
 
             print("Step 5/5: Rendering canonical editor timeline...")

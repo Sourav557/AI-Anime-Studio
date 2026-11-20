@@ -149,6 +149,27 @@ acceptance/recap_safe.mp4  captions at top, source text visible at bottom
 acceptance/recap_off.mp4   source text only, no duplicate captions
 ```
 
+## Director Pass v1
+
+Added after the acceptance run:
+
+```text
+hook selection moved the strongest segment first
+final audio normalized to -14 LUFS, true peak -1.5 dB
+```
+
+Real result:
+
+```text
+hook segment 2 moved to position 0
+reason: stakes: burn, chaos, hidden, king
+render: acceptance/recap_director.mp4
+duration 39.733s
+loudnorm applied from measured -19.36 LUFS
+```
+
+See [DIRECTOR_PASS.md](DIRECTOR_PASS.md).
+
 ## Remaining product defect
 
 The source video already contains burned-in captions. The app adds narration

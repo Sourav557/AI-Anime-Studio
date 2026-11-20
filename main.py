@@ -157,6 +157,8 @@ class WorkerThread(QThread):
 
                 prog(70.0)
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
+                from core.director import apply_director_pass
+                apply_director_pass(self.project)
                 ensure_timeline(self.project)
 
                 prog(90.0)
@@ -284,6 +286,8 @@ class WorkerThread(QThread):
                 prog(30.0)
                 provider = get_provider(self.project.settings.get("llm", "mock"), model=self.project.settings.get("model"), base_url=self.project.settings.get("api_base_url"))
                 asyncio.run(process_segment_audio_and_timing(self.project, provider))
+                from core.director import apply_director_pass
+                apply_director_pass(self.project)
                 ensure_timeline(self.project)
                 save_project(self.project, self.project_path)
                 prog(100.0)
@@ -955,6 +959,16 @@ class MainWindow(QMainWindow):
             "Off avoids stacking narration over source text already burned "
             "into the footage.")
         oc_layout.addWidget(self.combo_captions)
+        self.check_director = QCheckBox(
+            "Director pass: move the strongest hook first")
+        self.check_director.setChecked(
+            bool(self.project.settings.get("director_pass", True)))
+        oc_layout.addWidget(self.check_director)
+        self.check_normalize = QCheckBox(
+            "Normalize narration loudness")
+        self.check_normalize.setChecked(
+            bool(self.project.settings.get("normalize_loudness", True)))
+        oc_layout.addWidget(self.check_normalize)
         sb_layout.addWidget(output_card)
 
         ai_card = QFrame()
@@ -2144,6 +2158,9 @@ class MainWindow(QMainWindow):
         self.project.settings["fps"] = self.combo_fps.currentData()
         self.project.settings["caption_mode"] = (
             self.combo_captions.currentData() or "auto")
+        self.project.settings["director_pass"] = self.check_director.isChecked()
+        self.project.settings["normalize_loudness"] = (
+            self.check_normalize.isChecked())
         caption_changed = (
             before_settings.get("caption_mode", "auto")
             != self.project.settings["caption_mode"])

@@ -382,6 +382,7 @@ class MainWindow(QMainWindow):
         self.home_view = HomeView(theme=self.current_theme)
         self.home_view.newProjectClicked.connect(self.on_home_new_project)
         self.home_view.templateSelected.connect(self.on_home_template)
+        self.home_view.sampleProjectClicked.connect(self.on_home_sample)
         self.home_view.openProjectClicked.connect(self.on_home_open_project)
         self.home_view.settingsClicked.connect(self.on_home_settings)
         self.home_view.voicesClicked.connect(self.on_home_voices)
@@ -420,6 +421,22 @@ class MainWindow(QMainWindow):
         if dialog.exec() != QDialog.Accepted:
             return
         self.create_project(dialog.config())
+
+    def on_home_sample(self):
+        from core.sample_project import create_sample_project
+        try:
+            path = create_sample_project()
+        except Exception as exc:
+            QMessageBox.critical(
+                self, "Sample project", f"Could not create the sample:\n{exc}")
+            return
+        self.on_home_project_selected(path)
+        QTimer.singleShot(150, self._open_sample_editor)
+
+    def _open_sample_editor(self):
+        if hasattr(self, "page_timeline"):
+            self.switch_tab(8)
+            self.page_timeline.open_tour()
 
     def on_home_template(self, template: str):
         dialog = NewProjectDialog(

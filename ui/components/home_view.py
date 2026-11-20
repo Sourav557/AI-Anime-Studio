@@ -488,6 +488,7 @@ class DropZone(QFrame):
 class HomeView(QWidget):
     newProjectClicked = Signal()
     templateSelected = Signal(str)
+    sampleProjectClicked = Signal()
     openProjectClicked = Signal()
     settingsClicked = Signal()
     voicesClicked = Signal()
@@ -655,6 +656,15 @@ class HomeView(QWidget):
         row.addWidget(self.btn_new, 68)
         row.addWidget(self.btn_open, 32)
         lay.addLayout(row)
+        lay.addSpacing(10)
+        self.btn_sample = QPushButton("Try the 2-panel sample")
+        self.btn_sample.setObjectName("secondary")
+        self.btn_sample.setCursor(Qt.PointingHandCursor)
+        self.btn_sample.setFixedHeight(36)
+        self.btn_sample.setToolTip(
+            "Open a ready-made comic project and take the guided tour")
+        self.btn_sample.clicked.connect(self.sampleProjectClicked)
+        lay.addWidget(self.btn_sample)
         lay.addSpacing(17)
 
         self.drop = DropZone()

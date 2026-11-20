@@ -174,16 +174,41 @@ Right dock
 
 Closing the dock keeps the conversation; reopening shows the same panel.
 
+## Pipeline runner
+
+Pipeline business logic now lives outside the UI:
+
+```text
+core/pipeline/runner.py
+  run_task(project, task_type, extra_arg, project_path, progress)
+      long / ingest / transcribe / analyze / outline / script
+      bible / facts / critic / rewrite / voice / render_only
+      shorts / thumbnails / seo
+
+core/pipeline/render.py
+  editor_timeline(project)
+  render_project_video(project, output)
+```
+
+`main.WorkerThread` is now only a Qt wrapper:
+
+```text
+run_task(...) -> finished(message) or error(exception)
+```
+
+The canonical render helper is also shared with tests instead of living in
+`main.py`.
+
 ## Remaining unification work
 
 This pass unifies persistence, the render path, the Studio header, the agent
-dock and the pipeline-to-timeline write. It does not yet:
+dock, the pipeline-to-timeline write and pipeline orchestration. It does not
+yet:
 
 ```text
 replace Project.segments with Timeline as the pipeline's only working model
-move pipeline orchestration out of main.py
 make every pipeline page a pure timeline editor view
 ```
 
 `Project.segments` remains the compatibility view for ingest, script, voice and
-legacy CLI code. The render and save paths are canonical.
+legacy CLI code. The render, save and orchestration paths are canonical.

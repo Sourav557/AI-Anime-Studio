@@ -5669,6 +5669,7 @@ class TimelineEditorView(QWidget):
         self.timeline = Timeline.from_project(project)
         self._preview_timeline_cache = None
         self._initialize_sequences(project)
+        self._canonical_fingerprint = repr(self.timeline.to_dict().get("clips"))
         self._start_preset_sync_watch()
         self._preview_dirty = True
         if self._preview_video and os.path.exists(self._preview_video):
@@ -5867,6 +5868,32 @@ class TimelineEditorView(QWidget):
             self.lbl_media_count.setText(
                 f"{added} asset{'s' if added != 1 else ''}")
         self._update_media_empty()
+
+    def refresh_from_project(self):
+        """Reload the canonical sequence, not the legacy segment list."""
+        store = (self.project.settings.get("sequences")
+                 if self.project is not None else None)
+        if isinstance(store, dict) and store:
+            active = str(self.project.settings.get("active_sequence", ""))
+            if active not in store:
+                active = next(iter(store))
+            data = store.get(active, {}).get("timeline")
+            if isinstance(data, dict) and data.get("clips"):
+                fingerprint = repr(data.get("clips"))
+                if fingerprint == getattr(
+                        self, "_canonical_fingerprint", None):
+                    return
+                if self._dirty:
+                    return
+                self.timeline = Timeline.from_dict(data)
+                self._canonical_fingerprint = fingerprint
+                self._segments_fingerprint = self._fingerprint(
+                    self.project.segments)
+                self.canvas.set_timeline(self.timeline)
+                self._populate_media_bin(self.project.segments)
+                self._refresh_inspector()
+                return
+        self.set_project_segments(self.project.segments)
 
     def set_project_segments(self, segments):
         fingerprint = self._fingerprint(segments)
@@ -8719,6 +8746,7 @@ class TimelineEditorView(QWidget):
             active_sequence=self.active_sequence_id)
         session.sync_to_project(applied.to_segments())
         self.sequence_store = session.sequences
+        self._canonical_fingerprint = repr(self.timeline.to_dict().get("clips"))
         self._segments_fingerprint = self._fingerprint(self.project.segments)
 
     def apply_edits(self):

@@ -1106,7 +1106,7 @@ class MainWindow(QMainWindow):
         elif index == 5:
             self.populate_diagnostics()
         elif index == 8:
-            self.page_timeline.set_project_segments(self.project.segments)
+            self.page_timeline.refresh_from_project()
         if hasattr(self, "status_left"):
             self.status_left.setText(names.get(index, "Ready"))
 
@@ -1157,7 +1157,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "export_thumb_preview"):
             self.update_previews()
         if hasattr(self, "page_timeline"):
-            self.page_timeline.set_project_segments(self.project.segments)
+            self.page_timeline.refresh_from_project()
         self._refresh_project_summary()
         self._refresh_seo_fields()
         self._update_title()

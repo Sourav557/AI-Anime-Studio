@@ -199,16 +199,31 @@ run_task(...) -> finished(message) or error(exception)
 The canonical render helper is also shared with tests instead of living in
 `main.py`.
 
+## Editor input
+
+`TimelineEditorView.refresh_from_project()` now reloads from:
+
+```text
+project.settings.sequences[active].timeline
+```
+
+`Project.segments` is only a fallback for legacy projects without a sequence.
+Switching to the Edit stage no longer rebuilds the editor from segments.
+
+Unsaved editor edits are preserved: the refresh is skipped while the editor is
+dirty.
+
 ## Remaining unification work
 
 This pass unifies persistence, the render path, the Studio header, the agent
-dock, the pipeline-to-timeline write and pipeline orchestration. It does not
-yet:
+dock, the pipeline-to-timeline write, pipeline orchestration and the editor
+input path. It does not yet:
 
 ```text
-replace Project.segments with Timeline as the pipeline's only working model
+replace Project.segments inside the analysis/script/voice stages
 make every pipeline page a pure timeline editor view
 ```
 
-`Project.segments` remains the compatibility view for ingest, script, voice and
-legacy CLI code. The render, save and orchestration paths are canonical.
+`Project.segments` remains the analysis/script/voice model and the legacy CLI
+compatibility view. The editor, render, save and orchestration paths are
+canonical.

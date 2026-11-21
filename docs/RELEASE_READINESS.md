@@ -1,4 +1,4 @@
-# Release Readiness ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Trusted Beta
+﻿# Release Readiness ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -24,7 +24,7 @@ Process-tree peak:       4720 MB
 Current gate:            PASS, 13 steps incl. real-media soak
 Current gate report:     dist/release/release_gate.json
 4K gate export (prior):  1800 s output in 1830.6 s, 4.44 GB
-Export cycles:           3 ÃƒÆ’Ã¢â‚¬â€ 6 s, PASS
+Export cycles:           3 ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
@@ -73,7 +73,7 @@ Signature: self-signed development certificate
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 da0439a8c3f2b4e23644c72c9f996d9134732752ca0b385abe94f64e82128af0
+SHA256 4be2bb3f4a64f4b24c8b7fe671e7f82029b9a7088e24df65f7c4dd6722a2cce1
 ```
 
 ## What is implemented
@@ -195,6 +195,7 @@ running the same harness on a genuinely clean Windows 11 VM.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

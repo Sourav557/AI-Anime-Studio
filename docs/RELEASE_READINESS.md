@@ -1,4 +1,4 @@
-﻿# Release Readiness ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Trusted Beta
+# Release Readiness ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -21,13 +21,15 @@ Long render (60 min):    3600 s output in 361.5 s, 1080p, PASS
 Python RSS peak:         44.8 MB
 FFmpeg RSS peak:         4680.6 MB
 Process-tree peak:       4720 MB
-Full gate:               PASS, all 14 steps incl. 30-min 4K
-4K gate export:          1800 s output in 1830.6 s, 4.44 GB
+Current gate:            PASS, 13 steps incl. real-media soak
+Current gate report:     dist/release/release_gate.json
+4K gate export (prior):  1800 s output in 1830.6 s, 4.44 GB
 Export cycles:           3 ÃƒÆ’Ã¢â‚¬â€ 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
 Soak report:             dist/release/soak_report.json
+Gate result:             PASS, 13/13 steps
 ```
 
 Latest soak measurements:

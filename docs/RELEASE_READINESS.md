@@ -70,7 +70,7 @@ Latest installed artifact:
 ```text
 dist/installer/AnimeAIStudioAssembleCore-Setup-1.1.0.exe
 Signature: self-signed development certificate
-SHA256 1a616b7ca0d591f46f2bf3fac53c3bbee0292a325e23e8f46dab24e3f1d748a6
+SHA256 725c490422d13d7031db6887436aa5998734b27dd89cb4c3e035d8bd4ea8de82
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
@@ -160,7 +160,7 @@ Run on a disposable Windows VM:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File packaging\clean_vm_test.ps1 `
-  -ExpectedHash 1a616b7ca0d591f46f2bf3fac53c3bbee0292a325e23e8f46dab24e3f1d748a6
+  -ExpectedHash 725c490422d13d7031db6887436aa5998734b27dd89cb4c3e035d8bd4ea8de82
 ```
 
 It checks installer signature/hash, install, launch responsiveness, upgrade,
@@ -236,6 +236,7 @@ not a publicly trusted CA.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

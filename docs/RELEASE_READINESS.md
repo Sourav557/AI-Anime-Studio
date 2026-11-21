@@ -74,7 +74,7 @@ SHA256 725c490422d13d7031db6887436aa5998734b27dd89cb4c3e035d8bd4ea8de82
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 a38c4aec491c4617b839322767c176b64b895e667612baf35d9c0d1381dd44f7
+SHA256 b3ab61a045331f62ea467f92ceb2f9e9bc24620dc311440523d5a89f27901eef
 ```
 
 ## What is implemented
@@ -236,6 +236,7 @@ not a publicly trusted CA.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

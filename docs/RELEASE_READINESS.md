@@ -1,4 +1,4 @@
-﻿# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â Trusted Beta
+# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -184,6 +184,32 @@ User project preserved     PASS
 
 The remaining requirement is running the same harness on a genuinely clean
 Windows 11 VM. A local reinstall/upgrade/uninstall run is not equivalent.
+
+## Public release pipeline
+
+`packaging/public_sign.ps1` now performs the correct order:
+
+```text
+sign executable
+build installer with signed executable
+sign installer
+timestamp both with DigiCert
+rebuild portable ZIP from signed build
+```
+
+Tested with the development certificate:
+
+```text
+Executable signature    Valid
+Installer signature     Valid
+Timestamp               DigiCert
+Public guard            Refused without PFX
+```
+
+Public artifacts are in `dist/public/`. See [PUBLIC_RELEASE.md](PUBLIC_RELEASE.md).
+
+Public trust is still blocked because the signer is the development certificate,
+not a publicly trusted CA.
 
 ## Minimum trusted-beta exit criteria
 

@@ -25,6 +25,7 @@ $files = @(
     "dist\release\corpus_report.json",
     "dist\release\soak_report.json",
     "dist\release\clean_vm_report.json",
+    "dist\public\public_sign_report.json",
     "dist\release\agent_benchmark.json",
     "dist\release\agent_benchmark_real.json",
     "dist\release\agent_benchmark_real_webtoon.json",

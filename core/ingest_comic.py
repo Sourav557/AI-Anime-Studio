@@ -8,6 +8,25 @@ from core.perception.panels import PanelBox, detect_and_crop, get_panel_detector
 logger = logging.getLogger(__name__)
 
 
+def comic_video_settings(image_path: str) -> Dict[str, Any]:
+    """Pick canvas settings that match the first page orientation."""
+    from PIL import Image
+
+    with Image.open(image_path) as page:
+        width, height = page.size
+    if height > width:
+        return {
+            "width": 1080, "height": 1920,
+            "resolution": "1080x1920", "aspect_ratio": "9:16",
+            "fps": 30, "frame_fill": "blur",
+        }
+    return {
+        "width": 1920, "height": 1080,
+        "resolution": "1920x1080", "aspect_ratio": "16:9",
+        "fps": 30, "frame_fill": "blur",
+    }
+
+
 def slice_panels_with_boxes(
     image_path: str,
     output_dir: str,

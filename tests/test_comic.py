@@ -3,7 +3,11 @@ import os
 import pytest
 import numpy as np
 import cv2
-from core.ingest_comic import slice_panels_from_image, ingest_comic_folder
+from core.ingest_comic import (
+    comic_video_settings,
+    ingest_comic_folder,
+    slice_panels_from_image,
+)
 
 @pytest.fixture
 def sample_comic_page(tmp_path):
@@ -20,6 +24,24 @@ def sample_comic_page(tmp_path):
 
     cv2.imwrite(img_path, img)
     return str(folder)
+
+def test_portrait_page_gets_vertical_canvas(sample_comic_page):
+    img_path = os.path.join(sample_comic_page, "page_1.jpg")
+    settings = comic_video_settings(img_path)
+    assert settings["width"] == 1080
+    assert settings["height"] == 1920
+    assert settings["aspect_ratio"] == "9:16"
+
+
+def test_landscape_page_gets_wide_canvas(tmp_path):
+    img_path = str(tmp_path / "page.jpg")
+    img = np.ones((400, 800, 3), dtype=np.uint8) * 255
+    cv2.imwrite(img_path, img)
+    settings = comic_video_settings(img_path)
+    assert settings["width"] == 1920
+    assert settings["height"] == 1080
+    assert settings["aspect_ratio"] == "16:9"
+
 
 def test_slice_panels(sample_comic_page, tmp_path):
     panels_dir = str(tmp_path / "panels")

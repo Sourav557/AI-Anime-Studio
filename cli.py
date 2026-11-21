@@ -222,6 +222,14 @@ def main():
             print("Step 1/4: Slicing comic panels from folder...")
             segments_data = ingest_comic_folder(args.comic_folder)
             proj = Project(name="comic_recap", source_type="comic", source_files=[args.comic_folder])
+            page_files = sorted(
+                name for name in os.listdir(args.comic_folder)
+                if os.path.splitext(name)[1].lower()
+                in (".png", ".jpg", ".jpeg", ".webp"))
+            if page_files:
+                from core.ingest_comic import comic_video_settings
+                proj.settings.update(comic_video_settings(
+                    os.path.join(args.comic_folder, page_files[0])))
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])

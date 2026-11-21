@@ -7,6 +7,7 @@ from core.ingest_comic import (
     comic_video_settings,
     ingest_comic_folder,
     slice_panels_from_image,
+    trim_white_margins,
 )
 
 @pytest.fixture
@@ -24,6 +25,18 @@ def sample_comic_page(tmp_path):
 
     cv2.imwrite(img_path, img)
     return str(folder)
+
+def test_trim_white_margins(tmp_path):
+    img_path = str(tmp_path / "panel.png")
+    img = np.ones((400, 300, 3), dtype=np.uint8) * 255
+    img[100:300, 50:250] = 30
+    cv2.imwrite(img_path, img)
+    assert trim_white_margins(img_path) is True
+    trimmed = cv2.imread(img_path)
+    assert trimmed.shape[0] < 400
+    assert trimmed.shape[1] < 300
+    assert trimmed[10, 10].min() < 60
+
 
 def test_portrait_page_gets_vertical_canvas(sample_comic_page):
     img_path = os.path.join(sample_comic_page, "page_1.jpg")

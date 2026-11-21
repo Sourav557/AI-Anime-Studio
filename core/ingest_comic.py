@@ -8,6 +8,34 @@ from core.perception.panels import PanelBox, detect_and_crop, get_panel_detector
 logger = logging.getLogger(__name__)
 
 
+def trim_white_margins(image_path: str, threshold: int = 246,
+                       padding: int = 4) -> bool:
+    """Crop uniform white page margins from a panel image in place."""
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(image_path) as source:
+        image = source.convert("RGB")
+    pixels = np.asarray(image)
+    content = (pixels < threshold).any(axis=2)
+    if not content.any():
+        return False
+    rows = np.flatnonzero(content.any(axis=1))
+    cols = np.flatnonzero(content.any(axis=0))
+    top, bottom = int(rows[0]), int(rows[-1]) + 1
+    left, right = int(cols[0]), int(cols[-1]) + 1
+    if top == 0 and left == 0 and bottom == pixels.shape[0] and right == pixels.shape[1]:
+        return False
+    box = (
+        max(0, left - padding),
+        max(0, top - padding),
+        min(image.width, right + padding),
+        min(image.height, bottom + padding),
+    )
+    image.crop(box).save(image_path)
+    return True
+
+
 def comic_video_settings(image_path: str) -> Dict[str, Any]:
     """Pick canvas settings that match the first page orientation."""
     from PIL import Image
@@ -67,6 +95,8 @@ def ingest_comic_folder(
     all_panels = []
     for img_path in image_files:
         panels = slice_panels_from_image(img_path, output_panels_dir)
+        for panel in panels:
+            trim_white_margins(panel)
         all_panels.extend(panels)
 
     segments = []

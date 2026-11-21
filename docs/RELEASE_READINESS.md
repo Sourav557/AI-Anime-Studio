@@ -1,4 +1,4 @@
-# Release Readiness ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Trusted Beta
+﻿# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -24,7 +24,7 @@ Process-tree peak:       4720 MB
 Current gate:            PASS, 13 steps incl. real-media soak
 Current gate report:     dist/release/release_gate.json
 4K gate export (prior):  1800 s output in 1830.6 s, 4.44 GB
-Export cycles:           3 ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â 6 s, PASS
+Export cycles:           3 ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â 6 s, PASS
 Cancellation:            PASS, no orphaned FFmpeg
 Release verification:    7 checks passed
 Release gate report:     dist/release/release_gate.json
@@ -74,7 +74,7 @@ SHA256 1a616b7ca0d591f46f2bf3fac53c3bbee0292a325e23e8f46dab24e3f1d748a6
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
-SHA256 4be2bb3f4a64f4b24c8b7fe671e7f82029b9a7088e24df65f7c4dd6722a2cce1
+SHA256 69f211e7a0ee4c274b401b9619fd7b7eeab852dfbabeb4df9eef281451777a13
 ```
 
 ## What is implemented
@@ -208,6 +208,7 @@ Windows 11 VM. A local reinstall/upgrade/uninstall run is not equivalent.
 4. Crash-free session telemetry and support bundle review.
 5. Effect/transition depth and video-overlay compositing.
 6. Collaboration and update feed only after the beta gate passes.
+
 
 
 

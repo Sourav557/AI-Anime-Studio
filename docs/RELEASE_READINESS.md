@@ -1,4 +1,4 @@
-﻿# Release Readiness ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Trusted Beta
+# Release Readiness ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -70,6 +70,7 @@ Latest installed artifact:
 ```text
 dist/installer/AnimeAIStudioAssembleCore-Setup-1.1.0.exe
 Signature: self-signed development certificate
+SHA256 1a616b7ca0d591f46f2bf3fac53c3bbee0292a325e23e8f46dab24e3f1d748a6
 
 Release bundle:
 dist/release/AnimeAIStudioAssembleCore-1.1.0-release-bundle.zip
@@ -159,7 +160,7 @@ Run on a disposable Windows VM:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass `
   -File packaging\clean_vm_test.ps1 `
-  -ExpectedHash 980369d6a364d988e268d2be8ba9da364eafd63698fbab642a5420e25b5815c7
+  -ExpectedHash 1a616b7ca0d591f46f2bf3fac53c3bbee0292a325e23e8f46dab24e3f1d748a6
 ```
 
 It checks installer signature/hash, install, launch responsiveness, upgrade,
@@ -169,8 +170,20 @@ shortcuts, uninstall, and preservation of a user project sentinel. Report:
 dist/release/clean_vm_report.json
 ```
 
-Local install/upgrade/uninstall mechanics pass. The remaining requirement is
-running the same harness on a genuinely clean Windows 11 VM.
+Local install/upgrade/uninstall mechanics pass:
+
+```text
+Installer signature/hash  PASS
+Install                    PASS
+Launch                     PASS
+Upgrade install            PASS
+Shortcuts                  PASS
+Uninstall                  PASS
+User project preserved     PASS
+```
+
+The remaining requirement is running the same harness on a genuinely clean
+Windows 11 VM. A local reinstall/upgrade/uninstall run is not equivalent.
 
 ## Minimum trusted-beta exit criteria
 

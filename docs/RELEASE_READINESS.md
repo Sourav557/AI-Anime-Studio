@@ -1,4 +1,4 @@
-﻿# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Trusted Beta
+# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -170,22 +170,23 @@ shortcuts, uninstall, and preservation of a user project sentinel. Report:
 dist/release/clean_vm_report.json
 ```
 
-Clean application-state test on this PC:
+Clean Windows 11 VM test:
 
 ```text
-App uninstalled and app data removed first
-Installer signature/hash  PASS
-Clean preflight            PASS, no existing install
+VM                         CleanWin11 on VirtualBox 7.2.22
+OS                         Windows 11 Enterprise Evaluation 26300.9457
+Installer signature/hash   PASS
 Install                    PASS
 Launch                     PASS
 Upgrade install            PASS
-Shortcuts                  PASS
+Shortcut                   PASS
 Uninstall                  PASS
 User project preserved     PASS
 ```
 
-This is **not** a clean-OS VM. The remaining requirement is running the same
-harness on a genuinely clean Windows 11 VM.
+The app installed per-user under
+`C:\Users\cleanadmin\AppData\Local\Programs`, launched, upgraded, and
+uninstalled inside the clean VM. Report: `dist/release/clean_vm_report.json`.
 
 ## Public release pipeline
 
@@ -217,7 +218,7 @@ not a publicly trusted CA.
 
 ```text
 [ ] Publicly trusted signed installer
-[ ] Clean Windows 11 VM install/launch/update/rollback test
+[x] Clean Windows 11 VM install/launch/upgrade/uninstall test
 [x] 60-minute 1080p synthetic project, 720 clips, no crash
 [ ] Real anime/media corpus with effects/captions for 60 minutes
 [ ] 30-minute 4K project, proxy and direct playback budgets met

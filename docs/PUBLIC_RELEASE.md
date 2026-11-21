@@ -132,8 +132,8 @@ Timestamping:                 PASS
 Inner executable signed:      PASS
 Installer signed:             PASS
 Clean app-state test:         PASS, no existing install
+Clean Windows 11 VM:          PASS, install/launch/upgrade/uninstall
 Public trust:                 BLOCKED, no public certificate
-Clean Windows VM:             BLOCKED, no VM access
 Licensed corpus:              BLOCKED, no licensed media
 Public release:               NOT READY
 ```

@@ -1,4 +1,4 @@
-﻿# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Trusted Beta
+# Release Readiness ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â Trusted Beta
 
 Status date: 2026-11-16
 
@@ -170,10 +170,12 @@ shortcuts, uninstall, and preservation of a user project sentinel. Report:
 dist/release/clean_vm_report.json
 ```
 
-Local install/upgrade/uninstall mechanics pass:
+Clean application-state test on this PC:
 
 ```text
+App uninstalled and app data removed first
 Installer signature/hash  PASS
+Clean preflight            PASS, no existing install
 Install                    PASS
 Launch                     PASS
 Upgrade install            PASS
@@ -182,8 +184,8 @@ Uninstall                  PASS
 User project preserved     PASS
 ```
 
-The remaining requirement is running the same harness on a genuinely clean
-Windows 11 VM. A local reinstall/upgrade/uninstall run is not equivalent.
+This is **not** a clean-OS VM. The remaining requirement is running the same
+harness on a genuinely clean Windows 11 VM.
 
 ## Public release pipeline
 

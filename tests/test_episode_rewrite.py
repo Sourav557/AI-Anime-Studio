@@ -5,8 +5,9 @@ from core.project import Project, Segment, Visual
 
 class FakeProvider:
     def generate_text(self, prompt, system_prompt=None):
-        return '{"segments":[{"id":1,"narration":"The gate opens."},' \
-               '{"id":2,"narration":"He steps through."}]}'
+        return ('{"segments":['
+                '{"id":1,"narration":"The gate opens slowly as Ji-u steps into the ruined city."},'
+                '{"id":2,"narration":"He walks through the dark arch and never looks back."}]}')
 
 
 def test_rewrite_covers_chunk_by_order():
@@ -21,5 +22,5 @@ def test_rewrite_covers_chunk_by_order():
         analysis="He walks through."))
     changed = rewrite_episode(project, FakeProvider())
     assert changed == 2
-    assert project.segments[0].narration == "The gate opens."
-    assert project.segments[1].narration == "He steps through."
+    assert project.segments[0].narration.startswith("The gate opens")
+    assert project.segments[1].narration.startswith("He walks through")

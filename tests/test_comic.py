@@ -8,6 +8,7 @@ from core.ingest_comic import (
     ingest_comic_folder,
     slice_panels_from_image,
     trim_white_margins,
+    usable_panel,
 )
 
 @pytest.fixture
@@ -25,6 +26,24 @@ def sample_comic_page(tmp_path):
 
     cv2.imwrite(img_path, img)
     return str(folder)
+
+def test_text_only_panel_is_rejected(tmp_path):
+    path = str(tmp_path / "text.png")
+    img = np.ones((400, 300, 3), dtype=np.uint8) * 255
+    cv2.putText(img, "CHATTER", (20, 220), cv2.FONT_HERSHEY_SIMPLEX,
+                1.2, (0, 0, 0), 3)
+    cv2.imwrite(path, img)
+    assert usable_panel(path) is False
+
+
+def test_illustrated_panel_is_accepted(tmp_path):
+    path = str(tmp_path / "art.png")
+    img = np.zeros((400, 300, 3), dtype=np.uint8)
+    img[:, :] = (40, 90, 150)
+    cv2.circle(img, (150, 200), 80, (240, 180, 60), -1)
+    cv2.imwrite(path, img)
+    assert usable_panel(path) is True
+
 
 def test_trim_white_margins(tmp_path):
     img_path = str(tmp_path / "panel.png")

@@ -55,7 +55,8 @@ async def process_segment_audio_and_timing(
             try:
                 shorter_narration = llm_provider.generate_text(prompt, system_prompt="You are a precise anime script editor.")
                 if shorter_narration.strip():
-                    seg.narration = shorter_narration.strip()
+                    from core.ai.script import _clean_narration
+                    seg.narration = _clean_narration(shorter_narration)
                     audio_duration = await tts.synthesize(seg.narration, audio_path, voice=voice)
                     strategy = f"llm_shorten_retry_{retries+1}"
             except Exception as e:

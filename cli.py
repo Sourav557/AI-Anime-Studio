@@ -272,6 +272,9 @@ def main():
 
             print("Step 3/4: Synthesizing voice and measuring duration...")
             asyncio.run(process_segment_audio_and_timing(proj, provider))
+            from core.ai.script import _clean_narration
+            for seg in proj.segments:
+                seg.narration = _clean_narration(seg.narration)
             for seg in proj.segments:
                 if seg.audio.duration:
                     seg.visual.end = seg.visual.start + max(

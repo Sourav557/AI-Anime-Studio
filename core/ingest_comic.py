@@ -36,6 +36,22 @@ def trim_white_margins(image_path: str, threshold: int = 246,
     return True
 
 
+def usable_panel(image_path: str, max_white: float = 0.50) -> bool:
+    """Reject a crop that is mostly paper or a speech balloon, not artwork."""
+    from PIL import Image
+    import numpy as np
+
+    with Image.open(image_path) as source:
+        image = source.convert("RGB")
+    pixels = np.asarray(image)
+    if pixels.size == 0:
+        return False
+    white = ((pixels > 245).all(axis=2)).mean()
+    if white > max_white:
+        return False
+    return True
+
+
 def comic_video_settings(image_path: str) -> Dict[str, Any]:
     """Pick canvas settings that match the first page orientation."""
     from PIL import Image
@@ -97,7 +113,10 @@ def ingest_comic_folder(
         panels = slice_panels_from_image(img_path, output_panels_dir)
         for panel in panels:
             trim_white_margins(panel)
-        all_panels.extend(panels)
+            if usable_panel(panel):
+                all_panels.append(panel)
+            else:
+                os.remove(panel)
 
     segments = []
     for idx, panel_path in enumerate(all_panels, start=1):

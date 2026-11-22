@@ -10,7 +10,8 @@ class FakeVision:
 
 def test_extract_dialogue_from_panel():
     project = Project(name="dialogue", source_type="comic", source_files=[])
-    segment = project.add_segment(Segment(
-        id=1, visual=Visual(type="image", file="panel.jpg", start=0, end=5)))
+    segment = Segment(
+        id=1, visual=Visual(type="image", file="panel.jpg", start=0, end=5))
+    project.add_segment(segment)
     assert extract_panel_dialogues(project, FakeVision()) == 1
     assert segment.dialogue[0].text == "This game sucks!"

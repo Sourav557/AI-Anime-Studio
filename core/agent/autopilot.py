@@ -155,7 +155,7 @@ def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
         source_path="", start=videos[0].start + 0.25, duration=2.2, track=3,
         name="Auto hook", media_type="caption", role="caption", text=text,
         effects={"caption_safe_area": True, "title_style": {
-            "font_size": 48, "position": "top", "color": "#FFFFFF"}}))
+            "font_size": 48, "position": "bottom", "color": "#FFFFFF"}}))
     return True
 
 

@@ -402,12 +402,13 @@ def _render_normalized_clip(clip, index: int, settings: dict,
                   f"{source_duration:.3f}", "-i", source_path]
     transform = _static_transform(clip, width, height)
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
-    fill = str(settings.get("frame_fill", "black") or "black")
+    fill = str(settings.get("frame_fill", "blur") or "blur")
     crop_prefix = _crop_prefix(clip)
     foreground = (
         f"{crop_prefix}"
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,"
+        f"format=rgba,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:"
+        f"color=black@0,setsar=1,"
         f"fps={fps}{speed_filter}{transform}")
     if fill == "blur":
         background = (

@@ -32,6 +32,7 @@ from PySide6.QtMultimedia import (
 )
 from PySide6.QtWidgets import (
     QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
     QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
     QDockWidget,
@@ -3630,6 +3631,75 @@ class TimelineThumbnailWorker(QThread):
                     pass
 
 
+class ProgramMonitor(QLabel):
+    """Fit the frame while filling the sides with a blurred copy."""
+
+    def __init__(self, text="Timeline Preview", parent=None):
+        super().__init__(text, parent)
+        self._frame = None
+        self._background = None
+        self._background_size = QSize()
+        self.setAlignment(Qt.AlignCenter)
+
+    def setText(self, text):
+        self._frame = None
+        self._background = None
+        super().setText(text)
+
+    def set_frame(self, pixmap):
+        self._frame = pixmap if pixmap and not pixmap.isNull() else None
+        self._background = None
+        self._background_size = QSize()
+        self.update()
+
+    def _blurred_cover(self):
+        if self._frame is None:
+            return None
+        if (self._background is not None
+                and self._background_size == self.size()):
+            return self._background
+        cover = self._frame.scaled(
+            self.size(), Qt.KeepAspectRatioByExpanding,
+            Qt.SmoothTransformation)
+        try:
+            from io import BytesIO
+
+            from PIL import Image, ImageFilter
+
+            buffer = QBuffer()
+            buffer.open(QBuffer.WriteOnly)
+            cover.save(buffer, "PNG")
+            image = Image.open(BytesIO(bytes(buffer.data()))).convert("RGB")
+            image = image.filter(ImageFilter.GaussianBlur(24))
+            data = BytesIO()
+            image.save(data, format="PNG")
+            self._background = QPixmap.fromImage(
+                QImage.fromData(data.getvalue(), "PNG"))
+        except Exception:
+            self._background = cover
+        self._background_size = QSize(self.size())
+        return self._background
+
+    def paintEvent(self, event):
+        if self._frame is None:
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        background = self._blurred_cover()
+        if background is not None:
+            x = (self.width() - background.width()) // 2
+            y = (self.height() - background.height()) // 2
+            painter.drawPixmap(x, y, background)
+        painter.fillRect(self.rect(), QColor(0, 0, 0, 45))
+        foreground = self._frame.scaled(
+            self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        painter.drawPixmap(
+            (self.width() - foreground.width()) // 2,
+            (self.height() - foreground.height()) // 2,
+            foreground)
+        painter.end()
+
+
 class TimelineCanvas(QWidget):
     selected = Signal(object)
     playheadMoved = Signal(float)
@@ -4903,12 +4973,12 @@ class TimelineEditorView(QWidget):
         self.lbl_monitor.setObjectName("assembleHint")
         monitor_row.addWidget(self.lbl_monitor)
         cl.addLayout(monitor_row)
-        self.preview = QLabel("Timeline Preview")
+        self.preview = ProgramMonitor("Timeline Preview")
         self.preview.setAccessibleName("Program monitor")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(220)
         self.preview.setStyleSheet(
-            "background:#05050a; color:#777; border:1px solid #24243a;"
+            "background:transparent; color:#777; border:1px solid #24243a;"
             " border-radius:4px;")
         self.preview.installEventFilter(self)
         self.safe_overlay = SafeAreaOverlay(self.preview)
@@ -5496,6 +5566,8 @@ class TimelineEditorView(QWidget):
             ("Title", self.add_title, "Add a styled title card at the playhead"),
             ("✂ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
+            ("⚡ Auto Edit", self.run_auto_edit,
+             "Close gaps, attach narration, add a hook title and transitions"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
              "Delete and close the gap (Shift+Delete)"),
@@ -8685,6 +8757,22 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
 
+    def run_auto_edit(self):
+        if not self.timeline.clips:
+            self.lbl_status_msg.setText("Add clips before Auto Edit.")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        from core.agent.autopilot import auto_edit
+        updated = auto_edit(self.timeline, self.project)
+        self.undo_stack.do(
+            ReplaceTimeline(before, updated.clips, "Auto Edit"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            "Auto Edit: gaps closed, narration attached, hook added")
+
     def split_clip(self):
         at = max(0.0, self.canvas.playhead)
         selected = (self.timeline.find(self.selected_id)
@@ -9453,9 +9541,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         if not self.is_playing or self._preview_video:
             return
         composed = self._compose_stream_frame(image, self.canvas.playhead)
-        self.preview.setPixmap(composed.scaled(
-            self.preview.size(), Qt.KeepAspectRatio,
-            Qt.SmoothTransformation))
+        self.preview.set_frame(QPixmap.fromImage(composed))
 
     def _set_preview_pixmap(self, pixmap, compose=True):
         if compose and not self._preview_video:
@@ -9463,9 +9549,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
                 pixmap.toImage(), self.canvas.playhead,
                 self.preview_timeline())
             pixmap = QPixmap.fromImage(image)
-        self.preview.setPixmap(pixmap.scaled(
-            self.preview.size(), Qt.KeepAspectRatio,
-            Qt.SmoothTransformation))
+        self.preview.set_frame(pixmap)
 
     def _compose_stream_frame(self, image, seconds, timeline=None):
         timeline = timeline or self.preview_timeline()

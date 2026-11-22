@@ -5,6 +5,7 @@ import json
 import re
 from typing import Any, Dict, List
 
+from core.agent.skills import skill_brief
 from core.agent.tools import TOOL_NAMES, tool_catalog
 
 
@@ -12,15 +13,19 @@ class PlanError(ValueError):
     """Raised when the planner returns an unusable plan."""
 
 
-PLANNER_SYSTEM = """You are a senior recap video editor.
+PLANNER_SYSTEM = f"""You are a senior recap video editor.
 You edit an existing timeline; you never generate stock footage.
 Every cut must serve emotion first, then story, rhythm, eye trace,
 screen direction and spatial continuity.
 Prefer few, deliberate edits. Preserve performance and reaction shots.
 Never invent clip IDs. Only use IDs present in the timeline.
 Respect every constraint in the ledger.
+
+PROFESSIONAL EDITING SKILLS:
+{skill_brief()}
+
 Return JSON only, in this exact shape:
-{"summary": "...", "message": "...", "steps": [{"tool": "...", "args": {...}}]}
+{{"summary": "...", "message": "...", "steps": [{{"tool": "...", "args": {{...}}}}]}}
 Do not wrap the JSON in markdown.
 """
 

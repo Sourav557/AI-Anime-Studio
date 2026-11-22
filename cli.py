@@ -270,6 +270,10 @@ def main():
 
             print("Step 3/4: Synthesizing voice and measuring duration...")
             asyncio.run(process_segment_audio_and_timing(proj, provider))
+            for seg in proj.segments:
+                if seg.audio.duration:
+                    seg.visual.end = seg.visual.start + max(
+                        0.5, float(seg.audio.duration) + 0.12)
             save_project(proj, args.project_out)
 
             print("Step 4/4: Rendering comic video with Ken Burns pan/zoom effect...")

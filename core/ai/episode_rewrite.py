@@ -40,9 +40,12 @@ def rewrite_episode(project: Project, provider: LLMProvider,
         for index, segment in enumerate(chunk, start=offset):
             budget = max(6, int(segment.word_budget or 15))
             beat = beat_for_segment(project, index)
+            dialogue = " / ".join(
+                item.text for item in segment.dialogue if item.text)
             rows.append(
                 f"{segment.id}. [{beat['act']}] "
                 f"{segment.analysis or 'No analysis'} "
+                f"| dialogue: {dialogue or '(none)'} "
                 f"| current: {segment.narration or '(empty)'} "
                 f"| max {budget} words")
         prompt = f"""You are the head writer for a premium manhwa recap channel.
@@ -69,6 +72,7 @@ Beats:
 
 Rules:
 - Connect to the previous section and end with forward motion.
+- Use the real dialogue to identify speakers and consequences.
 - Write complete spoken sentences of 10-16 words, not noun fragments.
 - Vary sentence openings. Never repeat the same emotion word consecutively.
 - Use concrete character actions, costs and consequences.

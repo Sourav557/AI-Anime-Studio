@@ -36,6 +36,15 @@ def test_text_only_panel_is_rejected(tmp_path):
     assert usable_panel(path) is False
 
 
+def test_wide_lettering_strip_is_rejected(tmp_path):
+    path = str(tmp_path / "strip.png")
+    img = np.ones((120, 800, 3), dtype=np.uint8) * 255
+    cv2.putText(img, "CHATTER", (200, 90), cv2.FONT_HERSHEY_SIMPLEX,
+                2.0, (0, 0, 0), 6)
+    cv2.imwrite(path, img)
+    assert usable_panel(path) is False
+
+
 def test_illustrated_panel_is_accepted(tmp_path):
     path = str(tmp_path / "art.png")
     img = np.zeros((400, 300, 3), dtype=np.uint8)

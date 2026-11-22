@@ -1,4 +1,4 @@
-"""Multi-stage professional first-pass editor.
+﻿"""Multi-stage professional first-pass editor.
 
 The pass is deliberately deterministic: it is the safety net that runs even
 when no LLM is available. It encodes the craft rules in ``skills.py`` rather
@@ -134,7 +134,7 @@ def add_cold_open(timeline: Timeline) -> bool:
     teaser.duration = 1.25
     teaser.in_point = 0.0
     teaser.name = "Cold open"
-    teaser.scale = 1.08
+    teaser.scale = 1.0
     teaser.transition = 0.18
     teaser.transition_style = "fade"
     for clip in timeline.clips:
@@ -188,25 +188,6 @@ def add_captions(timeline: Timeline, project=None) -> int:
     return added
 
 
-def add_punch_ins(timeline: Timeline, limit: int = 5) -> int:
-    """Split static shots into a tighter detail view for visual refresh."""
-    videos = _video_clips(timeline)
-    changed = 0
-    for index, clip in enumerate(videos):
-        if changed >= limit or clip.duration < 3.2:
-            continue
-        if index % 2 == 0:
-            continue
-        at = clip.start + clip.duration * 0.55
-        right = timeline.split(clip.id, at)
-        if right is None:
-            continue
-        right.scale = 1.08
-        right.name = f"{clip.name} detail".strip()
-        changed += 1
-    return changed
-
-
 def set_cut_style(timeline: Timeline) -> int:
     videos = _video_clips(timeline)
     changed = 0
@@ -251,7 +232,6 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
     close_gaps(working)
     attach_narration(working)
     add_captions(working, project)
-    add_punch_ins(working)
     add_cold_open(working)
     add_hook_title(working, title or "THE STORY BEGINS")
     set_cut_style(working)
@@ -261,3 +241,4 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
         project.settings.setdefault("duck_music", True)
     working._sort()
     return working
+

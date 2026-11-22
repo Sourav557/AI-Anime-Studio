@@ -1,4 +1,4 @@
-"""Comic and webtoon ingestion module using OpenCV for panel slicing."""
+﻿"""Comic and webtoon ingestion module using OpenCV for panel slicing."""
 import logging
 import os
 from typing import Any, Dict, List
@@ -43,6 +43,10 @@ def usable_panel(image_path: str, max_white: float = 0.50) -> bool:
 
     with Image.open(image_path) as source:
         image = source.convert("RGB")
+    if image.height < 200 and image.width / max(1, image.height) > 3.0:
+        return False
+    if image.height < 150 and image.width < 400:
+        return False
     pixels = np.asarray(image)
     if pixels.size == 0:
         return False
@@ -140,3 +144,4 @@ def ingest_comic_folder(
         })
 
     return segments
+

@@ -188,6 +188,25 @@ def add_captions(timeline: Timeline, project=None) -> int:
     return added
 
 
+def add_punch_ins(timeline: Timeline, limit: int = 5) -> int:
+    """Split static shots into a tighter detail view for visual refresh."""
+    videos = _video_clips(timeline)
+    changed = 0
+    for index, clip in enumerate(videos):
+        if changed >= limit or clip.duration < 3.2:
+            continue
+        if index % 2 == 0:
+            continue
+        at = clip.start + clip.duration * 0.55
+        right = timeline.split(clip.id, at)
+        if right is None:
+            continue
+        right.scale = 1.08
+        right.name = f"{clip.name} detail".strip()
+        changed += 1
+    return changed
+
+
 def set_cut_style(timeline: Timeline) -> int:
     videos = _video_clips(timeline)
     changed = 0
@@ -232,6 +251,7 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
     close_gaps(working)
     attach_narration(working)
     add_captions(working, project)
+    add_punch_ins(working)
     add_cold_open(working)
     add_hook_title(working, title or "THE STORY BEGINS")
     set_cut_style(working)

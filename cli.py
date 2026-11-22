@@ -264,6 +264,8 @@ def main():
             from core.ai.story_bible import generate_story_bible
             generate_story_bible(proj, provider)
             generate_story_outline(proj, provider)
+            from core.ai.story_plan import generate_story_plan
+            generate_story_plan(proj, provider)
             save_project(proj, args.project_out)
             proj = generate_segment_narration(proj, provider)
             save_project(proj, args.project_out)

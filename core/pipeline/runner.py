@@ -14,6 +14,7 @@ from core.ai.script import (
 from core.ai.script_critic import critique_script
 from core.ai.seo import generate_seo_metadata
 from core.ai.story_bible import generate_story_bible
+from core.ai.story_plan import generate_story_plan
 from core.audio.mixer import process_segment_audio_and_timing
 from core.director import apply_director_pass
 from core.editor.project_sync import ensure_timeline
@@ -54,6 +55,8 @@ def run_task(project: Project, task_type: str,
             analyze_segments(project, provider, prog)
         if not project.settings.get("story_outline"):
             generate_story_outline(project, provider)
+        if not project.settings.get("story_plan"):
+            generate_story_plan(project, provider)
         generate_segment_narration(project, provider)
         for segment in project.segments:
             segment.narration = _clean_narration(segment.narration)
@@ -104,6 +107,8 @@ def run_task(project: Project, task_type: str,
             generate_story_bible(project, provider)
         if not project.settings.get("story_outline"):
             generate_story_outline(project, provider)
+        if not project.settings.get("story_plan"):
+            generate_story_plan(project, provider)
         project.settings["script_approved"] = False
         if task_type == "outline":
             save_project(project, project_path)

@@ -20,6 +20,10 @@ Context:
 {story_outline}
 - Story so far: {story_so_far}
 - Recent narration (do not repeat its images, sentence openings, or phrasing): {recent_narration}
+- Story beat: {story_beat}
+- Act purpose: {act_purpose}
+- Character arc: {character_arc}
+- Ending question to earn: {ending_question}
 - Story bible:
 {story_bible}
 - Scene facts:

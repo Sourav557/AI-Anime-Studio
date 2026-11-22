@@ -50,6 +50,17 @@ class MockLLMProvider(LLMProvider):
                 '{"text": "Recap Copilot", "start": 0.6, '
                 '"duration": 2.4, "preset": "minimal_top"}}]}'
             )
+        if "story planner" in system:
+            return (
+                '{"hook": "A sealed choice opens the story.", '
+                '"character_arc": "The hero moves from watching to choosing.", '
+                '"acts": [{"name": "Setup", "purpose": "Establish the goal.", '
+                '"beats": [1, 2]}, {"name": "Escalation", '
+                '"purpose": "Raise the cost.", "beats": [3, 4]}, '
+                '{"name": "Payoff", "purpose": "Force the choice.", '
+                '"beats": [5, 6]}], '
+                '"ending_question": "What will the choice cost?"}'
+            )
         if "story bible" in system:
             return (
                 '{"premise": "A lone hero faces the arena.", '
@@ -183,7 +194,9 @@ def generate_segment_narration(
     narration_template = load_prompt_template("narration.txt")
     update_template = load_prompt_template("story_update.txt")
 
-    for seg in project.segments:
+    from core.ai.story_plan import beat_for_segment
+
+    for index, seg in enumerate(project.segments):
         duration = seg.visual.end - seg.visual.start
         if duration <= 0:
             duration = max(2.0, len(seg.dialogue) * 1.5)
@@ -194,6 +207,7 @@ def generate_segment_narration(
         dialogue_str = "\n".join([f"[{d.start}s - {d.end}s]: {d.text}" for d in seg.dialogue]) or "None"
         cast_str = str(project.cast) if project.cast else "None specified"
         story_so_far = project.story_so_far or "Beginning of the episode."
+        story_beat = beat_for_segment(project, index)
         recent_narration = " | ".join(
             item.narration for item in project.segments
             if item.narration and item.id != seg.id) or "None"
@@ -206,6 +220,10 @@ def generate_segment_narration(
             scene_facts=facts_for_segment(seg) or "No structured facts yet.",
             story_so_far=story_so_far,
             recent_narration=recent_narration,
+            story_beat=story_beat["act"],
+            act_purpose=story_beat["purpose"],
+            character_arc=story_beat["character_arc"],
+            ending_question=story_beat["ending_question"],
             cast=cast_str,
             characters=", ".join(seg.characters) or "Not identified",
             analysis=seg.analysis or "Visual scene clip.",

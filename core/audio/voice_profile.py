@@ -8,10 +8,10 @@ from core.project import Project
 
 DEFAULT_VOICE_PROFILE: Dict[str, Any] = {
     "provider": "edge",
-    "voice": "en-US-AndrewNeural",
-    "rate": "-4%",
+    "voice": "en-US-AvaMultilingualNeural",
+    "rate": "-2%",
     "pitch": "+0Hz",
-    "style": "documentary",
+    "style": "conversational",
     "pronunciation": {},
     "master": True,
 }

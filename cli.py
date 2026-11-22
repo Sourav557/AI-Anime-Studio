@@ -9,7 +9,11 @@ from core.project import Project, save_project, load_project
 from core.ingest_video import ingest_video
 from core.ingest_comic import ingest_comic_folder
 from core.transcribe import transcribe_video, attach_dialogue_to_segments
-from core.ai.script import generate_segment_narration, get_provider
+from core.ai.script import (
+    generate_segment_narration,
+    generate_story_outline,
+    get_provider,
+)
 from core.audio.mixer import process_segment_audio_and_timing
 from core.director import apply_director_pass
 from core.editor.model import Timeline
@@ -222,6 +226,14 @@ def main():
             print("Step 1/4: Slicing comic panels from folder...")
             segments_data = ingest_comic_folder(args.comic_folder)
             proj = Project(name="comic_recap", source_type="comic", source_files=[args.comic_folder])
+            proj.settings["voice_profile"] = {
+                "provider": "edge",
+                "voice": "en-US-AvaMultilingualNeural",
+                "rate": "-2%",
+                "pitch": "+0Hz",
+                "style": "conversational",
+                "master": True,
+            }
             page_files = sorted(
                 name for name in os.listdir(args.comic_folder)
                 if os.path.splitext(name)[1].lower()
@@ -249,6 +261,9 @@ def main():
                     seg.analysis = analysis.strip()
                 seg.characters = characters
                 print(f"  analyzed panel {seg.id}/{len(proj.segments)}")
+            from core.ai.story_bible import generate_story_bible
+            generate_story_bible(proj, provider)
+            generate_story_outline(proj, provider)
             save_project(proj, args.project_out)
             proj = generate_segment_narration(proj, provider)
             save_project(proj, args.project_out)

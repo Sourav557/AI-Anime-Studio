@@ -54,7 +54,7 @@ class Project:
     source_files: List[str] = dataclasses.field(default_factory=list)
     settings: Dict[str, Any] = dataclasses.field(default_factory=lambda: {
         "language": "en",
-        "voice": "en-US-ChristopherNeural",
+        "voice": "en-US-AvaMultilingualNeural",
         "llm": "anthropic"
     })
     cast: List[Dict[str, Any]] = dataclasses.field(default_factory=list)

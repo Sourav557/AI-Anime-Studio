@@ -100,6 +100,8 @@ def run_task(project: Project, task_type: str,
         prog(20.0)
         if any(not seg.analysis.strip() for seg in project.segments):
             analyze_segments(project, provider, prog)
+        if not project.settings.get("story_bible"):
+            generate_story_bible(project, provider)
         if not project.settings.get("story_outline"):
             generate_story_outline(project, provider)
         project.settings["script_approved"] = False

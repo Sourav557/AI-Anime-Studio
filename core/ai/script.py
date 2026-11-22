@@ -26,6 +26,7 @@ def _clean_narration(text: str) -> str:
     text = (text or "").strip()
     text = re.sub(r"^```(?:text)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
     text = re.sub(r"[*_`]+", "", text)
+    text = re.sub(r"\s*\(\s*\d+\s*words?\s*\)\s*$", "", text, flags=re.I)
     lines = []
     for line in text.splitlines():
         if any(marker in line.lower() for marker in _META_MARKERS):
@@ -41,6 +42,14 @@ def _invalid_narration(text: str) -> bool:
 class MockLLMProvider(LLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         system = (system_prompt or "").lower()
+        if "senior recap video editor" in system:
+            return (
+                '{"summary": "Mock plan: add a short opening title.", '
+                '"message": "The mock provider added one safe timeline edit.", '
+                '"steps": [{"tool": "add_title", "args": '
+                '{"text": "Recap Copilot", "start": 0.6, '
+                '"duration": 2.4, "preset": "minimal_top"}}]}'
+            )
         if "story bible" in system:
             return (
                 '{"premise": "A lone hero faces the arena.", '
@@ -185,6 +194,9 @@ def generate_segment_narration(
         dialogue_str = "\n".join([f"[{d.start}s - {d.end}s]: {d.text}" for d in seg.dialogue]) or "None"
         cast_str = str(project.cast) if project.cast else "None specified"
         story_so_far = project.story_so_far or "Beginning of the episode."
+        recent_narration = " | ".join(
+            item.narration for item in project.segments
+            if item.narration and item.id != seg.id) or "None"
 
         prompt = narration_template.format(
             word_budget=word_budget,
@@ -193,6 +205,7 @@ def generate_segment_narration(
             story_bible=story_bible_text(project),
             scene_facts=facts_for_segment(seg) or "No structured facts yet.",
             story_so_far=story_so_far,
+            recent_narration=recent_narration,
             cast=cast_str,
             characters=", ".join(seg.characters) or "Not identified",
             analysis=seg.analysis or "Visual scene clip.",

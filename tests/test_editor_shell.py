@@ -3,12 +3,19 @@ import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QMessageBox, QPushButton
 
 import main as app_main
+from core.editor.model import Timeline, TimelineClip
+from core.project import Project
 from main import MainWindow
+from ui.components.timeline_editor import (
+    LEFT_GUTTER,
+    TimelineCanvas,
+    TimelineEditorView,
+)
 
 
 @pytest.fixture(scope="session")
@@ -29,6 +36,41 @@ def editor(qapp):
     qapp.processEvents()
     yield window
     window.close()
+
+
+def test_playhead_drags_across_ruler(qapp):
+    canvas = TimelineCanvas()
+    canvas.resize(1200, 400)
+    timeline = Timeline()
+    timeline.add(TimelineClip(
+        source_path="", start=0.0, duration=5.0, track=0,
+        media_type="image", role="video"))
+    canvas.set_timeline(timeline)
+    canvas.show()
+    qapp.processEvents()
+    start = QPoint(LEFT_GUTTER + 40, 10)
+    end = QPoint(LEFT_GUTTER + 240, 10)
+    QTest.mousePress(canvas, Qt.LeftButton, Qt.NoModifier, start)
+    QTest.mouseMove(canvas, end)
+    QTest.mouseRelease(canvas, Qt.LeftButton, Qt.NoModifier, end)
+    assert canvas.playhead > 0.2
+    canvas.close()
+
+
+def test_cut_button_splits_at_playhead(qapp):
+    project = Project(name="cut-test", source_type="comic", source_files=[])
+    project.settings.update({"width": 1080, "height": 1920, "fps": 30})
+    view = TimelineEditorView(project=project)
+    view.timeline.clips = [TimelineClip(
+        source_path="", start=0.0, duration=5.0, track=0,
+        media_type="image", role="video")]
+    view.canvas.set_timeline(view.timeline)
+    view.canvas.playhead = 2.0
+    view.split_clip()
+    assert len(view.timeline.clips) == 2
+    assert any(button.text() == "✂ Cut"
+               for button in view.findChildren(QPushButton))
+    view.close()
 
 
 def test_menu_structure(editor):

@@ -1,8 +1,16 @@
 """Provider routing tests for the agent's planner model."""
 from types import SimpleNamespace
 
+from core.agent.planner import PLANNER_SYSTEM, parse_plan
 from core.ai.openai_provider import _retry_after
-from core.ai.script import get_provider
+from core.ai.script import MockLLMProvider, get_provider
+
+
+def test_mock_provider_returns_an_agent_plan():
+    raw = MockLLMProvider().generate_text("tighten the cut", PLANNER_SYSTEM)
+    plan = parse_plan(raw)
+    assert plan["steps"]
+    assert plan["steps"][0]["tool"] == "add_title"
 
 
 def test_retry_after_uses_header():

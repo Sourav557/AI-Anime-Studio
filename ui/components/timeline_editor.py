@@ -3664,6 +3664,7 @@ class TimelineCanvas(QWidget):
         self._resize_track = None
         self._multi_origins = {}
         self._transition_drag = None
+        self._scrubbing = False
         self.setMinimumHeight(300)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -4098,7 +4099,11 @@ class TimelineCanvas(QWidget):
         return None
 
     def _set_playhead(self, x):
-        self.playhead = max(0.0, (x - LEFT_GUTTER) / self.pps)
+        seconds = max(0.0, (x - LEFT_GUTTER) / self.pps)
+        duration = max(0.0, float(self.timeline.duration or 0.0))
+        if duration > 0:
+            seconds = min(duration, seconds)
+        self.playhead = seconds
         self.playheadMoved.emit(self.playhead)
         self.update()
 
@@ -4254,9 +4259,9 @@ class TimelineCanvas(QWidget):
             return
         point = event.position()
         if point.y() <= RULER_H:
-            self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
-            self.playheadMoved.emit(self.playhead)
-            self.update()
+            self._scrubbing = True
+            self.setCursor(Qt.SizeHorCursor)
+            self._set_playhead(point.x())
             return
         for track in range(len(self.track_heights)):
             bottom = self._track_top(track) + self.track_heights[track]
@@ -4282,8 +4287,9 @@ class TimelineCanvas(QWidget):
                 return
         clip = self._clip_at(point)
         if clip is None:
-            self.playhead = max(0.0, (point.x() - LEFT_GUTTER) / self.pps)
-            self.playheadMoved.emit(self.playhead)
+            self._scrubbing = True
+            self.setCursor(Qt.SizeHorCursor)
+            self._set_playhead(point.x())
             self.selected_id = None
             self.selected_ids.clear()
             self.selected.emit(None)
@@ -4342,6 +4348,9 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseMoveEvent(self, event):
+        if self._scrubbing:
+            self._set_playhead(event.position().x())
+            return
         if self._resize_track is not None:
             track, start_y, start_height = self._resize_track
             new_height = max(
@@ -4398,6 +4407,11 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, event):
+        if self._scrubbing:
+            self._scrubbing = False
+            self.unsetCursor()
+            self.update()
+            return
         if self._transition_drag is not None:
             before = self._before
             after = copy.deepcopy(self.timeline.clips)
@@ -5480,7 +5494,8 @@ class TimelineEditorView(QWidget):
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
             ("Title", self.add_title, "Add a styled title card at the playhead"),
-            ("Split", self.split_clip, "Split the selected clip (S)"),
+            ("✂ Cut", self.split_clip,
+             "Cut the selected clip at the playhead (S)"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
              "Delete and close the gap (Shift+Delete)"),
@@ -8671,12 +8686,27 @@ class TimelineEditorView(QWidget):
         self._load_timeline_thumbnails()
 
     def split_clip(self):
-        if self.selected_id is None:
+        at = max(0.0, self.canvas.playhead)
+        selected = (self.timeline.find(self.selected_id)
+                    if self.selected_id is not None else None)
+        if (selected is not None
+                and selected.start + 0.04 < at < selected.end - 0.04):
+            targets = [selected]
+        else:
+            targets = [
+                clip for clip in self.timeline.clips
+                if clip.start + 0.04 < at < clip.end - 0.04
+                and clip.track not in self.timeline.locked_tracks]
+        if not targets:
+            self.lbl_status_msg.setText(
+                "Place the playhead inside a clip, then cut.")
             return
-        at = self.canvas.playhead
-        self.undo_stack.do(SplitClip(self.selected_id, at), self.timeline)
+        for clip in targets:
+            self.undo_stack.do(SplitClip(clip.id, at), self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(
+            f"Cut {len(targets)} clip(s) at {at:.2f}s")
 
     def delete_selected(self):
         ids = set(self.canvas.selected_ids)

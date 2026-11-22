@@ -10,10 +10,10 @@ class EdgeTTSEngine(TTSEngine):
         self,
         text: str,
         output_path: str,
-        voice: str = "en-US-AndrewNeural",
-        rate: str = "-4%",
+        voice: str = "en-US-AvaMultilingualNeural",
+        rate: str = "-2%",
         pitch: str = "+0Hz",
-        style: str = "documentary",
+        style: str = "conversational",
     ) -> float:
         if not text.strip():
             # Create a silent short audio or empty wav

@@ -17,10 +17,10 @@ def test_frame_stream_decodes_frames():
     loop = QTimer()
     loop.setSingleShot(True)
     loop.timeout.connect(app.quit)
-    loop.start(1800)
+    loop.start(4000)
     app.exec()
     worker.stop()
-    worker.wait(1000)
+    worker.wait(2000)
     assert len(frames) >= 5
     assert frames[0][:2] == (180, 320)
 

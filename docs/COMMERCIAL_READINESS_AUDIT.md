@@ -1,0 +1,168 @@
+# Commercial Readiness Audit — 22 November 2026
+
+## Verdict
+
+**Not ready to sell to the public.**
+
+Usable as a private beta or internal automation tool. It is not competitive with
+CapCut, Descript, OpusClip or a produced YouTube manhwa recap.
+
+## Evidence collected
+
+### Automated tests
+
+```text
+First full run:
+166 passed
+1 failed: tests/test_editor_stream.py::test_frame_stream_decodes_frames
+Suite did not finish green
+
+Standalone rerun:
+2 passed
+
+Second full run after a longer stream timeout:
+Stopped around 48% with no summary
+=> the full suite is not deterministic
+```
+
+### Release verifier
+
+```text
+Setup signature          PASS
+Portable checksum        PASS
+Installed executable     PASS
+Bundled ffmpeg/ffprobe   PASS
+Launch smoke test        PASS
+7/7 PASS
+```
+
+### Clean Windows 11 VM
+
+```text
+Install                  PASS
+Launch                   PASS
+Upgrade                  PASS
+Shortcut                 PASS
+Uninstall                PASS
+Project preserved        PASS
+```
+
+### Current package is stale
+
+```text
+Installer timestamp: 21 Nov 2026 09:37
+Latest code commit:  22 Nov 2026
+```
+
+The installer does **not** contain the latest character-voice, music-bed, SFX,
+story-plan or dialogue-extraction work.
+
+## Competitive comparison
+
+| Capability | Anime AI Studio | CapCut | Descript | OpusClip | InVideo |
+|---|---|---|---|---|---|
+| Mature timeline | Basic | Strong | Transcript-first | Clip-based | Template |
+| AI agent editing | Basic | Limited | Limited | Clipping | Prompt-based |
+| Comic panel ingest | Yes | No | No | No | No |
+| Character voices | Settings only | No | AI voices | No | AI voices |
+| Music/SFX library | None bundled | Large | Limited | B-roll | Large |
+| Beat sync / B-roll | No | Yes | No | Yes | Partial |
+| Face/active speaker | No | Yes | Yes | Yes | Partial |
+| Auto captions | Yes | Yes | Yes | Yes | Yes |
+| Cloud collaboration | No | Yes | Yes | Yes | Yes |
+| Mobile app | No | Yes | Yes | Web | Web |
+| Public CA signature | No | Yes | Yes | Yes | Yes |
+| Support/updates | No | Yes | Yes | Yes | Yes |
+| Human 8/10 benchmark | Not run | Mature | Mature | Mature | Mature |
+
+Pricing references:
+
+- [CapCut pricing changes](https://www.capcut.com/help/pricing-change)
+- [Descript 2026 reality](https://github.com/social-media-skills/skills/blob/f28cef2b7067ec64e79c9d85421c022c06659e03/skills/descript/references/descript-2026-reality.md)
+- [OpusClip pricing](https://rightaichoice.com/tools/opusclip)
+- [InVideo review](https://theaiagentindex.com/agents/invideo)
+
+## Current output quality
+
+```text
+Last full chapter: 100 seconds
+32 panels
+Ji-u named
+7 panels with speech-bubble text
+Kokoro narrator
+Captions, blur fill, ambient bed
+```
+
+Still fails:
+
+```text
+Narration remains image summary
+No character performances
+No licensed music/SFX
+No B-roll or reaction shots
+No human rating
+```
+
+## Sellability blockers
+
+### P0 — cannot ship publicly
+
+```text
+Flaky / incomplete full test suite
+Stale installer
+No public code-signing certificate
+No licensed media corpus
+No EULA/privacy legal review
+No support channel
+No human quality benchmark
+Narration not competitive
+```
+
+### P1 — needed to compete
+
+```text
+Real B-roll and reaction shots
+Beat-synced music
+Face/subject tracking
+Expressive multi-character voices
+Cloud render and collaboration
+Update feed and rollback
+Crash telemetry consent
+```
+
+## Honest market position
+
+```text
+As a $20–30/month AI editor:       no
+As a $10–20 one-time utility:      maybe, clearly labelled beta
+As a professional studio tool:     no
+As a YouTube manhwa recap product: no
+```
+
+## What must happen before a public sale
+
+```text
+1. Make full test suite green and deterministic
+2. Rebuild installer from latest code
+3. Run clean-VM harness on the new installer
+4. Public code-signing certificate
+5. EULA, privacy and third-party notices reviewed
+6. Three-reviewer blind benchmark >= 8/10
+7. Licensed corpus and music/SFX
+8. Support inbox and refund policy
+9. Public release notes and known-issues page
+```
+
+## Recommendation
+
+Do not sell it as a professional editor.
+
+If you need revenue now, the only defensible offer is:
+
+```text
+“Private beta: automatic first cut for webtoon recaps.
+No licensed media included. Not a replacement for a human editor.”
+```
+
+That is honest. The current product is not yet the professional tool the
+marketing would need.

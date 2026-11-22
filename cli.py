@@ -240,8 +240,16 @@ def main():
             save_project(proj, args.project_out)
             print(f"Sliced {len(proj.segments)} total panels across comic pages.")
 
-            print("Step 2/4: Generating LLM narration script for panels...")
+            print("Step 2/4: Analyzing panels and generating narration...")
             provider = get_provider(args.provider, args.model)
+            from core.ai.vision import analyze_comic_panel
+            for seg in proj.segments:
+                analysis, characters = analyze_comic_panel(seg, proj, provider)
+                if analysis.strip():
+                    seg.analysis = analysis.strip()
+                seg.characters = characters
+                print(f"  analyzed panel {seg.id}/{len(proj.segments)}")
+            save_project(proj, args.project_out)
             proj = generate_segment_narration(proj, provider)
             save_project(proj, args.project_out)
 

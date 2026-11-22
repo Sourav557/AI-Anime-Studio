@@ -1,5 +1,19 @@
 """Provider routing tests for the agent's planner model."""
+from types import SimpleNamespace
+
+from core.ai.openai_provider import _retry_after
 from core.ai.script import get_provider
+
+
+def test_retry_after_uses_header():
+    exc = Exception("rate limited")
+    exc.response = SimpleNamespace(headers={"retry-after": "12"})
+    assert _retry_after(exc, 0) == 12.0
+
+
+def test_retry_after_parses_google_message():
+    exc = Exception('Please retry in 38.5s')
+    assert _retry_after(exc, 0) == 38.5
 
 
 def test_gemini_provider_uses_openai_compatible_endpoint(monkeypatch):

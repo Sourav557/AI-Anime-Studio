@@ -1,9 +1,30 @@
 """OpenAI LLM provider implementation."""
+import logging
 import os
+import re
+import time
 from typing import List, Optional
 import openai
 from core.ai.base import LLMProvider
 from core.ai.secrets import omniroute_key_file, read_secret
+
+logger = logging.getLogger(__name__)
+
+
+def _retry_after(exc: Exception, attempt: int) -> float:
+    """Return the server-requested delay for a 429, else exponential backoff."""
+    response = getattr(exc, "response", None)
+    headers = getattr(response, "headers", {}) or {}
+    raw = headers.get("retry-after") or headers.get("Retry-After")
+    if raw:
+        try:
+            return min(90.0, max(2.0, float(raw)))
+        except (TypeError, ValueError):
+            pass
+    match = re.search(r"retry(?:Delay| in)\W+([0-9.]+)s", str(exc), re.I)
+    if match:
+        return min(90.0, max(2.0, float(match.group(1))))
+    return min(90.0, 5.0 * (2 ** attempt))
 
 class OpenAIProvider(LLMProvider):
     def __init__(
@@ -33,13 +54,35 @@ class OpenAIProvider(LLMProvider):
         self.client = openai.OpenAI(**kwargs)
         self.model = model
 
+    def _create(self, **kwargs):
+        """Retry rate limits using the server's retry window."""
+        for attempt in range(5):
+            try:
+                return self.client.chat.completions.create(**kwargs)
+            except openai.RateLimitError as exc:
+                if attempt == 4:
+                    raise
+                delay = _retry_after(exc, attempt)
+                logger.warning(
+                    "Provider rate limit hit; retrying in %.1fs (%d/4)",
+                    delay, attempt + 1)
+                time.sleep(delay)
+            except openai.APIStatusError as exc:
+                if getattr(exc, "status_code", None) != 429 or attempt == 4:
+                    raise
+                delay = _retry_after(exc, attempt)
+                logger.warning(
+                    "Provider 429; retrying in %.1fs (%d/4)",
+                    delay, attempt + 1)
+                time.sleep(delay)
+
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         messages = []
         if system_prompt:
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        response = self.client.chat.completions.create(
+        response = self._create(
             model=self.model,
             messages=messages,
             max_tokens=1500
@@ -76,7 +119,7 @@ class OpenAIProvider(LLMProvider):
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": messages_content})
 
-        response = self.client.chat.completions.create(
+        response = self._create(
             model=self.model,
             messages=messages,
             max_tokens=1500

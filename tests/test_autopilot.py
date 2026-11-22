@@ -40,12 +40,13 @@ def test_auto_edit_closes_gap_and_attaches_narration():
     videos = sorted(
         (clip for clip in edited.clips if clip.role == "video"),
         key=lambda clip: clip.start)
+    assert videos[0].name == "Cold open"
     assert abs(videos[1].start - videos[0].end) < 0.001
     voices = sorted(
         (clip for clip in edited.clips if clip.role == "audio"),
         key=lambda clip: clip.start)
-    assert voices[0].start == videos[0].start
-    assert voices[1].start <= videos[1].start
+    assert voices[0].start == videos[1].start
+    assert voices[1].start <= videos[2].start
     assert any(clip.name == "Auto hook" for clip in edited.clips)
     assert any(clip.name == "Auto caption" for clip in edited.clips)
 

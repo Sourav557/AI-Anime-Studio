@@ -1,0 +1,38 @@
+{
+  "project": "acceptance\\webtoon_ch1_story.json",
+  "raw": {
+    "video_clips": 11,
+    "duration": 55.208,
+    "gap_seconds": 0.0,
+    "gap_ratio": 0.0,
+    "average_shot": 5.019,
+    "shot_stdev": 0.06,
+    "hook_seconds": 5.0,
+    "captions": 0,
+    "caption_coverage": 0.0,
+    "transitions": 0,
+    "quality_score": 8.2
+  },
+  "auto": {
+    "video_clips": 12,
+    "duration": 48.05,
+    "gap_seconds": 0.0,
+    "gap_ratio": 0.0,
+    "average_shot": 4.004,
+    "shot_stdev": 0.935,
+    "hook_seconds": 1.25,
+    "captions": 23,
+    "caption_coverage": 1.02,
+    "transitions": 12,
+    "quality_score": 10.0
+  },
+  "human_rating": {
+    "reviewer": "",
+    "story": null,
+    "pacing": null,
+    "visual": null,
+    "audio": null,
+    "overall_0_10": null,
+    "notes": ""
+  }
+}

@@ -102,6 +102,48 @@ def shape_pacing(timeline: Timeline) -> int:
     return changed
 
 
+def _visual_energy(path: str) -> float:
+    try:
+        import cv2
+        import numpy as np
+
+        image = cv2.imread(path)
+        if image is None:
+            return 0.0
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        contrast = float(gray.std())
+        color = float(np.std(image.reshape(-1, 3), axis=0).mean())
+        return sharp * 0.55 + contrast * 0.30 + color * 0.15
+    except Exception:
+        return 0.0
+
+
+def add_cold_open(timeline: Timeline) -> bool:
+    """Open on the strongest of the first three visuals, then enter the story."""
+    videos = _video_clips(timeline)
+    if len(videos) < 2:
+        return False
+    ranked = sorted(videos[:3], key=lambda clip: _visual_energy(clip.source_path),
+                    reverse=True)
+    if not ranked:
+        return False
+    source = ranked[0]
+    teaser = TimelineClip.from_dict(source.to_dict())
+    teaser.start = 0.0
+    teaser.duration = 1.25
+    teaser.in_point = 0.0
+    teaser.name = "Cold open"
+    teaser.scale = 1.08
+    teaser.transition = 0.18
+    teaser.transition_style = "fade"
+    for clip in timeline.clips:
+        clip.start += teaser.duration
+    timeline.add(teaser)
+    timeline._sort()
+    return True
+
+
 def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
     videos = _video_clips(timeline)
     if not videos:
@@ -112,13 +154,13 @@ def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
     timeline.add(TimelineClip(
         source_path="", start=videos[0].start + 0.25, duration=2.2, track=3,
         name="Auto hook", media_type="caption", role="caption", text=text,
-        effects={"title_style": {
-            "font_size": 56, "position": "center", "color": "#FFFFFF"}}))
+        effects={"caption_safe_area": True, "title_style": {
+            "font_size": 48, "position": "top", "color": "#FFFFFF"}}))
     return True
 
 
 def add_captions(timeline: Timeline, project=None) -> int:
-    if any(clip.role == "caption" and clip.name == "Auto caption"
+    if any(clip.role == "caption" and (clip.name == "Auto caption" or clip.text)
            for clip in timeline.clips):
         return 0
     videos = _video_clips(timeline)
@@ -188,8 +230,10 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
     shape_pacing(working)
     attach_narration(working)
     close_gaps(working)
-    add_hook_title(working, title or "THE STORY BEGINS")
+    attach_narration(working)
     add_captions(working, project)
+    add_cold_open(working)
+    add_hook_title(working, title or "THE STORY BEGINS")
     set_cut_style(working)
     if project is not None:
         project.settings.setdefault("frame_fill", "blur")

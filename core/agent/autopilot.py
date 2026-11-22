@@ -1,4 +1,4 @@
-﻿"""Multi-stage professional first-pass editor.
+"""Multi-stage professional first-pass editor.
 
 The pass is deliberately deterministic: it is the safety net that runs even
 when no LLM is available. It encodes the craft rules in ``skills.py`` rather
@@ -201,6 +201,56 @@ def set_cut_style(timeline: Timeline) -> int:
     return changed
 
 
+def add_music_bed(timeline: Timeline, project) -> bool:
+    path = ""
+    volume = 0.10
+    configured = project.settings.get("music_bed") if project else None
+    if isinstance(configured, dict):
+        path = str(configured.get("path", ""))
+        volume = float(configured.get("volume", volume))
+    elif configured:
+        path = str(configured)
+    if not path or not os.path.exists(path):
+        return False
+    if any(clip.role == "audio" and clip.audio_bus == "music"
+           for clip in timeline.clips):
+        return False
+    from core.ffmpeg_utils import probe
+    source_duration = float(probe(path).get("duration", 0.0) or 0.0)
+    if source_duration <= 0:
+        return False
+    duration = min(float(timeline.duration), source_duration)
+    timeline.add(TimelineClip(
+        source_path=path, start=0.0, duration=duration, track=2,
+        media_type="audio", role="audio", name="Music bed",
+        audio_bus="music", volume=volume, duck=True, duck_level=0.25))
+    return True
+
+
+def add_sfx_cues(timeline: Timeline, project) -> int:
+    cues = project.settings.get("sfx_cues") if project else None
+    if not isinstance(cues, list):
+        return 0
+    from core.ffmpeg_utils import probe
+    added = 0
+    for cue in cues:
+        if not isinstance(cue, dict):
+            continue
+        path = str(cue.get("path", ""))
+        if not path or not os.path.exists(path):
+            continue
+        start = max(0.0, float(cue.get("time", 0.0)))
+        duration = float(probe(path).get("duration", 0.0) or 0.0)
+        if duration <= 0:
+            continue
+        timeline.add(TimelineClip(
+            source_path=path, start=start, duration=duration, track=2,
+            media_type="audio", role="audio", name="SFX",
+            audio_bus="effects", volume=float(cue.get("volume", 0.7))))
+        added += 1
+    return added
+
+
 def quality_score(timeline: Timeline) -> float:
     videos = _video_clips(timeline)
     voices = _voice_clips(timeline)
@@ -239,6 +289,8 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
         project.settings.setdefault("frame_fill", "blur")
         project.settings.setdefault("normalize_loudness", True)
         project.settings.setdefault("duck_music", True)
+        add_music_bed(working, project)
+        add_sfx_cues(working, project)
     working._sort()
     return working
 

@@ -5629,6 +5629,10 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
+        more_menu.addAction("Character voices...", self.edit_character_voices)
+        more_menu.addAction("Set music bed...", self.choose_music_bed)
+        more_menu.addAction("Add SFX at playhead...", self.add_sfx_cue)
+        more_menu.addSeparator()
         more_menu.addAction("Recap Copilot...", self.open_agent)
         more_menu.addAction("Quick tour", self.open_tour)
         more_menu.addAction("Assemble help (F1)", self.open_help)
@@ -7571,6 +7575,54 @@ class TimelineEditorView(QWidget):
 
     def open_tour(self):
         AssembleTourDialog(self).exec()
+
+    def edit_character_voices(self):
+        current = json.dumps(
+            self.project.settings.get("character_voices", {}), indent=2)
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Character voices",
+            "Map character names to TTS voices (JSON):", current)
+        if not ok:
+            return
+        try:
+            mapping = json.loads(text)
+            if not isinstance(mapping, dict):
+                raise ValueError("Expected a JSON object.")
+        except (ValueError, json.JSONDecodeError) as exc:
+            QMessageBox.warning(self, "Character voices", str(exc))
+            return
+        self.project.settings["character_voices"] = mapping
+        self._touch()
+        self.lbl_status_msg.setText(
+            f"Character voices: {len(mapping)} mapping(s)")
+
+    def choose_music_bed(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose music bed", "",
+            "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
+        if not path:
+            return
+        self.project.settings["music_bed"] = {
+            "path": os.path.abspath(path), "volume": 0.12}
+        self._touch()
+        self.lbl_status_msg.setText(
+            f"Music bed: {os.path.basename(path)} (Auto Edit will add it)")
+
+    def add_sfx_cue(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Choose sound effect", "",
+            "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
+        if not path:
+            return
+        cues = self.project.settings.setdefault("sfx_cues", [])
+        cues.append({
+            "path": os.path.abspath(path),
+            "time": round(max(0.0, self.canvas.playhead), 3),
+            "volume": 0.7,
+        })
+        self._touch()
+        self.lbl_status_msg.setText(
+            f"SFX added at {self.canvas.playhead:.2f}s")
 
     def open_agent(self):
         if self.project is None or not self.timeline.clips:

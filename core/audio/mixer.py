@@ -7,7 +7,11 @@ from typing import Any, Dict, List, Optional
 from core.ai.base import LLMProvider
 from core.audio.mastering import master_audio
 from core.audio.tts_factory import build_tts_engine
-from core.audio.voice_profile import apply_pronunciation, get_voice_profile
+from core.audio.voice_profile import (
+    apply_pronunciation,
+    get_voice_profile,
+    profile_for_segment,
+)
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Project, Segment
 
@@ -23,16 +27,17 @@ async def process_segment_audio_and_timing(
         os.makedirs(output_audio_dir, exist_ok=True)
 
     tts = build_tts_engine(project)
-    profile = get_voice_profile(project)
-    voice = profile.get("voice", "en-US-AndrewNeural")
-    rate = profile.get("rate", "-4%")
-    pitch = profile.get("pitch", "+0Hz")
-    style = profile.get("style", "documentary")
-    pronunciation = profile.get("pronunciation") or {}
-    master = bool(profile.get("master", True))
+    base_profile = get_voice_profile(project)
     results = []
 
     for seg in project.segments:
+        profile = profile_for_segment(project, seg, base_profile)
+        voice = profile.get("voice", "en-US-AndrewNeural")
+        rate = profile.get("rate", "-4%")
+        pitch = profile.get("pitch", "+0Hz")
+        style = profile.get("style", "documentary")
+        pronunciation = profile.get("pronunciation") or {}
+        master = bool(profile.get("master", True))
         clip_duration = seg.visual.end - seg.visual.start
         if clip_duration <= 0:
             clip_duration = 5.0
@@ -57,7 +62,9 @@ async def process_segment_audio_and_timing(
                 if shorter_narration.strip():
                     from core.ai.script import _clean_narration
                     seg.narration = _clean_narration(shorter_narration)
-                    audio_duration = await tts.synthesize(seg.narration, audio_path, voice=voice)
+                    audio_duration = await tts.synthesize(
+                        seg.narration, audio_path, voice=voice,
+                        rate=rate, pitch=pitch, style=style)
                     strategy = f"llm_shorten_retry_{retries+1}"
             except Exception as e:
                 logger.warning(f"LLM shorten failed: {e}")

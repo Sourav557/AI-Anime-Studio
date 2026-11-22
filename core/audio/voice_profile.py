@@ -33,6 +33,23 @@ def get_voice_profile(project: Project) -> Dict[str, Any]:
     return profile
 
 
+def profile_for_segment(project: Project, segment,
+                        base: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """Pick a character voice when the segment names a mapped character."""
+    profile = dict(base or get_voice_profile(project))
+    mapping = project.settings.get("character_voices") or {}
+    for character in getattr(segment, "characters", []) or []:
+        name = str(character).strip()
+        override = mapping.get(name)
+        if isinstance(override, dict):
+            profile.update(override)
+            break
+        if isinstance(override, str) and override:
+            profile["voice"] = override
+            break
+    return profile
+
+
 def apply_pronunciation(text: str, lexicon: Dict[str, str] | None) -> str:
     result = text or ""
     for word, spoken in (lexicon or {}).items():

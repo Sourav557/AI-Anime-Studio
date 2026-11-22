@@ -8762,7 +8762,7 @@ class TimelineEditorView(QWidget):
             self.lbl_status_msg.setText("Add clips before Auto Edit.")
             return
         before = copy.deepcopy(self.timeline.clips)
-        from core.agent.autopilot import auto_edit
+        from core.agent.autopilot import auto_edit, quality_score
         updated = auto_edit(self.timeline, self.project)
         self.undo_stack.do(
             ReplaceTimeline(before, updated.clips, "Auto Edit"),
@@ -8771,7 +8771,8 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
         self.refresh_preview()
         self.lbl_status_msg.setText(
-            "Auto Edit: gaps closed, narration attached, hook added")
+            f"Auto Edit {quality_score(self.timeline):.1f}/10: gaps closed, "
+            "J-cut narration, hook, captions and transitions")
 
     def split_clip(self):
         at = max(0.0, self.canvas.playhead)

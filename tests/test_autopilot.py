@@ -2,6 +2,7 @@
 from core.agent.autopilot import auto_edit
 from core.agent.skills import skill_brief
 from core.editor.model import Timeline, TimelineClip
+from core.project import Project, Segment, Visual
 
 
 def _timeline():
@@ -21,24 +22,38 @@ def _timeline():
     return timeline
 
 
+def _project():
+    project = Project(name="t", source_type="comic", source_files=[])
+    project.segments = [
+        Segment(
+            id=1, visual=Visual(type="image", file="a.png", start=0, end=4),
+            narration="The hero steps into the ruined city."),
+        Segment(
+            id=2, visual=Visual(type="image", file="b.png", start=4, end=8),
+            narration="A sealed gate answers with a warning."),
+    ]
+    return project
+
+
 def test_auto_edit_closes_gap_and_attaches_narration():
-    edited = auto_edit(_timeline())
+    edited = auto_edit(_timeline(), _project())
     videos = sorted(
         (clip for clip in edited.clips if clip.role == "video"),
         key=lambda clip: clip.start)
-    assert videos[1].start == 4.0
+    assert abs(videos[1].start - videos[0].end) < 0.001
     voices = sorted(
         (clip for clip in edited.clips if clip.role == "audio"),
         key=lambda clip: clip.start)
     assert voices[0].start == videos[0].start
-    assert voices[1].start == videos[1].start
+    assert voices[1].start <= videos[1].start
     assert any(clip.name == "Auto hook" for clip in edited.clips)
+    assert any(clip.name == "Auto caption" for clip in edited.clips)
 
 
 def test_auto_edit_sets_fill_and_transitions():
-    edited = auto_edit(_timeline())
+    edited = auto_edit(_timeline(), _project())
     videos = [clip for clip in edited.clips if clip.role == "video"]
-    assert videos[0].transition == 0.22
+    assert videos[1].transition == 0.16
 
 
 def test_skill_brief_covers_core_craft():

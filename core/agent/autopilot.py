@@ -1,16 +1,27 @@
-"""Deterministic professional auto-edit pass for the timeline agent.
+"""Multi-stage professional first-pass editor.
 
-This is the fallback that runs when the user presses Auto Edit or when the
-planner is unavailable. It applies safe editorial rules only: close dead gaps,
-keep narration attached to its picture, add a hook title, and set restrained
-transitions. It never invents media.
+The pass is deliberately deterministic: it is the safety net that runs even
+when no LLM is available. It encodes the craft rules in ``skills.py`` rather
+than pretending a language model alone is an editor.
 """
 from __future__ import annotations
 
 import copy
-from typing import List
+import os
+from dataclasses import dataclass, field
+from typing import List, Optional
 
 from core.editor.model import Timeline, TimelineClip
+
+
+@dataclass
+class AutoEditReport:
+    changes: List[str] = field(default_factory=list)
+    score: float = 0.0
+    notes: List[str] = field(default_factory=list)
+
+    def summary(self) -> str:
+        return "; ".join(self.changes) if self.changes else "No changes"
 
 
 def _video_clips(timeline: Timeline) -> List[TimelineClip]:
@@ -20,8 +31,14 @@ def _video_clips(timeline: Timeline) -> List[TimelineClip]:
         key=lambda clip: (clip.start, clip.id))
 
 
+def _voice_clips(timeline: Timeline) -> List[TimelineClip]:
+    return sorted(
+        (clip for clip in timeline.clips
+         if clip.role == "audio" and clip.audio_bus in ("dialogue", "voice")),
+        key=lambda clip: (clip.start, clip.id))
+
+
 def close_gaps(timeline: Timeline) -> int:
-    """Ripple the video track so no dead air remains between shots."""
     clips = _video_clips(timeline)
     if len(clips) < 2:
         return 0
@@ -37,22 +54,19 @@ def close_gaps(timeline: Timeline) -> int:
 
 
 def attach_narration(timeline: Timeline) -> int:
-    """Start each narration clip with its matching picture and close tails."""
+    """Pair narration to picture, trim tails and add a short J-cut lead."""
     videos = _video_clips(timeline)
-    voices = sorted(
-        (clip for clip in timeline.clips
-         if clip.role == "audio" and clip.audio_bus == "dialogue"),
-        key=lambda clip: (clip.start, clip.id))
+    voices = _voice_clips(timeline)
     if not videos or not voices:
         return 0
-    if len(videos) == len(voices):
-        pairs = zip(videos, voices)
-    else:
-        pairs = zip(videos[:len(voices)], voices)
+    pairs = list(zip(videos[:len(voices)], voices))
     fixed = 0
-    for video, voice in pairs:
-        if abs(voice.start - video.start) > 0.02:
-            voice.start = video.start
+    for index, (video, voice) in enumerate(pairs):
+        target = video.start
+        if index > 0:
+            target = max(0.0, target - 0.10)
+        if abs(voice.start - target) > 0.02:
+            voice.start = target
             fixed += 1
         if voice.end > video.end + 0.02:
             video.duration = max(video.duration, voice.duration)
@@ -60,35 +74,123 @@ def attach_narration(timeline: Timeline) -> int:
         if voice.duration < video.duration - 0.02:
             video.duration = max(0.5, voice.duration + 0.12)
             fixed += 1
+        voice.volume_keyframes = [
+            {"time": 0.0, "value": 0.0},
+            {"time": 0.08, "value": 1.0},
+            {"time": max(0.1, voice.duration - 0.08), "value": 1.0},
+            {"time": max(0.15, voice.duration), "value": 0.0},
+        ]
     timeline._sort()
     return fixed
 
 
+def shape_pacing(timeline: Timeline) -> int:
+    """Short hook, breathing middle, slightly longer final beat."""
+    videos = _video_clips(timeline)
+    changed = 0
+    for index, clip in enumerate(videos):
+        if index == 0:
+            desired = min(2.4, max(1.6, clip.duration))
+        elif index == len(videos) - 1:
+            desired = min(3.4, max(2.2, clip.duration))
+        else:
+            desired = min(4.4, max(2.2, clip.duration))
+        if abs(desired - clip.duration) > 0.02:
+            clip.duration = desired
+            changed += 1
+    close_gaps(timeline)
+    return changed
+
+
 def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
-    if not timeline.clips:
+    videos = _video_clips(timeline)
+    if not videos:
         return False
-    at = max(0.0, _video_clips(timeline)[0].start if _video_clips(timeline) else 0.0)
-    if any(clip.role == "caption" and clip.name == "Auto hook" for clip in timeline.clips):
+    if any(clip.role == "caption" and clip.name == "Auto hook"
+           for clip in timeline.clips):
         return False
     timeline.add(TimelineClip(
-        source_path="", start=at + 0.25, duration=2.4, track=3,
-        name="Auto hook", media_type="caption", role="caption",
-        text=text, effects={"title_style": {
-            "font_size": 54, "position": "center", "color": "#FFFFFF"}}))
+        source_path="", start=videos[0].start + 0.25, duration=2.2, track=3,
+        name="Auto hook", media_type="caption", role="caption", text=text,
+        effects={"title_style": {
+            "font_size": 56, "position": "center", "color": "#FFFFFF"}}))
     return True
 
 
+def add_captions(timeline: Timeline, project=None) -> int:
+    if any(clip.role == "caption" and clip.name == "Auto caption"
+           for clip in timeline.clips):
+        return 0
+    videos = _video_clips(timeline)
+    segments = list(getattr(project, "segments", []) or [])
+    added = 0
+    for index, video in enumerate(videos):
+        text = ""
+        if index < len(segments):
+            text = (segments[index].narration or "").strip()
+        if not text:
+            continue
+        words = text.split()
+        chunks = [" ".join(words[i:i + 6])
+                  for i in range(0, len(words), 6)] or [text]
+        span = max(0.8, video.duration / len(chunks))
+        for number, chunk in enumerate(chunks):
+            start = video.start + number * span
+            timeline.add(TimelineClip(
+                source_path="", start=start,
+                duration=max(0.55, min(span, video.end - start)),
+                track=3, name="Auto caption", media_type="caption",
+                role="caption", text=chunk,
+                effects={"caption_safe_area": True}))
+            added += 1
+    return added
+
+
+def set_cut_style(timeline: Timeline) -> int:
+    videos = _video_clips(timeline)
+    changed = 0
+    for index, clip in enumerate(videos):
+        if index == 0:
+            continue
+        if clip.transition is None:
+            clip.transition = 0.16 if index < 4 else 0.10
+            clip.transition_style = "fade"
+            changed += 1
+    return changed
+
+
+def quality_score(timeline: Timeline) -> float:
+    videos = _video_clips(timeline)
+    voices = _voice_clips(timeline)
+    if not videos:
+        return 0.0
+    gaps = sum(
+        max(0.0, videos[i + 1].start - videos[i].end)
+        for i in range(len(videos) - 1))
+    total = max(0.1, timeline.duration)
+    score = 10.0
+    score -= min(3.0, (gaps / total) * 30)
+    if len(videos) > 1 and videos[0].duration > 2.6:
+        score -= 0.8
+    if len(voices) < max(1, len(videos) // 2):
+        score -= 1.5
+    captions = [clip for clip in timeline.clips if clip.role == "caption"]
+    if not captions:
+        score -= 1.0
+    transitions = sum(1 for clip in videos if clip.transition is not None)
+    score += min(0.8, transitions * 0.08)
+    return round(max(0.0, min(10.0, score)), 1)
+
+
 def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
-    """Return a safe, professional first-pass edit."""
     working = copy.deepcopy(timeline)
     close_gaps(working)
+    shape_pacing(working)
     attach_narration(working)
+    close_gaps(working)
     add_hook_title(working, title or "THE STORY BEGINS")
-    videos = _video_clips(working)
-    for clip in videos[:4]:
-        if clip.transition is None:
-            clip.transition = 0.22
-            clip.transition_style = "fade"
+    add_captions(working, project)
+    set_cut_style(working)
     if project is not None:
         project.settings.setdefault("frame_fill", "blur")
         project.settings.setdefault("normalize_loudness", True)

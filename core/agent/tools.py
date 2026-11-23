@@ -34,6 +34,11 @@ TOOL_NAMES = (
     "set_color_grade",
     "set_keyframes",
     "multicam_cut",
+    "detect_beats",
+    "auto_music",
+    "auto_trim_silence",
+    "reframe_face",
+    "export_decision",
 )
 
 
@@ -278,6 +283,66 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         target.angle_index = int(args.get("angle_index", 1))
         return f"cut clip {clip.id} to angle {target.angle_index} at {at:.2f}s"
 
+    if tool == "detect_beats":
+        clip = _clip(timeline, args.get("clip_id"))
+        if clip.role != "audio":
+            raise AgentToolError("detect_beats needs an audio clip.")
+        from core.agent.media_analysis import detect_bpm
+        bpm = detect_bpm(clip.source_path)
+        if bpm <= 0:
+            raise AgentToolError("No beat grid detected.")
+        clip.effects["detected_bpm"] = bpm
+        return f"detected {bpm:.1f} BPM on clip {clip.id}"
+
+    if tool == "auto_music":
+        from core.agent.media_analysis import pick_music
+        path = pick_music(str(args.get("folder", "")),
+                          float(args.get("min_seconds", 1.0)))
+        if not path:
+            raise AgentToolError("No usable music file in the folder.")
+        clip = TimelineClip(
+            source_path=path, start=0.0, duration=timeline.duration,
+            track=2, media_type="audio", role="audio", name="Music",
+            audio_bus="music", volume=float(args.get("volume", 0.12)),
+            duck=True)
+        timeline.add(clip)
+        return f"selected music {os.path.basename(path)}"
+
+    if tool == "auto_trim_silence":
+        clip = _clip(timeline, args.get("clip_id"))
+        from core.agent.media_analysis import detect_silence
+        intervals = detect_silence(
+            clip.source_path, float(args.get("threshold_db", -40.0)),
+            float(args.get("min_seconds", 0.25)))
+        lead = intervals[0][1] if intervals and intervals[0][0] <= 0.05 else 0.0
+        tail = (clip.duration - intervals[-1][0]
+                if intervals and intervals[-1][1] >= clip.duration - 0.05
+                else 0.0)
+        if lead:
+            clip.trim_start(clip.start + lead)
+        if tail:
+            clip.trim_end(max(clip.start + 0.05, clip.end - tail))
+        return f"silence trim {lead:.2f}s lead / {tail:.2f}s tail"
+
+    if tool == "reframe_face":
+        clip = _clip(timeline, args.get("clip_id"))
+        from core.agent.media_analysis import detect_faces
+        faces = detect_faces(clip.source_path)
+        if not faces:
+            raise AgentToolError("No face found in the clip source.")
+        x, y, width, height = max(faces, key=lambda box: box[2] * box[3])
+        clip.scale = max(1.05, min(1.8, float(args.get("scale", 1.15))))
+        clip.position_x = -(x + width / 2 - 540)
+        clip.position_y = -(y + height / 2 - 960)
+        return f"reframed face on clip {clip.id}"
+
+    if tool == "export_decision":
+        timeline.markers.append({
+            "kind": "export", "time": 0.0,
+            "settings": dict(args),
+        })
+        return "recorded export decision"
+
     raise AgentToolError(f"Unknown tool: {tool}")
 
 
@@ -331,4 +396,9 @@ def tool_catalog() -> str:
 - set_color_grade {clip_id, brightness?, contrast?, saturation?, temperature?}
 - set_keyframes {clip_id, property: scale|position|opacity|volume, points}
 - multicam_cut {clip_id, at, angle_index}
+- detect_beats {clip_id}
+- auto_music {folder, volume?}
+- auto_trim_silence {clip_id, threshold_db?, min_seconds?}
+- reframe_face {clip_id, scale?}
+- export_decision {width?, height?, fps?, format?}
 """

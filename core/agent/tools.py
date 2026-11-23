@@ -40,6 +40,7 @@ TOOL_NAMES = (
     "reframe_face",
     "auto_sfx",
     "mute_silences",
+    "mute_fillers",
     "export_decision",
 )
 
@@ -375,6 +376,24 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         clip.volume_keyframes = points
         return f"muted {len(intervals)} silence interval(s) on {clip.id}"
 
+    if tool == "mute_fillers":
+        clip = _clip(timeline, args.get("clip_id"))
+        from core.agent.filler import detect_fillers
+        hits = detect_fillers(clip.source_path,
+                              str(args.get("model", "base")))
+        if not hits:
+            return f"no fillers found in clip {clip.id}"
+        points = [{"time": 0.0, "value": clip.volume}]
+        for hit in hits:
+            points.extend([
+                {"time": max(0.0, hit.start - 0.02), "value": clip.volume},
+                {"time": hit.start, "value": 0.0},
+                {"time": hit.end, "value": 0.0},
+                {"time": min(clip.duration, hit.end + 0.02), "value": clip.volume},
+            ])
+        clip.volume_keyframes = points
+        return f"muted {len(hits)} filler word(s) on {clip.id}"
+
     if tool == "export_decision":
         timeline.markers.append({
             "kind": "export", "time": 0.0,
@@ -441,5 +460,6 @@ def tool_catalog() -> str:
 - reframe_face {clip_id, scale?}
 - auto_sfx {folder, times?, volume?}
 - mute_silences {clip_id, threshold_db?, min_seconds?}
+- mute_fillers {clip_id, model?}
 - export_decision {width?, height?, fps?, format?}
 """

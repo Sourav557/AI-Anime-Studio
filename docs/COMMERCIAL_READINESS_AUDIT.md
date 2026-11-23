@@ -164,14 +164,26 @@ Implemented agent loop:
 planner -> typed patch -> verifier -> critic -> repair -> apply/undo
 ```
 
-Still not automatic:
+Added media analysis:
 
 ```text
-Face/active-speaker detection (reframe is manual coordinates)
-Beat detection (beat_sync needs a supplied BPM)
-Automatic music/SFX choice (select_music needs a supplied path)
-Waveform silence/filler detection (trim_silence needs lead/tail)
-Export/render decisions are handled by the Export dialog, not the agent
+OpenCV YuNet face detection model
+Skin-tone fallback when the model is unavailable
+Energy/autocorrelation BPM detection
+Waveform silence detection and muting
+Whisper word-level filler detection and muting
+Mood-keyword music selection and SFX folder selection
+Agent export-decision markers applied to project settings
+```
+
+Still not studio-grade:
+
+```text
+Active speaker is largest face, not lip-sync
+BPM is onset/autocorrelation, not a trained downbeat model
+Music mood is filename/audio-feature matching, not CLAP embeddings
+Fillers are muted, not cut out
+Export decision does not start the renderer automatically
 ```
 
 ### P1 — needed to compete

@@ -18,6 +18,19 @@ def detect_faces(image_path: str) -> List[Tuple[int, int, int, int]]:
     image = cv2.imread(image_path)
     if image is None:
         return []
+    model = os.path.join("models", "face",
+                         "face_detection_yunet_2023mar.onnx")
+    if hasattr(cv2, "FaceDetectorYN") and os.path.exists(model):
+        try:
+            height, width = image.shape[:2]
+            detector = cv2.FaceDetectorYN.create(
+                model, "", (width, height), 0.8, 0.3, 5000)
+            _count, faces = detector.detect(image)
+            if faces is not None:
+                return [(int(row[0]), int(row[1]),
+                         int(row[2]), int(row[3])) for row in faces]
+        except Exception:
+            pass
     if hasattr(cv2, "CascadeClassifier"):
         cascade = cv2.CascadeClassifier(
             cv2.data.haarcascades + "haarcascade_frontalface_default.xml")
@@ -109,10 +122,17 @@ def detect_bpm(path: str) -> float:
     if len(gaps) == 0:
         return 0.0
     bpm = 60.0 / float(np.median(gaps))
-    while bpm < 60:
-        bpm *= 2
-    while bpm > 180:
-        bpm /= 2
+    # Refine with autocorrelation of the onset envelope.
+    centered = energy - energy.mean()
+    correlation = np.correlate(centered, centered, mode="full")[len(centered) - 1:]
+    low_lag = max(1, int(60.0 / 180.0 / (window / rate)))
+    high_lag = min(len(correlation) - 1,
+                   int(60.0 / 60.0 / (window / rate)))
+    if high_lag > low_lag:
+        lag = low_lag + int(np.argmax(correlation[low_lag:high_lag]))
+        candidate = 60.0 / (lag * window / rate)
+        if 60.0 <= candidate <= 180.0:
+            bpm = candidate
     return round(bpm, 1)
 
 

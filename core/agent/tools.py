@@ -38,6 +38,8 @@ TOOL_NAMES = (
     "auto_music",
     "auto_trim_silence",
     "reframe_face",
+    "auto_sfx",
+    "mute_silences",
     "export_decision",
 )
 
@@ -296,8 +298,10 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
 
     if tool == "auto_music":
         from core.agent.media_analysis import pick_music
-        path = pick_music(str(args.get("folder", "")),
-                          float(args.get("min_seconds", 1.0)))
+        path = pick_music(
+            str(args.get("folder", "")),
+            float(args.get("min_seconds", 1.0)),
+            str(args.get("mood", "")))
         if not path:
             raise AgentToolError("No usable music file in the folder.")
         clip = TimelineClip(
@@ -335,6 +339,41 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         clip.position_x = -(x + width / 2 - 540)
         clip.position_y = -(y + height / 2 - 960)
         return f"reframed face on clip {clip.id}"
+
+    if tool == "auto_sfx":
+        from core.agent.media_analysis import pick_sfx
+        path = pick_sfx(str(args.get("folder", "")))
+        if not path:
+            raise AgentToolError("No usable SFX file in the folder.")
+        times = args.get("times")
+        if not isinstance(times, list) or not times:
+            times = [clip.start for clip in timeline.clips
+                     if clip.role == "video" and clip.start > 0][:5]
+        for at in times:
+            timeline.add(TimelineClip(
+                source_path=path, start=_seconds(at, "time"), duration=0.6,
+                track=2, media_type="audio", role="audio", name="SFX",
+                audio_bus="effects", volume=float(args.get("volume", 0.6))))
+        return f"added {len(times)} SFX cue(s)"
+
+    if tool == "mute_silences":
+        clip = _clip(timeline, args.get("clip_id"))
+        from core.agent.media_analysis import detect_silence
+        intervals = detect_silence(
+            clip.source_path, float(args.get("threshold_db", -40.0)),
+            float(args.get("min_seconds", 0.25)))
+        if not intervals:
+            return f"no silence found in clip {clip.id}"
+        points = [{"time": 0.0, "value": clip.volume}]
+        for start, end in intervals:
+            points.extend([
+                {"time": max(0.0, start - 0.02), "value": clip.volume},
+                {"time": start, "value": 0.0},
+                {"time": end, "value": 0.0},
+                {"time": min(clip.duration, end + 0.02), "value": clip.volume},
+            ])
+        clip.volume_keyframes = points
+        return f"muted {len(intervals)} silence interval(s) on {clip.id}"
 
     if tool == "export_decision":
         timeline.markers.append({
@@ -400,5 +439,7 @@ def tool_catalog() -> str:
 - auto_music {folder, volume?}
 - auto_trim_silence {clip_id, threshold_db?, min_seconds?}
 - reframe_face {clip_id, scale?}
+- auto_sfx {folder, times?, volume?}
+- mute_silences {clip_id, threshold_db?, min_seconds?}
 - export_decision {width?, height?, fps?, format?}
 """

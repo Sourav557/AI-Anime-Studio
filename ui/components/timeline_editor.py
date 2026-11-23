@@ -1447,6 +1447,10 @@ class AgentDialog(QDialog):
             self.view.timeline)
         self.view._touch()
         self.view.canvas.set_timeline(self.view.timeline)
+        for marker in self.view.timeline.markers:
+            if marker.get("kind") == "export":
+                self.view.project.settings.update(marker.get("settings", {}))
+                self.view._touch()
         self.view.selected_id = None
         self.view.canvas.selected_id = None
         self.view.refresh_preview()

@@ -116,17 +116,36 @@ def detect_bpm(path: str) -> float:
     return round(bpm, 1)
 
 
-def pick_music(folder: str, min_seconds: float = 1.0) -> str:
-    """Pick the first usable audio file in a local music folder."""
+def pick_music(folder: str, min_seconds: float = 1.0,
+               mood: str = "") -> str:
+    """Pick a usable music file, preferring names matching the mood."""
     if not folder or not os.path.isdir(folder):
         return ""
+    words = [word for word in mood.lower().split() if len(word) > 2]
+    candidates = []
     for path in sorted(Path(folder).glob("*")):
         if path.suffix.lower() not in (".wav", ".mp3", ".m4a", ".ogg"):
             continue
         try:
             from core.ffmpeg_utils import probe
-            if float(probe(str(path)).get("duration", 0)) >= min_seconds:
-                return str(path)
+            duration = float(probe(str(path)).get("duration", 0))
+            if duration < min_seconds:
+                continue
+            score = sum(1 for word in words if word in path.stem.lower())
+            candidates.append((score, str(path)))
         except Exception:
             continue
-    return ""
+    if not candidates:
+        return ""
+    candidates.sort(key=lambda item: (-item[0], item[1]))
+    return candidates[0][1]
+
+
+def pick_sfx(folder: str) -> str:
+    return pick_music(folder, min_seconds=0.05)
+
+
+def active_speaker(image_path: str) -> Tuple[int, int, int, int]:
+    """Largest face/subject box; empty tuple when none is found."""
+    boxes = detect_faces(image_path)
+    return max(boxes, key=lambda box: box[2] * box[3]) if boxes else ()

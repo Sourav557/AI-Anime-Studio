@@ -54,11 +54,12 @@ Launch smoke test        PASS
 
 ### Clean Windows 11 VM
 
+Rerun on the latest installer:
+
 ```text
 Install                  PASS
 Launch                   PASS
 Upgrade                  PASS
-Shortcut                 PASS
 Uninstall                PASS
 Project preserved        PASS
 ```
@@ -134,13 +135,44 @@ No human rating
 ### P0 — cannot ship publicly
 
 ```text
-Monolithic pytest hang (use isolated runner)
 No public code-signing certificate
 No licensed media corpus
 No EULA/privacy legal review
 No support channel
 No human quality benchmark
 Narration not competitive
+Monolithic pytest hang (isolated runner passes)
+```
+
+## Agent capability check
+
+The real DeepSeek agent produced 39 timeline changes and 2 safety warnings on
+the webtoon project.
+
+Implemented tools:
+
+```text
+trim_clip, split_clip, move_clip, delete_clip, set_speed, set_volume,
+set_transition, add_caption, add_title, apply_effect, set_bus
+```
+
+Implemented agent loop:
+
+```text
+planner -> typed patch -> verifier -> critic -> repair -> apply/undo
+```
+
+Missing from a professional editor agent:
+
+```text
+J-cut / L-cut automation
+B-roll insertion
+Face / active-speaker reframing
+Beat-synced music cutting
+Speech silence / filler removal
+Colour grading intent
+Keyframe authoring through the agent
+Music and SFX selection
 ```
 
 ### P1 — needed to compete

@@ -1237,6 +1237,9 @@ class AgentDialog(QDialog):
         layout.addWidget(hint)
         memory_row = QHBoxLayout()
         memory_row.addStretch()
+        skills = QPushButton("Skills")
+        skills.clicked.connect(self.open_skills)
+        memory_row.addWidget(skills)
         memory = QPushButton("Series memory...")
         memory.clicked.connect(self.open_memory)
         memory_row.addWidget(memory)
@@ -1305,6 +1308,15 @@ class AgentDialog(QDialog):
         self.status = QLabel("Ready")
         self.status.setObjectName("agentHint")
         layout.addWidget(self.status)
+
+    def open_skills(self):
+        from core.agent.skills import skill_brief
+        from core.agent.tools import TOOL_NAMES
+        text = (
+            "PROFESSIONAL SKILLS\n" + skill_brief()
+            + "\n\nTIMELINE TOOLS\n- " + "\n- ".join(TOOL_NAMES)
+        )
+        QMessageBox.information(self, "Editor agent skills", text)
 
     def open_memory(self):
         dialog = SeriesMemoryDialog(self.view, self)

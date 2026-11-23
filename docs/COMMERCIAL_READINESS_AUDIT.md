@@ -144,6 +144,28 @@ Narration not competitive
 Monolithic pytest hang (isolated runner passes)
 ```
 
+## Latest real agent output
+
+```text
+Prompt: restructure hook, tighten, J/L cuts, lower-third title,
+        grade picture, set export
+Model: DeepSeek
+Changes: 35
+Warnings: 6 (caption collisions)
+Duration: 98.8s
+Output: acceptance/agent_edit.mp4
+Internal score: 7.2/10
+```
+
+Problems visible in the render:
+
+```text
+Source text “CHATTER” appears as a caption
+Picture is washed out / too dark from the grade
+No B-roll or music because no licensed assets exist
+Caption collisions were detected but not repaired
+```
+
 ## Agent capability check
 
 The real DeepSeek agent produced 39 timeline changes and 2 safety warnings on

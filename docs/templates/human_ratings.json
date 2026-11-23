@@ -1,0 +1,8 @@
+﻿{
+  "reviews": [
+    {"reviewer": "", "version": "A", "story": null, "pacing": null, "visual": null, "audio": null, "overall": null, "preferred": "", "notes": ""},
+    {"reviewer": "", "version": "B", "story": null, "pacing": null, "visual": null, "audio": null, "overall": null, "preferred": "", "notes": ""},
+    {"reviewer": "", "version": "A", "story": null, "pacing": null, "visual": null, "audio": null, "overall": null, "preferred": "", "notes": ""}
+  ],
+  "instructions": "Three independent reviewers. Rate the Auto Edit version 0-10 overall; set preferred to auto only if they choose it. Do not fabricate ratings."
+}

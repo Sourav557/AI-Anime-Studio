@@ -1,0 +1,7 @@
+﻿{
+  "approved": false,
+  "reviewer": "",
+  "review_date": "",
+  "documents": ["EULA", "PRIVACY", "THIRD_PARTY_NOTICES"],
+  "notes": "Legal counsel must approve before public sale."
+}

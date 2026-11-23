@@ -10,7 +10,13 @@ EDITING_SKILLS = (
     "CONTINUITY: respect the 180-degree line, 30-degree rule, eye trace, "
     "screen direction and match cuts on action.",
     "AUDIO: use J-cuts and L-cuts to lead or trail sound across picture; "
-    "duck music under narration; keep room tone continuous.",
+    "duck music under narration; keep room tone continuous; trim silence.",
+    "COVERAGE: insert B-roll, reaction shots and subject reframes when the "
+    "main shot runs out of visual information.",
+    "MUSIC: choose a licensed music bed and cut picture on a musical beat "
+    "grid when the scene calls for rhythm.",
+    "FINISHING: use colour grading, keyframes, multicam angle cuts and "
+    "delivery settings only when they serve the story.",
     "CAPTIONS: keep text inside safe areas, one idea per line, high contrast, "
     "and never cover faces or source text.",
     "TRANSITIONS: hard cuts by default; use fades, wipes or speed ramps only "

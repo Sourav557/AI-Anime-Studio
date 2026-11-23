@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Tuple
 
@@ -24,6 +25,15 @@ TOOL_NAMES = (
     "add_title",
     "apply_effect",
     "set_bus",
+    "set_jl_cut",
+    "insert_broll",
+    "reframe_subject",
+    "beat_sync",
+    "trim_silence",
+    "select_music",
+    "set_color_grade",
+    "set_keyframes",
+    "multicam_cut",
 )
 
 
@@ -167,6 +177,107 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         clip.audio_bus = bus
         return f"assigned clip {clip.id} to {bus} bus"
 
+    if tool == "set_jl_cut":
+        clip = _clip(timeline, args.get("clip_id"))
+        if clip.role != "audio":
+            raise AgentToolError("set_jl_cut needs an audio clip.")
+        mode = str(args.get("mode", "j_cut"))
+        offset = _seconds(args.get("offset", 0.12), "offset")
+        if mode == "j_cut":
+            clip.start = max(0.0, clip.start - offset)
+        elif mode == "l_cut":
+            clip.duration += offset
+        else:
+            raise AgentToolError("mode must be j_cut or l_cut.")
+        timeline._sort()
+        return f"{mode} applied to clip {clip.id} ({offset:.2f}s)"
+
+    if tool == "insert_broll":
+        path = str(args.get("path", ""))
+        if not path or not os.path.exists(path):
+            raise AgentToolError(f"B-roll file not found: {path}")
+        start = _seconds(args.get("start", 0.0), "start")
+        duration = _seconds(args.get("duration", 1.2), "duration", 0.1)
+        clip = TimelineClip(
+            source_path=path, start=start, duration=duration, track=1,
+            name="B-roll", media_type="video", role="video",
+            opacity=float(args.get("opacity", 1.0)))
+        timeline.add(clip)
+        return f"inserted B-roll {clip.id} at {start:.2f}s"
+
+    if tool == "reframe_subject":
+        clip = _clip(timeline, args.get("clip_id"))
+        clip.position_x = float(args.get("x", clip.position_x))
+        clip.position_y = float(args.get("y", clip.position_y))
+        clip.scale = max(1.0, min(2.5, float(args.get("scale", clip.scale))))
+        return f"reframed clip {clip.id} at ({clip.position_x:.0f},{clip.position_y:.0f})"
+
+    if tool == "beat_sync":
+        bpm = max(30.0, min(240.0, float(args.get("bpm", 120))))
+        beat = 60.0 / bpm
+        ids = args.get("clip_ids") or []
+        targets = ([_clip(timeline, value) for value in ids] if ids
+                   else [c for c in timeline.clips if c.role == "video"])
+        for clip in targets:
+            beats = max(1, round(clip.duration / beat))
+            clip.duration = round(beats * beat, 3)
+        return f"beat-synced {len(targets)} clip(s) at {bpm:.0f} BPM"
+
+    if tool == "trim_silence":
+        clip = _clip(timeline, args.get("clip_id"))
+        lead = _seconds(args.get("lead", 0.0), "lead")
+        tail = _seconds(args.get("tail", 0.0), "tail")
+        if lead:
+            clip.trim_start(clip.start + lead)
+        if tail:
+            clip.trim_end(max(clip.start + 0.05, clip.end - tail))
+        return f"trimmed {lead:.2f}s lead / {tail:.2f}s tail from {clip.id}"
+
+    if tool == "select_music":
+        path = str(args.get("path", ""))
+        if not path or not os.path.exists(path):
+            raise AgentToolError(f"Music file not found: {path}")
+        clip = TimelineClip(
+            source_path=path, start=0.0, duration=timeline.duration,
+            track=2, media_type="audio", role="audio", name="Music",
+            audio_bus="music", volume=float(args.get("volume", 0.12)),
+            duck=True)
+        timeline.add(clip)
+        return f"added music bed {clip.id}"
+
+    if tool == "set_color_grade":
+        clip = _clip(timeline, args.get("clip_id"))
+        for key in ("brightness", "contrast", "saturation", "temperature"):
+            if key in args:
+                clip.effects[key] = float(args[key])
+        return f"graded clip {clip.id}"
+
+    if tool == "set_keyframes":
+        clip = _clip(timeline, args.get("clip_id"))
+        prop = str(args.get("property", ""))
+        mapping = {
+            "scale": "scale_keyframes", "position": "position_keyframes",
+            "opacity": "opacity_keyframes", "volume": "volume_keyframes",
+        }
+        attr = mapping.get(prop)
+        if attr is None:
+            raise AgentToolError(f"Unsupported keyframe property: {prop}")
+        points = args.get("points")
+        if not isinstance(points, list):
+            raise AgentToolError("set_keyframes needs points.")
+        setattr(clip, attr, [dict(point) for point in points])
+        return f"set {len(points)} {prop} keyframes on {clip.id}"
+
+    if tool == "multicam_cut":
+        clip = _clip(timeline, args.get("clip_id"))
+        if not clip.angles:
+            raise AgentToolError("Clip has no multicam angles.")
+        at = _seconds(args.get("at"), "at")
+        right = timeline.split(clip.id, at)
+        target = right or clip
+        target.angle_index = int(args.get("angle_index", 1))
+        return f"cut clip {clip.id} to angle {target.angle_index} at {at:.2f}s"
+
     raise AgentToolError(f"Unknown tool: {tool}")
 
 
@@ -211,4 +322,13 @@ def tool_catalog() -> str:
 - add_title {text, start, duration, preset: lower_third|big_center|minimal_top}
 - apply_effect {clip_id, effects: {brightness, contrast, saturation, fade_in, fade_out}}
 - set_bus {clip_id, bus: dialogue|music|effects}
+- set_jl_cut {clip_id, mode: j_cut|l_cut, offset}
+- insert_broll {path, start, duration, opacity?}
+- reframe_subject {clip_id, x?, y?, scale?}
+- beat_sync {bpm, clip_ids?}
+- trim_silence {clip_id, lead, tail}
+- select_music {path, volume}
+- set_color_grade {clip_id, brightness?, contrast?, saturation?, temperature?}
+- set_keyframes {clip_id, property: scale|position|opacity|volume, points}
+- multicam_cut {clip_id, at, angle_index}
 """

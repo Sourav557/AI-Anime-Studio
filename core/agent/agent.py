@@ -119,7 +119,13 @@ class RecapAgent:
             for error in patch.errors]
         working = patch.timeline
         changes = list(patch.changes)
-        if not issues:
+        from core.agent.quality import normalize_timeline
+        quality_notes = normalize_timeline(working, project)
+        if quality_notes:
+            issues.append({
+                "severity": "info", "code": "quality_autofix",
+                "message": "; ".join(quality_notes)})
+        if not any(issue.get("severity") == "error" for issue in issues):
             issues = ledger.verify(working)
         repairs = 0
         while (autopilot and repairs < max_repairs

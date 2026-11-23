@@ -22,7 +22,10 @@ Standalone rerun:
 
 Second full run after a longer stream timeout:
 Stopped around 48% with no summary
-=> the full suite is not deterministic
+
+Third full run with widget cleanup:
+Stopped around 61% with no summary
+=> the full suite is not deterministic or complete
 ```
 
 ### Release verifier

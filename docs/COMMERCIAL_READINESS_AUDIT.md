@@ -47,15 +47,17 @@ Uninstall                PASS
 Project preserved        PASS
 ```
 
-### Current package is stale
+### Current package was stale; now rebuilt
 
 ```text
-Installer timestamp: 21 Nov 2026 09:37
-Latest code commit:  22 Nov 2026
+Installer timestamp: 23 Nov 2026 08:20
+Installer SHA256:    cb4f2bbd69f56dfb902fdf3311563cfcf9062410f52a592ca6d241c67f5ac09d
+Portable SHA256:     c0c8aa1054c3b1fad169ac7e386849dd69bd4882c1e0c8071e6c6648ce1f6120
+Release gate:        22/22 PASS (selected workflow/core tests)
 ```
 
-The installer does **not** contain the latest character-voice, music-bed, SFX,
-story-plan or dialogue-extraction work.
+The latest build is installed and launches. The clean-VM report still refers to
+the previous installer and must be rerun on this one.
 
 ## Competitive comparison
 
@@ -109,7 +111,7 @@ No human rating
 
 ```text
 Flaky / incomplete full test suite
-Stale installer
+Clean-VM report not rerun on latest installer
 No public code-signing certificate
 No licensed media corpus
 No EULA/privacy legal review

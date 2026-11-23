@@ -25,8 +25,21 @@ Stopped around 48% with no summary
 
 Third full run with widget cleanup:
 Stopped around 61% with no summary
-=> the full suite is not deterministic or complete
+
+Isolated full suite:
+103/103 files passed
+Report: dist/release/isolated_test_report.json
 ```
+
+The monolithic pytest process still hangs because of Qt test-order
+contamination. The deterministic release runner is:
+
+```powershell
+venv\Scripts\python.exe tools\run_tests_isolated.py
+```
+
+It is now the supported full-suite command. The monolithic run remains a known
+issue and must not be used as release evidence.
 
 ### Release verifier
 
@@ -59,8 +72,16 @@ Portable SHA256:     c0c8aa1054c3b1fad169ac7e386849dd69bd4882c1e0c8071e6c6648ce1
 Release gate:        22/22 PASS (selected workflow/core tests)
 ```
 
-The latest build is installed and launches. The clean-VM report still refers to
-the previous installer and must be rerun on this one.
+The latest build is installed and launches. The clean Windows 11 VM was rerun
+on this installer:
+
+```text
+Install                  PASS
+Launch                   PASS
+Upgrade                  PASS
+Uninstall                PASS
+Project preserved        PASS
+```
 
 ## Competitive comparison
 
@@ -113,8 +134,7 @@ No human rating
 ### P0 — cannot ship publicly
 
 ```text
-Flaky / incomplete full test suite
-Clean-VM report not rerun on latest installer
+Monolithic pytest hang (use isolated runner)
 No public code-signing certificate
 No licensed media corpus
 No EULA/privacy legal review

@@ -153,7 +153,9 @@ Implemented tools:
 
 ```text
 trim_clip, split_clip, move_clip, delete_clip, set_speed, set_volume,
-set_transition, add_caption, add_title, apply_effect, set_bus
+set_transition, add_caption, add_title, apply_effect, set_bus,
+set_jl_cut, insert_broll, reframe_subject, beat_sync, trim_silence,
+select_music, set_color_grade, set_keyframes, multicam_cut
 ```
 
 Implemented agent loop:
@@ -162,17 +164,14 @@ Implemented agent loop:
 planner -> typed patch -> verifier -> critic -> repair -> apply/undo
 ```
 
-Missing from a professional editor agent:
+Still not automatic:
 
 ```text
-J-cut / L-cut automation
-B-roll insertion
-Face / active-speaker reframing
-Beat-synced music cutting
-Speech silence / filler removal
-Colour grading intent
-Keyframe authoring through the agent
-Music and SFX selection
+Face/active-speaker detection (reframe is manual coordinates)
+Beat detection (beat_sync needs a supplied BPM)
+Automatic music/SFX choice (select_music needs a supplied path)
+Waveform silence/filler detection (trim_silence needs lead/tail)
+Export/render decisions are handled by the Export dialog, not the agent
 ```
 
 ### P1 — needed to compete

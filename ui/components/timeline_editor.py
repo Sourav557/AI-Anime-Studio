@@ -42,7 +42,8 @@ from PySide6.QtWidgets import (
     QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
-    QTabBar, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem,
+    QTabBar, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
+    QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
 
@@ -1442,14 +1443,35 @@ class AgentDialog(QDialog):
             return
         if not bool(self.mode.currentData()) and not getattr(
                 self, "_review_confirmed", False):
-            changes = "\n".join(f"• {item}" for item in self._result.changes[:8])
-            if len(self._result.changes) > 8:
-                changes += f"\n… and {len(self._result.changes) - 8} more"
-            answer = QMessageBox.question(
-                self, "Apply agent changes",
-                f"Apply {len(self._result.changes)} timeline change(s)?\n\n"
-                f"{changes}\n\nYou can undo this edit after applying.")
-            if answer != QMessageBox.Yes:
+            from core.agent.diff import diff_timelines
+            rows = diff_timelines(self.view.timeline, self._result.timeline)
+            dialog = QDialog(self)
+            dialog.setWindowTitle("Review agent changes")
+            dialog.resize(720, 420)
+            layout = QVBoxLayout(dialog)
+            title = QLabel(
+                f"{len(rows)} change(s) across "
+                f"{len(set(row.clip_id for row in rows))} clip(s)")
+            title.setStyleSheet("font-size:14px; font-weight:700;")
+            layout.addWidget(title)
+            table = QTableWidget(len(rows[:200]), 5)
+            table.setHorizontalHeaderLabels(
+                ["Change", "Clip", "Field", "Before", "After"])
+            table.verticalHeader().hide()
+            table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+            table.horizontalHeader().setStretchLastSection(True)
+            for index, row in enumerate(rows[:200]):
+                values = [row.kind, str(row.clip_id), row.field,
+                          str(row.before)[:60], str(row.after)[:60]]
+                for column, value in enumerate(values):
+                    table.setItem(index, column, QTableWidgetItem(value))
+            layout.addWidget(table, 1)
+            buttons = QDialogButtonBox(
+                QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+            buttons.accepted.connect(dialog.accept)
+            buttons.rejected.connect(dialog.reject)
+            layout.addWidget(buttons)
+            if dialog.exec() != QDialog.Accepted:
                 return
             self._review_confirmed = True
         before = copy.deepcopy(self.view.timeline.clips)

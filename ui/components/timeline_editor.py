@@ -1440,6 +1440,18 @@ class AgentDialog(QDialog):
     def apply_result(self):
         if self._result is None or self._applied:
             return
+        if not bool(self.mode.currentData()) and not getattr(
+                self, "_review_confirmed", False):
+            changes = "\n".join(f"• {item}" for item in self._result.changes[:8])
+            if len(self._result.changes) > 8:
+                changes += f"\n… and {len(self._result.changes) - 8} more"
+            answer = QMessageBox.question(
+                self, "Apply agent changes",
+                f"Apply {len(self._result.changes)} timeline change(s)?\n\n"
+                f"{changes}\n\nYou can undo this edit after applying.")
+            if answer != QMessageBox.Yes:
+                return
+            self._review_confirmed = True
         before = copy.deepcopy(self.view.timeline.clips)
         after = copy.deepcopy(self._result.timeline.clips)
         self.view.undo_stack.do(
@@ -7692,6 +7704,14 @@ class TimelineEditorView(QWidget):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
+        if compact and hasattr(self, "canvas"):
+            heights = [min(40, height) for height in self.canvas.track_heights]
+            if heights != self.canvas.track_heights:
+                self.canvas.track_heights = heights
+                self.canvas.setMinimumHeight(
+                    RULER_H + sum(heights)
+                    + TRACK_GAP * (len(heights) - 1) + 8)
+                self.canvas.update()
         if hasattr(self, "inspector_panel"):
             dock_open = (self._agent_dock is not None
                          and self._agent_dock.isVisible())

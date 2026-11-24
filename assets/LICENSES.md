@@ -37,3 +37,19 @@ assets/sfx/reverse-whooshes
 
 No licensed B-roll downloaded yet. Mixkit’s free low-resolution video is
 personal-use only; do not use it commercially.
+## B-roll — Coverr License
+
+Source: https://coverr.co/stock-video-footage
+License: Coverr License. Free commercial and non-commercial use. No attribution
+required. Do not use the footage to train AI models or build a competing stock
+service.
+
+Downloaded categories: nature, city, rain, night, sky.
+
+```text
+assets/broll/coverr-*.mp4
+assets/broll/vertical-*.mp4
+```
+
+Vertical 1080x1920 derivatives were cropped from the Coverr originals for this
+project.

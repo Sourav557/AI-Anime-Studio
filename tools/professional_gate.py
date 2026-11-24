@@ -33,9 +33,17 @@ def main() -> int:
           f"{tests.get('passed', 0)}/{tests.get('files', 0)} files")
 
     vm = _read(ROOT / "dist" / "release" / "clean_vm_report.json", {})
+    installer = ROOT / "dist" / "installer" / "AnimeAIStudioAssembleCore-Setup-1.1.0.exe"
+    current_hash = ""
+    if installer.exists():
+        import hashlib
+        current_hash = hashlib.sha256(installer.read_bytes()).hexdigest()
+    vm_current = bool(current_hash) and (
+        str(vm.get("installer_sha256", "")).lower() == current_hash.lower())
     check("clean Windows VM",
-          "PASS" if vm.get("passed") else "FAIL",
-          vm.get("notes", "missing report"))
+          "PASS" if vm.get("passed") and vm_current else "FAIL",
+          "report matches current installer" if vm_current
+          else "stale clean-VM report")
 
     sign = _read(ROOT / "dist" / "public" / "public_sign_report.json", {})
     check("public code signing",

@@ -11,6 +11,10 @@ import numpy as np
 
 def detect_faces(image_path: str) -> List[Tuple[int, int, int, int]]:
     """Return face boxes (x, y, width, height) or an empty list."""
+    from core.agent.studio_bridge import run as studio_run
+    studio = studio_run("faces", image_path)
+    if studio:
+        return [tuple(int(v) for v in box) for box in studio]
     try:
         import cv2
     except ImportError:
@@ -98,7 +102,11 @@ def detect_silence(path: str, threshold_db: float = -40.0,
 
 
 def detect_bpm(path: str) -> float:
-    """Estimate BPM from an energy envelope (60-180 BPM)."""
+    """Estimate BPM; prefer the librosa studio runtime when available."""
+    from core.agent.studio_bridge import run as studio_run
+    studio = studio_run("beat", path)
+    if isinstance(studio, dict) and studio.get("bpm"):
+        return float(studio["bpm"])
     samples, rate = _read_wav(path)
     window = max(1, int(rate * 0.02))
     count = len(samples) // window
@@ -142,6 +150,15 @@ def pick_music(folder: str, min_seconds: float = 1.0,
     if not folder or not os.path.isdir(folder):
         return ""
     words = [word for word in mood.lower().split() if len(word) > 2]
+    from core.agent.studio_bridge import run as studio_run
+    rows = studio_run("music", folder)
+    if rows:
+        for row in rows:
+            score = sum(1 for word in words
+                        if word in Path(row["path"]).stem.lower())
+            row["score"] = score
+        rows.sort(key=lambda row: (-row["score"], -row["energy"]))
+        return rows[0]["path"]
     candidates = []
     for path in sorted(Path(folder).glob("*")):
         if path.suffix.lower() not in (".wav", ".mp3", ".m4a", ".ogg"):

@@ -17,6 +17,21 @@ from core.project import Project, Segment
 
 logger = logging.getLogger(__name__)
 
+
+def _rewrite_preserves_meaning(original: str, candidate: str) -> bool:
+    """Reject generic shrink rewrites that drop the original story content."""
+    import re
+    stop = {"the", "a", "an", "and", "to", "of", "in", "on", "for",
+            "his", "her", "he", "she", "it", "is", "was", "with"}
+    def words(text):
+        return {word for word in re.findall(r"[a-z']+", text.lower())
+                if word not in stop}
+    before = words(original)
+    after = words(candidate)
+    if not before or not after:
+        return False
+    return len(before & after) / len(before) >= 0.35
+
 async def process_segment_audio_and_timing(
     project: Project,
     llm_provider: Optional[LLMProvider] = None,
@@ -59,9 +74,12 @@ async def process_segment_audio_and_timing(
             prompt = f"Rewrite this anime recap narration to be shorter (max {int(clip_duration * 2.0)} words), keeping the core message:\n\n{seg.narration}"
             try:
                 shorter_narration = llm_provider.generate_text(prompt, system_prompt="You are a precise anime script editor.")
-                if shorter_narration.strip():
-                    from core.ai.script import _clean_narration
-                    seg.narration = _clean_narration(shorter_narration)
+                from core.ai.script import _clean_narration
+                cleaned_rewrite = _clean_narration(shorter_narration) \
+                    if shorter_narration.strip() else ""
+                if cleaned_rewrite and _rewrite_preserves_meaning(
+                        narration, cleaned_rewrite):
+                    seg.narration = cleaned_rewrite
                     audio_duration = await tts.synthesize(
                         seg.narration, audio_path, voice=voice,
                         rate=rate, pitch=pitch, style=style)

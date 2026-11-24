@@ -4743,6 +4743,12 @@ class TimelineEditorView(QWidget):
         self.btn_focus.setToolTip("Focus the Program Monitor; hide side panels and timeline")
         self.btn_focus.toggled.connect(self.toggle_focus_monitor)
         header.addWidget(self.btn_focus)
+        self.btn_inspector = QPushButton("Inspector")
+        self.btn_inspector.setCheckable(True)
+        self.btn_inspector.setChecked(True)
+        self.btn_inspector.setToolTip("Show or hide the Inspector")
+        self.btn_inspector.toggled.connect(self.toggle_inspector)
+        header.addWidget(self.btn_inspector)
         help_btn = QPushButton("?")
         help_btn.setFixedWidth(32)
         help_btn.setIcon(icon("help", "#d8d8e6", 15))
@@ -4840,6 +4846,7 @@ class TimelineEditorView(QWidget):
         bin_row.addWidget(self.media_sort)
         ll.addLayout(bin_row)
         self.bin_list = BinDropList()
+        self.bin_list.setMaximumHeight(74)
         self.bin_list.setToolTip("Drag media here to assign it to a bin")
         self.bin_list.mediaDropped.connect(self.assign_media_bin)
         self.bin_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -5699,6 +5706,12 @@ class TimelineEditorView(QWidget):
         add_track.clicked.connect(self.add_overlay_track)
         add_track.hide()
         tl_header.addWidget(add_track)
+        self.btn_inspector_compact = QPushButton("Inspector")
+        self.btn_inspector_compact.setCheckable(True)
+        self.btn_inspector_compact.setChecked(True)
+        self.btn_inspector_compact.setToolTip("Show or hide the Inspector")
+        self.btn_inspector_compact.toggled.connect(self.toggle_inspector)
+        tl_header.addWidget(self.btn_inspector_compact)
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
@@ -7682,10 +7695,29 @@ class TimelineEditorView(QWidget):
         if hasattr(self, "inspector_panel"):
             dock_open = (self._agent_dock is not None
                          and self._agent_dock.isVisible())
-            if compact or dock_open:
-                self.inspector_panel.hide()
-            elif getattr(self, "_inspector_was_visible", True):
-                self.inspector_panel.show()
+            requested = getattr(self, "_inspector_was_visible", True)
+            show = bool(requested and self.btn_inspector.isChecked()
+                        and not dock_open)
+            self.inspector_panel.setVisible(show)
+            for name in ("btn_inspector", "btn_inspector_compact"):
+                button = getattr(self, name, None)
+                if button is not None and button.isChecked() != show:
+                    button.blockSignals(True)
+                    button.setChecked(show)
+                    button.blockSignals(False)
+
+    def toggle_inspector(self, checked):
+        self._inspector_was_visible = bool(checked)
+        for name in ("btn_inspector", "btn_inspector_compact"):
+            button = getattr(self, name, None)
+            if button is not None and button.isChecked() != bool(checked):
+                button.blockSignals(True)
+                button.setChecked(bool(checked))
+                button.blockSignals(False)
+        if hasattr(self, "inspector_panel"):
+            self.inspector_panel.setVisible(bool(checked))
+            if checked and hasattr(self, "upper_splitter"):
+                self.upper_splitter.setSizes([240, 740, 300])
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

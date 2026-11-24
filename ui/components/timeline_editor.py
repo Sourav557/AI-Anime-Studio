@@ -83,7 +83,7 @@ from ui.theme.tokens import TOKENS
 
 LEFT_GUTTER = 136
 RULER_H = 26
-TRACK_H = 56
+TRACK_H = 48
 TRACK_GAP = 2
 PPS = 52.0
 
@@ -3751,7 +3751,7 @@ class TimelineCanvas(QWidget):
         self._multi_origins = {}
         self._transition_drag = None
         self._scrubbing = False
-        self.setMinimumHeight(300)
+        self.setMinimumHeight(210)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
@@ -5734,6 +5734,7 @@ class TimelineEditorView(QWidget):
                       activated=slot)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         scroll.setWidget(self.canvas)
         scroll.horizontalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())

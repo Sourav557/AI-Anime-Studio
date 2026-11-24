@@ -818,6 +818,8 @@ class HomeView(QWidget):
             if os.path.abspath(path) in self._removed_recent:
                 continue
             info = describe_project(path)
+            if not info.get("exists"):
+                continue
             if info.get("is_default") and not info.get("has_content"):
                 continue
             paths.append(path)

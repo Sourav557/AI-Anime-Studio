@@ -206,8 +206,8 @@ QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {{ width: 0; }}
 
 QLabel {{ background: transparent; color: {t["text"]}; }}
 QLabel#pageTitle {{ font-size: 22px; font-weight: 700; color: {t["text"]}; }}
-QLabel#pageSubtitle {{ font-size: 12px; color: {t["muted"]}; }}
-QLabel#sectionTitle {{ font-size: 12px; font-weight: 700; color: {t["text"]}; }}
+QLabel#pageSubtitle {{ font-size: 13px; color: {t["muted"]}; }}
+QLabel#sectionTitle {{ font-size: 13px; font-weight: 700; color: {t["text"]}; }}
 QLabel#muted {{ color: {t["muted"]}; }}
 QLabel#pill {{
     color: {t["accent"]}; background: {t["card_hover"]}; border: 1px solid {t["border"]};

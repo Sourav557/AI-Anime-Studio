@@ -4749,6 +4749,10 @@ class TimelineEditorView(QWidget):
         self.lbl_save_state.setObjectName("saveBadge")
         self.lbl_save_state.setToolTip("Project save state")
         header.addWidget(self.lbl_save_state)
+        self.lbl_pipeline = QLabel("")
+        self.lbl_pipeline.setObjectName("assembleHint")
+        self.lbl_pipeline.setToolTip("Pipeline completion")
+        header.addWidget(self.lbl_pipeline)
         header.addSpacing(8)
         self.workspace_tabs = QTabBar()
         self.workspace_tabs.setDrawBase(False)
@@ -5839,6 +5843,11 @@ class TimelineEditorView(QWidget):
         self._dirty = False
         self.lbl_project_name.setText(project.name or "Untitled")
         self.lbl_save_state.setText("Saved")
+        try:
+            from core.quality.pipeline import progress_text
+            self.lbl_pipeline.setText(progress_text(project))
+        except Exception:
+            self.lbl_pipeline.setText("")
         self._frame_cache.clear()
         self._prefetch_frames.clear()
         self._prefetch_worker = None

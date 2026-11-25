@@ -58,3 +58,19 @@ def scale_expression(keyframes: List[Dict[str, float]], duration: float,
     return _curve_expression(
         keyframes, duration, max(1.0, fallback), f"(on/{max(1, fps)})",
         minimum=1.0)
+
+
+def frame_position_expression(keyframes: List[Dict[str, float]],
+                              duration: float, fps: int,
+                              fallback: float = 0.0) -> str:
+    """Pan expression evaluated by output frame number inside zoompan."""
+    return _curve_expression(
+        keyframes, duration, fallback, f"(on/{max(1, fps)})",
+        minimum=None)
+
+
+def rotation_expression(keyframes: List[Dict[str, float]], duration: float,
+                        fallback: float = 0.0) -> str:
+    """Rotation angle in degrees using `t` (seconds)."""
+    return _curve_expression(
+        keyframes, duration, fallback, "t", minimum=None)

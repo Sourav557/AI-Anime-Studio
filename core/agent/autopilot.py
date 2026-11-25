@@ -162,14 +162,24 @@ def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
 def add_panel_motion(timeline: Timeline) -> int:
     """Add restrained Ken Burns motion to long image panels."""
     added = 0
-    for clip in timeline.clips:
+    for index, clip in enumerate(timeline.clips):
         if (clip.role != "video" or clip.media_type != "image"
                 or clip.duration < 1.5 or clip.scale_keyframes):
             continue
+        direction = -1 if index % 2 else 1
         clip.scale_keyframes = [
             {"time": 0.0, "value": 1.0},
             {"time": clip.duration, "value": 1.05},
         ]
+        clip.position_keyframes = [
+            {"time": 0.0, "x": -10 * direction, "y": 0.0},
+            {"time": clip.duration, "x": 10 * direction, "y": 4.0},
+        ]
+        if index % 3 == 0:
+            clip.rotation_keyframes = [
+                {"time": 0.0, "value": -0.3},
+                {"time": clip.duration, "value": 0.3},
+            ]
         added += 1
     return added
 

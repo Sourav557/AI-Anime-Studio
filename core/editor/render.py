@@ -13,8 +13,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
 
 from core.editor.audio_curve import (
-    opacity_expression, position_expression, scale_expression,
-    volume_expression,
+    frame_position_expression, opacity_expression, position_expression,
+    rotation_expression, scale_expression, volume_expression,
 )
 from core.editor.model import Timeline, TimelineClip
 from core.ffmpeg_utils import probe, run_ffmpeg
@@ -405,9 +405,26 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     if clip.scale_keyframes:
         zoom = scale_expression(
             clip.scale_keyframes, clip.duration, fps, 1.0)
+        x_points = [
+            {"time": float(k["time"]), "value": float(k.get("x", 0.0))}
+            for k in clip.position_keyframes]
+        y_points = [
+            {"time": float(k["time"]), "value": float(k.get("y", 0.0))}
+            for k in clip.position_keyframes]
+        x_expr = frame_position_expression(x_points, clip.duration, fps, 0.0) \
+            if x_points else "0"
+        y_expr = frame_position_expression(y_points, clip.duration, fps, 0.0) \
+            if y_points else "0"
+        rotate = ""
+        if clip.rotation_keyframes:
+            angle = rotation_expression(
+                clip.rotation_keyframes, clip.duration, clip.rotation)
+            rotate = (
+                f",rotate='({angle})*PI/180:ow=iw:oh=ih:c=black@0'")
         motion = (
-            f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2':"
-            f"y='(ih-ih/zoom)/2':d=1:s={width}x{height}:fps={fps}"
+            f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2+({x_expr})':"
+            f"y='(ih-ih/zoom)/2+({y_expr})':"
+            f"d=1:s={width}x{height}:fps={fps}{rotate}"
             ",tpad=stop_mode=clone:stop_duration=2,"
             "loop=loop=-1:size=1:start=0,setpts=PTS-STARTPTS")
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")

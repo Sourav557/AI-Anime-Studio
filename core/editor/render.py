@@ -401,6 +401,15 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         inputs = ["-ss", f"{source_start:.3f}", "-t",
                   f"{source_duration:.3f}", "-i", source_path]
     transform = _static_transform(clip, width, height)
+    motion = ""
+    if clip.scale_keyframes:
+        zoom = scale_expression(
+            clip.scale_keyframes, clip.duration, fps, 1.0)
+        motion = (
+            f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2':"
+            f"y='(ih-ih/zoom)/2':d=1:s={width}x{height}:fps={fps}"
+            ",tpad=stop_mode=clone:stop_duration=2,"
+            "loop=loop=-1:size=1:start=0,setpts=PTS-STARTPTS")
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     fill = str(settings.get("frame_fill", "blur") or "blur")
     crop_prefix = _crop_prefix(clip)
@@ -418,7 +427,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         graph = (
             f"[0:v]{foreground}[fg];"
             f"[0:v]{background}[bg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format="
+            f"[bg][fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat,"
+            f"setsar=1{motion},format="
             f"{settings.get('pix_fmt', 'yuv420p')}{effects}[v]")
         args = inputs + [
             "-filter_complex", graph, "-map", "[v]", "-an",
@@ -426,7 +436,7 @@ def _render_normalized_clip(clip, index: int, settings: dict,
             "-y", output]
     else:
         video_filter = (
-            f"{foreground},format={settings.get('pix_fmt', 'yuv420p')}{effects}")
+            f"{foreground}{motion},format={settings.get('pix_fmt', 'yuv420p')}{effects}")
         args = inputs + [
             "-vf", video_filter, "-an", *_video_encode(settings),
             "-t", f"{clip.duration:.3f}", "-y", output]

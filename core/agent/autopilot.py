@@ -159,6 +159,21 @@ def add_hook_title(timeline: Timeline, text: str = "THE STORY BEGINS") -> bool:
     return True
 
 
+def add_panel_motion(timeline: Timeline) -> int:
+    """Add restrained Ken Burns motion to long image panels."""
+    added = 0
+    for clip in timeline.clips:
+        if (clip.role != "video" or clip.media_type != "image"
+                or clip.duration < 1.5 or clip.scale_keyframes):
+            continue
+        clip.scale_keyframes = [
+            {"time": 0.0, "value": 1.0},
+            {"time": clip.duration, "value": 1.05},
+        ]
+        added += 1
+    return added
+
+
 def add_captions(timeline: Timeline, project=None) -> int:
     if any(clip.role == "caption" and (clip.name == "Auto caption" or clip.text)
            for clip in timeline.clips):
@@ -282,6 +297,7 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
     close_gaps(working)
     attach_narration(working)
     add_captions(working, project)
+    add_panel_motion(working)
     add_cold_open(working)
     add_hook_title(working, title or "THE STORY BEGINS")
     set_cut_style(working)

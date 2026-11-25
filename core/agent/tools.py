@@ -42,6 +42,9 @@ TOOL_NAMES = (
     "mute_silences",
     "mute_fillers",
     "export_decision",
+    "match_cut",
+    "build_montage",
+    "select_cutaway",
 )
 
 
@@ -394,6 +397,24 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         clip.volume_keyframes = points
         return f"muted {len(hits)} filler word(s) on {clip.id}"
 
+    if tool == "match_cut":
+        from core.agent.editing import match_cut
+        return match_cut(
+            timeline, args.get("first_id"), args.get("second_id"),
+            float(args.get("minimum_similarity", 0.35)))
+
+    if tool == "build_montage":
+        from core.agent.editing import build_montage
+        return build_montage(
+            timeline, args.get("clip_ids") or [],
+            float(args.get("shot_seconds", 1.2)))
+
+    if tool == "select_cutaway":
+        from core.agent.editing import select_cutaway
+        return select_cutaway(
+            timeline, str(args.get("folder", "")),
+            float(args.get("at", 0.0)), float(args.get("duration", 1.2)))
+
     if tool == "export_decision":
         timeline.markers.append({
             "kind": "export", "time": 0.0,
@@ -462,4 +483,7 @@ def tool_catalog() -> str:
 - mute_silences {clip_id, threshold_db?, min_seconds?}
 - mute_fillers {clip_id, model?}
 - export_decision {width?, height?, fps?, format?}
+- match_cut {first_id, second_id, minimum_similarity?}
+- build_montage {clip_ids, shot_seconds?}
+- select_cutaway {folder, at, duration?}
 """

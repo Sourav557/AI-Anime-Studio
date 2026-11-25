@@ -52,3 +52,27 @@ Auto Edit is a safe first pass, not a substitute for a human edit
 It closes gaps and adds a hook, but it does not invent missing coverage
 Real story judgement still depends on the provider and source quality
 ```
+
+## Researched craft additions
+
+The agent brief now includes:
+
+```text
+jump cuts, match cuts and cutaways
+montage rhythm
+sound design: dialogue, music, ambience, Foley
+mix order: dialogue ? duck music ? peaks
+colour correction before grading
+motion: zoom, pan, parallax
+multicam active-speaker cutting
+caption safe areas and accessibility
+media organization and proxies
+platform delivery checks
+```
+
+Sources:
+
+- https://www.adobe.com/jp/creativecloud/video/hub/ideas/tips-for-editing-pro-videos.html
+- https://www.revid.ai/blog/youtube-video-editing
+- https://clippingarea.com/video-editing-tips-tools-techniques/
+- https://invideo.io/faq/can-ai-edit-a-multicam-interview-or-video-podcast-automatically/

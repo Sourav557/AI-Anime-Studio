@@ -21,6 +21,26 @@ EDITING_SKILLS = (
     "and never cover faces or source text.",
     "TRANSITIONS: hard cuts by default; use fades, wipes or speed ramps only "
     "when they serve a story beat.",
+    "CUTS: use jump cuts to remove dead time, match cuts to connect shapes "
+    "or actions, and cutaways to cover edits without breaking continuity.",
+    "MONTAGE: compress time with a rhythm of wide, detail and reaction shots; "
+    "never montage two shots that occupy the same story beat.",
+    "SOUND DESIGN: separate dialogue, music, ambience and effects; add Foley "
+    "and whooshes only at physical actions or transitions.",
+    "MIX: level dialogue first, duck music under speech, keep peaks below "
+    "clipping, and preserve meaningful pauses.",
+    "COLOR: correct exposure and white balance before grading; keep skin "
+    "tones consistent and use a restrained palette per act.",
+    "MOTION: animate stills with slow zoom, directional pan or parallax; "
+    "avoid fast moves that expose low-resolution art.",
+    "MULTICAM: sync by audio waveform, cut to the active speaker, and hold a "
+    "wide shot when speakers overlap.",
+    "ACCESSIBILITY: keep captions inside safe areas, high contrast, one idea "
+    "per line, and never cover faces or source lettering.",
+    "ORGANIZATION: name clips, separate selects, keep proxies, and remove "
+    "unused media before delivery.",
+    "DELIVERY: match resolution, frame rate, aspect ratio and loudness to the "
+    "platform; verify the final file after export.",
     "FINISH: add a restrained hook title, close dead air, normalize loudness "
     "and deliver a clean final frame."
 )

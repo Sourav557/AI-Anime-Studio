@@ -1,4 +1,4 @@
-"""OpenAI LLM provider implementation."""
+﻿"""OpenAI LLM provider implementation."""
 import logging
 import os
 import re
@@ -85,7 +85,7 @@ class OpenAIProvider(LLMProvider):
         response = self._create(
             model=self.model,
             messages=messages,
-            max_tokens=1500
+            max_tokens=4000
         )
         return response.choices[0].message.content or ""
 
@@ -122,6 +122,7 @@ class OpenAIProvider(LLMProvider):
         response = self._create(
             model=self.model,
             messages=messages,
-            max_tokens=1500
+            max_tokens=4000
         )
         return response.choices[0].message.content or ""
+

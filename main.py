@@ -286,9 +286,24 @@ class MainWindow(QMainWindow):
         if hasattr(self, "input_voice"):
             self.input_voice.setText(voice.get("id", ""))
         save_project(self.project, self.project_path)
-        self.statusbar.showMessage(
-            f"Voice set to {voice.get('name', voice.get('id'))} "
-            f"({voice.get('language', 'English')}).")
+        if hasattr(self, "statusbar"):
+            self.statusbar.showMessage(
+                f"Voice set to {voice.get('name', voice.get('id'))} "
+                f"({voice.get('language', 'English')}).")
+        has_narration = any(
+            (segment.narration or "").strip()
+            for segment in self.project.segments)
+        if has_narration and not (self.worker and self.worker.isRunning()):
+            if self.project.settings.get("script_approved"):
+                self.start_pipeline("voice", stage_idx=2)
+                if hasattr(self, "statusbar"):
+                    self.statusbar.showMessage(
+                        f"Regenerating narration with {voice.get('name')}…")
+            else:
+                QMessageBox.information(
+                    self, "Approve the script first",
+                    "The voice is saved, but narration audio was not regenerated.\n\n"
+                    "Open Script Studio, approve the script, then generate voice.")
 
     def on_home_help(self):
         QMessageBox.information(

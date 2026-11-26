@@ -402,6 +402,11 @@ class VoiceStudioView(QWidget):
         self.language_filter.addItems(LANGUAGE_CHOICES)
         self.language_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.language_filter)
+        self.btn_narrate_language = QPushButton("Narrate in this language")
+        self.btn_narrate_language.setToolTip(
+            "Set the project language and choose its default narrator.")
+        self.btn_narrate_language.clicked.connect(self.use_selected_language)
+        f_layout.addWidget(self.btn_narrate_language)
         f_layout.addWidget(QLabel("Gender"))
         self.gender_filter = QComboBox()
         self.gender_filter.addItems(["All genders", "Female", "Male"])
@@ -668,6 +673,15 @@ class VoiceStudioView(QWidget):
         catalog = (
             list(VOICE_CATALOG) + list(LOCAL_VOICE_CATALOG)
             + list(self.provider_voices))
+        if self._provider_ready("Piper"):
+            for model in discover_piper_models():
+                catalog.append({
+                    "id": "piper_" + os.path.splitext(os.path.basename(model))[0],
+                    "name": os.path.splitext(os.path.basename(model))[0],
+                    "locale": "en-US", "language": "English (US)",
+                    "gender": "Neutral", "style": "Local neural",
+                    "provider": "Piper",
+                })
         filtered = voices_for(
             language=language, gender=gender, query=query,
             provider=provider, catalog=catalog)
@@ -1161,6 +1175,25 @@ class VoiceStudioView(QWidget):
         self._preview_worker = worker
         worker.start()
 
+    def use_selected_language(self):
+        label = self.language_filter.currentText()
+        if label == "All languages":
+            QMessageBox.information(
+                self, "Narration language",
+                "Choose a specific language first.")
+            return
+        from core.audio.voice_catalog import language_code, voice_for_language
+        voice = voice_for_language(label)
+        if voice is None:
+            QMessageBox.warning(
+                self, "Narration language",
+                f"No installed voice is available for {label}.")
+            return
+        if self.project is not None:
+            self.project.settings["language"] = language_code(label)
+        self.on_voice_selected(voice, emit=False)
+        self._apply_selected_voice()
+
     def _apply_selected_voice(self):
         if not self.selected_voice:
             QMessageBox.information(self, "Voice", "Select a voice first.")
@@ -1172,6 +1205,9 @@ class VoiceStudioView(QWidget):
                 "before it can be used for generation.")
             return
         if self.project is not None:
+            from core.audio.voice_catalog import language_code
+            self.project.settings["language"] = language_code(
+                self.selected_voice.get("language", "English (US)"))
             self.project.settings["voice"] = self.selected_voice["id"]
             self.project.settings["tts_provider"] = self.selected_voice.get(
                 "provider", "edge").lower()

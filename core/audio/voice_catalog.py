@@ -101,6 +101,33 @@ LANGUAGE_CHOICES = ["All languages"] + sorted(
     key=lambda value: value.lower(),
 )
 
+LANGUAGE_CODES = {
+    "English (US)": "en", "English (UK)": "en", "English (AU)": "en",
+    "English (India)": "en", "Hindi": "hi", "Spanish (Spain)": "es",
+    "Spanish (Mexico)": "es", "French": "fr", "German": "de",
+    "Italian": "it", "Portuguese (Brazil)": "pt", "Japanese": "ja",
+    "Korean": "ko", "Chinese (Mandarin)": "zh", "Russian": "ru",
+    "Arabic": "ar", "Turkish": "tr", "Indonesian": "id",
+    "Vietnamese": "vi", "Thai": "th",
+}
+
+
+def language_code(label: str) -> str:
+    return LANGUAGE_CODES.get(label, "en")
+
+
+def language_name(code: str) -> str:
+    for label, value in LANGUAGE_CODES.items():
+        if value == code:
+            return label
+    return "English (US)"
+
+
+def voice_for_language(label: str, catalog=None):
+    choices = catalog or (VOICE_CATALOG + LOCAL_VOICE_CATALOG)
+    return next(
+        (voice for voice in choices if voice.get("language") == label), None)
+
 _SAMPLES = {
     "English (US)": "Hello. This is a short natural voice test for the recap.",
     "English (UK)": "Hello. This is a short natural voice test for the recap.",

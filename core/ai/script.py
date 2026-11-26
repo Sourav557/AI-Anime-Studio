@@ -25,6 +25,7 @@ def _clean_narration(text: str) -> str:
     """Strip code fences and meta/system text from model output."""
     text = (text or "").strip()
     text = re.sub(r"^```(?:text)?\s*|\s*```$", "", text, flags=re.IGNORECASE)
+    text = text.replace("\ufffd", "...").replace("\u2022", "")
     text = re.sub(r"[*_`]+", "", text)
     text = re.sub(r"\s*\(\s*\d+\s*words?\s*\)\s*$", "", text, flags=re.I)
     lines = []
@@ -212,7 +213,11 @@ def generate_segment_narration(
             item.narration for item in project.segments
             if item.narration and item.id != seg.id) or "None"
 
+        from core.audio.voice_catalog import language_name
+        narration_language = language_name(
+            str(project.settings.get("language", "en")))
         prompt = narration_template.format(
+            language=narration_language,
             word_budget=word_budget,
             max_words=max_words,
             story_outline=project.settings.get("story_outline") or "No story brief generated yet.",

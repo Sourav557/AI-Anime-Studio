@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.templates import TEMPLATES
+from core.audio.voice_catalog import VOICE_CATALOG
 from ui.theme.components import build_component_qss
 from ui.theme.tokens import TOKENS
 
@@ -40,18 +41,17 @@ PROVIDERS = [
 ]
 
 VOICES = [
-    ("en-US-ChristopherNeural", "Christopher · Male · Narrative"),
-    ("en-US-AriaNeural", "Aria · Female · Expressive"),
-    ("en-US-GuyNeural", "Guy · Male · Energetic"),
+    (voice["id"], f"{voice['name']} · {voice['language']} · {voice['style']}")
+    for voice in VOICE_CATALOG
 ]
 
 LANGUAGES = [
-    ("en", "English"),
-    ("es", "Spanish"),
-    ("fr", "French"),
-    ("de", "German"),
-    ("hi", "Hindi"),
-    ("ja", "Japanese"),
+    ("en", "English"), ("es", "Spanish"), ("fr", "French"),
+    ("de", "German"), ("hi", "Hindi"), ("ja", "Japanese"),
+    ("ko", "Korean"), ("zh", "Chinese (Mandarin)"), ("pt", "Portuguese"),
+    ("it", "Italian"), ("ru", "Russian"), ("ar", "Arabic"),
+    ("tr", "Turkish"), ("id", "Indonesian"), ("vi", "Vietnamese"),
+    ("th", "Thai"),
 ]
 
 QUALITY = ["Draft (Fast Preview)", "Standard (1080p)", "High (CRF 18)"]
@@ -275,6 +275,8 @@ class NewProjectDialog(QDialog):
         for code, label in LANGUAGES:
             self.language_combo.addItem(label, code)
         self.language_combo.currentIndexChanged.connect(self._refresh_summary)
+        self.language_combo.currentIndexChanged.connect(
+            self._select_voice_for_language)
         self._add_field(layout, "Narration language", self.language_combo)
 
         note = QLabel(
@@ -286,6 +288,14 @@ class NewProjectDialog(QDialog):
         layout.addWidget(note)
         layout.addStretch()
         return page
+
+    def _select_voice_for_language(self, *_args):
+        code = self.language_combo.currentData()
+        for index in range(self.voice_combo.count()):
+            voice_id = self.voice_combo.itemData(index) or ""
+            if voice_id.startswith(str(code) + "-"):
+                self.voice_combo.setCurrentIndex(index)
+                return
 
     def _build_summary(self):
         card = QFrame()

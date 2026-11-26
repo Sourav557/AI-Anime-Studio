@@ -23,7 +23,6 @@ from core.pipeline.render import render_project_video
 from core.project import save_project, Project
 from core.render.shorts import render_shorts
 from core.thumbnails.compose import compose_thumbnails
-from core.transcribe import transcribe_project_segments
 
 
 def _provider(project: Project):
@@ -48,6 +47,7 @@ def run_task(project: Project, task_type: str,
         prog(10.0)
         if any(seg.visual.type == "clip" and seg.visual.file
                for seg in project.segments):
+            from core.transcribe import transcribe_project_segments
             transcribe_project_segments(project)
         prog(40.0)
         provider = _provider(project)
@@ -83,6 +83,7 @@ def run_task(project: Project, task_type: str,
         if not project.segments:
             ingest_project_sources(project, prog)
         prog(20.0)
+        from core.transcribe import transcribe_project_segments
         transcribe_project_segments(project, prog)
         ensure_timeline(project)
         save_project(project, project_path)
@@ -212,3 +213,4 @@ def run_task(project: Project, task_type: str,
         return f"SEO generated for {project.name}"
 
     raise ValueError(f"Unknown pipeline task: {task_type}")
+

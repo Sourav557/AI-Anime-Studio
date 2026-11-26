@@ -1,4 +1,4 @@
-# Full studio build with AI/transcription modules and a lean dependency graph.
+﻿# Full studio build with AI/transcription modules and a lean dependency graph.
 from pathlib import Path
 
 ROOT = Path(SPECPATH).resolve().parent
@@ -20,7 +20,7 @@ a = Analysis(
     hookspath=[str(ROOT / "packaging" / "hooks")],
     runtime_hooks=[],
     excludes=[
-        "pytest", "tests", "tensorflow", "opentelemetry", "fsspec",
+        "pytest", "tests", "tensorflow", "fsspec",
         "onnxruntime.quantization",
     ],
     noarchive=False,
@@ -47,3 +47,4 @@ coll = COLLECT(
     upx=False,
     name="AnimeAIStudioFull",
 )
+

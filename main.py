@@ -30,7 +30,6 @@ from core.security import (
     SecretStoreError, hydrate_project_secrets, persist_project_secrets,
 )
 from core.ingest_video import ingest_video
-from core.transcribe import transcribe_project_segments
 from core.ai.analysis import analyze_segments
 from core.ai.script import (
     DEFAULT_MODELS, _clean_narration, generate_segment_narration, generate_story_outline,

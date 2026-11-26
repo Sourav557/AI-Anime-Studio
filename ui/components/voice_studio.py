@@ -592,6 +592,22 @@ class VoiceStudioView(QWidget):
         self.lbl_details = QLabel("Gender: -\nLanguage: -\nStyle: -\nVRAM / Cost: -")
         insp_c_layout.addWidget(self.lbl_details)
 
+        insp_c_layout.addWidget(QLabel("Narration language"))
+        self.narration_language = QComboBox()
+        for label in LANGUAGE_CHOICES:
+            if label != "All languages":
+                self.narration_language.addItem(label)
+        if self.project is not None:
+            from core.audio.voice_catalog import language_name
+            current = language_name(
+                str(self.project.settings.get("language", "en")))
+            index = self.narration_language.findText(current)
+            if index >= 0:
+                self.narration_language.setCurrentIndex(index)
+        self.narration_language.currentTextChanged.connect(
+            self._narration_language_changed)
+        insp_c_layout.addWidget(self.narration_language)
+
         delivery_layout = QHBoxLayout()
         delivery_layout.setSpacing(6)
         self.rate_combo = QComboBox()
@@ -1174,6 +1190,16 @@ class VoiceStudioView(QWidget):
         worker.finished.connect(worker.deleteLater)
         self._preview_worker = worker
         worker.start()
+
+    def _narration_language_changed(self, label):
+        if not label:
+            return
+        from core.audio.voice_catalog import language_code, voice_for_language
+        if self.project is not None:
+            self.project.settings["language"] = language_code(label)
+        voice = voice_for_language(label)
+        if voice is not None:
+            self.on_voice_selected(voice, emit=False)
 
     def use_selected_language(self):
         label = self.language_filter.currentText()

@@ -124,7 +124,7 @@ def language_name(code: str) -> str:
 
 
 def voice_for_language(label: str, catalog=None):
-    choices = catalog or (VOICE_CATALOG + LOCAL_VOICE_CATALOG)
+    choices = catalog or (LOCAL_VOICE_CATALOG + VOICE_CATALOG)
     return next(
         (voice for voice in choices if voice.get("language") == label), None)
 

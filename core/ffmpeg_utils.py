@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import subprocess
+import sys
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
@@ -13,6 +14,25 @@ _NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 _SUBPROCESS_FLAGS = ({"creationflags": _NO_WINDOW}
                      if os.name == "nt" else {})
 
+
+def _tool(name: str) -> str:
+    """Resolve bundled FFmpeg/FFprobe when running from a frozen app."""
+    candidates = []
+    if getattr(sys, "frozen", False):
+        base = os.path.dirname(os.path.abspath(sys.executable))
+        candidates.extend([
+            os.path.join(base, "_internal", "ffmpeg", name + ".exe"),
+            os.path.join(base, "ffmpeg", name + ".exe"),
+            os.path.join(base, name + ".exe"),
+        ])
+        meipass = getattr(sys, "_MEIPASS", "")
+        if meipass:
+            candidates.append(os.path.join(meipass, "ffmpeg", name + ".exe"))
+    for candidate in candidates:
+        if os.path.isfile(candidate):
+            return candidate
+    return name
+
 class FFmpegError(Exception):
     """Raised when FFmpeg or FFprobe fails."""
     def __init__(self, message: str, stderr: str = ""):
@@ -22,7 +42,7 @@ class FFmpegError(Exception):
 def probe(path: str) -> Dict[str, Any]:
     """Probe media file using ffprobe and return duration, width, height, fps, has_audio."""
     cmd = [
-        "ffprobe",
+        _tool("ffprobe"),
         "-v", "quiet",
         "-print_format", "json",
         "-show_format",
@@ -90,7 +110,7 @@ def run_ffmpeg(
     cancel_event: Optional[threading.Event] = None
 ) -> None:
     """Run ffmpeg with argument lists, progress parsing, and cancellation support."""
-    full_cmd = ["ffmpeg", "-y", "-progress", "pipe:1"] + args
+    full_cmd = [_tool("ffmpeg"), "-y", "-progress", "pipe:1"] + args
     logger.info(f"Running ffmpeg: {' '.join(full_cmd)}")
 
     try:

@@ -312,10 +312,26 @@ class MainWindow(QMainWindow):
                     self.statusbar.showMessage(
                         f"Regenerating narration with {voice.get('name')}…")
             else:
-                QMessageBox.information(
-                    self, "Approve the script first",
-                    "The voice is saved, but narration audio was not regenerated.\n\n"
-                    "Open Script Studio, approve the script, then generate voice.")
+                from core.ai.script_validation import (
+                    blocking_issues, validate_script)
+                blocking = blocking_issues(validate_script(self.project))
+                if blocking:
+                    QMessageBox.warning(
+                        self, "Script needs attention",
+                        "\n".join(f"- {issue.message}" for issue in blocking[:5]))
+                    return
+                answer = QMessageBox.question(
+                    self, "Generate narration",
+                    "The script is not approved yet.\n\n"
+                    "Approve it and generate narration with this voice now?")
+                if answer == QMessageBox.Yes:
+                    self.project.settings["script_approved"] = True
+                    save_project(self.project, self.project_path)
+                    self.start_pipeline("voice", stage_idx=2)
+                    if hasattr(self, "statusbar"):
+                        self.statusbar.showMessage(
+                            f"Approved script; generating voice with "
+                            f"{voice.get('name')}…")
 
     def on_home_help(self):
         QMessageBox.information(

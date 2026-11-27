@@ -3,7 +3,7 @@ import asyncio
 import logging
 import os
 import tempfile
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from core.ai.base import LLMProvider
 from core.audio.mastering import master_audio
@@ -36,7 +36,8 @@ def _rewrite_preserves_meaning(original: str, candidate: str) -> bool:
 async def process_segment_audio_and_timing(
     project: Project,
     llm_provider: Optional[LLMProvider] = None,
-    output_audio_dir: Optional[str] = None
+    output_audio_dir: Optional[str] = None,
+    on_progress: Optional[Callable[[float], None]] = None,
 ) -> List[Dict[str, Any]]:
     """Synthesize TTS audio per segment, apply timing fit rules, and return report table."""
     if output_audio_dir is None:
@@ -66,7 +67,10 @@ async def process_segment_audio_and_timing(
     base_profile = get_voice_profile(project)
     results = []
 
-    for seg in project.segments:
+    total = max(1, len(project.segments))
+    for index, seg in enumerate(project.segments, start=1):
+        if on_progress:
+            on_progress((index - 1) / total * 100.0)
         profile = profile_for_segment(project, seg, base_profile)
         voice = profile.get("voice", "en-US-AndrewNeural")
         rate = profile.get("rate", "-4%")
@@ -139,5 +143,7 @@ async def process_segment_audio_and_timing(
             "audio_duration": round(audio_duration, 3),
             "strategy": strategy
         })
+        if on_progress:
+            on_progress(index / total * 100.0)
 
     return results

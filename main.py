@@ -1,6 +1,19 @@
 """Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
+
+# Windowed PyInstaller builds have no stdout/stderr. Keep startup failures visible.
+if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
+    try:
+        _log = open(os.path.join(os.path.dirname(sys.executable),
+                                 "app_startup.log"), "a", encoding="utf-8",
+                    buffering=1)
+        if sys.stdout is None:
+            sys.stdout = _log
+        if sys.stderr is None:
+            sys.stderr = _log
+    except Exception:
+        pass
 import copy
 import shutil
 import traceback

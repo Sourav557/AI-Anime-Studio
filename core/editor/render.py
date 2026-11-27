@@ -593,9 +593,10 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         return output
 
     if len(normalized) > 100:
-        raise RuntimeError(
-            "This timeline has more than 100 transition inputs. "
-            "Split it into shorter sequences before exporting.")
+        # FFmpeg's filter graph becomes unreliable with hundreds of chained
+        # xfades. Preserve the story and use hard cuts instead of refusing the
+        # preview/export.
+        plan = [{"duration": 0.0, "style": "fade"} for _ in plan]
 
     durations = [c.duration for c in base_clips]
     filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]

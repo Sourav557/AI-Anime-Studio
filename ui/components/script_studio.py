@@ -139,6 +139,19 @@ class ScriptStudioView(QWidget):
         self.btn_script.setObjectName("primaryBtn")
         self.btn_script.clicked.connect(self.scriptRequested.emit)
         actions.addWidget(self.btn_script)
+        actions.addWidget(QLabel("Narration language"))
+        self.language_combo = QComboBox()
+        from core.audio.voice_catalog import LANGUAGE_CHOICES, language_code, language_name
+        for label in LANGUAGE_CHOICES:
+            if label != "All languages":
+                self.language_combo.addItem(label)
+        current = language_name(str(self.project.settings.get("language", "en")))
+        index = self.language_combo.findText(current)
+        if index >= 0:
+            self.language_combo.setCurrentIndex(index)
+        self.language_combo.currentTextChanged.connect(
+            lambda label: self._set_language(label))
+        actions.addWidget(self.language_combo)
         self.btn_import = QPushButton("Import script")
         self.btn_import.setObjectName("ghostBtn")
         self.btn_import.clicked.connect(self.importScriptRequested.emit)
@@ -292,6 +305,14 @@ class ScriptStudioView(QWidget):
         return card
 
     # ------------------------------------------------------------------ data
+    def _set_language(self, label):
+        from core.audio.voice_catalog import language_code
+        self.project.settings["language"] = language_code(label)
+        self.project.settings["script_approved"] = False
+        self.saveRequested.emit()
+        self.statusBarMessage(
+            f"Narration language set to {label}. Write narration again.")
+
     def set_project(self, project):
         self.project = project
         self.refresh()

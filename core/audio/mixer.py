@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import os
+import tempfile
 from typing import Any, Dict, List, Optional
 
 from core.ai.base import LLMProvider
@@ -35,11 +36,31 @@ def _rewrite_preserves_meaning(original: str, candidate: str) -> bool:
 async def process_segment_audio_and_timing(
     project: Project,
     llm_provider: Optional[LLMProvider] = None,
-    output_audio_dir: str = "samples/audio"
+    output_audio_dir: Optional[str] = None
 ) -> List[Dict[str, Any]]:
     """Synthesize TTS audio per segment, apply timing fit rules, and return report table."""
-    if not os.path.exists(output_audio_dir):
-        os.makedirs(output_audio_dir, exist_ok=True)
+    if output_audio_dir is None:
+        bases = [
+            os.path.join(os.environ.get("LOCALAPPDATA", ""),
+                         "AnimeAIStudioData", "audio"),
+            os.path.join(tempfile.gettempdir(), "AnimeAIStudioData", "audio"),
+            os.path.join(os.getcwd(), "runtime_audio"),
+        ]
+        for candidate in bases:
+            try:
+                os.makedirs(candidate, exist_ok=True)
+                probe_path = os.path.join(candidate, ".write_test")
+                with open(probe_path, "w", encoding="utf-8") as handle:
+                    handle.write("ok")
+                os.remove(probe_path)
+                output_audio_dir = candidate
+                break
+            except OSError:
+                continue
+        if output_audio_dir is None:
+            raise RuntimeError("No writable audio directory is available.")
+    output_audio_dir = os.path.abspath(output_audio_dir)
+    os.makedirs(output_audio_dir, exist_ok=True)
 
     tts = build_tts_engine(project)
     base_profile = get_voice_profile(project)

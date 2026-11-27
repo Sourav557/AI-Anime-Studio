@@ -676,7 +676,7 @@ class VoiceStudioView(QWidget):
 
         main_layout.addWidget(splitter)
 
-        self.voices = list(VOICE_CATALOG)
+        self.voices = list(LOCAL_VOICE_CATALOG) + list(VOICE_CATALOG)
         self.voice_cards = []
         self.refresh_voices()
         self.update_theme(self.theme_name)
@@ -694,7 +694,7 @@ class VoiceStudioView(QWidget):
         provider = self.provider_filter.currentText() if hasattr(self, "provider_filter") else "All providers"
         query = self.search_input.text() if hasattr(self, "search_input") else ""
         catalog = (
-            list(VOICE_CATALOG) + list(LOCAL_VOICE_CATALOG)
+            list(LOCAL_VOICE_CATALOG) + list(VOICE_CATALOG)
             + list(self.provider_voices))
         if self._provider_ready("Piper"):
             for model in discover_piper_models():

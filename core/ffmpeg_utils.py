@@ -1,11 +1,17 @@
 """FFmpeg utility wrapper using subprocess and argument lists."""
 import json
 import logging
+import os
 import subprocess
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
+
+# GUI builds must never flash a console window for FFmpeg/FFprobe.
+_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+_SUBPROCESS_FLAGS = ({"creationflags": _NO_WINDOW}
+                     if os.name == "nt" else {})
 
 class FFmpegError(Exception):
     """Raised when FFmpeg or FFprobe fails."""
@@ -29,7 +35,8 @@ def probe(path: str) -> Dict[str, Any]:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            check=True
+            check=True,
+            **_SUBPROCESS_FLAGS
         )
     except subprocess.CalledProcessError as e:
         raise FFmpegError(f"ffprobe failed for {path}", e.stderr)
@@ -93,7 +100,8 @@ def run_ffmpeg(
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
-            errors="replace"
+            errors="replace",
+            **_SUBPROCESS_FLAGS
         )
     except FileNotFoundError:
         raise FFmpegError("ffmpeg executable not found in PATH.")

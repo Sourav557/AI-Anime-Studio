@@ -163,7 +163,9 @@ def run_task(project: Project, task_type: str,
             raise ValueError(
                 "Approve the script in Script Studio before generating voice.")
         prog(30.0)
-        asyncio.run(process_segment_audio_and_timing(project, _provider(project)))
+        # TTS must not depend on an LLM key. The mixer has its own timing
+        # fallback; only pass a provider when an explicit shorten pass is needed.
+        asyncio.run(process_segment_audio_and_timing(project, None))
         apply_director_pass(project)
         ensure_timeline(project)
         save_project(project, project_path)

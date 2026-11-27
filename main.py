@@ -2075,13 +2075,16 @@ if __name__ == "__main__":
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
-    lock = QLockFile(str(Path(tempfile.gettempdir()) / "anime_ai_studio.lock"))
-    lock.setStaleLockTime(30000)
-    if not lock.tryLock(100):
-        QMessageBox.warning(
-            None, "Anime AI Studio",
-            "Another Anime AI Studio instance is already running.")
-        sys.exit(0)
+    lock = None
+    if os.environ.get("ANIME_SKIP_LOCK") != "1":
+        lock = QLockFile(
+            str(Path(tempfile.gettempdir()) / "anime_ai_studio.lock"))
+        lock.setStaleLockTime(30000)
+        if not lock.tryLock(100):
+            QMessageBox.warning(
+                None, "Anime AI Studio",
+                "Another Anime AI Studio instance is already running.")
+            sys.exit(0)
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()

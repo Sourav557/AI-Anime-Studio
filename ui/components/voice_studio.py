@@ -397,9 +397,16 @@ class VoiceStudioView(QWidget):
         ])
         self.provider_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.provider_filter)
-        f_layout.addWidget(QLabel("Language"))
+        f_layout.addWidget(QLabel("Narration language"))
         self.language_filter = QComboBox()
         self.language_filter.addItems(LANGUAGE_CHOICES)
+        if self.project is not None:
+            from core.audio.voice_catalog import language_name
+            current = language_name(
+                str(self.project.settings.get("language", "en")))
+            index = self.language_filter.findText(current)
+            if index >= 0:
+                self.language_filter.setCurrentIndex(index)
         self.language_filter.currentTextChanged.connect(self.refresh_voices)
         f_layout.addWidget(self.language_filter)
         self.btn_narrate_language = QPushButton("Narrate in this language")

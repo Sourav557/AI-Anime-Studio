@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 import wave
+from pathlib import Path
 
 import numpy as np
 
@@ -17,9 +19,20 @@ _LANG = {
 }
 
 
+def _model_base() -> Path:
+    if getattr(sys, "frozen", False):
+        base = Path(sys.executable).resolve().parent
+        for candidate in (base / "models", base / "_internal" / "models"):
+            if candidate.exists():
+                return candidate
+    return Path("models")
+
+
 def model_paths():
-    model = os.environ.get("KOKORO_MODEL", "models/kokoro/kokoro-v1.0.onnx")
-    voices = os.environ.get("KOKORO_VOICES", "models/kokoro/voices-v1.0.bin")
+    base = _model_base()
+    model = os.environ.get("KOKORO_MODEL", str(base / "kokoro" / "kokoro-v1.0.onnx"))
+    voices = os.environ.get(
+        "KOKORO_VOICES", str(base / "kokoro" / "voices-v1.0.bin"))
     return model, voices
 
 

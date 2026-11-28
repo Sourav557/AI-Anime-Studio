@@ -3690,6 +3690,68 @@ class TimelineThumbnailWorker(QThread):
                     pass
 
 
+class MpvPreview(QWidget):
+    """GPU-backed libmpv surface embedded over the program monitor."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WA_NativeWindow, True)
+        self.setAttribute(Qt.WA_StyledBackground, True)
+        self.setStyleSheet("background:#05050a;")
+        self.player = None
+        self.path = ""
+
+    def _ensure_player(self):
+        if self.player is not None:
+            return True
+        try:
+            import os
+            import sys
+            base = os.path.join(os.path.dirname(os.path.abspath(
+                sys.executable)), "runtime", "mpv")
+            if not os.path.isdir(base):
+                base = os.path.abspath("runtime/mpv")
+            os.environ["PATH"] = base + os.pathsep + os.environ.get("PATH", "")
+            if base not in sys.path:
+                sys.path.insert(0, base)
+            import mpv
+            self.player = mpv.MPV(
+                wid=int(self.winId()), vo="gpu", hwdec="auto",
+                input_default_bindings=False, osc=False,
+                input_vo_keyboard=False)
+            return True
+        except Exception:
+            self.player = None
+            return False
+
+    def play(self, path, start=0.0):
+        if not path or not os.path.exists(path) or not self._ensure_player():
+            return False
+        self.path = path
+        self.player.play(path)
+        if start > 0.05:
+            self.player.seek(start, reference="absolute", precision="fast")
+        self.player.pause = False
+        return True
+
+    def pause(self):
+        if self.player is not None:
+            self.player.pause = True
+
+    def stop(self):
+        if self.player is not None:
+            self.player.pause = True
+            self.player.command("stop")
+
+    def time_pos(self):
+        if self.player is None:
+            return None
+        try:
+            return self.player.time_pos
+        except Exception:
+            return None
+
+
 class ProgramMonitor(QLabel):
     """Fit the frame while filling the sides with a blurred copy."""
 
@@ -5053,6 +5115,10 @@ class TimelineEditorView(QWidget):
             "background:transparent; color:#777; border:1px solid #24243a;"
             " border-radius:4px;")
         self.preview.installEventFilter(self)
+        self.mpv_preview = MpvPreview(self.preview)
+        self.mpv_preview.setGeometry(self.preview.rect())
+        self.mpv_preview.hide()
+        self._mpv_mode = False
         self.safe_overlay = SafeAreaOverlay(self.preview)
         self.safe_overlay.setGeometry(self.preview.rect())
         self.safe_overlay.hide()
@@ -8703,6 +8769,8 @@ class TimelineEditorView(QWidget):
             self.scope_overlay.set_image(pixmap)
 
     def _place_monitor_overlays(self):
+        if hasattr(self, "mpv_preview"):
+            self.mpv_preview.setGeometry(self.preview.rect())
         if hasattr(self, "safe_overlay"):
             self.safe_overlay.setGeometry(self.preview.rect())
         if hasattr(self, "scope_overlay"):
@@ -9486,6 +9554,21 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self._play_after_preview = True
             self.build_composite_preview()
             return
+        if (self._preview_video and not self._preview_dirty
+                and os.path.exists(self._preview_video)
+                and getattr(self, "mpv_preview", None) is not None
+                and self.mpv_preview.play(self._preview_video, start)):
+            self._mpv_mode = True
+            self.is_playing = True
+            self._play_start = start
+            self._play_end = end
+            self.btn_play.setText("Pause")
+            self.btn_play.setEnabled(True)
+            self.mpv_preview.show()
+            self.mpv_preview.raise_()
+            self._play_clock.start()
+            self.timer.start()
+            return
         self._play_start = start
         self._play_end = end
         self._play_requested = True
@@ -9521,6 +9604,9 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self._begin_playback(None)
 
     def _begin_playback(self, audio_path, direction=1, rate=1.0):
+        self._mpv_mode = False
+        if getattr(self, "mpv_preview", None) is not None:
+            self.mpv_preview.hide()
         self.timer.stop()
         self._play_direction = 1 if direction >= 0 else -1
         self._play_rate = max(1.0, min(4.0, rate))
@@ -9609,6 +9695,11 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 
     def _stop_playback(self):
         self._play_requested = False
+        if getattr(self, "_mpv_mode", False):
+            self._mpv_mode = False
+            if getattr(self, "mpv_preview", None) is not None:
+                self.mpv_preview.pause()
+                self.mpv_preview.hide()
         self._stop_audio_clock()
         self._stop_stream()
         self.timer.stop()
@@ -9626,6 +9717,19 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self._preview_audio_temp = None
 
     def on_playback_tick(self):
+        if getattr(self, "_mpv_mode", False):
+            position = getattr(self, "mpv_preview", None)
+            seconds = position.time_pos() if position else None
+            if seconds is None:
+                return
+            if seconds >= self._play_end - 0.03:
+                self.canvas.playhead = self._play_end
+                self._stop_playback()
+                return
+            self.canvas.playhead = max(0.0, seconds)
+            self.on_playhead(self.canvas.playhead)
+            self.canvas.update()
+            return
         if not self._play_clock.isValid():
             return
         fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30

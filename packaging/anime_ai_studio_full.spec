@@ -8,7 +8,7 @@ a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []),
+    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []),
     hiddenimports=[
         "keyring.backends.Windows",
         "faster_whisper",
@@ -48,6 +48,7 @@ coll = COLLECT(
     upx=False,
     name="AnimeAIStudioFull",
 )
+
 
 
 

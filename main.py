@@ -1,6 +1,7 @@
 """Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
+import logging
 
 # Windowed PyInstaller builds have no stdout/stderr. Keep startup failures visible.
 if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
@@ -1833,7 +1834,25 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Pipeline error.")
         if stage_idx in self.stage_rail.items:
             self.stage_rail.items[stage_idx].set_status("failed", 100)
-        QMessageBox.critical(self, "Error", f"Pipeline failed:\n{str(err)}")
+        logging.exception("Pipeline failed: %s", err)
+        try:
+            os.makedirs("logs", exist_ok=True)
+            with open("logs/app.log", "a", encoding="utf-8") as handle:
+                handle.write(f"pipeline failed: {type(err).__name__}: {err}\n")
+        except OSError:
+            pass
+        message = str(err)
+        hint = ""
+        lowered = message.lower()
+        if any(word in lowered for word in
+               ("api_key", "api key", "credential", "authentication",
+                "unauthorized", "provider", "model")):
+            hint = (
+                "\n\nThis is a provider configuration error.\n"
+                "Settings → API keys → enter the key for the selected LLM, "
+                "then retry Write narration.")
+        QMessageBox.critical(
+            self, "Error", f"Pipeline failed:\n{message}{hint}")
 
     def populate_diagnostics(self):
         results = run_preflight_checks()

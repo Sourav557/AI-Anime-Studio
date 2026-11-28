@@ -1,4 +1,4 @@
-"""FFmpeg utility wrapper using subprocess and argument lists."""
+﻿"""FFmpeg utility wrapper using subprocess and argument lists."""
 import json
 import logging
 import os
@@ -15,7 +15,7 @@ _SUBPROCESS_FLAGS = ({"creationflags": _NO_WINDOW}
                      if os.name == "nt" else {})
 
 
-def _tool(name: str) -> str:
+def tool_path(name: str) -> str:
     """Resolve bundled FFmpeg/FFprobe when running from a frozen app."""
     candidates = []
     if getattr(sys, "frozen", False):
@@ -42,7 +42,7 @@ class FFmpegError(Exception):
 def probe(path: str) -> Dict[str, Any]:
     """Probe media file using ffprobe and return duration, width, height, fps, has_audio."""
     cmd = [
-        _tool("ffprobe"),
+        tool_path("ffprobe"),
         "-v", "quiet",
         "-print_format", "json",
         "-show_format",
@@ -110,7 +110,7 @@ def run_ffmpeg(
     cancel_event: Optional[threading.Event] = None
 ) -> None:
     """Run ffmpeg with argument lists, progress parsing, and cancellation support."""
-    full_cmd = [_tool("ffmpeg"), "-y", "-progress", "pipe:1"] + args
+    full_cmd = [tool_path("ffmpeg"), "-y", "-progress", "pipe:1"] + args
     logger.info(f"Running ffmpeg: {' '.join(full_cmd)}")
 
     try:
@@ -176,3 +176,4 @@ def run_ffmpeg(
         raise FFmpegError(
             f"FFmpeg failed with exit code {process.returncode}",
             "".join(stderr_chunks))
+

@@ -47,7 +47,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from core.ffmpeg_utils import tool_path
 from core.editor.commands import (
+
     AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
     ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SplitClip,
     UndoStack,
@@ -1770,7 +1772,7 @@ class MulticamViewerDialog(QDialog):
             self._stop_streams()
             return
         import shutil
-        if not shutil.which("ffmpeg"):
+        if not tool_path("ffmpeg"):
             return
         fps = 15
         for index, path in enumerate(self.paths):
@@ -3474,9 +3476,11 @@ class FrameExtractor(QThread):
             fd, path = tempfile.mkstemp(suffix=".png", prefix="assemble_")
             os.close(fd)
             result = subprocess.run(
-                ["ffmpeg", "-ss", f"{max(0, self.seconds):.3f}", "-i",
+                [tool_path("ffmpeg"), "-ss", f"{max(0, self.seconds):.3f}", "-i",
                  self.source, "-frames:v", "1", "-q:v", "2", "-y", path],
-                capture_output=True, text=True, timeout=30)
+                capture_output=True, text=True, timeout=30,
+                creationflags=(subprocess.CREATE_NO_WINDOW
+                               if os.name == "nt" else 0))
             if result.returncode != 0 or not os.path.exists(path):
                 raise RuntimeError(result.stderr[-300:])
             self.ready.emit(path, self.seconds)
@@ -3512,7 +3516,7 @@ class PlaybackFrameStream(QThread):
     def run(self):
         import shutil
         import subprocess
-        ffmpeg = shutil.which("ffmpeg")
+        ffmpeg = tool_path("ffmpeg")
         if not ffmpeg:
             self.failed.emit("ffmpeg not found")
             return
@@ -3584,10 +3588,12 @@ class PlaybackPrefetchWorker(QThread):
         try:
             pattern = os.path.join(directory, "f_%05d.png")
             result = subprocess.run([
-                "ffmpeg", "-ss", f"{self.start_time:.3f}",
+                tool_path("ffmpeg"), "-ss", f"{self.start_time:.3f}",
                 "-t", f"{self.span:.3f}", "-i", self.source,
                 "-vf", f"fps={self.fps}", "-q:v", "2", "-y", pattern,
-            ], capture_output=True, text=True, timeout=60)
+            ], capture_output=True, text=True, timeout=60,
+                creationflags=(subprocess.CREATE_NO_WINDOW
+                               if os.name == "nt" else 0))
             if result.returncode != 0:
                 return
             frames = []
@@ -3663,10 +3669,12 @@ class TimelineThumbnailWorker(QThread):
             os.close(fd)
             try:
                 result = subprocess.run(
-                    ["ffmpeg", "-ss", f"{max(0.0, seconds):.3f}",
+                    [tool_path("ffmpeg"), "-ss", f"{max(0.0, seconds):.3f}",
                      "-i", source, "-frames:v", "1",
                      "-vf", "scale=180:-2", "-q:v", "3", "-y", path],
-                    capture_output=True, text=True, timeout=30)
+                    capture_output=True, text=True, timeout=30,
+                    creationflags=(subprocess.CREATE_NO_WINDOW
+                                   if os.name == "nt" else 0))
                 if result.returncode != 0:
                     continue
                 image = QImage(path)
@@ -5625,9 +5633,9 @@ class TimelineEditorView(QWidget):
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
             ("Title", self.add_title, "Add a styled title card at the playhead"),
-            ("✂ Cut", self.split_clip,
+            ("âœ‚ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
-            ("⚡ Auto Edit", self.run_auto_edit,
+            ("âš¡ Auto Edit", self.run_auto_edit,
              "Close gaps, attach narration, add a hook title and transitions"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
@@ -5729,7 +5737,7 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        track_down = QPushButton("V−")
+        track_down = QPushButton("Vâˆ’")
         track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
         track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))
@@ -6376,7 +6384,7 @@ class TimelineEditorView(QWidget):
             if key in self._peak_cache:
                 return self._peak_cache[key]
             try:
-                ffmpeg = shutil.which("ffmpeg")
+                ffmpeg = tool_path("ffmpeg")
                 if not ffmpeg:
                     return 0.0
                 result = subprocess.run(
@@ -9929,6 +9937,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
+
 
 
 

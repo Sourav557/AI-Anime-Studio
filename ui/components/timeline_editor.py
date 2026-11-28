@@ -6073,6 +6073,9 @@ class TimelineEditorView(QWidget):
             requests.append((clip.source_path, clip.in_point))
         if not requests:
             return
+        # Do not launch hundreds of FFmpeg thumbnail jobs while a large
+        # project is opening. The readable initial window needs only a subset.
+        requests = requests[:120]
         worker = TimelineThumbnailWorker(requests, self)
         worker.ready.connect(self._timeline_thumb_ready)
         worker.finished.connect(worker.deleteLater)
@@ -6083,8 +6086,15 @@ class TimelineEditorView(QWidget):
         pixmap = QPixmap.fromImage(image)
         if not pixmap.isNull():
             self.canvas.thumbnails[(source, round(seconds, 2))] = pixmap
-            self.canvas._sync_thumbnail_labels()
-            self.canvas.update()
+            # Coalesce repaints instead of repainting once per thumbnail.
+            if not hasattr(self, "_thumb_repaint_timer"):
+                self._thumb_repaint_timer = QTimer(self)
+                self._thumb_repaint_timer.setSingleShot(True)
+                self._thumb_repaint_timer.setInterval(80)
+                self._thumb_repaint_timer.timeout.connect(
+                    lambda: (self.canvas._sync_thumbnail_labels(),
+                             self.canvas.update()))
+            self._thumb_repaint_timer.start()
 
     def _update_media_empty(self):
         if not hasattr(self, "lbl_media_empty"):

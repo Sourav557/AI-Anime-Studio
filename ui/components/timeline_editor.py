@@ -5712,9 +5712,9 @@ class TimelineEditorView(QWidget):
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
             ("Title", self.add_title, "Add a styled title card at the playhead"),
-            ("âœ‚ Cut", self.split_clip,
+            ("✂ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
-            ("âš¡ Auto Edit", self.run_auto_edit,
+            ("⚡ Auto Edit", self.run_auto_edit,
              "Close gaps, attach narration, add a hook title and transitions"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
@@ -5816,7 +5816,7 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        track_down = QPushButton("Vâˆ’")
+        track_down = QPushButton("V−")
         track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
         track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))

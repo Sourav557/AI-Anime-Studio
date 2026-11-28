@@ -3522,6 +3522,7 @@ class PlaybackFrameStream(QThread):
             return
         args = [
             ffmpeg, "-hide_banner", "-loglevel", "error",
+            "-hwaccel", "auto", "-threads", "2",
             "-ss", f"{self.start_time:.3f}", "-t", f"{self.duration:.3f}",
             "-i", self.source,
             "-vf", (f"scale={self.width}:{self.height}:"

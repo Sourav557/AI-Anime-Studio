@@ -5866,6 +5866,7 @@ class TimelineEditorView(QWidget):
         self._prefetch_frames.clear()
         self._prefetch_worker = None
         self._segments_fingerprint = self._fingerprint(project.segments)
+        self._start_proxy_build()
         self.canvas.default_transition = float(
             project.settings.get("crossfade", 0.0) or 0.0)
         width = int(project.settings.get("width", 1080))
@@ -7623,6 +7624,29 @@ class TimelineEditorView(QWidget):
         index = max(0, min(len(clip.angles) - 1, clip.angle_index))
         offsets = getattr(clip, "angle_offsets", []) or []
         return float(offsets[index]) if index < len(offsets) else 0.0
+
+    def _start_proxy_build(self):
+        """Build low-resolution playback proxies off the UI thread."""
+        if not self.project_path:
+            return
+        sources = []
+        for clip in self.timeline.clips:
+            if (clip.media_type == "video" and clip.source_path
+                    and os.path.exists(clip.source_path)
+                    and clip.source_path not in sources):
+                sources.append(clip.source_path)
+
+        def build():
+            for source in sources:
+                try:
+                    width = int(self.project.settings.get(
+                        "proxy_width", 540) or 540)
+                    build_proxy(self.project_path, source, width)
+                except Exception:
+                    continue
+
+        if sources:
+            threading.Thread(target=build, daemon=True).start()
 
     def _preview_source(self, clip):
         source = clip.source_path

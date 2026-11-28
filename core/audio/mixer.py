@@ -38,6 +38,7 @@ async def process_segment_audio_and_timing(
     llm_provider: Optional[LLMProvider] = None,
     output_audio_dir: Optional[str] = None,
     on_progress: Optional[Callable[[float], None]] = None,
+    parallel: bool = False,
 ) -> List[Dict[str, Any]]:
     """Synthesize TTS audio per segment, apply timing fit rules, and return report table."""
     if output_audio_dir is None:
@@ -62,6 +63,31 @@ async def process_segment_audio_and_timing(
             raise RuntimeError("No writable audio directory is available.")
     output_audio_dir = os.path.abspath(output_audio_dir)
     os.makedirs(output_audio_dir, exist_ok=True)
+
+    if parallel and len(project.segments) >= 4:
+        import copy
+        chunks = [project.segments[index::2]
+                  for index in range(2)]
+        async def run_chunk(index, chunk):
+            child = copy.deepcopy(project)
+            child.segments = chunk
+            return await process_segment_audio_and_timing(
+                child, None, os.path.join(output_audio_dir, f"chunk_{index}"))
+        gathered = await asyncio.gather(
+            *(run_chunk(index, chunk) for index, chunk in enumerate(chunks)))
+        by_id = {}
+        for rows in gathered:
+            for row in rows:
+                by_id[row["id"]] = row
+        for segment in project.segments:
+            source = next((item for item in
+                           (seg for chunk in chunks for seg in chunk)
+                           if item.id == segment.id), None)
+            if source is not None:
+                segment.audio = copy.deepcopy(source.audio)
+        if on_progress:
+            on_progress(100.0)
+        return [by_id[seg.id] for seg in project.segments if seg.id in by_id]
 
     tts = build_tts_engine(project)
     base_profile = get_voice_profile(project)

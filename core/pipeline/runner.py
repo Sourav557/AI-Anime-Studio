@@ -167,7 +167,8 @@ def run_task(project: Project, task_type: str,
         # fallback; only pass a provider when an explicit shorten pass is needed.
         asyncio.run(process_segment_audio_and_timing(
             project, None,
-            on_progress=lambda value: prog(30.0 + value * 0.6)))
+            on_progress=lambda value: prog(30.0 + value * 0.6),
+            parallel=True))
         apply_director_pass(project)
         ensure_timeline(project)
         save_project(project, project_path)

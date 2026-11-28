@@ -3721,7 +3721,7 @@ class MpvPreview(QWidget):
             self.player = mpv.MPV(
                 wid=int(self.winId()), vo="gpu", hwdec="auto",
                 input_default_bindings=False, osc=False,
-                input_vo_keyboard=False)
+                input_vo_keyboard=False, audio="auto", volume=100)
             return True
         except Exception:
             self.player = None
@@ -5104,6 +5104,17 @@ class TimelineEditorView(QWidget):
             "and transitions")
         self.btn_composite.clicked.connect(self.build_composite_preview)
         monitor_row.addWidget(self.btn_composite)
+        self.preview_quality = QComboBox()
+        for label, value in (("Full", 1.0), ("1/2", 0.5), ("1/4", 0.25)):
+            self.preview_quality.addItem(label, value)
+        self.preview_quality.setToolTip("Preview playback resolution")
+        current_scale = float(
+            self.project.settings.get("preview_scale", 1.0) or 1.0)
+        qindex = self.preview_quality.findData(current_scale)
+        self.preview_quality.setCurrentIndex(max(0, qindex))
+        self.preview_quality.currentIndexChanged.connect(
+            self.set_preview_scale)
+        monitor_row.addWidget(self.preview_quality)
         self.lbl_aspect = QLabel("9:16")
         self.lbl_aspect.setObjectName("formatBadge")
         monitor_row.addWidget(self.lbl_aspect)
@@ -6058,6 +6069,18 @@ class TimelineEditorView(QWidget):
             f"Relinked {changed} path(s)"
             + (f"; {len(remaining)} still missing" if remaining else ""))
 
+    def _thumb_cache_path(self, source, seconds):
+        import hashlib
+        if not self.project_path:
+            return ""
+        key = (os.path.abspath(source), os.path.getmtime(source)
+               if os.path.exists(source) else 0, round(float(seconds), 3))
+        digest = hashlib.sha1(repr(key).encode("utf-8")).hexdigest()[:20]
+        folder = os.path.join(
+            os.path.dirname(os.path.abspath(self.project_path)),
+            ".anime_ai_studio", "thumbnails")
+        return os.path.join(folder, digest + ".png")
+
     def _load_timeline_thumbnails(self):
         requests = []
         seen = set()
@@ -6069,9 +6092,17 @@ class TimelineEditorView(QWidget):
             key = (clip.source_path, round(clip.in_point, 2))
             if key in self.canvas.thumbnails or key in seen:
                 continue
+            cache_path = self._thumb_cache_path(
+                clip.source_path, clip.in_point)
+            if cache_path and os.path.exists(cache_path):
+                cached = QPixmap(cache_path)
+                if not cached.isNull():
+                    self.canvas.thumbnails[key] = cached
+                    continue
             seen.add(key)
             requests.append((clip.source_path, clip.in_point))
         if not requests:
+            self.canvas.update()
             return
         # Do not launch hundreds of FFmpeg thumbnail jobs while a large
         # project is opening. The readable initial window needs only a subset.
@@ -6086,6 +6117,13 @@ class TimelineEditorView(QWidget):
         pixmap = QPixmap.fromImage(image)
         if not pixmap.isNull():
             self.canvas.thumbnails[(source, round(seconds, 2))] = pixmap
+            cache_path = self._thumb_cache_path(source, seconds)
+            if cache_path:
+                try:
+                    os.makedirs(os.path.dirname(cache_path), exist_ok=True)
+                    pixmap.save(cache_path, "PNG")
+                except OSError:
+                    pass
             # Coalesce repaints instead of repainting once per thumbnail.
             if not hasattr(self, "_thumb_repaint_timer"):
                 self._thumb_repaint_timer = QTimer(self)
@@ -9824,10 +9862,19 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
              if c.track == 0 and c.start <= self.canvas.playhead < c.end),
             None)
 
+    def set_preview_scale(self, *_args):
+        self.project.settings["preview_scale"] = float(
+            self.preview_quality.currentData() or 1.0)
+        self._preview_dirty = True
+        self.lbl_status_msg.setText(
+            f"Preview resolution {self.preview_quality.currentText()}")
+
     def _stream_size(self):
         width = int(self.project.settings.get("width", 1080))
         height = int(self.project.settings.get("height", 1920))
         factor = min(360.0 / max(1, width), 640.0 / max(1, height), 1.0)
+        factor *= max(0.25, min(1.0, float(
+            self.project.settings.get("preview_scale", 1.0) or 1.0)))
         return max(16, int(width * factor)), max(16, int(height * factor))
 
     def _start_stream(self):

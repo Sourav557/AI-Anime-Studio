@@ -5872,6 +5872,7 @@ class TimelineEditorView(QWidget):
                       context=Qt.WidgetWithChildrenShortcut,
                       activated=slot)
         scroll = QScrollArea()
+        self.timeline_scroll = scroll
         scroll.setWidgetResizable(True)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
         scroll.verticalScrollBar().setSingleStep(6)
@@ -5973,6 +5974,8 @@ class TimelineEditorView(QWidget):
             self.workspace_tabs.blockSignals(False)
             self.apply_workspace(saved_workspace)
         self._load_timeline_thumbnails()
+        if float(self.timeline.duration) > 120:
+            QTimer.singleShot(0, self.fit_timeline)
         self.refresh_preview()
         offline = missing_files(self.timeline)
         pending_exports = (load_export_queue(self.project_path)
@@ -7000,9 +7003,14 @@ class TimelineEditorView(QWidget):
 
     def fit_timeline(self):
         duration = max(0.5, float(self.timeline.duration))
+        # Fit a readable window, not the whole 30+ minute sequence.
+        window = min(duration, 60.0)
         available = max(200.0, self.canvas.width() - LEFT_GUTTER - 24)
-        value = int((available / (duration * PPS)) * 100)
-        self.zoom.setValue(max(40, min(220, value)))
+        value = int((available / (window * PPS)) * 100)
+        self.zoom.setValue(max(50, min(160, value)))
+        scroll = getattr(self, "timeline_scroll", None)
+        if scroll is not None:
+            scroll.horizontalScrollBar().setValue(0)
 
     def apply_workspace(self, index):
         if getattr(self, "_focus_mode", False):

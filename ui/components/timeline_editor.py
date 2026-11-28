@@ -4658,6 +4658,7 @@ class TimelineEditorView(QWidget):
         self._audio_clock = False
         self._clipboard = None
         self._frame_cache = {}
+        self._image_cache = {}
         self._prefetch_frames = {}
         self._prefetch_worker = None
         self._pending_frame_key = None
@@ -5794,6 +5795,9 @@ class TimelineEditorView(QWidget):
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+        scroll.verticalScrollBar().setSingleStep(6)
+        scroll.verticalScrollBar().setPageStep(120)
+        scroll.horizontalScrollBar().setSingleStep(6)
         scroll.setWidget(self.canvas)
         scroll.horizontalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())
@@ -5857,6 +5861,7 @@ class TimelineEditorView(QWidget):
         except Exception:
             self.lbl_pipeline.setText("")
         self._frame_cache.clear()
+        self._image_cache = {}
         self._prefetch_frames.clear()
         self._prefetch_worker = None
         self._segments_fingerprint = self._fingerprint(project.segments)
@@ -9852,7 +9857,19 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         preview_source = self._preview_source(clip)
         key = (preview_source, round(source_time, 3))
         if clip.media_type == "image" and os.path.exists(clip.source_path):
-            pixmap = QPixmap(clip.source_path)
+            pixmap = self._image_cache.get(clip.source_path)
+            if pixmap is None:
+                pixmap = QPixmap(clip.source_path)
+                if not pixmap.isNull():
+                    try:
+                        pixmap = pixmap.scaled(
+                            720, 1280, Qt.KeepAspectRatio,
+                            Qt.SmoothTransformation)
+                    except Exception:
+                        pass
+                    if len(self._image_cache) >= 16:
+                        self._image_cache.pop(next(iter(self._image_cache)))
+                    self._image_cache[clip.source_path] = pixmap
             if not pixmap.isNull():
                 self._frame_cache[key] = pixmap
                 self._set_preview_pixmap(pixmap)

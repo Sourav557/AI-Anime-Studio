@@ -4642,6 +4642,7 @@ class TimelineEditorView(QWidget):
         self._preview_worker = None
         self._preview_video = None
         self._preview_dirty = True
+        self._preview_fingerprint = None
         self._play_after_preview = False
         self._sound = None
         self._audition_temp = None
@@ -5850,6 +5851,7 @@ class TimelineEditorView(QWidget):
             except OSError:
                 pass
         self._preview_video = None
+        self._preview_fingerprint = None
         self.selected_id = None
         self.canvas.selected_id = None
         self.canvas.selected_ids.clear()
@@ -8659,10 +8661,17 @@ class TimelineEditorView(QWidget):
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
 
+    def _timeline_fingerprint(self):
+        import hashlib
+        payload = json.dumps(self.timeline.to_dict(), sort_keys=True,
+                             default=str)
+        return hashlib.sha1(payload.encode("utf-8")).hexdigest()
+
     def _touch(self):
         self._dirty = True
         self.lbl_save_state.setText("Unsaved")
-        self._preview_dirty = True
+        self._preview_dirty = (
+            self._timeline_fingerprint() != self._preview_fingerprint)
         self._update_history_buttons()
         if hasattr(self, "media_bin"):
             self.media_bin.set_used(
@@ -8718,6 +8727,9 @@ class TimelineEditorView(QWidget):
             return
         if self._preview_worker is not None:
             return
+        if (self._preview_video and os.path.exists(self._preview_video)
+                and not self._preview_dirty):
+            return
         width = int(self.project.settings.get("width", 1080))
         height = int(self.project.settings.get("height", 1920))
         preview_width = min(480, width)
@@ -8770,6 +8782,7 @@ class TimelineEditorView(QWidget):
             except OSError:
                 pass
         self._preview_video = path
+        self._preview_fingerprint = self._timeline_fingerprint()
         self._preview_dirty = False
         self._frame_cache.clear()
         self.btn_composite.setEnabled(True)

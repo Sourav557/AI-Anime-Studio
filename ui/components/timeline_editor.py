@@ -1171,7 +1171,7 @@ class AgentWorker(QThread):
         self.settings = dict(settings)
         self.project = project
         self.project_path = project_path
-        self.timeline = copy.deepcopy(timeline)
+        self.timeline = Timeline.from_dict(timeline.to_dict())
         self.prompt = prompt
         self.style = style
         self.constraints = constraints
@@ -3347,7 +3347,7 @@ class PreviewAudioWorker(QThread):
 
     def __init__(self, timeline, start, end, parent=None):
         super().__init__(parent)
-        self.timeline = copy.deepcopy(timeline)
+        self.timeline = Timeline.from_dict(timeline.to_dict())
         self.range_start = start
         self.range_end = end
 
@@ -3397,7 +3397,7 @@ class TimelineRenderWorker(QThread):
     def __init__(self, timeline, output_path, settings, parent=None,
                  work_dir=None, sequence_map=None):
         super().__init__(parent)
-        self.timeline = copy.deepcopy(timeline)
+        self.timeline = Timeline.from_dict(timeline.to_dict())
         self.output_path = output_path
         self.settings = dict(settings)
         self.work_dir = work_dir
@@ -3439,7 +3439,7 @@ class PreviewRenderWorker(QThread):
 
     def __init__(self, timeline, settings, parent=None):
         super().__init__(parent)
-        self.timeline = copy.deepcopy(timeline)
+        self.timeline = Timeline.from_dict(timeline.to_dict())
         self.settings = dict(settings)
 
     def run(self):

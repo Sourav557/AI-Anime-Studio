@@ -3731,8 +3731,16 @@ class MpvPreview(QWidget):
             return False
         self.path = path
         self.player.play(path)
+        try:
+            self.player.wait_until_playing(timeout=3)
+        except Exception:
+            pass
         if start > 0.05:
-            self.player.seek(start, reference="absolute", precision="fast")
+            try:
+                self.player.seek(start, reference="absolute",
+                                 precision="keyframes")
+            except Exception:
+                pass
         self.player.pause = False
         return True
 

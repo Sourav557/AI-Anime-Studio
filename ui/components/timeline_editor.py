@@ -27,6 +27,7 @@ from PySide6.QtGui import (
     QPixmap, QPolygon,
     QShortcut,
 )
+from PySide6.QtOpenGLWidgets import QOpenGLWidget
 from PySide6.QtMultimedia import (
     QAudioFormat, QAudioSink, QMediaDevices, QSoundEffect,
 )
@@ -3831,7 +3832,7 @@ class ProgramMonitor(QLabel):
         painter.end()
 
 
-class TimelineCanvas(QWidget):
+class TimelineCanvas(QOpenGLWidget):
     selected = Signal(object)
     playheadMoved = Signal(float)
     editFinished = Signal(object, object, str)
@@ -10106,6 +10107,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
+
 
 
 

@@ -65,6 +65,25 @@ async def process_segment_audio_and_timing(
     os.makedirs(output_audio_dir, exist_ok=True)
 
     if parallel and len(project.segments) >= 4:
+        try:
+            import ctypes
+            class _Mem(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong),
+                            ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong),
+                            ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong),
+                            ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong),
+                            ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            mem = _Mem(); mem.dwLength = ctypes.sizeof(_Mem)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(mem))
+            if mem.ullAvailPhys < 3 * 1024 ** 3:
+                parallel = False
+        except Exception:
+            pass
+    if parallel and len(project.segments) >= 4:
         import copy
         chunks = [project.segments[index::2]
                   for index in range(2)]

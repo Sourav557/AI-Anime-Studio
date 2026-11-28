@@ -3721,7 +3721,7 @@ class MpvPreview(QWidget):
             self.player = mpv.MPV(
                 wid=int(self.winId()), vo="gpu", hwdec="auto",
                 input_default_bindings=False, osc=False,
-                input_vo_keyboard=False, audio="auto", volume=100)
+                input_vo_keyboard=False, volume=100)
             return True
         except Exception:
             self.player = None
@@ -3734,6 +3734,8 @@ class MpvPreview(QWidget):
         self.player.play(path)
         try:
             self.player.wait_until_playing(timeout=3)
+            self.player.aid = "1"
+            self.player.volume = 100
         except Exception:
             pass
         if start > 0.05:
@@ -8886,11 +8888,28 @@ class TimelineEditorView(QWidget):
             "quality_preset": "Draft",
             "crossfade": float(self.project.settings.get("crossfade", 0.0)),
         })
+        preview_timeline = self.timeline
+        if not any(clip.role == "audio" for clip in preview_timeline.clips):
+            source_timeline = Timeline.from_project(self.project)
+            audio_clips = [clip for clip in source_timeline.clips
+                           if clip.role == "audio"]
+            videos = sorted(
+                (clip for clip in preview_timeline.clips
+                 if clip.role == "video" and clip.track == 0),
+                key=lambda clip: clip.start)
+            if audio_clips and videos:
+                preview_timeline = Timeline.from_dict(
+                    preview_timeline.to_dict())
+                for index, audio in enumerate(audio_clips):
+                    audio = type(audio).from_dict(audio.to_dict())
+                    if index < len(videos):
+                        audio.start = videos[index].start
+                    preview_timeline.add(audio)
         self._stop_playback()
         self.btn_composite.setEnabled(False)
         self.btn_composite.setText("Building-----")
         self.lbl_status_msg.setText("Building composite preview-----")
-        worker = PreviewRenderWorker(self.timeline, settings, self)
+        worker = PreviewRenderWorker(preview_timeline, settings, self)
         worker.progress.connect(
             lambda value: self.lbl_status_msg.setText(
                 f"Building preview----- {value:.0f}%"))

@@ -3707,8 +3707,10 @@ class MpvPreview(QWidget):
         try:
             import os
             import sys
-            base = os.path.join(os.path.dirname(os.path.abspath(
-                sys.executable)), "runtime", "mpv")
+            root = os.path.dirname(os.path.abspath(sys.executable))
+            base = os.path.join(root, "runtime", "mpv")
+            if not os.path.isdir(base):
+                base = os.path.join(root, "_internal", "runtime", "mpv")
             if not os.path.isdir(base):
                 base = os.path.abspath("runtime/mpv")
             os.environ["PATH"] = base + os.pathsep + os.environ.get("PATH", "")

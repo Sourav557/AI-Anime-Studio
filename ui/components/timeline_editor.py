@@ -3832,7 +3832,7 @@ class ProgramMonitor(QLabel):
         painter.end()
 
 
-class TimelineCanvas(QOpenGLWidget):
+class TimelineCanvas(QWidget):
     selected = Signal(object)
     playheadMoved = Signal(float)
     editFinished = Signal(object, object, str)
@@ -5727,6 +5727,14 @@ class TimelineEditorView(QWidget):
             tl_header.addWidget(button)
             if text == "Title":
                 self.btn_title = button
+            if text == "Add Clip":
+                self.btn_add_clip = button
+            if text == "✂ Cut":
+                self.btn_cut = button
+            if text == "⚡ Auto Edit":
+                self.btn_auto_edit = button
+            if text == "Delete":
+                self.btn_delete = button
             if text in ("Add Audio", "Add Caption", "Ripple Delete"):
                 button.hide()
         self.btn_more = QToolButton()
@@ -7856,7 +7864,8 @@ class TimelineEditorView(QWidget):
     def _apply_responsive_layout(self):
         compact = self.width() < 1250
         for name in ("btn_title", "btn_snap", "btn_fit",
-                     "btn_audition", "btn_fullscreen"):
+                     "btn_audition", "btn_fullscreen",
+                     "btn_add_clip", "btn_delete"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
@@ -10115,6 +10124,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

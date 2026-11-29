@@ -9829,16 +9829,29 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self._mpv_audio_worker = None
         if not getattr(self, "_mpv_mode", False):
             return
-        if getattr(self, "_mpv_sound", None) is None:
-            self._mpv_sound = QSoundEffect(self)
-        self._mpv_sound.setSource(QUrl.fromLocalFile(path))
-        self._mpv_sound.setVolume(0.95)
-        self._mpv_sound.play()
+        try:
+            if os.name == "nt":
+                import winsound
+                winsound.PlaySound(
+                    path, winsound.SND_FILENAME | winsound.SND_ASYNC)
+            else:
+                if getattr(self, "_mpv_sound", None) is None:
+                    self._mpv_sound = QSoundEffect(self)
+                self._mpv_sound.setSource(QUrl.fromLocalFile(path))
+                self._mpv_sound.play()
+        except Exception:
+            pass
 
     def _stop_playback(self):
         self._play_requested = False
         if getattr(self, "_mpv_sound", None) is not None:
             self._mpv_sound.stop()
+        if os.name == "nt":
+            try:
+                import winsound
+                winsound.PlaySound(None, winsound.SND_PURGE)
+            except Exception:
+                pass
         if getattr(self, "_mpv_mode", False):
             self._mpv_mode = False
             if getattr(self, "mpv_preview", None) is not None:

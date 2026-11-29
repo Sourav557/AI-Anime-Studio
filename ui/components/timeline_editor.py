@@ -6186,15 +6186,27 @@ class TimelineEditorView(QWidget):
                 paths.append(segment.visual.file)
             if segment.audio.file:
                 paths.append(segment.audio.file)
-        added = 0
-        for path in paths:
-            if os.path.exists(path):
-                self.media_bin.add_media(path)
-                added += 1
+        self._media_queue = [path for path in paths if os.path.exists(path)]
+        self._media_added = 0
+        self._media_total = len(self._media_queue)
         if hasattr(self, "lbl_media_count"):
             self.lbl_media_count.setText(
-                f"{added} asset{'s' if added != 1 else ''}")
+                f"{self._media_total} asset"
+                f"{'s' if self._media_total != 1 else ''}")
         self._update_media_empty()
+        QTimer.singleShot(0, self._pump_media_bin)
+
+    def _pump_media_bin(self):
+        queue = getattr(self, "_media_queue", None)
+        if not queue:
+            return
+        for path in queue[:32]:
+            self.media_bin.add_media(path)
+            self._media_added += 1
+        self._media_queue = queue[32:]
+        self._update_media_empty()
+        if self._media_queue:
+            QTimer.singleShot(16, self._pump_media_bin)
 
     def refresh_from_project(self):
         """Reload the canonical sequence, not the legacy segment list."""

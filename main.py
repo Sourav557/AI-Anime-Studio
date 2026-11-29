@@ -40,6 +40,24 @@ from core.project import Project, Segment, Visual, Dialogue, Audio, save_project
 from core.editor.project_sync import ensure_timeline
 from core.crash_reporting import exception_report
 from core import telemetry
+
+
+class ProjectLoadWorker(QThread):
+    """Parse a project off the UI thread so large projects do not freeze home."""
+
+    done = Signal(object, str)
+    failed = Signal(str)
+
+    def __init__(self, path, parent=None):
+        super().__init__(parent)
+        self.path = path
+
+    def run(self):
+        try:
+            project = load_project(self.path)
+            self.done.emit(project, self.path)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
 from core.security import (
     SecretStoreError, hydrate_project_secrets, persist_project_secrets,
 )
@@ -369,32 +387,58 @@ class MainWindow(QMainWindow):
             self.sub_import_panel.add_media(files)
 
     def on_home_project_selected(self, path):
-        if os.path.exists(path):
-            try:
-                self.project = load_project(path)
-                self.project_path = os.path.abspath(path)
-                migrated = hydrate_project_secrets(
-                    self.project.settings, self.project_path)
-                if migrated:
-                    save_project(self.project, self.project_path)
-                self._undo_stack.clear()
-                self._redo_stack.clear()
-                from ui.components.home_view import add_recent
-                add_recent(self.project_path)
-                self.transition_to_main_editor()
-            except Exception as e:
-                QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
+        if not os.path.exists(path):
+            return
+        if getattr(self, "_load_worker", None) is not None:
+            return
+        worker = ProjectLoadWorker(path, self)
+        worker.done.connect(self._finish_project_load)
+        worker.failed.connect(self._fail_project_load)
+        worker.finished.connect(worker.deleteLater)
+        self._load_worker = worker
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        self.statusBar().showMessage("Loading project...")
+        worker.start()
+
+    def _finish_project_load(self, project, path):
+        self._load_worker = None
+        QApplication.restoreOverrideCursor()
+        try:
+            self.project = project
+            self.project_path = os.path.abspath(path)
+            migrated = hydrate_project_secrets(
+                self.project.settings, self.project_path)
+            if migrated:
+                save_project(self.project, self.project_path)
+            self._undo_stack.clear()
+            self._redo_stack.clear()
+            from ui.components.home_view import add_recent
+            add_recent(self.project_path)
+            self.transition_to_main_editor()
+        except Exception as e:
+            QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
+
+    def _fail_project_load(self, message):
+        self._load_worker = None
+        QApplication.restoreOverrideCursor()
+        QMessageBox.critical(self, "Error", f"Failed to load project:\n{message}")
 
     def transition_to_main_editor(self):
         app = QApplication.instance()
         if app:
             app.setStyleSheet(build_component_qss(self.current_theme))
-        self.centralWidget().deleteLater()
-        self.init_main_editor()
-        # A freshly installed central widget can remain hidden until shown
-        # explicitly when replacing the home screen at runtime.
-        if self.centralWidget() is not None:
-            self.centralWidget().show()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.centralWidget().deleteLater()
+            self.init_main_editor()
+            QApplication.processEvents()
+            # A freshly installed central widget can remain hidden until shown
+            # explicitly when replacing the home screen at runtime.
+            if self.centralWidget() is not None:
+                self.centralWidget().show()
+                QApplication.processEvents()
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def init_main_editor(self):
         self.statusbar = self.statusBar()

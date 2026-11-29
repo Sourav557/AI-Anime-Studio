@@ -3721,7 +3721,8 @@ class MpvPreview(QWidget):
             self.player = mpv.MPV(
                 wid=int(self.winId()), vo="gpu", hwdec="auto",
                 input_default_bindings=False, osc=False,
-                input_vo_keyboard=False, volume=100)
+                input_vo_keyboard=False, volume=100,
+                ao="wasapi", audio_device="auto")
             return True
         except Exception:
             self.player = None
@@ -9644,11 +9645,11 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         if end <= 0.05:
             QMessageBox.information(self, "Playback", "Add a clip first.")
             return
+        # Never block Play on a full composite render. Play the direct timeline
+        # immediately; an existing composite is used when it is already ready.
         if (self._needs_composite_preview()
-                and (self._preview_video is None or self._preview_dirty)):
-            self._play_after_preview = True
-            self.build_composite_preview()
-            return
+                and self._preview_video is None):
+            self._play_after_preview = False
         if (self._preview_video and not self._preview_dirty
                 and os.path.exists(self._preview_video)
                 and getattr(self, "mpv_preview", None) is not None
@@ -9663,6 +9664,16 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self.mpv_preview.raise_()
             self._play_clock.start()
             self.timer.start()
+            audio_clips = [clip for clip in self.timeline.clips
+                           if clip.role == "audio"]
+            if audio_clips and getattr(self, "_mpv_audio_worker", None) is None:
+                worker = PreviewAudioWorker(
+                    self.timeline, start, end, self)
+                worker.ready.connect(self._mpv_audio_ready)
+                worker.failed.connect(worker.deleteLater)
+                worker.finished.connect(worker.deleteLater)
+                self._mpv_audio_worker = worker
+                worker.start()
             return
         self._play_start = start
         self._play_end = end
@@ -9788,8 +9799,20 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
                 pass
             buffer.deleteLater()
 
+    def _mpv_audio_ready(self, path):
+        self._mpv_audio_worker = None
+        if not getattr(self, "_mpv_mode", False):
+            return
+        if getattr(self, "_mpv_sound", None) is None:
+            self._mpv_sound = QSoundEffect(self)
+        self._mpv_sound.setSource(QUrl.fromLocalFile(path))
+        self._mpv_sound.setVolume(0.95)
+        self._mpv_sound.play()
+
     def _stop_playback(self):
         self._play_requested = False
+        if getattr(self, "_mpv_sound", None) is not None:
+            self._mpv_sound.stop()
         if getattr(self, "_mpv_mode", False):
             self._mpv_mode = False
             if getattr(self, "mpv_preview", None) is not None:

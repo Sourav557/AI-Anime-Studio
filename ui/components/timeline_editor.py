@@ -6100,7 +6100,7 @@ class TimelineEditorView(QWidget):
             return
         # Do not launch hundreds of FFmpeg thumbnail jobs while a large
         # project is opening. The readable initial window needs only a subset.
-        requests = requests[:120]
+        requests = requests[:48]
         worker = TimelineThumbnailWorker(requests, self)
         worker.ready.connect(self._timeline_thumb_ready)
         worker.finished.connect(worker.deleteLater)
@@ -6186,13 +6186,20 @@ class TimelineEditorView(QWidget):
                 paths.append(segment.visual.file)
             if segment.audio.file:
                 paths.append(segment.audio.file)
-        self._media_queue = [path for path in paths if os.path.exists(path)]
+        existing = [path for path in paths if os.path.exists(path)]
+        self._media_total = len(existing)
+        # Keep the initial workspace light. Load the first page of assets now;
+        # a search or filter can request the rest later.
+        self._media_queue = existing[:150]
         self._media_added = 0
-        self._media_total = len(self._media_queue)
         if hasattr(self, "lbl_media_count"):
-            self.lbl_media_count.setText(
-                f"{self._media_total} asset"
-                f"{'s' if self._media_total != 1 else ''}")
+            if self._media_total > len(self._media_queue):
+                self.lbl_media_count.setText(
+                    f"showing {len(self._media_queue)} of {self._media_total}")
+            else:
+                self.lbl_media_count.setText(
+                    f"{self._media_total} asset"
+                    f"{'s' if self._media_total != 1 else ''}")
         self._update_media_empty()
         QTimer.singleShot(0, self._pump_media_bin)
 

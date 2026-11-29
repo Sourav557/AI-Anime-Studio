@@ -2,6 +2,9 @@
 import sys
 import os
 import logging
+# Use Qt's native Windows media backend in the frozen build. The bundled
+# FFmpeg media plugin depends on DLLs that are not always collected.
+os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
 
 # Windowed PyInstaller builds have no stdout/stderr. Keep startup failures visible.
 if getattr(sys, "frozen", False) and (sys.stdout is None or sys.stderr is None):
@@ -546,6 +549,7 @@ class MainWindow(QMainWindow):
 
         media_layout.addWidget(self.ingest_stack, 1)
         self.stack.addWidget(self.page_media)
+        QApplication.processEvents()
 
         # Index 1: Script Studio
         self.page_segments = QWidget()
@@ -578,6 +582,7 @@ class MainWindow(QMainWindow):
         self.script_view.approved.connect(self.on_script_approved)
         s_layout.addWidget(self.script_view, 1)
         self.stack.addWidget(self.page_segments)
+        QApplication.processEvents()
 
         # Index 2: Shorts
         self.page_shorts = QWidget()
@@ -620,6 +625,7 @@ class MainWindow(QMainWindow):
         sh_layout.addWidget(shorts_card)
         sh_layout.addStretch()
         self.stack.addWidget(self.page_shorts)
+        QApplication.processEvents()
 
         # Index 3: Thumbnails
         self.page_thumbs = QWidget()
@@ -645,6 +651,7 @@ class MainWindow(QMainWindow):
         self.thumbs_scroll.setWidget(self.thumbs_container)
         t_layout.addWidget(self.thumbs_scroll, 1)
         self.stack.addWidget(self.page_thumbs)
+        QApplication.processEvents()
 
         # Index 4: SEO & Export
         self.page_seo = QWidget()
@@ -724,6 +731,7 @@ class MainWindow(QMainWindow):
         ok_row.addWidget(open_out)
         e_layout.addLayout(ok_row)
         self.stack.addWidget(self.page_seo)
+        QApplication.processEvents()
 
         # Index 5: Diagnostics
         self.page_diag = QWidget()
@@ -744,6 +752,7 @@ class MainWindow(QMainWindow):
         self.diag_box.setObjectName("diagnosticsBox")
         d_layout.addWidget(self.diag_box, 1)
         self.stack.addWidget(self.page_diag)
+        QApplication.processEvents()
 
         # Index 6: Settings
         self.page_settings = QWidget()
@@ -1055,6 +1064,7 @@ class MainWindow(QMainWindow):
         settings_scroll.setWidget(settings_body)
         st_layout.addWidget(settings_scroll, 1)
         self.stack.addWidget(self.page_settings)
+        QApplication.processEvents()
 
         # Index 7: Voice Studio
         voice_page = QWidget()
@@ -1071,6 +1081,7 @@ class MainWindow(QMainWindow):
         self.page_voice.settingsRequested.connect(lambda: self.switch_tab(6))
         voice_layout.addWidget(self.page_voice, 1)
         self.stack.addWidget(voice_page)
+        QApplication.processEvents()
 
         # Index 8: Timeline Editor (Assemble)
         timeline_page = QWidget()
@@ -1086,6 +1097,7 @@ class MainWindow(QMainWindow):
         self.top_bar.exportRequested.connect(self.page_timeline.export_video)
         timeline_layout.addWidget(self.page_timeline, 1)
         self.stack.addWidget(timeline_page)
+        QApplication.processEvents()
 
         body_layout.addWidget(self.stack, 1)
         self.activity_handle = QPushButton("â€¹")

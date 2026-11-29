@@ -3302,19 +3302,10 @@ class MediaBin(QListWidget):
                     144, 68, Qt.KeepAspectRatioByExpanding,
                     Qt.SmoothTransformation)))
                 meta["resolution"] = f"{pixmap.width()} x {pixmap.height()}"
+        # Do not run ffprobe for every media-bin item while opening a large
+        # project. Metadata is filled lazily when the item is selected.
         else:
-            try:
-                info = probe(path)
-                duration = float(info.get("duration", 0) or 0)
-                meta["duration"] = duration
-                meta["fps"] = float(info.get("fps", 0) or 0)
-                meta["has_audio"] = bool(info.get("has_audio"))
-                width = int(info.get("width", 0) or 0)
-                height = int(info.get("height", 0) or 0)
-                if width and height:
-                    meta["resolution"] = f"{width} x {height}"
-            except Exception:
-                pass
+            meta["probed"] = False
         item.setData(Qt.UserRole + 1, meta)
         item.setSizeHint(QSize(EDITOR.media_card_w, EDITOR.media_card_h))
         item.setToolTip(
@@ -6156,6 +6147,22 @@ class TimelineEditorView(QWidget):
             return
         meta = item.data(Qt.UserRole + 1) or {}
         path = item.data(Qt.UserRole) or ""
+        if not meta.get("probed") and meta.get("kind") in ("videos", "audio"):
+            try:
+                info = probe(path)
+                meta.update({
+                    "duration": float(info.get("duration", 0) or 0),
+                    "fps": float(info.get("fps", 0) or 0),
+                    "has_audio": bool(info.get("has_audio")),
+                    "probed": True,
+                })
+                width = int(info.get("width", 0) or 0)
+                height = int(info.get("height", 0) or 0)
+                if width and height:
+                    meta["resolution"] = f"{width} x {height}"
+                item.setData(Qt.UserRole + 1, meta)
+            except Exception:
+                pass
         kind = str(meta.get("kind", "video")).title()
         parts = [kind]
         if meta.get("resolution"):

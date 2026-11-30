@@ -38,6 +38,22 @@ class PlaybackClock:
         if self._started is not None:
             self._started = time.perf_counter()
 
+    def restart(self) -> None:
+        self._started = time.perf_counter()
+        self._anchor = 0.0
+
+    def elapsed(self) -> float:
+        """Milliseconds since the clock started (Qt-compatible helper)."""
+        if self._started is None:
+            return 0.0
+        return (time.perf_counter() - self._started) * 1000.0
+
+    def isValid(self) -> bool:
+        return self._started is not None
+
+    def invalidate(self) -> None:
+        self.stop()
+
     @property
     def position(self) -> float:
         if self._started is None:

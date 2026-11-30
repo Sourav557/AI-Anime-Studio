@@ -4698,9 +4698,9 @@ class TimelineEditorView(QWidget):
         self._sound = None
         self._audition_temp = None
         self._segments_fingerprint = None
-        self._play_clock = QElapsedTimer()
         from core.playback import PlaybackEngine
         self._playback_engine = PlaybackEngine()
+        self._play_clock = self._playback_engine.clock
         self._play_start = 0.0
         self._play_end = 0.0
         self._play_rate = 1.0

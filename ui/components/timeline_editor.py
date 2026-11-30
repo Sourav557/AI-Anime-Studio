@@ -9905,10 +9905,10 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 
     def on_playback_tick(self):
         if getattr(self, "_mpv_mode", False):
-            position = getattr(self, "mpv_preview", None)
-            seconds = position.time_pos() if position else None
-            if seconds is None:
-                return
+            # The shared clock is authoritative; mpv is only the video surface.
+            seconds = (self._play_start
+                       + self._play_clock.elapsed() / 1000.0
+                       * self._play_direction)
             if seconds >= self._play_end - 0.03:
                 self.canvas.playhead = self._play_end
                 self._stop_playback()

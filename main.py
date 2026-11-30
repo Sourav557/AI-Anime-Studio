@@ -239,7 +239,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(150, self._open_sample_editor)
 
     def _open_sample_editor(self):
-        if hasattr(self, "page_timeline"):
+        if getattr(self, "page_timeline", None) is not None:
             self.switch_tab(8)
             self.page_timeline.open_tour()
 
@@ -1089,13 +1089,15 @@ class MainWindow(QMainWindow):
         timeline_layout = QVBoxLayout(timeline_page)
         timeline_layout.setContentsMargins(0, 0, 0, 0)
         timeline_layout.setSpacing(0)
-        self.page_timeline = TimelineEditorView(
-            project=self.project, project_path=self.project_path,
-            theme=self.current_theme, embedded=True)
-        self.page_timeline.timelineApplied.connect(self.save_project_file)
-        self.top_bar.agentRequested.connect(self.page_timeline.open_agent)
-        self.top_bar.exportRequested.connect(self.page_timeline.export_video)
-        timeline_layout.addWidget(self.page_timeline, 1)
+        # Build the heavy Assemble editor only when the user opens it.
+        self.page_timeline = None
+        self._timeline_page = timeline_page
+        self._timeline_layout = timeline_layout
+        timeline_placeholder = QLabel(
+            "Assemble loads when this workspace is opened.")
+        timeline_placeholder.setAlignment(Qt.AlignCenter)
+        timeline_placeholder.setStyleSheet("color:#8d8da6;")
+        timeline_layout.addWidget(timeline_placeholder, 1)
         self.stack.addWidget(timeline_page)
         QApplication.processEvents()
 
@@ -1175,6 +1177,27 @@ class MainWindow(QMainWindow):
         self.top_bar.set_status("Saved")
         self.statusbar.showMessage("Sources changed. Run Ingest & analyze source.")
 
+    def _ensure_timeline_page(self):
+        if getattr(self, "page_timeline", None) is not None:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            self.page_timeline = TimelineEditorView(
+                project=self.project, project_path=self.project_path,
+                theme=self.current_theme, embedded=True)
+            self.page_timeline.timelineApplied.connect(self.save_project_file)
+            self.top_bar.agentRequested.connect(self.page_timeline.open_agent)
+            self.top_bar.exportRequested.connect(self.page_timeline.export_video)
+            while self._timeline_layout.count():
+                item = self._timeline_layout.takeAt(0)
+                widget = item.widget()
+                if widget is not None:
+                    widget.deleteLater()
+            self._timeline_layout.addWidget(self.page_timeline, 1)
+            QApplication.processEvents()
+        finally:
+            QApplication.restoreOverrideCursor()
+
     def switch_tab(self, index: int):
         if not hasattr(self, "stack"):
             self.init_main_editor()
@@ -1206,6 +1229,7 @@ class MainWindow(QMainWindow):
         elif index == 5:
             self.populate_diagnostics()
         elif index == 8:
+            self._ensure_timeline_page()
             self.page_timeline.refresh_from_project()
         if hasattr(self, "status_left"):
             self.status_left.setText(names.get(index, "Ready"))
@@ -1256,7 +1280,7 @@ class MainWindow(QMainWindow):
             self.populate_thumbnails_grid()
         if hasattr(self, "export_thumb_preview"):
             self.update_previews()
-        if hasattr(self, "page_timeline"):
+        if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.refresh_from_project()
         self._refresh_project_summary()
         self._refresh_seo_fields()
@@ -2103,7 +2127,7 @@ class MainWindow(QMainWindow):
         save_project(self.project, self.project_path)
         telemetry.set_enabled(self.check_telemetry.isChecked())
         hydrate_project_secrets(self.project.settings, self.project_path)
-        if hasattr(self, "page_timeline"):
+        if getattr(self, "page_timeline", None) is not None:
             if caption_changed or panel_changed or avoid_changed:
                 self.page_timeline.set_project(self.project)
             self.page_timeline.record_settings_history(
@@ -2132,7 +2156,7 @@ class MainWindow(QMainWindow):
                 return
             self.worker.terminate()
             self.worker.wait(2000)
-        if hasattr(self, "page_timeline"):
+        if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.shutdown()
         event.accept()
 

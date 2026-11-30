@@ -226,5 +226,12 @@ class TopBar(QWidget):
         """)
 
     def set_editor_actions_visible(self, visible: bool):
+        try:
+            from shiboken6 import isValid
+            if not (isValid(self) and isValid(self.btn_agent_top)
+                    and isValid(self.btn_export_top)):
+                return
+        except Exception:
+            pass
         self.btn_agent_top.setVisible(visible)
         self.btn_export_top.setVisible(visible)

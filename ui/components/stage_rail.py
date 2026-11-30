@@ -260,6 +260,13 @@ class StageRail(QWidget):
             item.update_theme(theme)
 
     def set_project_summary(self, meta: str, stats: str):
+        try:
+            from shiboken6 import isValid
+            if not (isValid(self) and isValid(self.project_meta)
+                    and isValid(self.project_stats)):
+                return
+        except Exception:
+            pass
         self.project_meta.setText(meta)
         self.project_stats.setText(stats)
 

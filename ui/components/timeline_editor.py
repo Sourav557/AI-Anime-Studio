@@ -4699,6 +4699,8 @@ class TimelineEditorView(QWidget):
         self._audition_temp = None
         self._segments_fingerprint = None
         self._play_clock = QElapsedTimer()
+        from core.playback import PlaybackEngine
+        self._playback_engine = PlaybackEngine()
         self._play_start = 0.0
         self._play_end = 0.0
         self._play_rate = 1.0
@@ -5944,6 +5946,7 @@ class TimelineEditorView(QWidget):
         self._prefetch_worker = None
         self._segments_fingerprint = self._fingerprint(project.segments)
         self._start_proxy_build()
+        QTimer.singleShot(0, self._refresh_proxy_status)
         self.canvas.default_transition = float(
             project.settings.get("crossfade", 0.0) or 0.0)
         width = int(project.settings.get("width", 1080))
@@ -9782,16 +9785,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         if self._preview_sound is not None:
             self._preview_sound.stop()
         if audio_path and self._play_direction > 0 and self._play_rate == 1.0:
-            played = False
-            if os.name == "nt":
-                try:
-                    import winsound
-                    winsound.PlaySound(
-                        audio_path,
-                        winsound.SND_FILENAME | winsound.SND_ASYNC)
-                    played = True
-                except Exception:
-                    played = False
+            played = self._playback_engine.audio.play(audio_path)
             if not played and not self._start_audio_clock(audio_path):
                 if self._preview_sound is None:
                     self._preview_sound = QSoundEffect(self)
@@ -9880,6 +9874,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self._play_requested = False
         if getattr(self, "_mpv_sound", None) is not None:
             self._mpv_sound.stop()
+        if getattr(self, "_playback_engine", None) is not None:
+            self._playback_engine.stop()
         if os.name == "nt":
             try:
                 import winsound

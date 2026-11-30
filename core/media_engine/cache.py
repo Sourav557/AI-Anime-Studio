@@ -27,9 +27,26 @@ class MediaCache:
     """Thread-safe, content-addressed cache for media metadata and images."""
 
     def __init__(self, root: Optional[str] = None):
-        self.root = os.path.abspath(root or default_cache_root())
-        for name in ("probe", "thumbnails", "waveforms"):
-            os.makedirs(os.path.join(self.root, name), exist_ok=True)
+        candidates = [root] if root else [
+            default_cache_root(),
+            os.path.join(tempfile.gettempdir(),
+                         "AnimeAIStudioData", "media_cache"),
+            os.path.abspath("runtime_data/media_cache"),
+        ]
+        last_error: Optional[Exception] = None
+        for candidate in candidates:
+            if not candidate:
+                continue
+            try:
+                self.root = os.path.abspath(candidate)
+                for name in ("probe", "thumbnails", "waveforms"):
+                    os.makedirs(os.path.join(self.root, name), exist_ok=True)
+                last_error = None
+                break
+            except OSError as exc:
+                last_error = exc
+        if last_error is not None:
+            raise last_error
         self._lock = threading.RLock()
 
     def _key(self, path: str, *parts: Any) -> str:

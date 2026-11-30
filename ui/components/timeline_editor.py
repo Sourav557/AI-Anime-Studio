@@ -3667,15 +3667,8 @@ class TimelineThumbnailWorker(QThread):
                 image = QImage(path)
                 if not image.isNull():
                     self.ready.emit(source, seconds, image)
-            finally:
-                pass
             except Exception:
                 continue
-            finally:
-                try:
-                    os.remove(path)
-                except OSError:
-                    pass
 
 
 class MpvPreview(QWidget):

@@ -124,6 +124,50 @@ class MediaCache:
             os.replace(temp, target)
         return target
 
+    def waveform(self, path: str, buckets: int = 400,
+                 start: float = 0.0, duration: Optional[float] = None
+                 ) -> list[float]:
+        """Return cached normalized waveform peaks for a time window."""
+        buckets = max(8, min(4000, int(buckets)))
+        key = self._key(path, "wave", buckets,
+                        round(float(start), 3),
+                        round(float(duration or 0.0), 3))
+        with self._lock:
+            cached = self._read("waveforms", key, ".json")
+            if cached:
+                try:
+                    with open(cached, "r", encoding="utf-8") as handle:
+                        return json.load(handle)
+                except (OSError, ValueError):
+                    pass
+        import array
+        args = [tool_path("ffmpeg"), "-hide_banner", "-loglevel", "error",
+                "-ss", f"{max(0.0, float(start)):.3f}", "-i", path]
+        if duration:
+            args += ["-t", f"{max(0.1, float(duration)):.3f}"]
+        args += ["-vn", "-ac", "1", "-ar", "8000",
+                 "-f", "s16le", "-"]
+        creationflags = (subprocess.CREATE_NO_WINDOW
+                         if os.name == "nt" else 0)
+        result = subprocess.run(args, capture_output=True, timeout=120,
+                                creationflags=creationflags)
+        if result.returncode != 0 or not result.stdout:
+            return []
+        samples = array.array("h")
+        samples.frombytes(result.stdout[:len(result.stdout) // 2 * 2])
+        if not samples:
+            return []
+        step = max(1, len(samples) // buckets)
+        peaks = []
+        for index in range(0, len(samples), step):
+            chunk = samples[index:index + step]
+            peaks.append(max(abs(value) for value in chunk) / 32768.0)
+        peaks = peaks[:buckets]
+        with self._lock:
+            self._write("waveforms", key, ".json",
+                        json.dumps(peaks).encode("utf-8"))
+        return peaks
+
     def clear(self) -> None:
         """Delete every cached entry owned by this service."""
         with self._lock:

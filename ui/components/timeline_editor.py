@@ -3839,6 +3839,7 @@ class TimelineCanvas(QWidget):
         self._drag_keyframe = None
         self._before = None
         self._wave_cache = {}
+        self._media_cache = MediaCache()
         self.thumbnails = {}
         self.snap_guide = None
         self.thumb_labels = {}
@@ -4378,18 +4379,10 @@ class TimelineCanvas(QWidget):
         key = (clip.source_path, int(rect.width()))
         peaks = self._wave_cache.get(key)
         if peaks is None:
-            peaks = []
             try:
-                with wave.open(clip.source_path, "rb") as handle:
-                    frames = handle.getnframes()
-                    sample_width = handle.getsampwidth()
-                    raw = handle.readframes(frames)
-                    if sample_width == 2:
-                        samples = array.array("h", raw)
-                        step = max(1, len(samples) // max(1, int(rect.width())))
-                        for index in range(0, len(samples), step):
-                            chunk = samples[index:index + step]
-                            peaks.append(max(abs(value) for value in chunk) / 32768.0)
+                peaks = self._media_cache.waveform(
+                    clip.source_path, int(rect.width()),
+                    clip.in_point, clip.duration)
             except Exception:
                 peaks = []
             self._wave_cache[key] = peaks

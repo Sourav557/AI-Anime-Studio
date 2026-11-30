@@ -3656,24 +3656,19 @@ class TimelineThumbnailWorker(QThread):
         self.requests = list(requests)
 
     def run(self):
+        cache = MediaCache()
         for source, seconds in self.requests:
             if not source or not os.path.exists(source):
                 continue
-            fd, path = tempfile.mkstemp(suffix=".jpg", prefix="timeline_thumb_")
-            os.close(fd)
+            path = cache.thumbnail(source, seconds, 180)
+            if not path:
+                continue
             try:
-                result = subprocess.run(
-                    [tool_path("ffmpeg"), "-ss", f"{max(0.0, seconds):.3f}",
-                     "-i", source, "-frames:v", "1",
-                     "-vf", "scale=180:-2", "-q:v", "3", "-y", path],
-                    capture_output=True, text=True, timeout=30,
-                    creationflags=(subprocess.CREATE_NO_WINDOW
-                                   if os.name == "nt" else 0))
-                if result.returncode != 0:
-                    continue
                 image = QImage(path)
                 if not image.isNull():
                     self.ready.emit(source, seconds, image)
+            finally:
+                pass
             except Exception:
                 continue
             finally:

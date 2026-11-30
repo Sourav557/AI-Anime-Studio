@@ -29,6 +29,15 @@ def test_thumbnail_is_written(cache):
     assert cache.thumbnail(source, 0.0, 96) == path
 
 
+def test_waveform_is_cached(cache):
+    source = os.path.abspath("samples/audio/segment_1.wav")
+    first = cache.waveform(source, 80, 0.0, 3.0)
+    second = cache.waveform(source, 80, 0.0, 3.0)
+    assert len(first) == 80
+    assert first == second
+    assert max(first) > 0
+
+
 def test_clear_removes_entries(cache):
     source = os.path.abspath("samples/audio/segment_1.wav")
     cache.probe(source)

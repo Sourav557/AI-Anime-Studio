@@ -168,6 +168,53 @@ class MediaCache:
                         json.dumps(peaks).encode("utf-8"))
         return peaks
 
+    def size_bytes(self) -> int:
+        total = 0
+        for name in ("probe", "thumbnails", "waveforms"):
+            folder = os.path.join(self.root, name)
+            if not os.path.isdir(folder):
+                continue
+            for item in Path(folder).glob("*"):
+                if item.is_file():
+                    try:
+                        total += item.stat().st_size
+                    except OSError:
+                        pass
+        return total
+
+    def enforce_limit(self, max_bytes: int = 2 * 1024 ** 3) -> int:
+        """Evict oldest cache files until the cache is under *max_bytes*.
+
+        Returns the number of files removed.
+        """
+        if max_bytes <= 0:
+            return 0
+        entries = []
+        for name in ("probe", "thumbnails", "waveforms"):
+            folder = os.path.join(self.root, name)
+            if not os.path.isdir(folder):
+                continue
+            for item in Path(folder).glob("*"):
+                if item.is_file():
+                    try:
+                        entries.append((item.stat().st_mtime, item))
+                    except OSError:
+                        pass
+        total = sum(item.stat().st_size for _, item in entries
+                    if item.exists())
+        removed = 0
+        for _, item in sorted(entries):
+            if total <= max_bytes:
+                break
+            try:
+                size = item.stat().st_size
+                item.unlink()
+                total -= size
+                removed += 1
+            except OSError:
+                pass
+        return removed
+
     def clear(self) -> None:
         """Delete every cached entry owned by this service."""
         with self._lock:

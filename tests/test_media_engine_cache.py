@@ -38,6 +38,16 @@ def test_waveform_is_cached(cache):
     assert max(first) > 0
 
 
+def test_enforce_limit_removes_oldest(cache):
+    source = os.path.abspath("samples/audio/segment_1.wav")
+    cache.probe(source)
+    cache.thumbnail(source, 0.0, 96)
+    before = cache.size_bytes()
+    assert before > 0
+    cache.enforce_limit(max(1, before // 2))
+    assert cache.size_bytes() <= before // 2
+
+
 def test_clear_removes_entries(cache):
     source = os.path.abspath("samples/audio/segment_1.wav")
     cache.probe(source)

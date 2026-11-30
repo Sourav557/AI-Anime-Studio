@@ -83,7 +83,16 @@ class StageRailItem(QWidget):
         self.set_selected(False)
         self.set_status("idle", 0)
 
+    def _alive(self):
+        try:
+            from shiboken6 import isValid
+            return isValid(self) and isValid(self.dot) and isValid(self.lbl)
+        except Exception:
+            return True
+
     def update_theme(self, theme: str):
+        if not self._alive():
+            return
         self.theme_name = theme
         t = TOKENS.get(theme, TOKENS["dark"])
         status_key = STATUS_COLORS.get(self.status, "muted")
@@ -124,6 +133,8 @@ class StageRailItem(QWidget):
             """)
 
     def set_status(self, status: str, progress: int = 0):
+        if not self._alive():
+            return
         self.status = status
         t = TOKENS.get(self.theme_name, TOKENS["dark"])
         status_key = STATUS_COLORS.get(status, "muted")
@@ -135,6 +146,8 @@ class StageRailItem(QWidget):
         self.state_lbl.setText(labels.get(status, ""))
 
     def set_selected(self, selected: bool):
+        if not self._alive():
+            return
         self.selected = selected
         self.update_theme(self.theme_name)
 

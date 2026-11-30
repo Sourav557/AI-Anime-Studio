@@ -9787,11 +9787,23 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self._preview_sound.stop()
         if audio_path and self._play_direction > 0 and self._play_rate == 1.0:
             if not self._start_audio_clock(audio_path):
-                if self._preview_sound is None:
-                    self._preview_sound = QSoundEffect(self)
-                self._preview_sound.setSource(QUrl.fromLocalFile(audio_path))
-                self._preview_sound.setVolume(0.9)
-                self._preview_sound.play()
+                played = False
+                if os.name == "nt":
+                    try:
+                        import winsound
+                        winsound.PlaySound(
+                            audio_path,
+                            winsound.SND_FILENAME | winsound.SND_ASYNC)
+                        played = True
+                    except Exception:
+                        played = False
+                if not played:
+                    if self._preview_sound is None:
+                        self._preview_sound = QSoundEffect(self)
+                    self._preview_sound.setSource(
+                        QUrl.fromLocalFile(audio_path))
+                    self._preview_sound.setVolume(0.9)
+                    self._preview_sound.play()
         self._play_clock.start()
         self.timer.start()
         self.on_playhead(self._play_start)

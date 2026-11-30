@@ -4708,6 +4708,7 @@ class TimelineEditorView(QWidget):
         self._thumb_worker = None
         self._preview_worker = None
         self._preview_video = None
+        self._preview_audio_wav = None
         self._preview_dirty = True
         self._preview_fingerprint = None
         self._play_after_preview = False
@@ -8974,6 +8975,22 @@ class TimelineEditorView(QWidget):
         self._preview_video = path
         self._preview_fingerprint = self._timeline_fingerprint()
         self._preview_dirty = False
+        # Extract preview audio once so Windows can play it directly,
+        # bypassing the embedded mpv/Qt audio device entirely.
+        try:
+            wav = os.path.join(tempfile.gettempdir(),
+                               "assemble_preview_audio.wav")
+            subprocess.run(
+                [tool_path("ffmpeg"), "-hide_banner", "-loglevel", "error",
+                 "-y", "-i", path, "-vn", "-acodec", "pcm_s16le",
+                 "-ar", "48000", "-ac", "2", wav],
+                capture_output=True, timeout=120,
+                creationflags=(subprocess.CREATE_NO_WINDOW
+                               if os.name == "nt" else 0))
+            if os.path.exists(wav) and os.path.getsize(wav) > 44:
+                self._preview_audio_wav = wav
+        except Exception:
+            self._preview_audio_wav = None
         self._frame_cache.clear()
         self.btn_composite.setEnabled(True)
         self.btn_composite.setText("Composite Preview")
@@ -9690,6 +9707,16 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self.mpv_preview.raise_()
             self._play_clock.start()
             self.timer.start()
+            if (start < 0.5 and os.name == "nt"
+                    and getattr(self, "_preview_audio_wav", None)):
+                try:
+                    import winsound
+                    winsound.PlaySound(
+                        self._preview_audio_wav,
+                        winsound.SND_FILENAME | winsound.SND_ASYNC)
+                    return
+                except Exception:
+                    pass
             audio_clips = [clip for clip in self.timeline.clips
                            if clip.role == "audio"]
             if audio_clips and getattr(self, "_mpv_audio_worker", None) is None:

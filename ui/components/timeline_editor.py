@@ -72,7 +72,8 @@ from core.editor.export_queue import (
     clear_queue as clear_export_queue, load_queue as load_export_queue,
     save_queue as save_export_queue,
 )
-from core.editor.proxy import build_proxy, proxy_path
+from core.editor.proxy import (build_proxy, proxy_manifest, proxy_path,
+                               proxy_status)
 from core.editor.relink import apply_mapping, build_mapping, missing_files
 from core.editor.storage import (
     clear_autosave, crashed_session, load_timeline, load_timeline_file,
@@ -7766,8 +7767,21 @@ class TimelineEditorView(QWidget):
         self._proxy_worker = None
         self._frame_cache.clear()
         self.refresh_preview()
+        self._refresh_proxy_status()
         QMessageBox.information(
             self, "Proxies", f"Built {count} preview proxy file(s).")
+
+    def _refresh_proxy_status(self):
+        if not self.project_path:
+            return
+        sources = sorted({clip.source_path for clip in self.timeline.clips
+                          if clip.media_type == "video" and clip.source_path})
+        width = int(self.project.settings.get("proxy_width", 540) or 540)
+        manifest = proxy_manifest(self.project_path, sources, width)
+        self.lbl_status_msg.setText(
+            f"Proxies {width}p: {manifest['ready']}/{manifest['total']} ready"
+            + (f", {manifest['missing']} missing"
+               if manifest["missing"] else ""))
 
     def _proxies_failed(self, message):
         self._proxy_worker = None

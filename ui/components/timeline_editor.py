@@ -8982,7 +8982,8 @@ class TimelineEditorView(QWidget):
                                "assemble_preview_audio.wav")
             subprocess.run(
                 [tool_path("ffmpeg"), "-hide_banner", "-loglevel", "error",
-                 "-y", "-i", path, "-vn", "-acodec", "pcm_s16le",
+                 "-y", "-i", path, "-t", "120", "-vn",
+                 "-acodec", "pcm_s16le",
                  "-ar", "48000", "-ac", "2", wav],
                 capture_output=True, timeout=120,
                 creationflags=(subprocess.CREATE_NO_WINDOW

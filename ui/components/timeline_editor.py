@@ -82,6 +82,7 @@ from core.editor.storage import (
 from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
+from core.media_engine import MediaCache
 from core import telemetry
 from ui.theme.tokens import TOKENS
 
@@ -6150,7 +6151,7 @@ class TimelineEditorView(QWidget):
         path = item.data(Qt.UserRole) or ""
         if not meta.get("probed") and meta.get("kind") in ("videos", "audio"):
             try:
-                info = probe(path)
+                info = MediaCache().probe(path)
                 meta.update({
                     "duration": float(info.get("duration", 0) or 0),
                     "fps": float(info.get("fps", 0) or 0),

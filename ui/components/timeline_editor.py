@@ -74,6 +74,7 @@ from core.editor.export_queue import (
 )
 from core.editor.proxy import (build_proxy, proxy_manifest, proxy_path,
                                proxy_status)
+from core.editor.recovery import RecoveryJournal
 from core.editor.relink import apply_mapping, build_mapping, missing_files
 from core.editor.storage import (
     clear_autosave, crashed_session, load_timeline, load_timeline_file,
@@ -9020,6 +9021,11 @@ class TimelineEditorView(QWidget):
                 save_timeline(
                     self.timeline, self.project_path,
                     create_version=self._autosave_count % 30 == 0)
+                try:
+                    RecoveryJournal(self.project_path).write(
+                        self.timeline.to_dict())
+                except Exception:
+                    pass
                 self._dirty = False
                 self.lbl_save_state.setText("Saved")
                 self._autosave_failures = 0

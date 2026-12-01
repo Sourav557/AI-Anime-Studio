@@ -1322,10 +1322,22 @@ class MainWindow(QMainWindow):
             self.activity_panel.setVisible(visible)
         if hasattr(self, "activity_handle"):
             self.activity_handle.setVisible(not visible)
-        if hasattr(self, "top_bar"):
-            self.top_bar.set_activity_checked(visible)
-        if hasattr(self, "menu_bar"):
-            self.menu_bar.set_activity_checked(visible)
+        top_bar = getattr(self, "top_bar", None)
+        if top_bar is not None:
+            try:
+                from shiboken6 import isValid
+                if isValid(top_bar):
+                    top_bar.set_activity_checked(visible)
+            except Exception:
+                pass
+        menu_bar = getattr(self, "menu_bar", None)
+        if menu_bar is not None:
+            try:
+                from shiboken6 import isValid
+                if isValid(menu_bar):
+                    menu_bar.set_activity_checked(visible)
+            except Exception:
+                pass
 
     def _toggle_activity_from_bar(self):
         self._set_activity_visible(self.top_bar.btn_activity.isChecked())

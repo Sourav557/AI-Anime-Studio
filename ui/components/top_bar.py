@@ -161,7 +161,16 @@ class TopBar(QWidget):
     def set_status(self, text: str):
         self.status_lbl.setText(text)
 
+    def _alive(self):
+        try:
+            from shiboken6 import isValid
+            return isValid(self) and isValid(self.btn_activity)
+        except Exception:
+            return True
+
     def set_activity_checked(self, checked: bool):
+        if not self._alive():
+            return
         self.btn_activity.setChecked(checked)
 
     def set_pipeline_checked(self, checked: bool):

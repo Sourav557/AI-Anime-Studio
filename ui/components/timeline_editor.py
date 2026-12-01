@@ -9042,7 +9042,22 @@ class TimelineEditorView(QWidget):
             return
         candidates = recovery_candidates(self.project_path)
         if not candidates:
-            QMessageBox.information(self, "Restore", "No autosave found.")
+            snapshot = RecoveryJournal(self.project_path).latest()
+            if not snapshot:
+                QMessageBox.information(self, "Restore", "No autosave found.")
+                return
+            answer = QMessageBox.question(
+                self, "Restore recovery",
+                "A crash-recovery snapshot was found. Restore it?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if answer != QMessageBox.Yes:
+                return
+            try:
+                timeline = Timeline.from_dict(snapshot)
+            except Exception as exc:
+                QMessageBox.critical(self, "Restore", str(exc))
+                return
+            self._apply_recovered_timeline(timeline)
             return
         labels = [
             f"{item['label']}  -  "
@@ -9059,6 +9074,9 @@ class TimelineEditorView(QWidget):
         except Exception as exc:
             QMessageBox.critical(self, "Restore", str(exc))
             return
+        self._apply_recovered_timeline(timeline)
+
+    def _apply_recovered_timeline(self, timeline):
         self.timeline = timeline
         self._dirty = False
         self.canvas.set_timeline(timeline)

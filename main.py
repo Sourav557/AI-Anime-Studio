@@ -1186,8 +1186,15 @@ class MainWindow(QMainWindow):
                 project=self.project, project_path=self.project_path,
                 theme=self.current_theme, embedded=True)
             self.page_timeline.timelineApplied.connect(self.save_project_file)
-            self.top_bar.agentRequested.connect(self.page_timeline.open_agent)
-            self.top_bar.exportRequested.connect(self.page_timeline.export_video)
+            top_bar = getattr(self, "top_bar", None)
+            try:
+                from shiboken6 import isValid
+                top_bar_valid = top_bar is not None and isValid(top_bar)
+            except Exception:
+                top_bar_valid = top_bar is not None
+            if top_bar_valid:
+                top_bar.agentRequested.connect(self.page_timeline.open_agent)
+                top_bar.exportRequested.connect(self.page_timeline.export_video)
             while self._timeline_layout.count():
                 item = self._timeline_layout.takeAt(0)
                 widget = item.widget()

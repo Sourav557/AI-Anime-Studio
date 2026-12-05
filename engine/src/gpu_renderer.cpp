@@ -59,6 +59,9 @@ struct GpuRenderer::Impl {
     ID3D11RenderTargetView* swap_target = nullptr;
     int width = 0;
     int height = 0;
+    std::string error;
+
+    void fail(const char* text) { error = text; }
 
     void release() {
         if (sampler) { sampler->Release(); sampler = nullptr; }
@@ -91,7 +94,10 @@ bool GpuRenderer::initialize(int width, int height) {
             nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags, nullptr, 0,
             D3D11_SDK_VERSION, &impl_->device, &level, &impl_->context);
     }
-    if (FAILED(hr)) return false;
+    if (FAILED(hr)) {
+        impl_->fail("D3D11CreateDevice failed");
+        return false;
+    }
 
     D3D11_TEXTURE2D_DESC desc{};
     desc.Width = static_cast<UINT>(width);
@@ -103,17 +109,27 @@ bool GpuRenderer::initialize(int width, int height) {
     desc.Usage = D3D11_USAGE_DEFAULT;
     desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     if (FAILED(impl_->device->CreateTexture2D(
-            &desc, nullptr, &impl_->texture))) return false;
+            &desc, nullptr, &impl_->texture))) {
+        impl_->fail("CreateTexture2D failed");
+        return false;
+    }
     if (FAILED(impl_->device->CreateRenderTargetView(
-            impl_->texture, nullptr, &impl_->target))) return false;
+            impl_->texture, nullptr, &impl_->target))) {
+        impl_->fail("CreateRenderTargetView failed");
+        return false;
+    }
     if (FAILED(impl_->device->CreateShaderResourceView(
-            impl_->texture, nullptr, &impl_->view))) return false;
+            impl_->texture, nullptr, &impl_->view))) {
+        impl_->fail("CreateShaderResourceView failed");
+        return false;
+    }
 
     auto vs_code = compile("vs", "vs_5_0");
     auto ps_code = compile("ps", "ps_5_0");
     if (!vs_code || !ps_code) {
         if (vs_code) vs_code->Release();
         if (ps_code) ps_code->Release();
+        impl_->fail("shader compile failed");
         return false;
     }
     const HRESULT vs_hr = impl_->device->CreateVertexShader(
@@ -124,7 +140,10 @@ bool GpuRenderer::initialize(int width, int height) {
         nullptr, &impl_->pixel_shader);
     vs_code->Release();
     ps_code->Release();
-    if (FAILED(vs_hr) || FAILED(ps_hr)) return false;
+    if (FAILED(vs_hr) || FAILED(ps_hr)) {
+        impl_->fail("CreateShader failed");
+        return false;
+    }
 
     D3D11_SAMPLER_DESC sampler{};
     sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
@@ -134,7 +153,10 @@ bool GpuRenderer::initialize(int width, int height) {
     sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
     sampler.MaxLOD = D3D11_FLOAT32_MAX;
     if (FAILED(impl_->device->CreateSamplerState(
-            &sampler, &impl_->sampler))) return false;
+            &sampler, &impl_->sampler))) {
+        impl_->fail("CreateSamplerState failed");
+        return false;
+    }
 
     D3D11_TEXTURE2D_DESC staging = desc;
     staging.Usage = D3D11_USAGE_STAGING;
@@ -255,6 +277,10 @@ bool GpuRenderer::present_texture(const Frame& frame) {
         D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     impl_->context->Draw(3, 0);
     return SUCCEEDED(impl_->swapchain->Present(1, 0));
+}
+
+const char* GpuRenderer::last_error() const {
+    return impl_ ? impl_->error.c_str() : "no renderer";
 }
 
 bool GpuRenderer::valid() const {

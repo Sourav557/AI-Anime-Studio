@@ -19,6 +19,7 @@ public:
     bool present(RGBA color);
     bool present_texture(const Frame& frame);
     bool valid() const;
+    const char* last_error() const;
 
 private:
     struct Impl;

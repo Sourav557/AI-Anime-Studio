@@ -1,8 +1,11 @@
-#include "../src/gpu_renderer.hpp"
+﻿#include "../src/gpu_renderer.hpp"
 #include "../src/image_loader.hpp"
 #include <windows.h>
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <iostream>
+#include <string>
 #include <thread>
 
 LRESULT CALLBACK preview_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -14,7 +17,16 @@ int main(int argc, char** argv) {
         std::cerr << "usage: engine_preview <image> [ms]\n";
         return 2;
     }
-    const int duration = argc > 2 ? std::atoi(argv[2]) : 2500;
+    int duration = 2500;
+    HWND parent = nullptr;
+    for (int i = 2; i < argc; ++i) {
+        if (std::string(argv[i]) == "--parent" && i + 1 < argc) {
+            parent = reinterpret_cast<HWND>(
+                static_cast<uintptr_t>(std::strtoull(argv[++i], nullptr, 10)));
+        } else {
+            duration = std::atoi(argv[i]);
+        }
+    }
     try {
         auto frame = anime::load_image(argv[1]);
         WNDCLASSW wc{};
@@ -22,11 +34,19 @@ int main(int argc, char** argv) {
         wc.hInstance = GetModuleHandleW(nullptr);
         wc.lpszClassName = L"AnimeNativePreview";
         RegisterClassW(&wc);
+        const DWORD style = parent ? (WS_POPUP | WS_VISIBLE)
+                                   : WS_OVERLAPPEDWINDOW;
         HWND hwnd = CreateWindowExW(
             0, wc.lpszClassName, L"Anime Native Preview",
-            WS_OVERLAPPEDWINDOW, 100, 100, frame.width, frame.height,
+            style, 0, 0, frame.width, frame.height,
             nullptr, nullptr, wc.hInstance, nullptr);
-        if (!hwnd) return 3;
+        if (!hwnd) { std::cerr << "CreateWindow failed: " << GetLastError() << "\n"; return 3; }
+        if (parent) {
+            SetParent(hwnd, parent);
+            SetWindowLongPtrW(hwnd, GWL_STYLE, WS_CHILD | WS_VISIBLE);
+            SetWindowPos(hwnd, nullptr, 0, 0, frame.width, frame.height,
+                         SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        }
         ShowWindow(hwnd, SW_SHOW);
         UpdateWindow(hwnd);
         anime::GpuRenderer gpu;
@@ -56,3 +76,4 @@ int main(int argc, char** argv) {
         return 5;
     }
 }
+

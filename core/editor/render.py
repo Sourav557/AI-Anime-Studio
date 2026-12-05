@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
@@ -786,6 +787,36 @@ def _segmented_composite(base_path: str, audio_path: Optional[str],
     return output_path
 
 
+_ACTIVE_OUTPUTS: set[str] = set()
+_OUTPUT_LOCK = threading.Lock()
+
+
+def _claim_output(output_path: str) -> str:
+    key = os.path.abspath(output_path)
+    with _OUTPUT_LOCK:
+        if key in _ACTIVE_OUTPUTS:
+            raise RuntimeError(
+                f"An export is already writing to {key}")
+        _ACTIVE_OUTPUTS.add(key)
+    return key
+
+
+def _release_output(key: str) -> None:
+    with _OUTPUT_LOCK:
+        _ACTIVE_OUTPUTS.discard(key)
+
+
+def _exclusive_output(func):
+    def wrapper(timeline, output_path, *args, **kwargs):
+        key = _claim_output(output_path)
+        try:
+            return func(timeline, output_path, *args, **kwargs)
+        finally:
+            _release_output(key)
+    return wrapper
+
+
+@_exclusive_output
 def render_timeline(timeline: Timeline, output_path: str,
                     settings: dict,
                     on_progress: Optional[Callable[[float], None]] = None,

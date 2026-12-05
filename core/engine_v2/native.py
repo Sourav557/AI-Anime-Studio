@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -21,6 +22,19 @@ def _candidates() -> list[Path]:
 class NativeEngine:
     def __init__(self) -> None:
         self._lib = None
+        self._player = None
+        self._process = None
+        player_names = ["engine_player.exe"]
+        for folder in {
+            path.parent for path in _candidates()
+        }:
+            for name in player_names:
+                candidate = folder / name
+                if candidate.exists():
+                    self._player = candidate
+                    break
+            if self._player:
+                break
         for path in _candidates():
             if path.exists():
                 try:
@@ -38,17 +52,36 @@ class NativeEngine:
 
     @property
     def available(self) -> bool:
-        return self._lib is not None
+        return self._lib is not None or self._player is not None
 
     def play_wav(self, path: str) -> bool:
-        if self._lib is None or not path or not os.path.isfile(path):
+        if not path or not os.path.isfile(path):
             return False
-        return bool(self._lib.anime_engine_play_wav(
-            os.path.abspath(path).encode("utf-8")))
+        if self._lib is not None:
+            return bool(self._lib.anime_engine_play_wav(
+                os.path.abspath(path).encode("utf-8")))
+        if self._player is None:
+            return False
+        self.stop()
+        flags = (subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+        self._process = subprocess.Popen(
+            [str(self._player), os.path.abspath(path)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            creationflags=flags)
+        return True
 
     def stop(self) -> None:
         if self._lib is not None:
             self._lib.anime_engine_stop()
+        if self._process is not None:
+            try:
+                self._process.terminate()
+                self._process.wait(timeout=2)
+            except Exception:
+                pass
+            self._process = None
 
     def is_playing(self) -> bool:
-        return bool(self._lib and self._lib.anime_engine_is_playing())
+        if self._lib is not None:
+            return bool(self._lib.anime_engine_is_playing())
+        return self._process is not None and self._process.poll() is None

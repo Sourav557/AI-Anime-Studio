@@ -678,6 +678,21 @@ class MainWindow(QMainWindow):
         export_header.add_action(btn_export_video)
         e_layout.addWidget(export_header)
 
+        checklist = QFrame()
+        checklist.setObjectName("panelCard")
+        check_layout = QHBoxLayout(checklist)
+        check_layout.setContentsMargins(16, 12, 16, 12)
+        check_layout.setSpacing(18)
+        self.delivery_check_labels = {}
+        for key, title in (("cover", "Cover"), ("metadata", "Metadata"),
+                           ("render", "Final render")):
+            label = QLabel()
+            label.setObjectName("muted")
+            self.delivery_check_labels[key] = label
+            check_layout.addWidget(label)
+        check_layout.addStretch()
+        e_layout.addWidget(checklist)
+
         export_row = QHBoxLayout()
         export_row.setSpacing(14)
 
@@ -1245,6 +1260,7 @@ class MainWindow(QMainWindow):
         elif index == 4:
             self.update_previews()
             self._refresh_seo_fields()
+            self._refresh_delivery_checklist()
         elif index == 5:
             self.populate_diagnostics()
         elif index == 8:
@@ -1289,6 +1305,28 @@ class MainWindow(QMainWindow):
         self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments Ã‚Â· {duration:.0f}s")
         if hasattr(self, "status_project"):
             self.status_project.setText(f"{len(self.project.segments)} segments")
+
+    def _refresh_delivery_checklist(self):
+        labels = getattr(self, "delivery_check_labels", None)
+        if not labels:
+            return
+        cover = self.project.settings.get("selected_thumbnail")
+        metadata = (self.project.settings.get("seo")
+                    or (self.seo_result_box.text()
+                        if hasattr(self, "seo_result_box") else ""))
+        labels["cover"].setText(
+            "Cover: ready" if cover else "Cover: not selected")
+        labels["metadata"].setText(
+            "Metadata: ready" if metadata else "Metadata: not generated")
+        labels["render"].setText(
+            "Render: ready" if self.project.segments
+            else "Render: no segments")
+        labels["cover"].setStyleSheet(
+            "color:#34D399;" if cover else "color:#FBBF24;")
+        labels["metadata"].setStyleSheet(
+            "color:#34D399;" if metadata else "color:#FBBF24;")
+        labels["render"].setStyleSheet(
+            "color:#34D399;" if self.project.segments else "color:#F87171;")
 
     def _refresh_seo_fields(self):
         if not hasattr(self, "seo_result_box"):

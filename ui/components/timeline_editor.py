@@ -43,7 +43,8 @@ from PySide6.QtWidgets import (
     QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
-    QTabBar, QTableWidget, QTableWidgetItem, QTabWidget, QToolButton,
+    QTabBar, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit,
+    QToolButton,
     QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
@@ -5437,6 +5438,18 @@ class TimelineEditorView(QWidget):
         self.semantic_results.itemClicked.connect(
             self._open_semantic_shot)
         ai_layout.addWidget(self.semantic_results)
+        self.semantic_narration = QLineEdit()
+        self.semantic_narration.setPlaceholderText("New narration for beat")
+        ai_layout.addWidget(self.semantic_narration)
+        preview_beat = QPushButton("Preview beat change")
+        preview_beat.clicked.connect(self._preview_beat_change)
+        ai_layout.addWidget(preview_beat)
+        self.semantic_preview = QTextEdit()
+        self.semantic_preview.setReadOnly(True)
+        self.semantic_preview.setMaximumHeight(90)
+        self.semantic_preview.setPlaceholderText(
+            "Before/after preview appears here")
+        ai_layout.addWidget(self.semantic_preview)
         auto_edit_ai = QPushButton("Auto Edit sequence")
         auto_edit_ai.clicked.connect(self.run_auto_edit)
         ai_layout.addWidget(auto_edit_ai)
@@ -6064,7 +6077,7 @@ class TimelineEditorView(QWidget):
         shots = find_entity_shots(index, query)
         for shot in shots:
             item = QListWidgetItem(
-                f"{shot.start:.1f}s–{shot.end:.1f}s  {shot.description[:54]}")
+                f"{shot.start:.1f}sâ€“{shot.end:.1f}s  {shot.description[:54]}")
             item.setData(Qt.UserRole, shot.start)
             self.semantic_results.addItem(item)
         if not shots:
@@ -6074,9 +6087,39 @@ class TimelineEditorView(QWidget):
         start = item.data(Qt.UserRole)
         if start is None:
             return
-        self.canvas.playhead = float(start)
-        self.on_playhead(float(start))
+        start = float(start)
+        clip = next(
+            (item for item in self.timeline.clips
+             if item.role == "video" and item.track == 0
+             and item.start <= start < item.end), None)
+        if clip is not None:
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            self._refresh_inspector()
+        self.canvas.playhead = start
+        self.on_playhead(start)
         self.canvas.update()
+
+    def _preview_beat_change(self):
+        from core.semantic.indexer import build_semantic_index
+        from core.semantic.operations import replace_beat_narration
+        source = getattr(self, "_semantic_source", None) or self.project
+        index = build_semantic_index(source)
+        text = self.semantic_narration.text().strip()
+        if not index.beats or not text:
+            self.semantic_preview.setPlainText(
+                "Enter narration and find a shot first.")
+            return
+        beat = index.beats[0]
+        work = copy.deepcopy(source)
+        change = replace_beat_narration(work, index, beat.id, text)
+        lines = [f"Beat: {beat.id}  shots={len(beat.shot_ids)}"]
+        for segment_id in change.affected:
+            lines.append(
+                f"Segment {segment_id}:\n  before: "
+                f"{change.before.get(segment_id, '')}\n  after: {text}")
+        self.semantic_preview.setPlainText("\n".join(lines))
 
     def attach_activity_panel(self, panel):
         panel.setParent(self)
@@ -10525,6 +10568,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

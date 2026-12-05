@@ -1,4 +1,4 @@
-"""Interactive native timeline for the Assemble workspace."""
+﻿"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -4903,6 +4903,7 @@ class TimelineEditorView(QWidget):
         # ---------- upper work area ----------
         upper = QSplitter(Qt.Horizontal)
         upper.setHandleWidth(6)
+        upper.setChildrenCollapsible(False)
 
         left = QFrame()
         left.setObjectName("assemblePanel")
@@ -5058,6 +5059,7 @@ class TimelineEditorView(QWidget):
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         left_scroll.setWidget(left)
         upper.addWidget(left_scroll)
+        left_scroll.setMinimumWidth(240)
         self.library_panel = left
 
         center = QFrame()
@@ -5195,6 +5197,7 @@ class TimelineEditorView(QWidget):
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
+        center.setMinimumWidth(460)
         self.monitor_panel = center
 
         right = QFrame()
@@ -5651,6 +5654,7 @@ class TimelineEditorView(QWidget):
         inspector_scroll.setWidget(inspector_body)
         right_outer.addWidget(inspector_scroll)
         upper.addWidget(right)
+        right.setMinimumWidth(300)
         self.inspector_panel = right
         self.upper_splitter = upper
         upper.setSizes([270, 900, 300])
@@ -5708,9 +5712,9 @@ class TimelineEditorView(QWidget):
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
             ("Title", self.add_title, "Add a styled title card at the playhead"),
-            ("✂ Cut", self.split_clip,
+            ("âœ‚ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
-            ("⚡ Auto Edit", self.run_auto_edit,
+            ("âš¡ Auto Edit", self.run_auto_edit,
              "Close gaps, attach narration, add a hook title and transitions"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
@@ -5724,9 +5728,9 @@ class TimelineEditorView(QWidget):
                 self.btn_title = button
             if text == "Add Clip":
                 self.btn_add_clip = button
-            if text == "✂ Cut":
+            if text == "âœ‚ Cut":
                 self.btn_cut = button
-            if text == "⚡ Auto Edit":
+            if text == "âš¡ Auto Edit":
                 self.btn_auto_edit = button
             if text == "Delete":
                 self.btn_delete = button
@@ -5798,7 +5802,7 @@ class TimelineEditorView(QWidget):
         self.btn_snap.setToolTip("Snap edits to clip edges, markers and playhead")
         self.btn_snap.toggled.connect(self.set_snap)
         tl_header.addWidget(self.btn_snap)
-        self.btn_timeline_play = QPushButton("▶ Play")
+        self.btn_timeline_play = QPushButton("â–¶ Play")
         self.btn_timeline_play.setToolTip("Play from the playhead")
         self.btn_timeline_play.clicked.connect(self.toggle_playback)
         tl_header.addWidget(self.btn_timeline_play)
@@ -5824,7 +5828,7 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        track_down = QPushButton("V−")
+        track_down = QPushButton("Vâˆ’")
         track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
         track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))
@@ -10325,6 +10329,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

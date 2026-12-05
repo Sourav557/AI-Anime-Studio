@@ -6147,7 +6147,35 @@ class TimelineEditorView(QWidget):
         worker.start()
 
     def _voice_ready(self, results):
-        self.timeline = Timeline.from_project(self.project)
+        before_audio = getattr(self, "_voice_before_audio", {})
+        for segment_id, data in results.items():
+            segment = next(
+                (item for item in self.project.segments
+                 if str(item.id) == str(segment_id)), None)
+            if segment is None:
+                continue
+            clip = next(
+                (item for item in self.timeline.clips
+                 if item.role == "audio"
+                 and (item.name == f"Narration {segment_id}"
+                      or item.source_path == before_audio.get(
+                          str(segment_id), {}).get("file"))), None)
+            if clip is not None:
+                clip.source_path = data["file"]
+                clip.duration = float(data["duration"])
+                continue
+            visual = next(
+                (item for item in self.timeline.clips
+                 if item.role == "video" and item.track == 0
+                 and (getattr(item.original_segment, "id", None)
+                      == segment.id
+                      or item.name == f"Scene {segment.id}")), None)
+            if visual is not None:
+                self.timeline.add(TimelineClip(
+                    source_path=data["file"], start=visual.start,
+                    duration=float(data["duration"]), track=2,
+                    media_type="audio", name=f"Narration {segment_id}",
+                    role="audio", linked_audio=data["file"]))
         after_audio = {
             str(segment.id): {
                 "file": segment.audio.file,

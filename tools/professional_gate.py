@@ -1,4 +1,4 @@
-"""Professional/sellable release gate.
+﻿"""Professional/sellable release gate.
 
 Checks only evidence that exists on disk. It never invents human ratings.
 """
@@ -33,7 +33,7 @@ def main() -> int:
           f"{tests.get('passed', 0)}/{tests.get('files', 0)} files")
 
     vm = _read(ROOT / "dist" / "release" / "clean_vm_report.json", {})
-    installer = ROOT / "dist" / "installer" / "AnimeAIStudioAssembleCore-Setup-1.1.0.exe"
+    installer = ROOT / "dist" / "installer" / "AnimeAIStudioFull-Setup-1.1.0.exe"
     current_hash = ""
     if installer.exists():
         import hashlib
@@ -106,3 +106,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+

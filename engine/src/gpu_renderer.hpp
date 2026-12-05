@@ -15,6 +15,8 @@ public:
     bool upload(const Frame& frame);
     bool clear(RGBA color);
     bool readback(Frame& out);
+    bool create_swapchain(void* hwnd, int width, int height);
+    bool present(RGBA color);
     bool valid() const;
 
 private:

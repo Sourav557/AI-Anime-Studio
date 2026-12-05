@@ -1,5 +1,6 @@
 #include "gpu_renderer.hpp"
 #include <d3d11.h>
+#include <dxgi.h>
 #include <stdexcept>
 #include <cstring>
 #include <cstdint>
@@ -12,10 +13,14 @@ struct GpuRenderer::Impl {
     ID3D11Texture2D* texture = nullptr;
     ID3D11RenderTargetView* target = nullptr;
     ID3D11Texture2D* staging = nullptr;
+    IDXGISwapChain* swapchain = nullptr;
+    ID3D11RenderTargetView* swap_target = nullptr;
     int width = 0;
     int height = 0;
 
     void release() {
+        if (swap_target) { swap_target->Release(); swap_target = nullptr; }
+        if (swapchain) { swapchain->Release(); swapchain = nullptr; }
         if (staging) { staging->Release(); staging = nullptr; }
         if (target) { target->Release(); target = nullptr; }
         if (texture) { texture->Release(); texture = nullptr; }
@@ -103,6 +108,55 @@ bool GpuRenderer::readback(Frame& out) {
     }
     impl_->context->Unmap(impl_->staging, 0);
     return true;
+}
+
+bool GpuRenderer::create_swapchain(void* hwnd, int width, int height) {
+    if (!impl_->device || !hwnd || width <= 0 || height <= 0) return false;
+    DXGI_SWAP_CHAIN_DESC desc{};
+    desc.BufferCount = 1;
+    desc.BufferDesc.Width = static_cast<UINT>(width);
+    desc.BufferDesc.Height = static_cast<UINT>(height);
+    desc.BufferDesc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BufferDesc.RefreshRate.Numerator = 60;
+    desc.BufferDesc.RefreshRate.Denominator = 1;
+    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    desc.OutputWindow = static_cast<HWND>(hwnd);
+    desc.SampleDesc.Count = 1;
+    desc.Windowed = TRUE;
+    desc.SwapEffect = DXGI_SWAP_EFFECT_DISCARD;
+
+    IDXGIDevice* dxgi_device = nullptr;
+    IDXGIAdapter* adapter = nullptr;
+    IDXGIFactory* factory = nullptr;
+    bool ok = false;
+    if (SUCCEEDED(impl_->device->QueryInterface(
+            __uuidof(IDXGIDevice), reinterpret_cast<void**>(&dxgi_device))) &&
+        SUCCEEDED(dxgi_device->GetAdapter(&adapter)) &&
+        SUCCEEDED(adapter->GetParent(__uuidof(IDXGIFactory),
+                                     reinterpret_cast<void**>(&factory))) &&
+        SUCCEEDED(factory->CreateSwapChain(
+            impl_->device, &desc, &impl_->swapchain))) {
+        ID3D11Texture2D* back = nullptr;
+        if (SUCCEEDED(impl_->swapchain->GetBuffer(
+                0, __uuidof(ID3D11Texture2D),
+                reinterpret_cast<void**>(&back)))) {
+            ok = SUCCEEDED(impl_->device->CreateRenderTargetView(
+                back, nullptr, &impl_->swap_target));
+            back->Release();
+        }
+    }
+    if (factory) factory->Release();
+    if (adapter) adapter->Release();
+    if (dxgi_device) dxgi_device->Release();
+    return ok;
+}
+
+bool GpuRenderer::present(RGBA color) {
+    if (!impl_->swapchain || !impl_->swap_target) return false;
+    const float rgba[4] = {color.r / 255.0f, color.g / 255.0f,
+                           color.b / 255.0f, color.a / 255.0f};
+    impl_->context->ClearRenderTargetView(impl_->swap_target, rgba);
+    return SUCCEEDED(impl_->swapchain->Present(1, 0));
 }
 
 bool GpuRenderer::valid() const {

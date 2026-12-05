@@ -4132,21 +4132,34 @@ class TimelineCanvas(QWidget):
                         int(tile.center().y()) - 7,
                         icon_pixmap("film", "#a78bfa", 14))
                 text_left = rect.left() + 46
-            painter.setPen(QColor("#ffffff"))
+            label_text = (clip.text if clip.role == "caption" else
+                          (clip.name or os.path.basename(clip.source_path)))
+            if rect.width() > 54:
+                badge = QRectF(
+                    text_left - 3, rect.top() + 4,
+                    min(rect.width() - (text_left - rect.left()) - 5, 220), 20)
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(11, 13, 20, 190))
+                painter.drawRoundedRect(badge, 3, 3)
+            font = painter.font()
+            font.setPixelSize(11)
+            font.setBold(True)
+            painter.setFont(font)
+            painter.setPen(QColor("#F5F6FA"))
             painter.drawText(
-                QRectF(text_left, rect.top() + 5, rect.width() - (text_left - rect.left()) - 6, 18),
-                Qt.AlignLeft | Qt.AlignVCenter,
-                (clip.text if clip.role == "caption" else
-                 (clip.name or os.path.basename(clip.source_path))))
-            painter.setPen(QColor("#d8d8e6"))
+                QRectF(text_left, rect.top() + 4,
+                       rect.width() - (text_left - rect.left()) - 6, 20),
+                Qt.AlignLeft | Qt.AlignVCenter, label_text)
+            painter.setPen(QColor("#C5CAD6"))
             painter.drawText(
-                QRectF(text_left, rect.bottom() - 18, rect.width() - (text_left - rect.left()) - 6, 14),
+                QRectF(text_left, rect.bottom() - 18,
+                       rect.width() - (text_left - rect.left()) - 6, 14),
                 Qt.AlignLeft | Qt.AlignVCenter, f"{clip.duration:.1f}s")
-            # trim handles
-            painter.fillRect(QRectF(rect.left(), rect.top(), 5, rect.height()),
-                             QColor("#ffffff"))
-            painter.fillRect(QRectF(rect.right() - 5, rect.top(), 5, rect.height()),
-                             QColor("#ffffff"))
+            handle_color = QColor(255, 255, 255, 210 if selected else 110)
+            painter.fillRect(QRectF(rect.left(), rect.top(), 4, rect.height()),
+                             handle_color)
+            painter.fillRect(QRectF(rect.right() - 4, rect.top(), 4, rect.height()),
+                             handle_color)
             # keyframe markers
             marker_sets = (
                 (clip.volume_keyframes, QColor("#ffd166")),
@@ -4391,7 +4404,7 @@ class TimelineCanvas(QWidget):
             self._wave_cache[key] = peaks
         if not peaks:
             return
-        painter.setPen(QPen(QColor("#d9f6ff"), 1))
+        painter.setPen(QPen(QColor("#E8FBFF"), 1.2))
         center = rect.center().y()
         for index, peak in enumerate(peaks[:int(rect.width())]):
             x = rect.left() + index

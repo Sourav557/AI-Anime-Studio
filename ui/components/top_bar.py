@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QWidget, QHBoxLayout, QVBoxLayout, QLabel, QLineE
 from PySide6.QtGui import QPixmap
 
 from ui.theme.icons import icon
+from ui.theme.design_system import CONTROLS, PALETTE, SPACING
 from ui.theme.tokens import TOKENS
 
 _LOGO = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "logo.png")
@@ -26,12 +27,12 @@ class TopBar(QWidget):
     def __init__(self, project_name: str, theme="dark", parent=None):
         super().__init__(parent)
         self.setObjectName("topBar")
-        self.setFixedHeight(58)
+        self.setFixedHeight(64)
         self.theme_name = theme
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 0, 16, 0)
-        layout.setSpacing(10)
+        layout.setContentsMargins(SPACING.md + 4, 0, SPACING.md + 4, 0)
+        layout.setSpacing(SPACING.sm)
 
         self.logo = QLabel()
         self.logo.setFixedSize(28, 28)
@@ -67,12 +68,14 @@ class TopBar(QWidget):
         self.name_edit = QLineEdit(
             "Untitled project" if project_name in ("", "unnamed")
             else project_name)
-        self.name_edit.setFixedWidth(250)
-        self.name_edit.setFixedHeight(24)
+        self.name_edit.setFixedWidth(280)
+        self.name_edit.setFixedHeight(CONTROLS.standard)
         self.name_edit.setStyleSheet(
-            "QLineEdit { background: #181C26; border: 1px solid #2A3040;"
-            " border-radius: 5px; color: #F2F5FA; font-size: 13px;"
-            " font-weight: 600; padding: 1px 6px; }")
+            f"QLineEdit {{ background: {PALETTE.bg_input};"
+            f" border: 1px solid {PALETTE.border};"
+            f" border-radius: {CONTROLS.radius_sm}px;"
+            f" color: {PALETTE.text}; font-size: 13px;"
+            " font-weight: 600; padding: 1px 8px; }")
         self.name_edit.setAlignment(Qt.AlignLeft)
         self.name_edit.setPlaceholderText("Untitled project")
         self.name_edit.editingFinished.connect(
@@ -87,8 +90,8 @@ class TopBar(QWidget):
 
         self.btn_search = QPushButton("  Search commands")
         self.btn_search.setObjectName("searchBtn")
-        self.btn_search.setFixedHeight(32)
-        self.btn_search.setMinimumWidth(190)
+        self.btn_search.setFixedHeight(CONTROLS.standard)
+        self.btn_search.setMinimumWidth(240)
         self.btn_search.setCursor(Qt.PointingHandCursor)
         self.btn_search.setToolTip("Search commands (Ctrl+K)")
         self.btn_search.clicked.connect(self.searchRequested)

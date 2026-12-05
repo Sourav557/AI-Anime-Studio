@@ -42,6 +42,7 @@ from PySide6.QtWidgets import (
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
 from core.editor.project_sync import ensure_timeline
 from core.crash_reporting import exception_report
+from core.build_info import build_diagnostics, build_label
 from core import telemetry
 
 
@@ -1252,7 +1253,9 @@ class MainWindow(QMainWindow):
                 widget.deleteLater()
         self.status_left = QLabel("Ready")
         self.status_project = QLabel("")
-        self.status_version = QLabel("Anime AI Studio v1.1.0")
+        self.status_version = QLabel(build_label())
+        self.status_version.setToolTip(
+            f"Executable: {build_diagnostics()['executable']}")
         self.statusbar.addWidget(self.status_left, 1)
         self.statusbar.addPermanentWidget(self.status_project)
         self.statusbar.addPermanentWidget(self.status_version)

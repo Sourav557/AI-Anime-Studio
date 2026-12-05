@@ -1,7 +1,6 @@
 """ctypes bridge to the native engine DLL."""
 from __future__ import annotations
 
-import ctypes
 import os
 import subprocess
 import sys
@@ -24,6 +23,12 @@ class NativeEngine:
         self._lib = None
         self._player = None
         self._process = None
+        ctypes = None
+        try:
+            import ctypes as _ctypes
+            ctypes = _ctypes
+        except Exception:
+            ctypes = None
         player_names = ["engine_player.exe"]
         for folder in {
             path.parent for path in _candidates()
@@ -35,7 +40,7 @@ class NativeEngine:
                     break
             if self._player:
                 break
-        for path in _candidates():
+        for path in (_candidates() if ctypes is not None else []):
             if path.exists():
                 try:
                     lib = ctypes.CDLL(str(path))

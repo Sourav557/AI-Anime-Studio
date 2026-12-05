@@ -5871,7 +5871,6 @@ class TimelineEditorView(QWidget):
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
-            ("F5", self.toggle_playback),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,

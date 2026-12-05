@@ -173,6 +173,9 @@ class MainWindow(QMainWindow):
 
         self.assemble_shortcut = QShortcut(QKeySequence("Ctrl+8"), self)
         self.assemble_shortcut.activated.connect(lambda: self.switch_tab(8))
+        self.play_shortcut = QShortcut(QKeySequence("F5"), self)
+        self.play_shortcut.setContext(Qt.ApplicationShortcut)
+        self.play_shortcut.activated.connect(self.play_assemble)
         self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.palette_shortcut.activated.connect(self.open_command_palette)
 
@@ -1179,6 +1182,12 @@ class MainWindow(QMainWindow):
             self.stage_rail.items[1].set_status("outdated", 0)
         self.top_bar.set_status("Saved")
         self.statusbar.showMessage("Sources changed. Run Ingest & analyze source.")
+
+    def play_assemble(self):
+        self.switch_tab(8)
+        self._ensure_timeline_page()
+        if getattr(self, "page_timeline", None) is not None:
+            self.page_timeline.toggle_playback()
 
     def _ensure_timeline_page(self):
         if getattr(self, "page_timeline", None) is not None:

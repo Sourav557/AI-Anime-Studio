@@ -2231,6 +2231,10 @@ def _run_installed_smoke(app, window, project_path):
             timeline = window.page_timeline
             audio = timeline._playback_engine.audio
             native = getattr(audio, "_native", None)
+            preview = getattr(timeline, "native_preview", None)
+            preview_status = "preview=%s:%s" % (
+                bool(preview and preview.available),
+                bool(preview and getattr(preview, "_handle", None)))
             probe = ""
             try:
                 from core.engine_v2.native import NativeEngine
@@ -2247,7 +2251,7 @@ def _run_installed_smoke(app, window, project_path):
                     bool(native and native.available),
                     getattr(native, "path", None),
                     getattr(timeline, "_preview_audio_wav", None),
-                    bool(audio.is_playing), probe))
+                    bool(audio.is_playing), preview_status, probe))
         except Exception as exc:
             finish(False, f"check exception {type(exc).__name__}: {exc}")
 

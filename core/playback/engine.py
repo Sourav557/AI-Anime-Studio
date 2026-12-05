@@ -72,8 +72,22 @@ class AudioOutput:
     def is_playing(self) -> bool:
         return self._playing
 
+    def _log(self, message: str) -> None:
+        try:
+            import tempfile, time
+            base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+            folder = os.path.join(base, "AnimeAIStudioData")
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "playback.log"),
+                      "a", encoding="utf-8") as handle:
+                handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+        except Exception:
+            pass
+
     def play(self, path: str) -> bool:
+        self._log(f"audio play request: {path}")
         if not path or not os.path.isfile(path):
+            self._log(f"audio path missing: {path}")
             return False
         self._path = path
         if os.name == "nt":
@@ -82,9 +96,11 @@ class AudioOutput:
                 winsound.PlaySound(
                     path, winsound.SND_FILENAME | winsound.SND_ASYNC)
                 self._playing = True
+                self._log(f"winsound started: {path}")
                 return True
-            except Exception:
+            except Exception as exc:
                 self._playing = False
+                self._log(f"winsound failed: {exc}")
                 return False
         self._playing = False
         return False
@@ -112,6 +128,9 @@ class PlaybackEngine:
              audio_path: Optional[str] = None, rate: float = 1.0) -> None:
         self.duration = max(0.0, float(duration))
         self.clock.start(position, rate)
+        self.audio._log(
+            f"engine play duration={self.duration:.2f} position={position:.2f} "
+            f"audio={audio_path or 'NONE'}")
         if audio_path:
             self.audio.play(audio_path)
 

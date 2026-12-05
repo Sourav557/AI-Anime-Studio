@@ -170,6 +170,8 @@ class MainWindow(QMainWindow):
         self.job_queue = JobQueue(max_workers=2)
         self.init_home()
 
+        self.assemble_shortcut = QShortcut(QKeySequence("Ctrl+8"), self)
+        self.assemble_shortcut.activated.connect(lambda: self.switch_tab(8))
         self.palette_shortcut = QShortcut(QKeySequence("Ctrl+K"), self)
         self.palette_shortcut.activated.connect(self.open_command_palette)
 

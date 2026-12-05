@@ -6059,7 +6059,8 @@ class TimelineEditorView(QWidget):
         self.semantic_results.clear()
         if not query:
             return
-        index = build_semantic_index(self.project)
+        index = build_semantic_index(
+            getattr(self, "_semantic_source", None) or self.project)
         shots = find_entity_shots(index, query)
         for shot in shots:
             item = QListWidgetItem(
@@ -6086,6 +6087,7 @@ class TimelineEditorView(QWidget):
 
     def set_project(self, project, project_path=None):
         self.project = project
+        self._semantic_source = copy.deepcopy(project)
         if project_path:
             self.project_path = project_path
         self.timeline = Timeline.from_project(project)

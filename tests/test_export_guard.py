@@ -36,4 +36,6 @@ def test_export_contains_audio(tmp_path):
     info = probe(output)
     assert info["has_audio"] is True
     assert info["duration"] > 0.5
+    assert os.path.getsize(output) < 2_000_000
+
 

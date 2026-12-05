@@ -5065,7 +5065,7 @@ class TimelineEditorView(QWidget):
         add_btn.clicked.connect(lambda: self.add_media_to_timeline(
             self.media_bin.currentItem().data(Qt.UserRole)
             if self.media_bin.currentItem() else ""))
-        source_btn = QPushButton("Source")
+        source_btn = QPushButton("Src")
         self.btn_source = source_btn
         source_btn.setToolTip("Open the selected media in the Source Monitor")
         source_btn.clicked.connect(lambda: self.open_source_monitor(
@@ -5135,7 +5135,7 @@ class TimelineEditorView(QWidget):
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         left_scroll.setWidget(left)
         upper.addWidget(left_scroll)
-        left_scroll.setMinimumWidth(240)
+        left_scroll.setMinimumWidth(280)
         self.library_panel = left
 
         center = QFrame()

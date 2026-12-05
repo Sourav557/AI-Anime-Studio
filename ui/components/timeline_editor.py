@@ -3652,6 +3652,26 @@ class MulticamSyncWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class NarrationRegenWorker(QThread):
+    ready = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, project, segment_ids, output_dir, parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.segment_ids = list(segment_ids)
+        self.output_dir = output_dir
+
+    def run(self):
+        try:
+            from core.audio.regenerate import regenerate_narration
+            results = regenerate_narration(
+                self.project, self.segment_ids, self.output_dir)
+            self.ready.emit(results)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class WaveformWorker(QThread):
     ready = Signal(str, int, float, float, object)
 
@@ -5447,6 +5467,9 @@ class TimelineEditorView(QWidget):
         apply_beat = QPushButton("Apply to beat")
         apply_beat.clicked.connect(self._apply_beat_change)
         ai_layout.addWidget(apply_beat)
+        self.btn_regenerate_voice = QPushButton("Regenerate voice")
+        self.btn_regenerate_voice.clicked.connect(self._regenerate_beat_voice)
+        ai_layout.addWidget(self.btn_regenerate_voice)
         self.semantic_preview = QTextEdit()
         self.semantic_preview.setReadOnly(True)
         self.semantic_preview.setMaximumHeight(90)
@@ -6085,6 +6108,54 @@ class TimelineEditorView(QWidget):
             self.semantic_results.addItem(item)
         if not shots:
             self.semantic_results.addItem("No matching shots")
+
+    def _beat_segment_ids(self):
+        from core.semantic.indexer import build_semantic_index
+        source = getattr(self, "_semantic_source", None) or self.project
+        index = build_semantic_index(source)
+        if not index.beats:
+            return []
+        beat = index.beats[0]
+        return [shot_id.replace("shot_", "")
+                for shot_id in beat.shot_ids]
+
+    def _regenerate_beat_voice(self):
+        ids = self._beat_segment_ids()
+        if not ids:
+            self.lbl_status_msg.setText("No beat segments to regenerate")
+            return
+        if getattr(self, "_voice_worker", None) is not None:
+            return
+        base = (os.path.dirname(self.project_path)
+                if self.project_path else os.getcwd())
+        output_dir = os.path.join(base, "narration")
+        worker = NarrationRegenWorker(self.project, ids, output_dir, self)
+        worker.ready.connect(self._voice_ready)
+        worker.failed.connect(self._voice_failed)
+        worker.finished.connect(self._voice_finished)
+        self._voice_worker = worker
+        self.btn_regenerate_voice.setEnabled(False)
+        self.lbl_status_msg.setText("Regenerating voice...")
+        worker.start()
+
+    def _voice_ready(self, results):
+        self.timeline = Timeline.from_project(self.project)
+        self.canvas.set_timeline(self.timeline)
+        self._touch()
+        self.refresh_preview()
+        self._refresh_inspector()
+        self.lbl_status_msg.setText(
+            f"Regenerated voice for {len(results)} segment(s)")
+
+    def _voice_failed(self, message):
+        self.lbl_status_msg.setText(f"Voice regeneration failed: {message}")
+
+    def _voice_finished(self):
+        self.btn_regenerate_voice.setEnabled(True)
+        worker = getattr(self, "_voice_worker", None)
+        self._voice_worker = None
+        if worker is not None:
+            worker.deleteLater()
 
     def _open_semantic_shot(self, item):
         start = item.data(Qt.UserRole)

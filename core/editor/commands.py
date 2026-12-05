@@ -249,6 +249,32 @@ class SetNarration(Command):
                 segment.voice_outdated = outdated
 
 
+@dataclass
+class ReplaceVoice(Command):
+    project: object
+    segment_ids: List[str]
+    before_audio: dict
+    after_audio: dict
+    before_clips: list
+    after_clips: list
+    label = "Regenerate voice"
+
+    def execute(self, timeline):
+        self._apply(timeline, self.after_audio, self.after_clips)
+
+    def undo(self, timeline):
+        self._apply(timeline, self.before_audio, self.before_clips)
+
+    def _apply(self, timeline, audio, clips):
+        timeline.clips = copy.deepcopy(clips)
+        for segment in getattr(self.project, "segments", []) or []:
+            key = str(segment.id)
+            if key in self.segment_ids and key in audio:
+                segment.audio.file = audio[key]["file"]
+                segment.audio.duration = audio[key]["duration"]
+                segment.voice_outdated = audio[key]["outdated"]
+
+
 class UndoStack:
     def __init__(self, limit: int = 100):
         self._undo: List[Command] = []

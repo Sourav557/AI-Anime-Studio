@@ -53,7 +53,7 @@ from core.ffmpeg_utils import tool_path
 from core.editor.commands import (
 
     AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
-    ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SetNarration,
+    ReplaceTimeline, ReplaceTimelineState, ReplaceVoice, RippleDeleteClip, SetNarration,
     SplitClip, UndoStack,
 )
 from core.editor.bin_history import (
@@ -6129,6 +6129,14 @@ class TimelineEditorView(QWidget):
         base = (os.path.dirname(self.project_path)
                 if self.project_path else os.getcwd())
         output_dir = os.path.join(base, "narration")
+        self._voice_before_audio = {
+            str(segment.id): {
+                "file": segment.audio.file,
+                "duration": segment.audio.duration,
+                "outdated": segment.voice_outdated}
+            for segment in self.project.segments
+            if str(segment.id) in {str(value) for value in ids}}
+        self._voice_before_clips = copy.deepcopy(self.timeline.clips)
         worker = NarrationRegenWorker(self.project, ids, output_dir, self)
         worker.ready.connect(self._voice_ready)
         worker.failed.connect(self._voice_failed)
@@ -6140,6 +6148,17 @@ class TimelineEditorView(QWidget):
 
     def _voice_ready(self, results):
         self.timeline = Timeline.from_project(self.project)
+        after_audio = {
+            str(segment.id): {
+                "file": segment.audio.file,
+                "duration": segment.audio.duration,
+                "outdated": segment.voice_outdated}
+            for segment in self.project.segments
+            if str(segment.id) in results}
+        self.undo_stack.do(ReplaceVoice(
+            self.project, list(results), getattr(self, "_voice_before_audio", {}),
+            after_audio, getattr(self, "_voice_before_clips", []),
+            copy.deepcopy(self.timeline.clips)), self.timeline)
         self.canvas.set_timeline(self.timeline)
         self._touch()
         self.refresh_preview()
@@ -10646,7 +10665,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
                        self._prefetch_worker, self._track_worker,
                        self._sync_worker,
                        getattr(getattr(self, "canvas", None),
-                               "_wave_worker", None)):
+                               "_wave_worker", None),
+                       getattr(self, "_voice_worker", None)):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

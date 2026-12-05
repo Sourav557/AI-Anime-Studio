@@ -1,4 +1,4 @@
-# Full studio build with AI/transcription modules and a lean dependency graph.
+﻿# Full studio build with AI/transcription modules and a lean dependency graph.
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
@@ -10,7 +10,7 @@ a = Analysis(
     binaries=[],
     datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []) + ([(str(ROOT / "engine" / "build" / "anime_engine.dll"), "engine")] if (ROOT / "engine" / "build" / "anime_engine.dll").exists() else []),
     hiddenimports=[
-        "keyring.backends.Windows",
+        "keyring.backends.Windows", "core.engine_v2.native",
         "faster_whisper",
         "ctranslate2",
         "cv2",
@@ -48,6 +48,7 @@ coll = COLLECT(
     upx=False,
     name="AnimeAIStudioFull",
 )
+
 
 
 

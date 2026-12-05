@@ -5422,6 +5422,21 @@ class TimelineEditorView(QWidget):
         ai_title = QLabel("AI ACTIONS")
         ai_title.setObjectName("panelTitle")
         ai_layout.addWidget(ai_title)
+        semantic_title = QLabel("SEMANTIC SEARCH")
+        semantic_title.setObjectName("panelTitle")
+        ai_layout.addWidget(semantic_title)
+        self.semantic_input = QLineEdit()
+        self.semantic_input.setPlaceholderText("Character or entity name")
+        self.semantic_input.returnPressed.connect(self._find_semantic_shots)
+        ai_layout.addWidget(self.semantic_input)
+        find_btn = QPushButton("Find shots")
+        find_btn.clicked.connect(self._find_semantic_shots)
+        ai_layout.addWidget(find_btn)
+        self.semantic_results = QListWidget()
+        self.semantic_results.setMaximumHeight(130)
+        self.semantic_results.itemClicked.connect(
+            self._open_semantic_shot)
+        ai_layout.addWidget(self.semantic_results)
         auto_edit_ai = QPushButton("Auto Edit sequence")
         auto_edit_ai.clicked.connect(self.run_auto_edit)
         ai_layout.addWidget(auto_edit_ai)
@@ -6036,6 +6051,31 @@ class TimelineEditorView(QWidget):
         return tuple(
             (seg.visual.file, seg.visual.start, seg.visual.end, seg.audio.file)
             for seg in segments)
+
+    def _find_semantic_shots(self):
+        from core.semantic.indexer import build_semantic_index
+        from core.semantic.operations import find_entity_shots
+        query = self.semantic_input.text().strip()
+        self.semantic_results.clear()
+        if not query:
+            return
+        index = build_semantic_index(self.project)
+        shots = find_entity_shots(index, query)
+        for shot in shots:
+            item = QListWidgetItem(
+                f"{shot.start:.1f}s–{shot.end:.1f}s  {shot.description[:54]}")
+            item.setData(Qt.UserRole, shot.start)
+            self.semantic_results.addItem(item)
+        if not shots:
+            self.semantic_results.addItem("No matching shots")
+
+    def _open_semantic_shot(self, item):
+        start = item.data(Qt.UserRole)
+        if start is None:
+            return
+        self.canvas.playhead = float(start)
+        self.on_playhead(float(start))
+        self.canvas.update()
 
     def attach_activity_panel(self, panel):
         panel.setParent(self)

@@ -85,6 +85,7 @@ from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.media_engine import MediaCache
+from ui.components.native_preview import NativePreviewSurface
 from core import telemetry
 from ui.theme.tokens import TOKENS
 
@@ -5117,6 +5118,8 @@ class TimelineEditorView(QWidget):
         self.preview.setStyleSheet(
             "background:transparent; color:#777; border:1px solid #24243a;"
             " border-radius:4px;")
+        self.native_preview = NativePreviewSurface(self.preview)
+        self.native_preview.hide()
         self.preview.installEventFilter(self)
         self.mpv_preview = MpvPreview(self.preview)
         self.mpv_preview.setGeometry(self.preview.rect())
@@ -10186,6 +10189,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         if (self._stream_worker is not None
                 and self._stream_worker.isRunning()):
             return
+        if getattr(self, "native_preview", None) is not None:
+            self.native_preview.hide()
         if (self._preview_video and not self._preview_dirty
                 and os.path.exists(self._preview_video)):
             seconds = max(0.0, self.canvas.playhead)
@@ -10217,6 +10222,12 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         preview_source = self._preview_source(clip)
         key = (preview_source, round(source_time, 3))
         if clip.media_type == "image" and os.path.exists(clip.source_path):
+            native = getattr(self, "native_preview", None)
+            if native is not None and native.available:
+                native.setGeometry(self.preview.contentsRect())
+                if native.show_image(clip.source_path):
+                    native.show()
+                    return
             pixmap = self._image_cache.get(clip.source_path)
             if pixmap is None:
                 pixmap = QPixmap(clip.source_path)

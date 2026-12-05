@@ -1,4 +1,4 @@
-# Full studio build with AI/transcription modules and a lean dependency graph.
+﻿# Full studio build with AI/transcription modules and a lean dependency graph.
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files
 
@@ -8,7 +8,7 @@ a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
     binaries=[],
-    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []) + ([(str(ROOT / "engine" / "build" / "anime_engine.dll"), "engine"), (str(ROOT / "engine" / "build" / "engine_player.exe"), "engine")] if (ROOT / "engine" / "build" / "anime_engine.dll").exists() else []),
+    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []) + ([(str(ROOT / "engine" / "build" / "anime_engine.dll"), "engine"), (str(ROOT / "engine" / "build" / "engine_player.exe"), "engine"), (r"C:\ProgramData\anaconda3\Library\bin\ffi.dll", ".")] if (ROOT / "engine" / "build" / "anime_engine.dll").exists() else []),
     hiddenimports=[
         "keyring.backends.Windows", "core.engine_v2.native", "ctypes", "_ctypes", "ctypes.util",
         "faster_whisper",
@@ -48,6 +48,7 @@ coll = COLLECT(
     upx=False,
     name="AnimeAIStudioFull",
 )
+
 
 
 

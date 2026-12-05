@@ -1,4 +1,4 @@
-"""Left workspace rail: pipeline stages, tools and project summary."""
+﻿"""Left workspace rail: pipeline stages, tools and project summary."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel, QProgressBar,
                                QFrame, QSizePolicy, QPushButton)
@@ -38,7 +38,7 @@ class StageRailItem(QWidget):
 
         self.setObjectName("stageRailItem")
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedHeight(56 if show_progress else 38)
+        self.setFixedHeight(60 if show_progress else 42)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self._layout = QVBoxLayout(self)
@@ -49,7 +49,7 @@ class StageRailItem(QWidget):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(7)
 
-        self.dot = QLabel("●")
+        self.dot = QLabel("â—")
         self.dot.setFixedWidth(10)
         top_row.addWidget(self.dot)
 
@@ -169,12 +169,12 @@ class StageRail(QWidget):
         self.on_navigate = on_navigate
         self.theme_name = theme
         self.items: dict = {}
-        self.setFixedWidth(208)
+        self.setFixedWidth(216)
         self.setObjectName("stageRail")
 
         self.main_layout = QVBoxLayout(self)
-        self.main_layout.setContentsMargins(10, 14, 10, 12)
-        self.main_layout.setSpacing(3)
+        self.main_layout.setContentsMargins(12, 16, 12, 12)
+        self.main_layout.setSpacing(4)
 
         pipe_row = QHBoxLayout()
         pipe_row.setContentsMargins(0, 0, 0, 0)
@@ -182,7 +182,7 @@ class StageRail(QWidget):
         self.pipe_lbl = QLabel("PIPELINE")
         pipe_row.addWidget(self.pipe_lbl)
         pipe_row.addStretch()
-        self.btn_collapse = QPushButton("‹")
+        self.btn_collapse = QPushButton("â€¹")
         self.btn_collapse.setObjectName("panelCollapse")
         self.btn_collapse.setFixedSize(22, 22)
         self.btn_collapse.setCursor(Qt.PointingHandCursor)
@@ -282,3 +282,4 @@ class StageRail(QWidget):
             item.set_selected(False)
         if tab_index in self.items:
             self.items[tab_index].set_selected(True)
+

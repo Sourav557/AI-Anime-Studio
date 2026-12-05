@@ -5800,7 +5800,7 @@ class TimelineEditorView(QWidget):
             ("Title", self.add_title, "Add a styled title card at the playhead"),
             ("✂ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
-            ("âš¡ Auto Edit", self.run_auto_edit,
+            ("⚡ Auto Edit", self.run_auto_edit,
              "Close gaps, attach narration, add a hook title and transitions"),
             ("Delete", self.delete_clip, "Delete the selected clip (Delete)"),
             ("Ripple Delete", self.ripple_delete,
@@ -5816,7 +5816,7 @@ class TimelineEditorView(QWidget):
                 self.btn_add_clip = button
             if text == "✂ Cut":
                 self.btn_cut = button
-            if text == "âš¡ Auto Edit":
+            if text == "⚡ Auto Edit":
                 self.btn_auto_edit = button
             if text == "Delete":
                 self.btn_delete = button
@@ -5888,7 +5888,7 @@ class TimelineEditorView(QWidget):
         self.btn_snap.setToolTip("Snap edits to clip edges, markers and playhead")
         self.btn_snap.toggled.connect(self.set_snap)
         tl_header.addWidget(self.btn_snap)
-        self.btn_timeline_play = QPushButton("â–¶ Play")
+        self.btn_timeline_play = QPushButton("▶ Play")
         self.btn_timeline_play.setToolTip("Play from the playhead")
         self.btn_timeline_play.clicked.connect(self.toggle_playback)
         tl_header.addWidget(self.btn_timeline_play)
@@ -5926,7 +5926,7 @@ class TimelineEditorView(QWidget):
         self.zoom.setToolTip("Timeline zoom")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        track_down = QPushButton("Vâˆ’")
+        track_down = QPushButton("V−")
         track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
         track_down.clicked.connect(lambda: self.adjust_track_zoom(-8))

@@ -226,17 +226,18 @@ class SetNarration(Command):
     label = "Set narration"
 
     def execute(self, timeline):
-        self._apply(timeline, self.after)
+        self._apply(timeline, self.after, True)
 
     def undo(self, timeline):
-        self._apply(timeline, self.before)
+        self._apply(timeline, self.before, False)
 
-    def _apply(self, timeline, values):
+    def _apply(self, timeline, values, outdated=False):
         for segment in getattr(self.project, "segments", []) or []:
             key = str(segment.id)
             if key in self.segment_ids:
                 segment.narration = (values[key] if isinstance(values, dict)
                                      else values)
+                segment.voice_outdated = outdated
         for clip in timeline.clips:
             segment = getattr(clip, "original_segment", None)
             if segment is None:
@@ -245,6 +246,7 @@ class SetNarration(Command):
             if key in self.segment_ids:
                 segment.narration = (values[key] if isinstance(values, dict)
                                      else values)
+                segment.voice_outdated = outdated
 
 
 class UndoStack:

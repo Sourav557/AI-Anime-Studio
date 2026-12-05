@@ -34,6 +34,7 @@ class Segment:
     analysis: str = ""
     narration: str = ""
     word_budget: int = 18
+    voice_outdated: bool = False
     audio: Audio = dataclasses.field(default_factory=Audio)
     characters: List[str] = dataclasses.field(default_factory=list)
     hook_score: Optional[float] = None

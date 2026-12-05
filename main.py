@@ -2245,7 +2245,7 @@ def _run_installed_smoke(app, window, project_path):
             finish(
                 bool(timeline.is_playing),
                 "clips=%s; playing=%s; native_dll=%s; "
-                "native_path=%s; wav=%s; audio_playing=%s; %s" % (
+                "native_path=%s; wav=%s; audio_playing=%s; %s; %s" % (
                     len(timeline.timeline.clips),
                     timeline.is_playing,
                     bool(native and native.available),

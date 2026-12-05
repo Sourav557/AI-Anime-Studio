@@ -5713,7 +5713,7 @@ class TimelineEditorView(QWidget):
             ("Add Audio", self.add_audio, "Add an audio clip at the playhead"),
             ("Add Caption", self.add_caption, "Add a caption at the playhead"),
             ("Title", self.add_title, "Add a styled title card at the playhead"),
-            ("âœ‚ Cut", self.split_clip,
+            ("✂ Cut", self.split_clip,
              "Cut the selected clip at the playhead (S)"),
             ("âš¡ Auto Edit", self.run_auto_edit,
              "Close gaps, attach narration, add a hook title and transitions"),
@@ -5729,7 +5729,7 @@ class TimelineEditorView(QWidget):
                 self.btn_title = button
             if text == "Add Clip":
                 self.btn_add_clip = button
-            if text == "âœ‚ Cut":
+            if text == "✂ Cut":
                 self.btn_cut = button
             if text == "âš¡ Auto Edit":
                 self.btn_auto_edit = button
@@ -5811,6 +5811,18 @@ class TimelineEditorView(QWidget):
         self.btn_fit.setToolTip("Fit the whole sequence in the timeline")
         self.btn_fit.clicked.connect(self.fit_timeline)
         tl_header.addWidget(self.btn_fit)
+        self.btn_overflow = QToolButton()
+        self.btn_overflow.setText("\u22ef")
+        self.btn_overflow.setToolTip("More timeline actions")
+        self.btn_overflow.setPopupMode(QToolButton.InstantPopup)
+        overflow = QMenu(self.btn_overflow)
+        overflow.addAction("Add clip...", self.add_clip)
+        overflow.addAction("Cut at playhead", self.split_clip)
+        overflow.addAction("Auto Edit", self.run_auto_edit)
+        overflow.addAction("Delete clip", self.delete_clip)
+        overflow.addAction("Fit sequence", self.fit_timeline)
+        self.btn_overflow.setMenu(overflow)
+        tl_header.addWidget(self.btn_overflow)
         zoom_out = QPushButton("-")
         zoom_out.setFixedWidth(26)
         zoom_out.setToolTip("Zoom out")
@@ -7956,10 +7968,13 @@ class TimelineEditorView(QWidget):
         compact = self.width() < 1250
         for name in ("btn_title", "btn_snap", "btn_fit",
                      "btn_audition", "btn_fullscreen",
-                     "btn_add_clip", "btn_delete"):
+                     "btn_add_clip", "btn_delete", "btn_cut",
+                     "btn_auto_edit"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
+        if hasattr(self, "btn_overflow"):
+            self.btn_overflow.setVisible(compact)
         if compact and hasattr(self, "canvas"):
             heights = [min(40, height) for height in self.canvas.track_heights]
             if heights != self.canvas.track_heights:

@@ -1,4 +1,4 @@
-"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
+﻿"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
 
 Signals kept from the old HomeView:
     newProjectClicked(), openProjectClicked(), settingsClicked(), projectSelected(str)
@@ -349,12 +349,12 @@ class ProjectRow(ClickFrame):
     def __init__(self, info):
         super().__init__("projRow")
         self.info = info
-        self.setFixedHeight(88)
+        self.setFixedHeight(96)
         row = QHBoxLayout(self)
-        row.setContentsMargins(15, 14, 15, 14)
+        row.setContentsMargins(16, 16, 16, 16)
         row.setSpacing(16)
         th = _ghost(QLabel())
-        th.setFixedSize(96, 58)
+        th.setFixedSize(112, 64)
         th.setPixmap(self._thumb(info))
         row.addWidget(th)
         col = QVBoxLayout()
@@ -732,7 +732,7 @@ class HomeView(QWidget):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFixedHeight(290)
+        self.scroll.setFixedHeight(320)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         host = QWidget()
         host.setObjectName("recentHost")
@@ -890,4 +890,5 @@ def apply_titlebar_theme(window, theme):
                 break
     except Exception:
         pass
+
 

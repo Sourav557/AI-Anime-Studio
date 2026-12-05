@@ -3651,6 +3651,23 @@ class MulticamSyncWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class WaveformWorker(QThread):
+    ready = Signal(str, int, float, float, object)
+
+    def __init__(self, requests, parent=None):
+        super().__init__(parent)
+        self.requests = list(requests)
+
+    def run(self):
+        cache = MediaCache()
+        for path, width, start, duration in self.requests:
+            try:
+                peaks = cache.waveform(path, width, start, duration)
+            except Exception:
+                peaks = []
+            self.ready.emit(path, width, start, duration, peaks)
+
+
 class TimelineThumbnailWorker(QThread):
     ready = Signal(str, float, object)
 
@@ -3842,6 +3859,9 @@ class TimelineCanvas(QWidget):
         self._drag_keyframe = None
         self._before = None
         self._wave_cache = {}
+        self._wave_jobs = []
+        self._wave_pending = set()
+        self._wave_worker = None
         self._media_cache = MediaCache()
         self.thumbnails = {}
         self.snap_guide = None
@@ -4395,13 +4415,8 @@ class TimelineCanvas(QWidget):
         key = (clip.source_path, int(rect.width()))
         peaks = self._wave_cache.get(key)
         if peaks is None:
-            try:
-                peaks = self._media_cache.waveform(
-                    clip.source_path, int(rect.width()),
-                    clip.in_point, clip.duration)
-            except Exception:
-                peaks = []
-            self._wave_cache[key] = peaks
+            self._request_waveform(clip, int(rect.width()))
+            return
         if not peaks:
             return
         painter.setPen(QPen(QColor("#E8FBFF"), 1.2))
@@ -4410,6 +4425,39 @@ class TimelineCanvas(QWidget):
             x = rect.left() + index
             half = max(1, peak * rect.height() * 0.35)
             painter.drawLine(int(x), int(center - half), int(x), int(center + half))
+
+    def _request_waveform(self, clip, width):
+        key = (clip.source_path, int(width))
+        if key in self._wave_pending:
+            return
+        self._wave_pending.add(key)
+        self._wave_jobs.append(
+            (clip.source_path, int(width), clip.in_point, clip.duration))
+        self._pump_waveforms()
+
+    def _pump_waveforms(self):
+        if self._wave_worker is not None or not self._wave_jobs:
+            return
+        batch = self._wave_jobs
+        self._wave_jobs = []
+        worker = WaveformWorker(batch, self)
+        worker.ready.connect(self._waveform_ready)
+        worker.finished.connect(self._waveform_finished)
+        self._wave_worker = worker
+        worker.start()
+
+    def _waveform_ready(self, path, width, start, duration, peaks):
+        self._wave_cache[(path, int(width))] = peaks
+        self._wave_pending.discard((path, int(width)))
+        self.update()
+
+    def _waveform_finished(self):
+        worker = self._wave_worker
+        self._wave_worker = None
+        if worker is not None:
+            worker.deleteLater()
+        if self._wave_jobs:
+            self._pump_waveforms()
 
     def _snap(self, seconds: float, clip=None):
         if not self.snap_enabled:
@@ -6049,7 +6097,8 @@ class TimelineEditorView(QWidget):
         elif pending_exports:
             self.lbl_status_msg.setText(
                 f"{len(pending_exports)} queued export(s) - Tools > Resume Batch Export")
-            QTimer.singleShot(800, self.offer_resume_batch)
+            if os.environ.get("ANIME_NO_RECOVERY_PROMPT") != "1":
+                QTimer.singleShot(800, self.offer_resume_batch)
 
     def offer_resume_batch(self):
         if not self.project_path or self._render_worker is not None:
@@ -6069,7 +6118,8 @@ class TimelineEditorView(QWidget):
             mark_session_started(self.project_path)
             if crashed:
                 self._crashed_session = crashed
-                QTimer.singleShot(600, self.offer_recovery)
+                if os.environ.get("ANIME_NO_RECOVERY_PROMPT") != "1":
+                    QTimer.singleShot(600, self.offer_recovery)
 
     def offer_recovery(self):
         if not self.project_path or not recovery_candidates(self.project_path):
@@ -10376,7 +10426,9 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         for worker in (self._extractor, self._preview_worker,
                        self._thumb_worker, self._proxy_worker,
                        self._prefetch_worker, self._track_worker,
-                       self._sync_worker):
+                       self._sync_worker,
+                       getattr(getattr(self, "canvas", None),
+                               "_wave_worker", None)):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

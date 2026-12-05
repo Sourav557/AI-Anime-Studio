@@ -376,6 +376,7 @@ class Timeline:
             clip_effects = {}
             media_type = "image" if visual.type == "image" else "video"
             if (project.settings.get("panel_crop")
+                    and len(getattr(project, "segments", ())) <= 200
                     and media_type in ("image", "video")
                     and path and os.path.exists(path)):
                 from core.editor.framing import content_box

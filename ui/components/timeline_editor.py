@@ -9736,16 +9736,11 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             self.mpv_preview.raise_()
             self._play_clock.start()
             self.timer.start()
-            if (start < 0.5 and os.name == "nt"
-                    and getattr(self, "_preview_audio_wav", None)):
-                try:
-                    import winsound
-                    winsound.PlaySound(
-                        self._preview_audio_wav,
-                        winsound.SND_FILENAME | winsound.SND_ASYNC)
-                    return
-                except Exception:
-                    pass
+            if (start < 0.5
+                    and getattr(self, "_preview_audio_wav", None)
+                    and self._playback_engine.audio.play(
+                        self._preview_audio_wav)):
+                return
             audio_clips = [clip for clip in self.timeline.clips
                            if clip.role == "audio"]
             if audio_clips and getattr(self, "_mpv_audio_worker", None) is None:
@@ -9886,16 +9881,13 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self._mpv_audio_worker = None
         if not getattr(self, "_mpv_mode", False):
             return
+        if self._playback_engine.audio.play(path):
+            return
         try:
-            if os.name == "nt":
-                import winsound
-                winsound.PlaySound(
-                    path, winsound.SND_FILENAME | winsound.SND_ASYNC)
-            else:
-                if getattr(self, "_mpv_sound", None) is None:
-                    self._mpv_sound = QSoundEffect(self)
-                self._mpv_sound.setSource(QUrl.fromLocalFile(path))
-                self._mpv_sound.play()
+            if getattr(self, "_mpv_sound", None) is None:
+                self._mpv_sound = QSoundEffect(self)
+            self._mpv_sound.setSource(QUrl.fromLocalFile(path))
+            self._mpv_sound.play()
         except Exception:
             pass
 

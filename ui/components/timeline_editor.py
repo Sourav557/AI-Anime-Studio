@@ -1,4 +1,4 @@
-﻿"""Interactive native timeline for the Assemble workspace."""
+"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -5658,6 +5658,7 @@ class TimelineEditorView(QWidget):
         self.inspector_panel = right
         self.upper_splitter = upper
         upper.setSizes([270, 900, 300])
+        upper.splitterMoved.connect(self._save_splitter_sizes)
         upper.setStretchFactor(0, 0)
         upper.setStretchFactor(1, 1)
         upper.setStretchFactor(2, 0)
@@ -5986,6 +5987,7 @@ class TimelineEditorView(QWidget):
             self.workspace_tabs.blockSignals(False)
             self.apply_workspace(saved_workspace)
         self._load_timeline_thumbnails()
+        self._restore_splitter_sizes()
         if float(self.timeline.duration) > 120:
             QTimer.singleShot(0, self.fit_timeline)
         self.refresh_preview()
@@ -7979,6 +7981,20 @@ class TimelineEditorView(QWidget):
                     button.blockSignals(True)
                     button.setChecked(show)
                     button.blockSignals(False)
+
+    def _save_splitter_sizes(self, *_args):
+        if not hasattr(self, "upper_splitter"):
+            return
+        self.project.settings["editor_splitter"] = list(
+            self.upper_splitter.sizes())
+
+    def _restore_splitter_sizes(self):
+        sizes = self.project.settings.get("editor_splitter")
+        if (isinstance(sizes, list) and len(sizes) == 3
+                and all(isinstance(value, int) and value >= 0
+                        for value in sizes)
+                and sum(sizes) > 100):
+            self.upper_splitter.setSizes(sizes)
 
     def toggle_inspector(self, checked):
         self._inspector_was_visible = bool(checked)

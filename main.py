@@ -2202,6 +2202,63 @@ def exception_hook(exctype, value, tb):
         msg += f"\n\nCrash report written to:\n{report}"
     QMessageBox.critical(None, "Critical Error", msg)
 
+def _run_installed_smoke(app, window, project_path):
+    """Deterministic installed-build test: open Assemble and invoke Play."""
+    import time as _time
+
+    def finish(passed, message):
+        base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
+        folder = os.path.join(base, "AnimeAIStudioData")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "smoke.log"), "a",
+                  encoding="utf-8") as handle:
+            handle.write(
+                f"{_time.strftime('%Y-%m-%d %H:%M:%S')} "
+                f"{'PASS' if passed else 'FAIL'} {message}\n")
+        app.exit(0 if passed else 2)
+
+    def play():
+        try:
+            timeline = window.page_timeline
+            timeline.canvas.playhead = 0.0
+            timeline.toggle_playback()
+            QTimer.singleShot(6000, check)
+        except Exception as exc:
+            finish(False, f"play exception {type(exc).__name__}: {exc}")
+
+    def check():
+        try:
+            timeline = window.page_timeline
+            audio = timeline._playback_engine.audio
+            native = getattr(audio, "_native", None)
+            finish(
+                bool(timeline.is_playing),
+                "clips=%s; playing=%s; native_dll=%s; "
+                "native_path=%s; wav=%s; audio_playing=%s" % (
+                    len(timeline.timeline.clips),
+                    timeline.is_playing,
+                    bool(native and native.available),
+                    getattr(native, "path", None),
+                    getattr(timeline, "_preview_audio_wav", None),
+                    bool(audio.is_playing)))
+        except Exception as exc:
+            finish(False, f"check exception {type(exc).__name__}: {exc}")
+
+    def load():
+        try:
+            project = load_project(project_path)
+            window.project = project
+            window.project_path = os.path.abspath(project_path)
+            window.transition_to_main_editor()
+            window.switch_tab(8)
+            window._ensure_timeline_page()
+            QTimer.singleShot(1500, play)
+        except Exception as exc:
+            finish(False, f"load exception {type(exc).__name__}: {exc}")
+
+    QTimer.singleShot(300, load)
+
+
 if __name__ == "__main__":
     sys.excepthook = exception_hook
     QApplication.setHighDpiScaleFactorRoundingPolicy(
@@ -2222,5 +2279,9 @@ if __name__ == "__main__":
     window = MainWindow()
     window.show()
     telemetry.record("app_start")
-    sys.exit(app.exec())
 
+    smoke_project = os.environ.get("ANIME_SMOKE_PROJECT", "")
+    if smoke_project:
+        _run_installed_smoke(app, window, smoke_project)
+
+    sys.exit(app.exec())

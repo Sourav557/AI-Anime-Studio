@@ -14,6 +14,7 @@ def _candidates() -> list[Path]:
     if getattr(sys, "frozen", False):
         folders.insert(0, Path(sys.executable).parent)
         folders.insert(0, Path(sys.executable).parent / "_internal")
+        folders.insert(0, Path(sys.executable).parent / "_internal" / "engine")
     return [folder / name for folder in folders for name in names]
 
 

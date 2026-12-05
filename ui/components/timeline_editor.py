@@ -9744,7 +9744,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
                            if clip.role == "audio"]
             if audio_clips and getattr(self, "_mpv_audio_worker", None) is None:
                 worker = PreviewAudioWorker(
-                    self.timeline, start, end, self)
+                    self.timeline, start,
+                    min(end, start + 120.0), self)
                 worker.ready.connect(self._mpv_audio_ready)
                 worker.failed.connect(worker.deleteLater)
                 worker.finished.connect(worker.deleteLater)
@@ -9762,7 +9763,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self.btn_play.setText("Preparing-----")
         self.btn_play.setEnabled(False)
         worker = PreviewAudioWorker(
-            self.preview_timeline(), start, end, self)
+            self.preview_timeline(), start,
+            min(end, start + 120.0), self)
         worker.ready.connect(self._preview_audio_ready)
         worker.failed.connect(self._preview_audio_failed)
         worker.finished.connect(worker.deleteLater)

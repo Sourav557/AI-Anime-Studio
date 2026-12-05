@@ -67,6 +67,11 @@ class AudioOutput:
     def __init__(self) -> None:
         self._playing = False
         self._path: Optional[str] = None
+        try:
+            from core.engine_v2.native import NativeEngine
+            self._native = NativeEngine()
+        except Exception:
+            self._native = None
 
     @property
     def is_playing(self) -> bool:
@@ -90,6 +95,12 @@ class AudioOutput:
             self._log(f"audio path missing: {path}")
             return False
         self._path = path
+        if (self._native is not None and self._native.available
+                and path.lower().endswith(".wav")
+                and self._native.play_wav(path)):
+            self._playing = True
+            self._log(f"native engine started: {path}")
+            return True
         if os.name == "nt":
             try:
                 import winsound
@@ -106,6 +117,8 @@ class AudioOutput:
         return False
 
     def stop(self) -> None:
+        if getattr(self, "_native", None) is not None:
+            self._native.stop()
         if os.name == "nt":
             try:
                 import winsound

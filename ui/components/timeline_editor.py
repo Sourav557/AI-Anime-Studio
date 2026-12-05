@@ -5795,6 +5795,10 @@ class TimelineEditorView(QWidget):
         self.btn_snap.setToolTip("Snap edits to clip edges, markers and playhead")
         self.btn_snap.toggled.connect(self.set_snap)
         tl_header.addWidget(self.btn_snap)
+        self.btn_timeline_play = QPushButton("▶ Play")
+        self.btn_timeline_play.setToolTip("Play from the playhead")
+        self.btn_timeline_play.clicked.connect(self.toggle_playback)
+        tl_header.addWidget(self.btn_timeline_play)
         self.btn_fit = QPushButton("Fit")
         self.btn_fit.setToolTip("Fit the whole sequence in the timeline")
         self.btn_fit.clicked.connect(self.fit_timeline)
@@ -5867,6 +5871,7 @@ class TimelineEditorView(QWidget):
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
+            ("F5", self.toggle_playback),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,
@@ -6088,7 +6093,7 @@ class TimelineEditorView(QWidget):
             return
         # Do not launch hundreds of FFmpeg thumbnail jobs while a large
         # project is opening. The readable initial window needs only a subset.
-        requests = requests[:48]
+        requests = requests[:16]
         worker = TimelineThumbnailWorker(requests, self)
         worker.ready.connect(self._timeline_thumb_ready)
         worker.finished.connect(worker.deleteLater)
@@ -6178,7 +6183,7 @@ class TimelineEditorView(QWidget):
         self._media_total = len(existing)
         # Keep the initial workspace light. Load the first page of assets now;
         # a search or filter can request the rest later.
-        self._media_queue = existing[:150]
+        self._media_queue = existing[:48]
         self._media_added = 0
         if hasattr(self, "lbl_media_count"):
             if self._media_total > len(self._media_queue):
@@ -6195,10 +6200,10 @@ class TimelineEditorView(QWidget):
         queue = getattr(self, "_media_queue", None)
         if not queue:
             return
-        for path in queue[:32]:
+        for path in queue[:16]:
             self.media_bin.add_media(path)
             self._media_added += 1
-        self._media_queue = queue[32:]
+        self._media_queue = queue[16:]
         self._update_media_empty()
         if self._media_queue:
             QTimer.singleShot(16, self._pump_media_bin)

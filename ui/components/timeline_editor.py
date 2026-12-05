@@ -6037,6 +6037,13 @@ class TimelineEditorView(QWidget):
             (seg.visual.file, seg.visual.start, seg.visual.end, seg.audio.file)
             for seg in segments)
 
+    def attach_activity_panel(self, panel):
+        panel.setParent(self)
+        index = self.inspector_tabs.insertTab(0, panel, "Activity")
+        self._activity_tab = panel
+        self.inspector_tabs.setCurrentIndex(index)
+        return index
+
     def set_project(self, project, project_path=None):
         self.project = project
         if project_path:

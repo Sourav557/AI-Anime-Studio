@@ -480,6 +480,7 @@ class MainWindow(QMainWindow):
         # Body Layout: Stage Rail + Central Stack + Activity Panel
         body_widget = QWidget()
         body_layout = QHBoxLayout(body_widget)
+        self.body_layout = body_layout
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(0)
 
@@ -1228,6 +1229,13 @@ class MainWindow(QMainWindow):
                 if widget is not None:
                     widget.deleteLater()
             self._timeline_layout.addWidget(self.page_timeline, 1)
+            panel = getattr(self, "activity_panel", None)
+            if panel is not None:
+                self.body_layout.removeWidget(panel)
+                self.page_timeline.attach_activity_panel(panel)
+                self._activity_in_inspector = True
+                if hasattr(self, "activity_handle"):
+                    self.activity_handle.hide()
             QApplication.processEvents()
         finally:
             QApplication.restoreOverrideCursor()
@@ -1374,7 +1382,17 @@ class MainWindow(QMainWindow):
         if visible:
             self._asset_focus_active = False
             self._script_focus_active = False
-        if hasattr(self, "activity_panel"):
+        panel = getattr(self, "activity_panel", None)
+        timeline = getattr(self, "page_timeline", None)
+        if (panel is not None and timeline is not None
+                and getattr(self, "_activity_in_inspector", False)
+                and hasattr(timeline, "inspector_tabs")):
+            tabs = timeline.inspector_tabs
+            if visible:
+                tabs.setCurrentWidget(panel)
+            elif tabs.currentWidget() is panel:
+                tabs.setCurrentIndex(1)
+        elif hasattr(self, "activity_panel"):
             self.activity_panel.setVisible(visible)
         if hasattr(self, "activity_handle"):
             self.activity_handle.setVisible(not visible)

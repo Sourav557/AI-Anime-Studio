@@ -59,4 +59,68 @@ void render_text(Frame& frame, const std::string& text, int x, int y,
     }
 }
 
+namespace {
+float text_width(const stbtt_fontinfo& font, float scale,
+                 const std::string& text) {
+    float total = 0.0f;
+    for (unsigned char ch : text) {
+        int advance = 0, bearing = 0;
+        stbtt_GetCodepointHMetrics(&font, ch, &advance, &bearing);
+        total += advance * scale;
+    }
+    return total;
+}
+}  // namespace
+
+void render_text_block(Frame& frame, const std::string& text, int x, int y,
+                       int max_width, float pixel_height, float line_gap,
+                       RGBA color, RGBA shadow,
+                       const std::string& font_path) {
+    if (frame.empty() || text.empty()) return;
+    std::ifstream file(font_path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open font: " + font_path);
+    std::vector<unsigned char> data(
+        (std::istreambuf_iterator<char>(file)),
+        std::istreambuf_iterator<char>());
+    stbtt_fontinfo font{};
+    if (!stbtt_InitFont(&font, data.data(), 0))
+        throw std::runtime_error("invalid font: " + font_path);
+    const float scale = stbtt_ScaleForPixelHeight(&font, pixel_height);
+    std::vector<std::string> lines;
+    std::string current;
+    std::string word;
+    auto flush = [&]() {
+        if (!current.empty()) lines.push_back(current);
+        current.clear();
+    };
+    for (size_t index = 0; index <= text.size(); ++index) {
+        const char ch = index < text.size() ? text[index] : ' ';
+        if (ch == ' ' || ch == '\n') {
+            if (!word.empty()) {
+                const std::string candidate =
+                    current.empty() ? word : current + " " + word;
+                if (text_width(font, scale, candidate) > max_width &&
+                    !current.empty()) {
+                    flush();
+                    current = word;
+                } else {
+                    current = candidate;
+                }
+                word.clear();
+            }
+            if (ch == '\n') flush();
+        } else {
+            word.push_back(ch);
+        }
+    }
+    flush();
+    int line_y = y;
+    for (const auto& line : lines) {
+        render_text(frame, line, x + 2, line_y + 2, pixel_height, shadow,
+                    font_path);
+        render_text(frame, line, x, line_y, pixel_height, color, font_path);
+        line_y += static_cast<int>(pixel_height + line_gap);
+    }
+}
+
 }  // namespace anime

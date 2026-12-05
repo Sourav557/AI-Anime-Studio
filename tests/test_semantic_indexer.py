@@ -9,8 +9,7 @@ from core.semantic.indexer import (
 
 def sample_project():
     project = Project(name="semantic", source_type="comic", source_files=[])
-    project.cast = [type("Cast", (), {
-        "name": "Kael", "description": "hero"})()]
+    project.cast = [{"name": "Kael", "description": "hero"}]
     project.segments = [Segment(
         id=1, visual=Visual(type="image", file="panel.jpg", start=0, end=2),
         analysis="Kael enters the arena",
@@ -37,3 +36,4 @@ def test_index_persists_in_project_json():
     index = load_semantic_index(restored)
     assert "kael" in index.entities
     assert index.shots[0].description == "Kael enters the arena"
+

@@ -7,13 +7,17 @@ from core.semantic.model import Beat, Entity, Evidence, SemanticIndex, Shot
 def build_semantic_index(project) -> SemanticIndex:
     index = SemanticIndex()
     for cast in getattr(project, "cast", []) or []:
-        name = str(getattr(cast, "name", "") or "").strip()
+        if isinstance(cast, dict):
+            name = str(cast.get("name", "") or "").strip()
+            description = str(cast.get("description", "") or "")
+        else:
+            name = str(getattr(cast, "name", "") or "").strip()
+            description = str(getattr(cast, "description", "") or "")
         if not name:
             continue
         entity_id = name.lower().replace(" ", "_")
-        index.add_entity(Entity(
-            entity_id, name, "character",
-            {"description": getattr(cast, "description", "") or ""}))
+        index.add_entity(Entity(entity_id, name, "character",
+                                {"description": description}))
 
     for segment in getattr(project, "segments", []) or []:
         visual = segment.visual

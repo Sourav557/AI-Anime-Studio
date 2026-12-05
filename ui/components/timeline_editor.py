@@ -53,8 +53,8 @@ from core.ffmpeg_utils import tool_path
 from core.editor.commands import (
 
     AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
-    ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SplitClip,
-    UndoStack,
+    ReplaceTimeline, ReplaceTimelineState, RippleDeleteClip, SetNarration,
+    SplitClip, UndoStack,
 )
 from core.editor.bin_history import (
     append as append_bin_history, entries as bin_history_entries,
@@ -5444,6 +5444,9 @@ class TimelineEditorView(QWidget):
         preview_beat = QPushButton("Preview beat change")
         preview_beat.clicked.connect(self._preview_beat_change)
         ai_layout.addWidget(preview_beat)
+        apply_beat = QPushButton("Apply to beat")
+        apply_beat.clicked.connect(self._apply_beat_change)
+        ai_layout.addWidget(apply_beat)
         self.semantic_preview = QTextEdit()
         self.semantic_preview.setReadOnly(True)
         self.semantic_preview.setMaximumHeight(90)
@@ -6077,7 +6080,7 @@ class TimelineEditorView(QWidget):
         shots = find_entity_shots(index, query)
         for shot in shots:
             item = QListWidgetItem(
-                f"{shot.start:.1f}sâ€“{shot.end:.1f}s  {shot.description[:54]}")
+                f"{shot.start:.1f}sÃ¢â‚¬â€œ{shot.end:.1f}s  {shot.description[:54]}")
             item.setData(Qt.UserRole, shot.start)
             self.semantic_results.addItem(item)
         if not shots:
@@ -6120,6 +6123,31 @@ class TimelineEditorView(QWidget):
                 f"Segment {segment_id}:\n  before: "
                 f"{change.before.get(segment_id, '')}\n  after: {text}")
         self.semantic_preview.setPlainText("\n".join(lines))
+
+    def _apply_beat_change(self):
+        from core.semantic.indexer import build_semantic_index
+        from core.semantic.operations import replace_beat_narration
+        source = getattr(self, "_semantic_source", None) or self.project
+        index = build_semantic_index(source)
+        text = self.semantic_narration.text().strip()
+        if not index.beats or not text:
+            self.semantic_preview.setPlainText(
+                "Enter narration and find a shot first.")
+            return
+        beat = index.beats[0]
+        work = copy.deepcopy(source)
+        change = replace_beat_narration(work, index, beat.id, text)
+        if not change.affected:
+            self.semantic_preview.setPlainText("No segments matched this beat.")
+            return
+        self.undo_stack.do(
+            SetNarration(change.affected, change.before, text,
+                         project=self.project), self.timeline)
+        self._touch()
+        self._refresh_inspector()
+        self.lbl_status_msg.setText(
+            f"Applied narration to {len(change.affected)} segment(s); Ctrl+Z undoes")
+        self._preview_beat_change()
 
     def attach_activity_panel(self, panel):
         panel.setParent(self)
@@ -10568,6 +10596,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

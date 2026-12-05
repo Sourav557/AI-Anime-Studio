@@ -217,6 +217,36 @@ class ProjectSettingsCommand(Command):
             self.on_change()
 
 
+@dataclass
+class SetNarration(Command):
+    segment_ids: List[str]
+    before: dict
+    after: str
+    project: object = None
+    label = "Set narration"
+
+    def execute(self, timeline):
+        self._apply(timeline, self.after)
+
+    def undo(self, timeline):
+        self._apply(timeline, self.before)
+
+    def _apply(self, timeline, values):
+        for segment in getattr(self.project, "segments", []) or []:
+            key = str(segment.id)
+            if key in self.segment_ids:
+                segment.narration = (values[key] if isinstance(values, dict)
+                                     else values)
+        for clip in timeline.clips:
+            segment = getattr(clip, "original_segment", None)
+            if segment is None:
+                continue
+            key = str(segment.id)
+            if key in self.segment_ids:
+                segment.narration = (values[key] if isinstance(values, dict)
+                                     else values)
+
+
 class UndoStack:
     def __init__(self, limit: int = 100):
         self._undo: List[Command] = []

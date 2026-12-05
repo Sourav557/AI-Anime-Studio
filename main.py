@@ -1,4 +1,4 @@
-﻿"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
+"""Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
 import logging
@@ -2231,16 +2231,23 @@ def _run_installed_smoke(app, window, project_path):
             timeline = window.page_timeline
             audio = timeline._playback_engine.audio
             native = getattr(audio, "_native", None)
+            probe = ""
+            try:
+                from core.engine_v2.native import NativeEngine
+                direct = NativeEngine()
+                probe = f"direct={direct.available}:{getattr(direct, 'path', None)}"
+            except Exception as exc:
+                probe = f"import_err={type(exc).__name__}:{exc}"
             finish(
                 bool(timeline.is_playing),
                 "clips=%s; playing=%s; native_dll=%s; "
-                "native_path=%s; wav=%s; audio_playing=%s" % (
+                "native_path=%s; wav=%s; audio_playing=%s; %s" % (
                     len(timeline.timeline.clips),
                     timeline.is_playing,
                     bool(native and native.available),
                     getattr(native, "path", None),
                     getattr(timeline, "_preview_audio_wav", None),
-                    bool(audio.is_playing)))
+                    bool(audio.is_playing), probe))
         except Exception as exc:
             finish(False, f"check exception {type(exc).__name__}: {exc}")
 

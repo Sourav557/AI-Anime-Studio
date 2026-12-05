@@ -1,4 +1,4 @@
-"""Interactive native timeline for the Assemble workspace."""
+﻿"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -4891,6 +4891,7 @@ class TimelineEditorView(QWidget):
         for name in ("Edit", "Color", "Audio", "Delivery"):
             self.workspace_tabs.addTab(name)
         self.workspace_tabs.setObjectName("workspaceTabs")
+        self.workspace_tabs.setMinimumWidth(280)
         self.workspace_tabs.setToolTip(
             "Workspace layout: Edit, Color, Audio, Delivery")
         self.workspace_tabs.currentChanged.connect(self.apply_workspace)
@@ -4944,7 +4945,7 @@ class TimelineEditorView(QWidget):
             "Recap Copilot: chat instructions and autopilot editing")
         self.btn_agent.clicked.connect(self.open_agent)
         header.addWidget(self.btn_agent)
-        self.btn_export = QPushButton("Export Video")
+        self.btn_export = QPushButton("Export")
         self.btn_export.setIcon(icon("external", "#ffffff", 15))
         self.btn_export.setToolTip("Choose resolution, frame rate and quality")
         self.btn_export.setObjectName("assemblePrimary")
@@ -5010,6 +5011,7 @@ class TimelineEditorView(QWidget):
                            ("Resolution", "resolution")):
             self.media_sort.addItem(label, key)
         self.media_sort.setToolTip("Sort media by metadata")
+        self.media_sort.setMinimumWidth(104)
         self.media_sort.currentIndexChanged.connect(
             lambda _index: self.media_bin.sort_by(
                 self.media_sort.currentData()))
@@ -9711,7 +9713,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
-        self.btn_export.setText("Export Video")
+        self.btn_export.setText("Export")
         self.lbl_status_msg.setText(
             "Export stopped; cached segments retained")
         QMessageBox.information(
@@ -9743,7 +9745,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
-        self.btn_export.setText("Export Video")
+        self.btn_export.setText("Export")
         if self.project_path:
             clear_autosave(self.project_path)
         QMessageBox.information(self, "Export", f"Rendered:\n{path}")
@@ -9777,7 +9779,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self.btn_cancel_export.hide()
         self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
-        self.btn_export.setText("Export Video")
+        self.btn_export.setText("Export")
         QMessageBox.critical(self, "Export failed", message)
 
     def toggle_audition(self):
@@ -10454,6 +10456,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         # Keep the editor's dark NLE surface; only the canvas palette follows
         # the application theme.
         self.canvas.update()
+
 
 
 

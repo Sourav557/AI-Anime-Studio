@@ -17,6 +17,7 @@ struct Layer {
 Frame compose_timeline(const Timeline& timeline, double time,
                        int width, int height,
                        const std::map<std::string, Frame>& frames,
-                       RGBA background = {0, 0, 0, 255});
+                       RGBA background = {0, 0, 0, 255},
+                       const std::string& font_path = "");
 
 }  // namespace anime

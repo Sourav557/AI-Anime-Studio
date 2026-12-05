@@ -14,6 +14,7 @@ struct Clip {
     double in_point = 0.0;
     std::string role = "video";
     std::string name;
+    std::string text;
 
     double end() const { return start + (duration > 0 ? duration : 0); }
 };

@@ -1,4 +1,4 @@
-﻿"""Interactive native timeline for the Assemble workspace."""
+"""Interactive native timeline for the Assemble workspace."""
 from __future__ import annotations
 
 import array
@@ -4902,6 +4902,14 @@ class TimelineEditorView(QWidget):
                 activated=lambda i=index: self.workspace_tabs.setCurrentIndex(i))
         header.addSpacing(12)
         header.addWidget(self.workspace_tabs)
+        self.workspace_combo = QComboBox()
+        for name in ("Edit", "Color", "Audio", "Delivery"):
+            self.workspace_combo.addItem(name)
+        self.workspace_combo.setToolTip("Workspace layout")
+        self.workspace_combo.currentIndexChanged.connect(
+            self.apply_workspace)
+        self.workspace_combo.hide()
+        header.addWidget(self.workspace_combo)
         self.lbl_format = QLabel("1080 x 1920 | 30 fps")
         self.lbl_format.setObjectName("formatBadge")
         self.lbl_format.setToolTip("Project resolution and frame rate")
@@ -5006,7 +5014,7 @@ class TimelineEditorView(QWidget):
         bin_row = QHBoxLayout()
         bin_row.addWidget(self.bin_combo, 1)
         self.media_sort = QComboBox()
-        for label, key in (("File order", "file"), ("Name", "name"),
+        for label, key in (("Sort", "file"), ("Name", "name"),
                            ("Duration", "duration"),
                            ("Resolution", "resolution")):
             self.media_sort.addItem(label, key)
@@ -5058,6 +5066,7 @@ class TimelineEditorView(QWidget):
             self.media_bin.currentItem().data(Qt.UserRole)
             if self.media_bin.currentItem() else ""))
         source_btn = QPushButton("Source")
+        self.btn_source = source_btn
         source_btn.setToolTip("Open the selected media in the Source Monitor")
         source_btn.clicked.connect(lambda: self.open_source_monitor(
             self.media_bin.currentItem().data(Qt.UserRole)
@@ -8063,12 +8072,23 @@ class TimelineEditorView(QWidget):
         for name in ("btn_title", "btn_snap", "btn_fit",
                      "btn_audition", "btn_fullscreen",
                      "btn_add_clip", "btn_delete", "btn_cut",
-                     "btn_auto_edit"):
+                     "btn_auto_edit", "btn_source"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
         if hasattr(self, "btn_overflow"):
             self.btn_overflow.setVisible(compact)
+        if hasattr(self, "workspace_tabs"):
+            self.workspace_tabs.setVisible(not compact)
+        if hasattr(self, "workspace_combo"):
+            if compact:
+                self.workspace_combo.blockSignals(True)
+                self.workspace_combo.setCurrentIndex(
+                    self.workspace_tabs.currentIndex())
+                self.workspace_combo.blockSignals(False)
+            self.workspace_combo.setVisible(compact)
+        if hasattr(self, "btn_export"):
+            self.btn_export.setText("Export")
         if compact and hasattr(self, "canvas"):
             heights = [min(40, height) for height in self.canvas.track_heights]
             if heights != self.canvas.track_heights:

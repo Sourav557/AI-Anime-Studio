@@ -1,4 +1,4 @@
-#include "../src/gpu_renderer.hpp"
+﻿#include "../src/gpu_renderer.hpp"
 #include <windows.h>
 #include <cassert>
 #include <iostream>
@@ -23,8 +23,11 @@ int main() {
         return 0;
     }
     const bool chain = gpu.create_swapchain(hwnd, 320, 240);
-    const bool present = chain && gpu.present({0, 0, 0, 255});
+    auto frame = anime::solid_frame(8, 8, {20, 40, 60, 255});
+    const bool present = chain && gpu.present_texture(frame);
     DestroyWindow(hwnd);
     std::cout << "swapchain=" << chain << " present=" << present << "\n";
     return chain && present ? 0 : 1;
 }
+
+

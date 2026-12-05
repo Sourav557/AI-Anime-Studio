@@ -1,17 +1,59 @@
 #include "gpu_renderer.hpp"
 #include <d3d11.h>
 #include <dxgi.h>
+#include <windows.h>
 #include <stdexcept>
 #include <cstring>
 #include <cstdint>
 
 namespace anime {
 
+namespace {
+typedef HRESULT (WINAPI *CompileFn)(
+    LPCVOID, SIZE_T, LPCSTR, const void*, void*, LPCSTR, LPCSTR,
+    UINT, UINT, ID3DBlob**, ID3DBlob**);
+
+const char* kShader = R"(
+struct VSOut { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+VSOut vs(uint id : SV_VertexID) {
+    float2 p[3] = { float2(-1,-1), float2(3,-1), float2(-1,3) };
+    VSOut o;
+    o.pos = float4(p[id], 0, 1);
+    o.uv = float2((p[id].x + 1) * 0.5, 1 - (p[id].y + 1) * 0.5);
+    return o;
+}
+Texture2D tex : register(t0);
+SamplerState smp : register(s0);
+float4 ps(VSOut i) : SV_Target { return tex.Sample(smp, i.uv); }
+)";
+
+ID3DBlob* compile(const char* entry, const char* target) {
+    HMODULE lib = LoadLibraryW(L"d3dcompiler_47.dll");
+    if (!lib) return nullptr;
+    auto fn = reinterpret_cast<CompileFn>(
+        GetProcAddress(lib, "D3DCompile"));
+    if (!fn) return nullptr;
+    ID3DBlob* code = nullptr;
+    ID3DBlob* errors = nullptr;
+    if (FAILED(fn(kShader, std::strlen(kShader), "shader", nullptr, nullptr,
+                  entry, target, 0, 0, &code, &errors))) {
+        if (errors) errors->Release();
+        return nullptr;
+    }
+    if (errors) errors->Release();
+    return code;
+}
+}  // namespace
+
 struct GpuRenderer::Impl {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext* context = nullptr;
     ID3D11Texture2D* texture = nullptr;
     ID3D11RenderTargetView* target = nullptr;
+    ID3D11ShaderResourceView* view = nullptr;
+    ID3D11VertexShader* vertex_shader = nullptr;
+    ID3D11PixelShader* pixel_shader = nullptr;
+    ID3D11SamplerState* sampler = nullptr;
     ID3D11Texture2D* staging = nullptr;
     IDXGISwapChain* swapchain = nullptr;
     ID3D11RenderTargetView* swap_target = nullptr;
@@ -19,6 +61,10 @@ struct GpuRenderer::Impl {
     int height = 0;
 
     void release() {
+        if (sampler) { sampler->Release(); sampler = nullptr; }
+        if (pixel_shader) { pixel_shader->Release(); pixel_shader = nullptr; }
+        if (vertex_shader) { vertex_shader->Release(); vertex_shader = nullptr; }
+        if (view) { view->Release(); view = nullptr; }
         if (swap_target) { swap_target->Release(); swap_target = nullptr; }
         if (swapchain) { swapchain->Release(); swapchain = nullptr; }
         if (staging) { staging->Release(); staging = nullptr; }
@@ -60,6 +106,35 @@ bool GpuRenderer::initialize(int width, int height) {
             &desc, nullptr, &impl_->texture))) return false;
     if (FAILED(impl_->device->CreateRenderTargetView(
             impl_->texture, nullptr, &impl_->target))) return false;
+    if (FAILED(impl_->device->CreateShaderResourceView(
+            impl_->texture, nullptr, &impl_->view))) return false;
+
+    auto vs_code = compile("vs", "vs_5_0");
+    auto ps_code = compile("ps", "ps_5_0");
+    if (!vs_code || !ps_code) {
+        if (vs_code) vs_code->Release();
+        if (ps_code) ps_code->Release();
+        return false;
+    }
+    const HRESULT vs_hr = impl_->device->CreateVertexShader(
+        vs_code->GetBufferPointer(), vs_code->GetBufferSize(),
+        nullptr, &impl_->vertex_shader);
+    const HRESULT ps_hr = impl_->device->CreatePixelShader(
+        ps_code->GetBufferPointer(), ps_code->GetBufferSize(),
+        nullptr, &impl_->pixel_shader);
+    vs_code->Release();
+    ps_code->Release();
+    if (FAILED(vs_hr) || FAILED(ps_hr)) return false;
+
+    D3D11_SAMPLER_DESC sampler{};
+    sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    sampler.MaxLOD = D3D11_FLOAT32_MAX;
+    if (FAILED(impl_->device->CreateSamplerState(
+            &sampler, &impl_->sampler))) return false;
 
     D3D11_TEXTURE2D_DESC staging = desc;
     staging.Usage = D3D11_USAGE_STAGING;
@@ -156,6 +231,29 @@ bool GpuRenderer::present(RGBA color) {
     const float rgba[4] = {color.r / 255.0f, color.g / 255.0f,
                            color.b / 255.0f, color.a / 255.0f};
     impl_->context->ClearRenderTargetView(impl_->swap_target, rgba);
+    return SUCCEEDED(impl_->swapchain->Present(1, 0));
+}
+
+bool GpuRenderer::present_texture(const Frame& frame) {
+    if (!impl_->swapchain || !impl_->swap_target || !impl_->sampler ||
+        !impl_->vertex_shader || !impl_->pixel_shader) return false;
+    if (!upload(frame)) return false;
+    D3D11_VIEWPORT viewport{};
+    viewport.Width = static_cast<float>(impl_->width);
+    viewport.Height = static_cast<float>(impl_->height);
+    viewport.MaxDepth = 1.0f;
+    ID3D11RenderTargetView* target = impl_->swap_target;
+    impl_->context->OMSetRenderTargets(1, &target, nullptr);
+    impl_->context->RSSetViewports(1, &viewport);
+    ID3D11ShaderResourceView* view = impl_->view;
+    ID3D11SamplerState* sampler = impl_->sampler;
+    impl_->context->VSSetShader(impl_->vertex_shader, nullptr, 0);
+    impl_->context->PSSetShader(impl_->pixel_shader, nullptr, 0);
+    impl_->context->PSSetShaderResources(0, 1, &view);
+    impl_->context->PSSetSamplers(0, 1, &sampler);
+    impl_->context->IASetPrimitiveTopology(
+        D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    impl_->context->Draw(3, 0);
     return SUCCEEDED(impl_->swapchain->Present(1, 0));
 }
 

@@ -17,6 +17,7 @@ public:
     bool readback(Frame& out);
     bool create_swapchain(void* hwnd, int width, int height);
     bool present(RGBA color);
+    bool present_texture(const Frame& frame);
     bool valid() const;
 
 private:

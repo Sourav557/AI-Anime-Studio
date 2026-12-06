@@ -1,0 +1,11 @@
+{
+  "id": "demo.fade",
+  "name": "Demo Soft Fade",
+  "version": "1.0.0",
+  "entry": "plugin.py",
+  "api_version": 1,
+  "type": "effect",
+  "license": "MIT",
+  "description": "Example declarative fade effect",
+  "permissions": ["timeline.read"]
+}

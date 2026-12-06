@@ -6539,7 +6539,7 @@ class TimelineEditorView(QWidget):
 
     def open_plugin_manager(self):
         root = os.path.join(os.path.dirname(os.path.dirname(
-            os.path.abspath(__file__))), "plugins")
+            os.path.dirname(os.path.abspath(__file__)))), "plugins")
         PluginManagerDialog(root, self).exec()
 
     def open_review_comments(self):

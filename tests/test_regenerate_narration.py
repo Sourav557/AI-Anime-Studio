@@ -25,3 +25,5 @@ def test_regenerate_updates_segment_audio(tmp_path, monkeypatch):
     assert project.segments[0].audio.file.endswith("segment_1.wav")
     assert project.segments[0].voice_outdated is False
     assert project.segments[0].audio.duration > 0
+    assert project.settings["generations"][0]["model_id"] == "edge-tts"
+

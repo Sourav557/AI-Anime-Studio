@@ -16,6 +16,7 @@ class ConsentRecord:
     allowed: bool = True
     scope: str = "narration"
     territory: str = "worldwide"
+    expires_at: str = ""
     evidence: str = ""
     recorded_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat())
@@ -26,6 +27,7 @@ class ConsentRecord:
             "id": self.id, "speaker": self.speaker,
             "voice_name": self.voice_name, "allowed": self.allowed,
             "scope": self.scope, "territory": self.territory,
+            "expires_at": self.expires_at,
             "evidence": self.evidence, "recorded_at": self.recorded_at,
         }
 
@@ -37,6 +39,7 @@ class ConsentRecord:
             allowed=bool(data.get("allowed", False)),
             scope=str(data.get("scope", "narration")),
             territory=str(data.get("territory", "worldwide")),
+            expires_at=str(data.get("expires_at", "")),
             evidence=str(data.get("evidence", "")),
             recorded_at=str(data.get("recorded_at", "")),
             id=str(data.get("id", uuid.uuid4().hex)))
@@ -81,11 +84,29 @@ class ConsentStore:
     def records(self) -> list[ConsentRecord]:
         return [ConsentRecord.from_dict(row) for row in self._read()]
 
-    def has_consent(self, speaker: str, scope: str = "narration") -> bool:
-        return any(record.speaker == speaker
-                   and record.allowed
-                   and record.scope == scope
-                   for record in self.records())
+    def has_consent(self, speaker: str, scope: str = "narration",
+                    territory: str = "worldwide",
+                    now=None) -> bool:
+        from datetime import datetime, timezone
+        current = now or datetime.now(timezone.utc)
+        for record in self.records():
+            if (record.speaker != speaker or not record.allowed
+                    or record.scope != scope):
+                continue
+            if record.territory not in ("worldwide", territory):
+                continue
+            if record.expires_at:
+                try:
+                    expiry = datetime.fromisoformat(
+                        record.expires_at.replace("Z", "+00:00"))
+                    if expiry.tzinfo is None:
+                        expiry = expiry.replace(tzinfo=timezone.utc)
+                except ValueError:
+                    continue
+                if expiry < current:
+                    continue
+            return True
+        return False
 
     def require(self, speaker: str, scope: str = "narration") -> None:
         if not self.has_consent(speaker, scope):

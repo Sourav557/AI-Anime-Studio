@@ -986,7 +986,10 @@ class VoiceStudioView(QWidget):
         if not self.project_path:
             return False
         from core.trust.consent import ConsentStore
-        return ConsentStore(self.project_path).has_consent(speaker, "cloning")
+        territory = str(self.project.settings.get(
+            "consent_territory", "worldwide"))
+        return ConsentStore(self.project_path).has_consent(
+            speaker, "cloning", territory)
 
     def open_consent_manager(self):
         if not self.project_path:

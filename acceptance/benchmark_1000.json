@@ -1,0 +1,11 @@
+﻿{
+    "mode":  "Qt offscreen, 1000 image clips",
+    "first_frame_s":  0.725,
+    "clips":  1000,
+    "target_open_s":  2,
+    "open_total_s":  1.733,
+    "memory":  "not measured",
+    "generated":  "2026-12-06T22:18:35.8022369+05:45",
+    "timeline_from_project_s":  0.061,
+    "view_construct_s":  0.947
+}

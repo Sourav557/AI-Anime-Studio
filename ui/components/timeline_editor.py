@@ -6103,21 +6103,27 @@ class TimelineEditorView(QWidget):
         shots = find_entity_shots(index, query)
         for shot in shots:
             item = QListWidgetItem(
-                f"{shot.start:.1f}sÃ¢â‚¬â€œ{shot.end:.1f}s  {shot.description[:54]}")
+                f"{shot.start:.1f}s\u2013{shot.end:.1f}s  {shot.description[:54]}")
             item.setData(Qt.UserRole, shot.start)
+            item.setData(Qt.UserRole + 1, shot.id)
             self.semantic_results.addItem(item)
         if not shots:
             self.semantic_results.addItem("No matching shots")
+
+    def _selected_beat(self, index):
+        shot_id = getattr(self, "_semantic_shot_id", "")
+        beat = next((item for item in index.beats
+                     if shot_id in item.shot_ids), None)
+        return beat or (index.beats[0] if index.beats else None)
 
     def _beat_segment_ids(self):
         from core.semantic.indexer import build_semantic_index
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
-        if not index.beats:
+        beat = self._selected_beat(index)
+        if beat is None:
             return []
-        beat = index.beats[0]
-        return [shot_id.replace("shot_", "")
-                for shot_id in beat.shot_ids]
+        return [shot_id.replace("shot_", "") for shot_id in beat.shot_ids]
 
     def _regenerate_beat_voice(self):
         ids = self._beat_segment_ids()
@@ -6209,6 +6215,7 @@ class TimelineEditorView(QWidget):
         if start is None:
             return
         start = float(start)
+        self._semantic_shot_id = str(item.data(Qt.UserRole + 1) or "")
         clip = next(
             (item for item in self.timeline.clips
              if item.role == "video" and item.track == 0
@@ -6232,7 +6239,10 @@ class TimelineEditorView(QWidget):
             self.semantic_preview.setPlainText(
                 "Enter narration and find a shot first.")
             return
-        beat = index.beats[0]
+        beat = self._selected_beat(index)
+        if beat is None:
+            self.semantic_preview.setPlainText("No semantic beat available.")
+            return
         work = copy.deepcopy(source)
         change = replace_beat_narration(work, index, beat.id, text)
         lines = [f"Beat: {beat.id}  shots={len(beat.shot_ids)}"]
@@ -6252,7 +6262,10 @@ class TimelineEditorView(QWidget):
             self.semantic_preview.setPlainText(
                 "Enter narration and find a shot first.")
             return
-        beat = index.beats[0]
+        beat = self._selected_beat(index)
+        if beat is None:
+            self.semantic_preview.setPlainText("No semantic beat available.")
+            return
         work = copy.deepcopy(source)
         change = replace_beat_narration(work, index, beat.id, text)
         if not change.affected:

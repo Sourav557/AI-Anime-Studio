@@ -7226,6 +7226,7 @@ class TimelineEditorView(QWidget):
             self.timeline = Timeline.from_dict(data)
             self.timeline.name = self.sequence_store[active].get(
                 "name", self.timeline.name)
+            self._bind_project_segments(self.timeline)
             project.segments = self.timeline.to_segments()
         self._apply_sequence_output(
             self.sequence_store[active].get("settings"))
@@ -9794,6 +9795,17 @@ class TimelineEditorView(QWidget):
         self._touch()
         self.canvas.set_timeline(self.timeline)
 
+    def _bind_project_segments(self, timeline):
+        by_name = {
+            f"Scene {segment.id}": segment
+            for segment in getattr(self.project, "segments", []) or []
+        }
+        for clip in timeline.clips:
+            if (getattr(clip, "original_segment", None) is None
+                    and getattr(clip, "role", "video") == "video"
+                    and clip.name in by_name):
+                clip.original_segment = by_name[clip.name]
+
     def sync_to_project(self):
         """Write the canonical timeline into the project without losing tracks."""
         if self.project is None:
@@ -9804,6 +9816,7 @@ class TimelineEditorView(QWidget):
         if any(clip.media_type == "sequence" for clip in self.timeline.clips):
             from core.editor.render import flatten_sequences
             applied = flatten_sequences(self.timeline, self.sequence_map())
+        self._bind_project_segments(applied)
         session = EditSession(
             self.project, self.timeline, self.project_path,
             sequences=self.sequence_store,

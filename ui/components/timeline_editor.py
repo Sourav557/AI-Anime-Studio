@@ -2740,6 +2740,31 @@ class BatchExportDialog(QDialog):
         return jobs
 
 
+class VersionHistoryDialog(QDialog):
+    def __init__(self, versions, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Project versions")
+        self.resize(700, 420)
+        layout = QVBoxLayout(self)
+        table = QTableWidget(0, 3)
+        table.setHorizontalHeaderLabels(["When", "Label", "Segments"])
+        table.horizontalHeader().setStretchLastSection(True)
+        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        for version in versions:
+            row = table.rowCount()
+            table.insertRow(row)
+            table.setItem(row, 0, QTableWidgetItem(
+                str(version.get("created_at", ""))))
+            table.setItem(row, 1, QTableWidgetItem(
+                str(version.get("label", ""))))
+            table.setItem(row, 2, QTableWidgetItem(
+                str(version.get("segments", 0))))
+        layout.addWidget(table, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class PlanHistoryDialog(QDialog):
     """Read-only audit log of recorded agent plans."""
 
@@ -6042,6 +6067,8 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Create version snapshot...", self.create_version_snapshot)
+        more_menu.addAction("Project versions...", self.open_version_history)
         more_menu.addAction("Split into 5-minute sequences...", self.split_into_sequences)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
@@ -6312,6 +6339,34 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
+
+    def create_version_snapshot(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Versions", "Save the project before creating a version.")
+            return
+        from core.editor.versions import VersionStore
+        label, ok = QInputDialog.getText(
+            self, "Create version", "Version label:")
+        if not ok:
+            return
+        self.sync_to_project()
+        store = VersionStore(self.project_path)
+        meta = store.create(self.project, label.strip() or "manual")
+        self.lbl_status_msg.setText(f"Version created: {meta['id']}")
+
+    def open_version_history(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Versions", "Save the project before viewing versions.")
+            return
+        from core.editor.versions import VersionStore
+        versions = VersionStore(self.project_path).list()
+        if not versions:
+            QMessageBox.information(
+                self, "Versions", "No saved versions.")
+            return
+        VersionHistoryDialog(versions, self).exec()
 
     def open_plan_history(self):
         plans = self.project.settings.get("agent_plans", [])

@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import wave
+import zipfile
 
 from PySide6.QtCore import (
     QBuffer, QByteArray, QElapsedTimer, QEvent, QFileSystemWatcher,
@@ -32,7 +33,7 @@ from PySide6.QtMultimedia import (
     QAudioFormat, QAudioSink, QMediaDevices, QSoundEffect,
 )
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QColorDialog, QComboBox, QDialog,
+    QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
     QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
     QDialogButtonBox,
     QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
@@ -5113,6 +5114,7 @@ class TimelineEditorView(QWidget):
         self._render_worker = None
         self._agent_dock = None
         self._export_queue = []
+        self._review_link_server = None
         self._sequence_jobs = []
         self._track_worker = None
         self._sync_worker = None
@@ -6336,6 +6338,7 @@ class TimelineEditorView(QWidget):
             "Restore Last Bin State", self.restore_last_bin_state)
         more_menu.addAction("Search episodes...", self.open_episode_search)
         more_menu.addAction("Plugins...", self.open_plugin_manager)
+        more_menu.addAction("Share review link...", self.share_review_link)
         more_menu.addAction("Review comments...", self.open_review_comments)
         more_menu.addAction("Approve current version...", self.approve_current_version)
         more_menu.addAction("Create version snapshot...", self.create_version_snapshot)
@@ -10618,6 +10621,32 @@ class TimelineEditorView(QWidget):
                 pass
         self._start_render(*jobs[0])
 
+    def share_review_link(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Review link", "Save the project first.")
+            return
+        try:
+            folder = tempfile.mkdtemp(prefix="aas_review_link_")
+            archive = self.write_review_package(folder, "Shared review link")
+            served = tempfile.mkdtemp(prefix="aas_review_serve_")
+            with zipfile.ZipFile(archive) as handle:
+                handle.extractall(served)
+            from core.review_link import ReviewLinkServer
+            if getattr(self, "_review_link_server", None) is not None:
+                self._review_link_server.stop()
+            server = ReviewLinkServer(served)
+            url = server.start()
+            self._review_link_server = server
+            QApplication.clipboard().setText(url)
+            QMessageBox.information(
+                self, "Review link",
+                "Local review link copied to the clipboard:\n\n"
+                f"{url}\n\nThe link is read-only and works while the app "
+                "is open.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Review link", str(exc))
+
     def export_review_package(self):
         base = (os.path.dirname(self.project_path)
                 if self.project_path else os.getcwd())
@@ -10883,6 +10912,12 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         self.btn_cancel_export.setEnabled(True)
         self.btn_export.setEnabled(True)
         self.btn_export.setText("Export")
+        if getattr(self, "_review_link_server", None) is not None:
+            try:
+                self._review_link_server.stop()
+            except Exception:
+                pass
+            self._review_link_server = None
         if self.project_path:
             clear_autosave(self.project_path)
         QMessageBox.information(self, "Export", f"Rendered:\n{path}")

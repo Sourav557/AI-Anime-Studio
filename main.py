@@ -41,7 +41,6 @@ from PySide6.QtWidgets import (
 )
 
 from core.project import Project, Segment, Visual, Dialogue, Audio, save_project, load_project
-from core.editor.project_sync import ensure_timeline
 from core.crash_reporting import exception_report
 from core.build_info import build_diagnostics, build_label
 from core import telemetry
@@ -66,23 +65,8 @@ class ProjectLoadWorker(QThread):
 from core.security import (
     SecretStoreError, hydrate_project_secrets, persist_project_secrets,
 )
-from core.ingest_video import ingest_video
-from core.ai.analysis import analyze_segments
-from core.ai.script import (
-    DEFAULT_MODELS, _clean_narration, generate_segment_narration, generate_story_outline,
-    get_provider, rewrite_segment_narration,
-)
-from core.ai.story_bible import generate_story_bible
-from core.ai.scene_facts import generate_scene_facts
-from core.ai.script_critic import critique_script
-from core.ingest_sources import ingest_project_sources
+from core.ai.script import DEFAULT_MODELS
 from core.perception.dataset import default_dataset_path, export_project_dataset
-from core.audio.mixer import process_segment_audio_and_timing
-from core.render.long_video import render_comic_video, render_long_video
-from core.render.shorts import render_shorts
-from core.thumbnails.compose import compose_thumbnails
-from core.ai.seo import generate_seo_metadata
-from core.preflight import run_preflight_checks
 from core.jobs import JobQueue
 
 from ui.theme.components import build_component_qss
@@ -94,7 +78,6 @@ from ui.components.timeline_editor import TimelineEditorView
 from ui.components.asset_board import AssetBoardView
 from ui.components.editor_menu import EditorMenuBar
 from ui.components.page_header import PageHeader
-from ui.components.script_studio import ScriptStudioView
 from ui.dialogs.new_project import NewProjectDialog, RESOLUTIONS, LANGUAGES
 from ui.dialogs.story_bible import StoryBibleDialog
 
@@ -568,26 +551,13 @@ class MainWindow(QMainWindow):
             "Script Studio",
             "Analyze the source, build a story brief, then review narration and timing.")
         s_layout.addWidget(script_header)
-        self.script_view = ScriptStudioView(self.project, theme=self.current_theme)
-        self.script_view.analyzeRequested.connect(
-            lambda: self.start_pipeline("analyze", stage_idx=1))
-        self.script_view.outlineRequested.connect(
-            lambda: self.start_pipeline("outline", stage_idx=1))
-        self.script_view.scriptRequested.connect(
-            lambda: self.start_pipeline("script", stage_idx=1))
-        self.script_view.rewriteRequested.connect(
-            lambda ids, feedback: self.start_pipeline(
-                "rewrite", {"ids": ids, "feedback": feedback}, stage_idx=1))
-        self.script_view.importScriptRequested.connect(self.import_script)
-        self.script_view.saveRequested.connect(self.save_script_project)
-        self.script_view.exportRequested.connect(self.export_script_dataset)
-        self.script_view.storyBibleRequested.connect(self.open_story_bible)
-        self.script_view.sceneFactsRequested.connect(
-            lambda: self.start_pipeline("facts", stage_idx=1))
-        self.script_view.criticRequested.connect(
-            lambda: self.start_pipeline("critic", stage_idx=1))
-        self.script_view.approved.connect(self.on_script_approved)
-        s_layout.addWidget(self.script_view, 1)
+        self.script_view = None
+        self._script_layout = s_layout
+        self._script_placeholder = QLabel(
+            "Script Studio loads when this workspace is opened.")
+        self._script_placeholder.setObjectName("muted")
+        self._script_placeholder.setAlignment(Qt.AlignCenter)
+        s_layout.addWidget(self._script_placeholder, 1)
         self.stack.addWidget(self.page_segments)
         QApplication.processEvents()
 
@@ -1192,7 +1162,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "sub_import_panel"):
             self.sub_import_panel.media_items = self.page_asset_board._sources()
             self.sub_import_panel.populate_media()
-        if hasattr(self, "script_view"):
+        if getattr(self, "script_view", None) is not None:
             self.script_view.refresh()
         self._refresh_project_summary()
         if 0 in self.stage_rail.items:
@@ -1207,6 +1177,38 @@ class MainWindow(QMainWindow):
         self._ensure_timeline_page()
         if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.toggle_playback()
+
+    def _ensure_script_page(self):
+        if getattr(self, "script_view", None) is not None:
+            return
+        from ui.components.script_studio import ScriptStudioView
+        placeholder = getattr(self, "_script_placeholder", None)
+        if placeholder is not None:
+            self._script_layout.removeWidget(placeholder)
+            placeholder.deleteLater()
+        self.script_view = ScriptStudioView(
+            self.project, theme=self.current_theme)
+        self.script_view.analyzeRequested.connect(
+            lambda: self.start_pipeline("analyze", stage_idx=1))
+        self.script_view.outlineRequested.connect(
+            lambda: self.start_pipeline("outline", stage_idx=1))
+        self.script_view.scriptRequested.connect(
+            lambda: self.start_pipeline("script", stage_idx=1))
+        self.script_view.rewriteRequested.connect(
+            lambda ids, feedback: self.start_pipeline(
+                "rewrite", extra_arg={"ids": ids, "feedback": feedback},
+                stage_idx=1))
+        self.script_view.importScriptRequested.connect(self.import_script)
+        self.script_view.saveRequested.connect(self.save_script_project)
+        self.script_view.exportRequested.connect(self.export_script_dataset)
+        self.script_view.storyBibleRequested.connect(self.open_story_bible)
+        self.script_view.sceneFactsRequested.connect(
+            lambda: self.start_pipeline("facts", stage_idx=1))
+        self.script_view.criticRequested.connect(
+            lambda: self.start_pipeline("critic", stage_idx=1))
+        self.script_view.approved.connect(self.on_script_approved)
+        self._script_layout.addWidget(self.script_view, 1)
+        self._script_placeholder = None
 
     def _ensure_voice_page(self):
         if getattr(self, "page_voice", None) is not None:
@@ -1280,7 +1282,8 @@ class MainWindow(QMainWindow):
         elif self._script_focus_active:
             self._set_activity_visible(self.top_bar.mode_combo.currentText() != "Guided")
             self._script_focus_active = False
-        if index == 1 and hasattr(self, "script_view"):
+        if index == 1:
+            self._ensure_script_page()
             self.script_view.refresh()
         elif index == 3:
             self.populate_thumbnails_grid()
@@ -1366,7 +1369,7 @@ class MainWindow(QMainWindow):
         self.seo_desc_box.setPlainText(settings.get("seo_description", ""))
 
     def _refresh_all(self):
-        if hasattr(self, "script_view"):
+        if getattr(self, "script_view", None) is not None:
             self.script_view.refresh()
         if hasattr(self, "thumbs_grid"):
             self.populate_thumbnails_grid()
@@ -1931,7 +1934,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "page_asset_board"):
             self.page_asset_board.project = self.project
             self.page_asset_board.refresh()
-        if hasattr(self, "script_view"):
+        if getattr(self, "script_view", None) is not None:
             self.script_view.refresh()
         self._refresh_project_summary()
         self.statusbar.showMessage(
@@ -2049,6 +2052,7 @@ class MainWindow(QMainWindow):
             self, "Error", f"Pipeline failed:\n{message}{hint}")
 
     def populate_diagnostics(self):
+        from core.preflight import run_preflight_checks
         results = run_preflight_checks()
         txt = ""
         for k, v in results.items():
@@ -2225,6 +2229,7 @@ class MainWindow(QMainWindow):
             != self.project.settings["caption_avoid_source"])
         if ((caption_changed or panel_changed or avoid_changed)
                 and self.project.segments):
+            from core.editor.project_sync import ensure_timeline
             ensure_timeline(self.project)
         for key, spin in self.bus_spins.items():
             self.project.settings[key] = spin.value()

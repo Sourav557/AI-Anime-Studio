@@ -11,7 +11,7 @@ import time
 def main():
     exe = os.environ.get(
         "ANIME_BENCH_EXE",
-        r"E:\Anime AI Studio Builds\AssembleCore71\AnimeAIStudioFull.exe")
+        r"E:\Anime AI Studio Builds\AssembleCore73\AnimeAIStudioFull.exe")
     if not os.path.exists(exe):
         raise FileNotFoundError(exe)
     folder = tempfile.mkdtemp(prefix="aas_startup_")
@@ -62,5 +62,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
 
 

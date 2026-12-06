@@ -115,6 +115,15 @@ def apply_operation(project, operation: OperationEnvelope) -> None:
             effects["crop_box"] = operation.after.get("crop_box")
             segment.analysis_data["effects"] = effects
         return
+    if operation.kind in ("translate_narration", "revert_translate_narration"):
+        segments = {str(segment.id): segment
+                    for segment in getattr(project, "segments", []) or []}
+        for key, value in operation.after.items():
+            segment = segments.get(str(key))
+            if segment is not None:
+                segment.narration = str(value)
+                segment.voice_outdated = True
+        return
     if operation.kind not in ("replace_narration", "revert_replace_narration"):
         raise ValueError(f"unsupported operation: {operation.kind}")
     segments = {str(segment.id): segment

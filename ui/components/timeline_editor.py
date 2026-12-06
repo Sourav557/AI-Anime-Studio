@@ -6364,6 +6364,7 @@ class TimelineEditorView(QWidget):
 
     def _apply_beat_change(self):
         from core.semantic.indexer import build_semantic_index
+        from core.semantic.plan import AgentPlan, PlanStep, record_plan
         from core.semantic.protocol import narration_operation
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
@@ -6387,6 +6388,9 @@ class TimelineEditorView(QWidget):
         self.undo_stack.do(
             SetNarration(operation.affected, operation.before, text,
                          project=self.project), self.timeline)
+        record_plan(self.project, AgentPlan(
+            intent=f"Replace narration for {beat.id}",
+            steps=[PlanStep(operation)]))
         self._touch()
         self._refresh_inspector()
         self.lbl_status_msg.setText(

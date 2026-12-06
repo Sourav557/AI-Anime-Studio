@@ -4,7 +4,8 @@ import pytest
 from core.project import Project, Segment, Visual, save_project, load_project
 from core.thumbnails.compose import compose_thumbnails
 
-def test_compose_thumbnails(tmp_path):
+def test_compose_thumbnails(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     img_path = str(tmp_path / "test_frame.jpg")
     import cv2
     import numpy as np
@@ -35,3 +36,4 @@ def test_compose_thumbnails(tmp_path):
     assert loaded_proj.selected_thumbnail == rel_files[0]
     for tf in loaded_proj.thumbnails:
         assert os.path.exists(tf)
+

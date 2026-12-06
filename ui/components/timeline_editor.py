@@ -4748,6 +4748,7 @@ class TimelineEditorView(QWidget):
         self._render_worker = None
         self._agent_dock = None
         self._export_queue = []
+        self._sequence_jobs = []
         self._track_worker = None
         self._sync_worker = None
         self._track_pick_active = False
@@ -5932,6 +5933,7 @@ class TimelineEditorView(QWidget):
             more_menu.addAction(text, slot)
         more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
+        more_menu.addAction("Export all sequences...", self.export_all_sequences)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Export Queue...", self.open_export_queue)
         more_menu.addAction("Export Review Package...", self.export_review_package)
@@ -9881,6 +9883,32 @@ class TimelineEditorView(QWidget):
         self._batch_continue = False
         self._start_render(output, settings, timeline)
 
+    def export_all_sequences(self):
+        if self._render_worker is not None:
+            return
+        self._store_active_sequence()
+        folder = QFileDialog.getExistingDirectory(
+            self, "Export all sequences to folder")
+        if not folder:
+            return
+        jobs = []
+        for sequence_id, data in self.sequence_store.items():
+            timeline = Timeline.from_dict(data.get("timeline", {}))
+            if not timeline.clips:
+                continue
+            name = data.get("name", sequence_id)
+            safe = "".join(
+                ch if ch.isalnum() or ch in " -_" else "_" for ch in name)
+            jobs.append((
+                os.path.join(folder, f"{safe.strip() or sequence_id}.mp4"),
+                dict(data.get("settings", {})), timeline))
+        if not jobs:
+            QMessageBox.information(
+                self, "Export all sequences", "No non-empty sequences.")
+            return
+        self._sequence_jobs = jobs[1:]
+        self._start_render(*jobs[0])
+
     def batch_export(self):
         if self.project is None or not self.timeline.clips:
             QMessageBox.information(self, "Batch export", "Add a clip first.")
@@ -10098,6 +10126,12 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         telemetry.record("export_success")
         self._render_worker = None
         self._batch_retry_index = 0
+        if self._sequence_jobs:
+            output, settings, timeline = self._sequence_jobs.pop(0)
+            self.lbl_status_msg.setText(
+                f"Sequence export: {len(self._sequence_jobs)} remaining")
+            self._start_render(output, settings, timeline)
+            return
         if self._export_queue:
             self._export_queue.pop(0)
             if self._export_queue:

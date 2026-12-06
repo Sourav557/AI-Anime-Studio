@@ -1,11 +1,28 @@
 ﻿{
-    "mode":  "Qt offscreen, 1000 image clips",
-    "first_frame_s":  0.725,
-    "clips":  1000,
-    "target_open_s":  2,
-    "open_total_s":  1.733,
-    "memory":  "not measured",
-    "generated":  "2026-12-06T22:18:35.8022369+05:45",
-    "timeline_from_project_s":  0.061,
-    "view_construct_s":  0.947
+    "image":  {
+                  "timeline_from_project_s":  0.064,
+                  "first_frame_s":  0.417,
+                  "clips":  1000,
+                  "pass":  true,
+                  "target_open_s":  2,
+                  "open_total_s":  0.934,
+                  "target_memory_mb":  2048,
+                  "working_set_mb":  105.6,
+                  "generated":  "2026-12-06T22:21:41.8030418+05:45",
+                  "media":  "image",
+                  "view_construct_s":  0.453
+              },
+    "video":  {
+                  "timeline_from_project_s":  0.001,
+                  "first_frame_s":  0.045,
+                  "clips":  100,
+                  "pass":  true,
+                  "target_open_s":  2,
+                  "open_total_s":  0.254,
+                  "target_memory_mb":  2048,
+                  "working_set_mb":  78.9,
+                  "generated":  "2026-12-06T22:21:41.8030418+05:45",
+                  "media":  "video",
+                  "view_construct_s":  0.207
+              }
 }

@@ -1,29 +1,42 @@
 ﻿# Performance
 
-## 1000-clip timeline benchmark
+## 1000 image clips
 
 ```text
-clips:                  1000
-Timeline.from_project:  0.061 s
-view construction:      0.947 s
-first frame:            0.725 s
-open total:             1.733 s
-target:                 2.0 s
+Timeline.from_project:  0.064 s
+view construction:      0.453 s
+first frame:            0.417 s
+open total:             0.934 s
+working set:            105.6 MB
+target:                 2.0 s / 2048 MB
 ```
 
-Result: **PASS** for synthetic 1000 image clips under Qt offscreen.
+**PASS**
 
-Not measured:
+## 100 video clips
 
 ```text
-memory usage
-real video decode/first frame
-thumbnail network/disk warm-up
-installed-build startup
+Timeline.from_project:  0.001 s
+view construction:      0.207 s
+first frame:            0.045 s
+open total:             0.254 s
+working set:            78.9 MB
 ```
 
-Run:
+**PASS**
+
+## Not measured
+
+```text
+installed-exe cold start
+real decoded frame (the first-frame metric includes UI paint only)
+thumbnail warm/cold cache
+long-session memory growth
+```
+
+## Commands
 
 ```powershell
-venv\Scripts\python.exe tools\benchmark_1000.py 1000
+venv\Scripts\python.exe tools\benchmark_1000.py 1000 image
+venv\Scripts\python.exe tools\benchmark_1000.py 100 video
 ```

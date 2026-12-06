@@ -40,6 +40,51 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         self.path = "/" + relative
         super().do_GET()
 
+    def do_POST(self):
+        import json
+        from datetime import datetime, timezone
+        parsed = urlparse(self.path)
+        expected = f"/{self._token}/api/comments"
+        if parsed.path != expected:
+            self.send_error(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            payload = json.loads(self.rfile.read(length) or b"{}")
+            text = str(payload.get("text", "")).strip()
+            if not text:
+                raise ValueError("comment text is required")
+            moment = float(payload.get("time", 0.0))
+            author = str(payload.get("author", "reviewer"))[:80]
+        except (ValueError, TypeError) as exc:
+            self.send_error(400, str(exc))
+            return
+        path = os.path.join(self._root, "review.json")
+        data = {"comments": [], "approvals": []}
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    loaded = json.load(handle)
+                if isinstance(loaded, dict):
+                    data.update(loaded)
+                elif isinstance(loaded, list):
+                    data["comments"] = loaded
+            except (OSError, ValueError):
+                pass
+        data.setdefault("comments", []).append({
+            "id": secrets.token_hex(8), "time": moment, "text": text,
+            "author": author, "resolved": False,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+        body = json.dumps({"ok": True, "comments": len(data["comments"])})
+        self.send_response(201)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body.encode("utf-8"))
+
     def log_message(self, *args):
         return
 

@@ -10750,6 +10750,28 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 <h2>Approvals</h2><ul>{approvals_html or '<li>None</li>'}</ul>
 <h2>Timeline</h2><table><tr><th>Track</th><th>Clip</th>
 <th>Start</th><th>Duration</th><th>Role</th></tr>{rows}</table>
+<h2>Add review comment</h2>
+<form id="commentForm">
+<input id="commentTime" type="number" step="0.1" min="0" value="0"
+       style="width:80px" title="Time in seconds">
+<input id="commentText" placeholder="Comment" style="width:60%">
+<button type="submit">Add</button></form>
+<p id="commentStatus"></p>
+<script>
+document.getElementById('commentForm').addEventListener('submit', async (e) => {{
+  e.preventDefault();
+  const text = document.getElementById('commentText').value.trim();
+  if (!text) return;
+  const response = await fetch('api/comments', {{
+    method: 'POST', headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{
+      time: Number(document.getElementById('commentTime').value || 0),
+      text: text}})
+  }});
+  document.getElementById('commentStatus').textContent =
+    response.ok ? 'Comment saved. Reload to see it.' : 'Comment failed.';
+}});
+</script>
 </body></html>"""
         with open(os.path.join(destination, "review.html"),
                   "w", encoding="utf-8") as handle:

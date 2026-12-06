@@ -6689,7 +6689,9 @@ class TimelineEditorView(QWidget):
     def _short_done(self, path):
         try:
             from core.trust.disclosure import write_sidecar
+            from core.trust.embed import embed_disclosure
             write_sidecar(self.project, path)
+            embed_disclosure(self.project, path)
         except Exception:
             pass
         self.lbl_status_msg.setText(f"Short rendered: {path}")

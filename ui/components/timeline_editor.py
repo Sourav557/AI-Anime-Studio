@@ -6687,6 +6687,11 @@ class TimelineEditorView(QWidget):
         worker.start()
 
     def _short_done(self, path):
+        try:
+            from core.trust.disclosure import write_sidecar
+            write_sidecar(self.project, path)
+        except Exception:
+            pass
         self.lbl_status_msg.setText(f"Short rendered: {path}")
 
     def _short_failed(self, message):
@@ -10737,6 +10742,11 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 
     def _render_done(self, path):
         telemetry.record("export_success")
+        try:
+            from core.trust.disclosure import write_sidecar
+            write_sidecar(self.project, path)
+        except Exception:
+            pass
         self._render_worker = None
         self._batch_retry_index = 0
         if self._sequence_jobs:

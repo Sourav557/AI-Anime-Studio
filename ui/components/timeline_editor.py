@@ -3998,6 +3998,43 @@ class MulticamSyncWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class ParallelRenderWorker(QThread):
+    progress = Signal(int, int, str)
+    finished_ok = Signal(int, int)
+    failed = Signal(str)
+
+    def __init__(self, jobs, max_workers=2, parent=None):
+        super().__init__(parent)
+        self.jobs = list(jobs)
+        self.max_workers = max(1, int(max_workers))
+
+    def run(self):
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from core.editor.render import render_timeline
+        done = 0
+        errors = []
+        try:
+            with ThreadPoolExecutor(max_workers=self.max_workers) as pool:
+                futures = {
+                    pool.submit(render_timeline, timeline, output, settings):
+                        output
+                    for output, settings, timeline in self.jobs
+                }
+                for future in as_completed(futures):
+                    output = futures[future]
+                    try:
+                        future.result()
+                    except Exception as exc:
+                        errors.append(f"{output}: {exc}")
+                    done += 1
+                    self.progress.emit(done, len(self.jobs), output)
+            self.finished_ok.emit(done - len(errors), len(self.jobs))
+            if errors:
+                self.failed.emit("; ".join(errors[:3]))
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class ShortRenderWorker(QThread):
     done = Signal(str)
     failed = Signal(str)
@@ -6324,6 +6361,8 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Preset Library...", self.open_preset_library)
         more_menu.addAction("Batch Export...", self.batch_export)
         more_menu.addAction("Export all sequences...", self.export_all_sequences)
+        more_menu.addAction("Export sequences in parallel...",
+                            self.export_sequences_parallel)
         more_menu.addAction("Resume Batch Export...", self.resume_batch_export)
         more_menu.addAction("Export Queue...", self.open_export_queue)
         more_menu.addAction("Export Review Package...", self.export_review_package)
@@ -10565,6 +10604,56 @@ class TimelineEditorView(QWidget):
         self._batch_retry_index = 0
         self._batch_continue = False
         self._start_render(output, settings, timeline)
+
+    def export_sequences_parallel(self):
+        if getattr(self, "_parallel_worker", None) is not None:
+            return
+        self._store_active_sequence()
+        folder = QFileDialog.getExistingDirectory(
+            self, "Export sequences in parallel to folder")
+        if not folder:
+            return
+        jobs = []
+        for sequence_id, data in self.sequence_store.items():
+            timeline = Timeline.from_dict(data.get("timeline", {}))
+            if not timeline.clips:
+                continue
+            name = data.get("name", sequence_id)
+            safe = "".join(
+                ch if ch.isalnum() or ch in " -_" else "_" for ch in name)
+            jobs.append((
+                os.path.join(folder, f"{safe.strip() or sequence_id}.mp4"),
+                dict(data.get("settings", {})), timeline))
+        if not jobs:
+            QMessageBox.information(
+                self, "Parallel export", "No non-empty sequences.")
+            return
+        worker = ParallelRenderWorker(jobs, 2, self)
+        worker.progress.connect(self._parallel_progress)
+        worker.finished_ok.connect(self._parallel_done)
+        worker.failed.connect(self._parallel_failed)
+        worker.finished.connect(self._parallel_finished)
+        self._parallel_worker = worker
+        self.lbl_status_msg.setText(
+            f"Parallel export: {len(jobs)} sequence(s)")
+        worker.start()
+
+    def _parallel_progress(self, done, total, output):
+        self.lbl_status_msg.setText(
+            f"Parallel export {done}/{total}: {os.path.basename(output)}")
+
+    def _parallel_done(self, ok, total):
+        self.lbl_status_msg.setText(
+            f"Parallel export complete: {ok}/{total}")
+
+    def _parallel_failed(self, message):
+        self.lbl_status_msg.setText(f"Parallel export errors: {message}")
+
+    def _parallel_finished(self):
+        worker = getattr(self, "_parallel_worker", None)
+        self._parallel_worker = None
+        if worker is not None:
+            worker.deleteLater()
 
     def export_all_sequences(self):
         if self._render_worker is not None:

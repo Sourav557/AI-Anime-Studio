@@ -15,13 +15,42 @@ _BEAT = re.compile(r"beat[_\s-]?(?P<beat>\d+)", re.IGNORECASE)
 
 
 def build_plan(project, index, intent: str,
-               provider: str = "edge") -> AgentPlan:
+               provider: str = "edge",
+               translator=None) -> AgentPlan:
     """Build a narration plan from a short, explicit instruction.
 
     Supported forms:
       replace narration in beat_2 with "new line"
       rewrite narration for Kael with "new line"
     """
+    if "translate" in intent.lower():
+        if translator is None:
+            raise ValueError("No translation provider configured.")
+        language_match = re.search(
+            r"(?:to|into)\s+([A-Za-z][A-Za-z ]+)", intent, re.IGNORECASE)
+        language = (language_match.group(1).strip()
+                    if language_match else "English")
+        from core.ai.translate import translation_operation
+        matches = list(_BEAT.finditer(intent))
+        by_id = {beat.id: beat for beat in index.beats}
+        beats = []
+        if matches:
+            for match in matches:
+                beat_id = f"beat_{match.group('beat')}"
+                beat = by_id.get(beat_id)
+                if beat is None:
+                    raise KeyError(f"unknown beat: {beat_id}")
+                beats.append(beat)
+        else:
+            beats = list(index.beats)
+        plan = AgentPlan(intent=intent.strip(), created_by="planner")
+        for beat in beats:
+            ids = [shot.replace("shot_", "") for shot in beat.shot_ids]
+            operation = translation_operation(
+                project, translator, language, ids)
+            plan.steps.append(PlanStep(operation))
+        return plan
+
     if "reframe" in intent.lower():
         aspect_match = re.search(r"(9:16|1:1|4:5)", intent)
         aspect = aspect_match.group(1) if aspect_match else "9:16"

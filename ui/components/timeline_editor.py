@@ -6252,9 +6252,17 @@ class TimelineEditorView(QWidget):
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
         try:
+            translator = None
+            if "translate" in self.plan_input.text().lower():
+                from core.ai.script import get_provider
+                translator = get_provider(
+                    str(self.project.settings.get("llm", "mock")),
+                    model=self.project.settings.get("model"),
+                    base_url=self.project.settings.get("api_base_url"))
             plan = build_plan(
                 source, index, self.plan_input.text(),
-                provider=str(self.project.settings.get("tts_provider", "edge")))
+                provider=str(self.project.settings.get("tts_provider", "edge")),
+                translator=translator)
         except Exception as exc:
             self.semantic_preview.setPlainText(f"Plan error: {exc}")
             return

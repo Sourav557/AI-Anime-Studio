@@ -75,3 +75,21 @@ def test_reframe_intent():
     assert len(plan.steps) == 1
     assert plan.steps[0].operation.kind == "reframe"
     assert plan.steps[0].operation.after["aspect"] == "9:16"
+
+
+class FakeTranslator:
+    def generate_text(self, prompt, system_prompt=None):
+        return "HI " + prompt.split("Narration:\n")[-1].strip()
+
+    def generate_with_images(self, *args, **kwargs):
+        raise NotImplementedError
+
+
+def test_translate_intent():
+    project, index = make_data()
+    plan = build_plan(
+        project, index, 'translate beat_1 to Hindi',
+        translator=FakeTranslator())
+    assert len(plan.steps) == 1
+    assert plan.steps[0].operation.kind == "translate_narration"
+    assert plan.steps[0].operation.after == {"1": "HI old"}

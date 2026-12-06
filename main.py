@@ -338,7 +338,7 @@ class MainWindow(QMainWindow):
                 self.start_pipeline("voice", stage_idx=2)
                 if hasattr(self, "statusbar"):
                     self.statusbar.showMessage(
-                        f"Regenerating narration with {voice.get('name')}â€¦")
+                        f"Regenerating narration with {voice.get('name')}Ã¢â‚¬Â¦")
             else:
                 from core.ai.script_validation import (
                     blocking_issues, validate_script)
@@ -359,7 +359,7 @@ class MainWindow(QMainWindow):
                     if hasattr(self, "statusbar"):
                         self.statusbar.showMessage(
                             f"Approved script; generating voice with "
-                            f"{voice.get('name')}â€¦")
+                            f"{voice.get('name')}Ã¢â‚¬Â¦")
 
     def on_home_help(self):
         QMessageBox.information(
@@ -488,7 +488,7 @@ class MainWindow(QMainWindow):
         self.stage_rail = StageRail(on_navigate=self.switch_tab, theme=self.current_theme)
         self.stage_rail.collapseRequested.connect(lambda: self._set_pipeline_visible(False))
         body_layout.addWidget(self.stage_rail)
-        self.pipeline_handle = QPushButton("Ã¢â‚¬Âº")
+        self.pipeline_handle = QPushButton("ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº")
         self.pipeline_handle.setObjectName("panelHandle")
         self.pipeline_handle.setFixedWidth(20)
         self.pipeline_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -614,7 +614,7 @@ class MainWindow(QMainWindow):
         sc_title = QLabel("Vertical highlight clips")
         sc_title.setObjectName("sectionTitle")
         sc_desc = QLabel(
-            "Highlights are selected by hook score, reframed to 1080Ãƒâ€”1920 with a "
+            "Highlights are selected by hook score, reframed to 1080ÃƒÆ’Ã¢â‚¬â€1920 with a "
             "blurred background, and exported with SEO copy. Output goes to the "
             "shorts_out folder.")
         sc_desc.setWordWrap(True)
@@ -1098,7 +1098,9 @@ class MainWindow(QMainWindow):
             "Voice Studio",
             "Audition voices, compare candidates, and lock the narrator.")
         voice_layout.addWidget(voice_header)
-        self.page_voice = VoiceStudioView(project=self.project, theme=self.current_theme)
+        self.page_voice = VoiceStudioView(
+            project=self.project, theme=self.current_theme,
+            project_path=self.project_path)
         self.page_voice.voiceSelected.connect(self.on_voice_selected)
         self.page_voice.settingsRequested.connect(lambda: self.switch_tab(6))
         voice_layout.addWidget(self.page_voice, 1)
@@ -1124,7 +1126,7 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
 
         body_layout.addWidget(self.stack, 1)
-        self.activity_handle = QPushButton("Ã¢â‚¬Â¹")
+        self.activity_handle = QPushButton("ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¹")
         self.activity_handle.setObjectName("panelHandle")
         self.activity_handle.setFixedWidth(20)
         self.activity_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -1310,7 +1312,7 @@ class MainWindow(QMainWindow):
         else:
             meta = "No source imported"
         duration = sum(max(0.0, seg.visual.end - seg.visual.start) for seg in self.project.segments)
-        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments Ã‚Â· {duration:.0f}s")
+        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments Ãƒâ€šÃ‚Â· {duration:.0f}s")
         if hasattr(self, "status_project"):
             self.status_project.setText(f"{len(self.project.segments)} segments")
 
@@ -1724,7 +1726,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Keyboard Shortcuts",
             "Ctrl+N  New Project\nCtrl+O  Open Project\nCtrl+S  Save\nCtrl+I  Import Media\n"
-            "Ctrl+K  Command Palette\nCtrl+1Ã¢â‚¬â€œ5  Jump to workspace pages\n"
+            "Ctrl+K  Command Palette\nCtrl+1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“5  Jump to workspace pages\n"
             "Ctrl+T  Transcribe\nCtrl+R  Render long video\nF5  Run full pipeline\nF11  Full screen")
 
     def handle_command_action(self, key: str):
@@ -2022,7 +2024,7 @@ class MainWindow(QMainWindow):
                 "unauthorized", "provider", "model")):
             hint = (
                 "\n\nThis is a provider configuration error.\n"
-                "Settings â†’ API keys â†’ enter the key for the selected LLM, "
+                "Settings Ã¢â€ â€™ API keys Ã¢â€ â€™ enter the key for the selected LLM, "
                 "then retry Write narration.")
         QMessageBox.critical(
             self, "Error", f"Pipeline failed:\n{message}{hint}")
@@ -2102,7 +2104,7 @@ class MainWindow(QMainWindow):
             clayout.addWidget(lbl)
 
             selected = path == self.project.selected_thumbnail
-            name = QLabel(f"Variant {idx + 1}" + ("  Ã‚Â·  selected" if selected else ""))
+            name = QLabel(f"Variant {idx + 1}" + ("  Ãƒâ€šÃ‚Â·  selected" if selected else ""))
             name.setObjectName("muted")
             clayout.addWidget(name)
 
@@ -2267,8 +2269,8 @@ def _run_installed_smoke(app, window, project_path):
     import time as _time
 
     def finish(passed, message):
-        base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-        folder = os.path.join(base, "AnimeAIStudioData")
+        from core.paths import data_dir
+        folder = data_dir()
         os.makedirs(folder, exist_ok=True)
         with open(os.path.join(folder, "smoke.log"), "a",
                   encoding="utf-8") as handle:
@@ -2362,4 +2364,5 @@ if __name__ == "__main__":
         _run_installed_smoke(app, window, smoke_project)
 
     sys.exit(app.exec())
+
 

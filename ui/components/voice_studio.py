@@ -331,8 +331,10 @@ class VoiceStudioView(QWidget):
     voiceSelected = Signal(dict)
     settingsRequested = Signal()
 
-    def __init__(self, project=None, theme="dark", parent=None):
+    def __init__(self, project=None, theme="dark", parent=None,
+                 project_path=None):
         super().__init__(parent)
+        self.project_path = project_path
         self.project = project
         self.theme_name = theme
         self.selected_voice = None
@@ -543,9 +545,15 @@ class VoiceStudioView(QWidget):
         drop_zone.setStyleSheet("border: 2px dashed #6E56F8; border-radius: 8px;")
         cl_layout.addWidget(drop_zone)
 
+        self.clone_speaker = QLineEdit()
+        self.clone_speaker.setPlaceholderText("Speaker name for consent record")
+        cl_layout.addWidget(self.clone_speaker)
         self.consent_check = QCheckBox("I confirm I have authorization and consent to clone this voice.")
         self.consent_check.stateChanged.connect(self._refresh_creation_access)
         cl_layout.addWidget(self.consent_check)
+        record_consent = QPushButton("Record consent...")
+        record_consent.clicked.connect(self.record_clone_consent)
+        cl_layout.addWidget(record_consent)
         self.btn_pick_clone = QPushButton("Choose reference audio…")
         self.btn_pick_clone.clicked.connect(self.choose_clone_files)
         cl_layout.addWidget(self.btn_pick_clone)
@@ -915,6 +923,37 @@ class VoiceStudioView(QWidget):
                 f"{len(files)} file(s): " + ", ".join(os.path.basename(p) for p in files))
             self._refresh_creation_access()
 
+    def _clone_consent_ok(self, speaker):
+        if not self.project_path:
+            return False
+        from core.trust.consent import ConsentStore
+        return ConsentStore(self.project_path).has_consent(speaker, "cloning")
+
+    def record_clone_consent(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Voice consent",
+                "Save the project before recording consent.")
+            return
+        speaker, ok = QInputDialog.getText(
+            self, "Voice consent", "Speaker name:",
+            text=self.clone_speaker.text())
+        if not ok or not speaker.strip():
+            return
+        voice, ok = QInputDialog.getText(
+            self, "Voice consent", "Voice name:", text=speaker.strip())
+        if not ok or not voice.strip():
+            return
+        evidence, _ = QFileDialog.getOpenFileName(
+            self, "Consent evidence", "", "Documents (*.pdf *.txt *.png *.jpg)")
+        from core.trust.consent import ConsentRecord, ConsentStore
+        ConsentStore(self.project_path).add(ConsentRecord(
+            speaker=speaker.strip(), voice_name=voice.strip(),
+            allowed=True, scope="cloning", evidence=evidence))
+        self.clone_speaker.setText(speaker.strip())
+        QMessageBox.information(
+            self, "Voice consent", "Consent record saved.")
+
     def clone_voice(self):
         if not VOICE_CREATION_ENABLED:
             QMessageBox.information(
@@ -932,6 +971,12 @@ class VoiceStudioView(QWidget):
         if not self.consent_check.isChecked():
             QMessageBox.information(
                 self, "Voice clone", "Confirm you have consent before cloning.")
+            return
+        speaker = self.clone_speaker.text().strip()
+        if not speaker or not self._clone_consent_ok(speaker):
+            QMessageBox.information(
+                self, "Voice clone",
+                "Record explicit voice consent for this speaker before cloning.")
             return
         if not self.clone_files:
             QMessageBox.information(self, "Voice clone", "Choose reference audio first.")

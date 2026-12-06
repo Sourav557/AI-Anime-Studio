@@ -154,7 +154,8 @@ class PreviewButton(QPushButton):
 
 # Deliberate release gate. Do not ship voice creation until it has been
 # verified end-to-end with a real provider key and consent workflow.
-VOICE_CREATION_ENABLED = False
+VOICE_DESIGN_ENABLED = False
+VOICE_CLONE_ENABLED = True
 
 
 class VoiceCard(QWidget):
@@ -547,6 +548,7 @@ class VoiceStudioView(QWidget):
 
         self.clone_speaker = QLineEdit()
         self.clone_speaker.setPlaceholderText("Speaker name for consent record")
+        self.clone_speaker.textChanged.connect(self._refresh_creation_access)
         cl_layout.addWidget(self.clone_speaker)
         self.consent_check = QCheckBox("I confirm I have authorization and consent to clone this voice.")
         self.consent_check.stateChanged.connect(self._refresh_creation_access)
@@ -842,39 +844,47 @@ class VoiceStudioView(QWidget):
 
     def _refresh_creation_access(self):
         key_ready = self._provider_ready("ElevenLabs")
-        ready = VOICE_CREATION_ENABLED and key_ready
+        speaker = (self.clone_speaker.text().strip()
+                   if hasattr(self, "clone_speaker") else "")
+        consent_ready = bool(speaker) and self._clone_consent_ok(speaker)
+        design_ready = VOICE_DESIGN_ENABLED and key_ready
+        clone_ready = VOICE_CLONE_ENABLED and key_ready and consent_ready
         if hasattr(self, "tab_buttons"):
-            # Keep the pages inspectable, but never expose an active action.
             self.tab_buttons[1].setEnabled(True)
             self.tab_buttons[2].setEnabled(True)
             self.tab_buttons[1].setToolTip(
-                "" if ready else "Coming soon. Voice creation is disabled in this build.")
+                "" if design_ready else "Voice Design is disabled in this build.")
             self.tab_buttons[2].setToolTip(
-                "" if ready else "Coming soon. Voice creation is disabled in this build.")
+                "ElevenLabs key + recorded consent required for cloning."
+                if not clone_ready else "Voice Clone ready.")
         if hasattr(self, "design_badge"):
             self.design_badge.setText(
-                "AVAILABLE — ElevenLabs connected" if ready
-                else "COMING SOON — voice creation is disabled in this build")
+                "AVAILABLE - ElevenLabs connected" if design_ready
+                else "DISABLED - Voice Design is off in this build")
         if hasattr(self, "clone_badge"):
-            self.clone_badge.setText(
-                "AVAILABLE — ElevenLabs connected" if ready
-                else "COMING SOON — voice creation is disabled in this build")
+            if clone_ready:
+                text = "READY - ElevenLabs key and consent recorded"
+            elif not key_ready:
+                text = "LOCKED - add an ElevenLabs API key"
+            else:
+                text = "LOCKED - record speaker consent first"
+            self.clone_badge.setText(text)
         if hasattr(self, "tab_buttons"):
             self.tab_buttons[1].setText(
-                "Voice Design" if ready else "Voice Design · Soon")
+                "Voice Design" if design_ready else "Voice Design - Off")
             self.tab_buttons[2].setText(
-                "Voice Clone" if ready else "Voice Clone · Soon")
+                "Voice Clone" if clone_ready else "Voice Clone - Locked")
         if hasattr(self, "btn_gen_candidates"):
             self.btn_gen_candidates.setEnabled(False)
             self.btn_gen_candidates.setToolTip(
-                "Coming soon. Voice creation is disabled in this build.")
+                "Voice Design is disabled in this build.")
         if hasattr(self, "btn_pick_clone"):
-            self.btn_pick_clone.setEnabled(False)
+            self.btn_pick_clone.setEnabled(VOICE_CLONE_ENABLED)
         if hasattr(self, "btn_clone"):
-            self.btn_clone.setEnabled(False)
+            self.btn_clone.setEnabled(clone_ready)
 
     def design_voice(self):
-        if not VOICE_CREATION_ENABLED:
+        if not VOICE_DESIGN_ENABLED:
             QMessageBox.information(
                 self, "Coming soon",
                 "Voice Design is not enabled in this build.\n\n"
@@ -946,16 +956,22 @@ class VoiceStudioView(QWidget):
             return
         evidence, _ = QFileDialog.getOpenFileName(
             self, "Consent evidence", "", "Documents (*.pdf *.txt *.png *.jpg)")
+        if not evidence:
+            QMessageBox.information(
+                self, "Voice consent",
+                "A consent evidence document is required.")
+            return
         from core.trust.consent import ConsentRecord, ConsentStore
         ConsentStore(self.project_path).add(ConsentRecord(
             speaker=speaker.strip(), voice_name=voice.strip(),
             allowed=True, scope="cloning", evidence=evidence))
         self.clone_speaker.setText(speaker.strip())
+        self._refresh_creation_access()
         QMessageBox.information(
             self, "Voice consent", "Consent record saved.")
 
     def clone_voice(self):
-        if not VOICE_CREATION_ENABLED:
+        if not VOICE_CLONE_ENABLED:
             QMessageBox.information(
                 self, "Coming soon",
                 "Voice Clone is not enabled in this build.\n\n"

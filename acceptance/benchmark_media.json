@@ -9,13 +9,14 @@
                   "decode_target_s":  0.15
               },
     "startup":  {
-                    "window_s":  1.537,
-                    "warm_startup_s":  3.34,
+                    "imports_s":  1.488,
+                    "window_s":  1.606,
+                    "cold_startup_s":  15.83,
                     "target_project_open_s":  2,
-                    "exe":  "E:\\Anime AI Studio Builds\\AssembleCore71\\AnimeAIStudioFull.exe",
-                    "imports_s":  1.53,
-                    "note":  "app launch, not project open",
-                    "generated":  "2026-12-06T22:50:59.9932902+05:45",
-                    "cold_startup_s":  14.842
+                    "show_s":  0.124,
+                    "warm_startup_s":  3.363,
+                    "exe":  "E:\\Anime AI Studio Builds\\AssembleCore73\\AnimeAIStudioFull.exe",
+                    "generated":  "2026-12-06T23:01:07.9737877+05:45",
+                    "note":  "app launch, not project open"
                 }
 }

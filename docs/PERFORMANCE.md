@@ -41,9 +41,9 @@ decode target:          0.150 s
 
 ```text
 exe cold first run:     14.842 s
-exe warm run:           3.340 s
-  imports:              1.530 s
-  window construction:  1.537 s
+exe warm run:           3.363 s
+  imports:              1.488 s
+  window construction:  1.606 s
   first show:           0.145 s
 project-open target:    2.000 s (different metric)
 ```
@@ -67,3 +67,4 @@ venv\Scripts\python.exe tools\benchmark_1000.py 100 video
 venv\Scripts\python.exe tools\benchmark_media.py
 venv\Scripts\python.exe tools\benchmark_startup.py
 ```
+

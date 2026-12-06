@@ -12,7 +12,7 @@ PERMISSIONS = {
     "project.read", "project.write", "timeline.read", "timeline.write",
     "render", "ui", "filesystem", "network", "models",
 }
-TYPES = {"effect", "ai", "import", "export", "workflow"}
+TYPES = {"effect", "ai", "import", "export", "workflow", "wasm"}
 _ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{1,63}$")
 
 

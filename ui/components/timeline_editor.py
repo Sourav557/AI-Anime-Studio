@@ -2805,14 +2805,45 @@ class ReviewDialog(QDialog):
             self.refresh()
 
 
+class VersionDiffDialog(QDialog):
+    def __init__(self, diff, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Version diff")
+        self.resize(680, 440)
+        layout = QVBoxLayout(self)
+        text = QPlainTextEdit()
+        text.setReadOnly(True)
+        lines = [
+            f"segments: {diff.get('segments_before')} -> "
+            f"{diff.get('segments_after')}",
+            f"settings changed: {', '.join(diff.get('settings_changes', [])) or 'none'}",
+        ]
+        for row in diff.get("narration_changes", []):
+            lines.append(
+                f"segment {row['segment']}: {row['before']!r} -> "
+                f"{row['after']!r}")
+        text.setPlainText("\n".join(lines))
+        layout.addWidget(text, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+
 class VersionHistoryDialog(QDialog):
-    def __init__(self, versions, parent=None):
+    def __init__(self, versions, approvals=None, current_payload=None,
+                 parent=None):
         super().__init__(parent)
         self.setWindowTitle("Project versions")
-        self.resize(700, 420)
+        self.resize(760, 440)
         layout = QVBoxLayout(self)
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["When", "Label", "Segments"])
+        self.current_payload = current_payload or {}
+        self.payloads = {version.get("id", ""): version.get("payload", {})
+                         for version in versions}
+        approval_map = {row.get("version_id", ""): row.get("status", "")
+                        for row in approvals or []}
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["When", "Label", "Segments", "Approval"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -2826,14 +2857,32 @@ class VersionHistoryDialog(QDialog):
             item = QTableWidgetItem(str(version.get("segments", 0)))
             item.setData(Qt.UserRole, version.get("id", ""))
             self.table.setItem(row, 2, item)
+            self.table.setItem(row, 3, QTableWidgetItem(
+                approval_map.get(version.get("id", ""), "")))
         layout.addWidget(self.table, 1)
         self.selected_id = ""
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         restore = buttons.addButton(
             "Restore selected", QDialogButtonBox.ActionRole)
         restore.clicked.connect(self._restore)
+        compare = buttons.addButton(
+            "Compare with current", QDialogButtonBox.ActionRole)
+        compare.clicked.connect(self._compare)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _compare(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        version_id = str(self.table.item(
+            rows[0].row(), 2).data(Qt.UserRole) or "")
+        if version_id not in self.payloads:
+            return
+        from core.editor.review import diff_payloads
+        VersionDiffDialog(
+            diff_payloads(self.payloads[version_id],
+                          self.current_payload), self).exec()
 
     def _restore(self):
         rows = self.table.selectionModel().selectedRows()
@@ -6470,13 +6519,22 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Versions", "Save the project before viewing versions.")
             return
+        from core.editor.review import ReviewStore
         from core.editor.versions import VersionStore
-        versions = VersionStore(self.project_path).list()
+        store = VersionStore(self.project_path)
+        versions = store.list()
+        for version in versions:
+            try:
+                version["payload"] = store.payload(version["id"])
+            except (OSError, ValueError):
+                version["payload"] = {}
         if not versions:
             QMessageBox.information(
                 self, "Versions", "No saved versions.")
             return
-        dialog = VersionHistoryDialog(versions, self)
+        dialog = VersionHistoryDialog(
+            versions, ReviewStore(self.project_path).approvals(),
+            self.project.to_dict(), self)
         if dialog.exec() != QDialog.Accepted or not dialog.selected_id:
             return
         answer = QMessageBox.question(

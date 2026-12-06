@@ -2870,6 +2870,60 @@ class PluginManagerDialog(QDialog):
             f"Loaded {manifest.id} · effects: {effects}")
 
 
+class EpisodeSearchDialog(QDialog):
+    def __init__(self, index, parent=None):
+        super().__init__(parent)
+        self.index = index
+        self.setWindowTitle("Search across episodes")
+        self.resize(820, 500)
+        layout = QVBoxLayout(self)
+        row = QHBoxLayout()
+        self.query = QLineEdit()
+        self.query.setPlaceholderText("Entity name or beat text")
+        row.addWidget(self.query, 1)
+        entity_btn = QPushButton("Search entity")
+        entity_btn.clicked.connect(self._search_entity)
+        row.addWidget(entity_btn)
+        beat_btn = QPushButton("Search beats")
+        beat_btn.clicked.connect(self._search_beats)
+        row.addWidget(beat_btn)
+        layout.addLayout(row)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Project", "Time", "Description", "Path"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        layout.addWidget(self.table, 1)
+        self.status = QLabel(f"{len(index.projects())} indexed project(s)")
+        layout.addWidget(self.status)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _fill(self, rows, time_key="start", text_key="description"):
+        self.table.setRowCount(0)
+        for row in rows:
+            index = self.table.rowCount()
+            self.table.insertRow(index)
+            self.table.setItem(index, 0, QTableWidgetItem(
+                str(row.get("project", ""))))
+            start = row.get(time_key)
+            self.table.setItem(index, 1, QTableWidgetItem(
+                "" if start is None else f"{float(start):.2f}s"))
+            self.table.setItem(index, 2, QTableWidgetItem(
+                str(row.get(text_key, ""))))
+            self.table.setItem(index, 3, QTableWidgetItem(
+                str(row.get("path", ""))))
+        self.status.setText(f"{len(rows)} result(s)")
+
+    def _search_entity(self):
+        self._fill(self.index.search_entity(self.query.text()))
+
+    def _search_beats(self):
+        self._fill(self.index.search_beats(self.query.text()),
+                   time_key="beat_id", text_key="summary")
+
+
 class VersionDiffDialog(QDialog):
     def __init__(self, diff, parent=None):
         super().__init__(parent)
@@ -6265,6 +6319,7 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Search episodes...", self.open_episode_search)
         more_menu.addAction("Plugins...", self.open_plugin_manager)
         more_menu.addAction("Review comments...", self.open_review_comments)
         more_menu.addAction("Approve current version...", self.approve_current_version)
@@ -6540,6 +6595,17 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
+
+    def open_episode_search(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Episodes", "Save the project first.")
+            return
+        from core.semantic.episode_index import EpisodeIndex
+        index = EpisodeIndex()
+        index.index_folder(os.path.dirname(self.project_path))
+        EpisodeSearchDialog(index, self).exec()
+        index.close()
 
     def open_plugin_manager(self):
         root = os.path.join(os.path.dirname(os.path.dirname(

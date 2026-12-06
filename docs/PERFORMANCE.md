@@ -40,12 +40,16 @@ decode target:          0.150 s
 ## Installed startup
 
 ```text
-exe cold first run:     21.718 s
-exe warm run:           5.704 s
-project-open target:    2.000 s
+exe cold first run:     14.842 s
+exe warm run:           3.340 s
+  imports:              1.530 s
+  window construction:  1.537 s
+  first show:           0.145 s
+project-open target:    2.000 s (different metric)
 ```
 
-This is app launch, not the project-open target; it does not count as a PASS.
+Startup improved from 5.704 s to 3.340 s after lazy provider imports and deferring the
+Voice page. It is still above 2 s; this is app launch, not project-open.
 
 ## Not measured
 

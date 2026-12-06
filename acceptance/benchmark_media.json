@@ -9,10 +9,13 @@
                   "decode_target_s":  0.15
               },
     "startup":  {
+                    "window_s":  1.537,
+                    "warm_startup_s":  3.34,
                     "target_project_open_s":  2,
-                    "exe":  "E:\\Anime AI Studio Builds\\AssembleCore68\\AnimeAIStudioFull.exe",
-                    "generated":  "2026-12-06T22:36:51.1943796+05:45",
+                    "exe":  "E:\\Anime AI Studio Builds\\AssembleCore71\\AnimeAIStudioFull.exe",
+                    "imports_s":  1.53,
                     "note":  "app launch, not project open",
-                    "startup_to_show_s":  5.704
+                    "generated":  "2026-12-06T22:50:59.9932902+05:45",
+                    "cold_startup_s":  14.842
                 }
 }

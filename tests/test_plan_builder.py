@@ -59,3 +59,11 @@ def test_all_beats():
     plan = build_plan(
         project, index, 'rewrite narration for all beats with "line"')
     assert len(plan.steps) == 2
+
+
+def test_short_intent():
+    project, index = make_data()
+    plan = build_plan(project, index, 'short from beat_2')
+    assert len(plan.steps) == 1
+    assert plan.steps[0].operation.kind == "render_short"
+    assert plan.steps[0].operation.target == "beat_2"

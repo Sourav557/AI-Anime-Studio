@@ -74,3 +74,14 @@ def test_apply_plan_command_is_undoable():
     assert project.segments[0].narration == "new one"
     command.undo(Timeline())
     assert project.segments[0].narration == "old one"
+
+
+def test_short_plan_uses_callback():
+    from core.semantic.protocol import short_operation
+    project, plan = make_plan()
+    plan.steps = [PlanStep(short_operation("beat_1"))]
+    calls = []
+    result = apply_plan(
+        project, plan, short_callback=lambda beat: calls.append(beat))
+    assert calls == ["beat_1"]
+    assert result.applied

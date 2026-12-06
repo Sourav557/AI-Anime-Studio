@@ -6281,6 +6281,21 @@ class TimelineEditorView(QWidget):
             item = self.plan_list.item(index)
             if item.checkState() == Qt.Checked:
                 chosen.append(item.data(Qt.UserRole))
+        kinds = {self.plan_list.item(index).data(Qt.UserRole)
+                 for index in range(self.plan_list.count())
+                 if self.plan_list.item(index).checkState() == Qt.Checked}
+        short_ids = {step.operation.id for step in plan.steps
+                     if step.operation.kind == "render_short"}
+        if short_ids & kinds:
+            from core.semantic.plan import apply_plan
+            result = apply_plan(
+                self.project, plan, chosen,
+                short_callback=self._short_from_beat)
+            record_plan(self.project, plan)
+            self._touch()
+            self.lbl_status_msg.setText(
+                f"Plan Shorts started for {len(result.applied)} beat(s)")
+            return
         self.undo_stack.do(
             ApplyPlan(plan, self.project, chosen), self.timeline)
         record_plan(self.project, plan)
@@ -6298,11 +6313,15 @@ class TimelineEditorView(QWidget):
             return
         PlanHistoryDialog(plans, self).exec()
 
-    def _short_from_beat(self):
+    def _short_from_beat(self, beat_id=None):
         from core.semantic.indexer import build_semantic_index
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
-        beat = self._selected_beat(index)
+        if isinstance(beat_id, str) and beat_id:
+            beat = next((item for item in index.beats
+                         if item.id == beat_id), None)
+        else:
+            beat = self._selected_beat(index)
         if beat is None or not beat.shot_ids:
             self.lbl_status_msg.setText("No semantic beat selected")
             return

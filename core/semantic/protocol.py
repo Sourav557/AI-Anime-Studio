@@ -116,3 +116,11 @@ def apply_operation(project, operation: OperationEnvelope) -> None:
             continue
         segment.narration = str(value)
         segment.voice_outdated = True
+
+
+def short_operation(beat_id: str, aspect: str = "9:16") -> OperationEnvelope:
+    return OperationEnvelope(
+        kind="render_short", target=beat_id,
+        after={"aspect": aspect}, affected=[beat_id],
+        confidence=1.0, cost=CostEstimate(note="local render"),
+        created_by="agent")

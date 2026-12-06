@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 
 from core.semantic.plan import AgentPlan, PlanStep
-from core.semantic.protocol import narration_operation
+from core.semantic.protocol import narration_operation, short_operation
 
 
 _TEXT = re.compile(
@@ -20,6 +20,19 @@ def build_plan(project, index, intent: str,
       replace narration in beat_2 with "new line"
       rewrite narration for Kael with "new line"
     """
+    if "short" in intent.lower():
+        matches = list(_BEAT.finditer(intent))
+        if not matches:
+            raise ValueError("A Short instruction needs a beat number.")
+        by_id = {beat.id: beat for beat in index.beats}
+        plan = AgentPlan(intent=intent.strip(), created_by="planner")
+        for match in matches:
+            beat_id = f"beat_{match.group('beat')}"
+            if beat_id not in by_id:
+                raise KeyError(f"unknown beat: {beat_id}")
+            plan.steps.append(PlanStep(short_operation(beat_id)))
+        return plan
+
     text_match = _TEXT.search(intent.strip())
     if not text_match:
         raise ValueError(

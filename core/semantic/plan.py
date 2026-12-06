@@ -65,7 +65,8 @@ class PlanResult:
 
 
 def apply_plan(project, plan: AgentPlan,
-               step_ids: list[str] | None = None) -> PlanResult:
+               step_ids: list[str] | None = None,
+               short_callback=None) -> PlanResult:
     wanted = set(step_ids) if step_ids is not None else None
     result = PlanResult(plan_id=plan.id)
     for step in plan.steps:
@@ -73,6 +74,14 @@ def apply_plan(project, plan: AgentPlan,
         if not step.selected or (wanted is not None
                                  and operation.id not in wanted):
             result.skipped.append(operation.id)
+            continue
+        if operation.kind == "render_short":
+            if short_callback is None:
+                result.skipped.append(operation.id)
+                continue
+            short_callback(operation.target)
+            step.applied = True
+            result.applied.append(operation.id)
             continue
         apply_operation(project, operation)
         step.applied = True

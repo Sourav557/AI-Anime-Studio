@@ -238,8 +238,16 @@ class SetNarration(Command):
                 segment.narration = (values[key] if isinstance(values, dict)
                                      else values)
                 segment.voice_outdated = outdated
+        by_id = {str(segment.id): segment
+                 for segment in getattr(self.project, "segments", []) or []}
         for clip in timeline.clips:
             segment = getattr(clip, "original_segment", None)
+            if segment is None:
+                candidate = by_id.get(
+                    str(getattr(clip, "name", "")).replace("Scene ", ""))
+                if candidate is not None:
+                    clip.original_segment = candidate
+                    segment = candidate
             if segment is None:
                 continue
             key = str(segment.id)

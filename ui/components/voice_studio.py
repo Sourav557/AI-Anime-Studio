@@ -9,16 +9,16 @@ try:
 except ImportError:
     keyring = None
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtCore import QDate, QPointF, QRectF, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (
     QColor, QLinearGradient, QPainter, QPainterPath, QPen, QPolygonF,
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
-    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
-    QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
-    QTextEdit, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog,
+    QFormLayout, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit,
+    QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget,
+    QTableWidget, QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 
 from core.audio.tts_azure import AzureTTSEngine
@@ -329,6 +329,72 @@ class SegmentWaveform(QWidget):
                 QRectF(x, (h - bar_h) / 2, 4, bar_h), 2, 2)
 
 
+class ConsentRecordDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Voice consent record")
+        self.resize(520, 360)
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.speaker = QLineEdit()
+        self.voice = QLineEdit()
+        self.scope = QComboBox()
+        self.scope.addItems(["cloning", "dubbing", "narration"])
+        self.territory = QLineEdit("worldwide")
+        self.expiry = QDateEdit()
+        self.expiry.setCalendarPopup(True)
+        self.expiry.setDate(QDate.currentDate().addYears(1))
+        self.no_expiry = QCheckBox("No expiry")
+        self.evidence = QLineEdit()
+        browse = QPushButton("Choose...")
+        browse.clicked.connect(self._choose_evidence)
+        evidence_row = QHBoxLayout()
+        evidence_row.addWidget(self.evidence, 1)
+        evidence_row.addWidget(browse)
+        form.addRow("Speaker", self.speaker)
+        form.addRow("Voice name", self.voice)
+        form.addRow("Scope", self.scope)
+        form.addRow("Territory", self.territory)
+        form.addRow("Expires", self.expiry)
+        form.addRow("", self.no_expiry)
+        form.addRow("Evidence", evidence_row)
+        layout.addLayout(form)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def _choose_evidence(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Consent evidence", "",
+            "Documents (*.pdf *.txt *.png *.jpg)")
+        if path:
+            self.evidence.setText(path)
+
+    def _accept(self):
+        if not self.speaker.text().strip() or not self.voice.text().strip():
+            QMessageBox.information(
+                self, "Consent", "Speaker and voice name are required.")
+            return
+        if not self.evidence.text().strip():
+            QMessageBox.information(
+                self, "Consent", "An evidence document is required.")
+            return
+        self.accept()
+
+    def values(self):
+        from core.trust.consent import ConsentRecord
+        expires = "" if self.no_expiry.isChecked() else self.expiry.date().toString("yyyy-MM-dd")
+        return ConsentRecord(
+            speaker=self.speaker.text().strip(),
+            voice_name=self.voice.text().strip(),
+            scope=self.scope.currentText(),
+            territory=self.territory.text().strip() or "worldwide",
+            expires_at=expires,
+            evidence=self.evidence.text().strip())
+
+
 class ConsentManagerDialog(QDialog):
     def __init__(self, store, parent=None):
         super().__init__(parent)
@@ -336,9 +402,10 @@ class ConsentManagerDialog(QDialog):
         self.setWindowTitle("Voice consent records")
         self.resize(720, 380)
         layout = QVBoxLayout(self)
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 7)
         self.table.setHorizontalHeaderLabels(
-            ["Speaker", "Voice", "Scope", "Evidence", "Allowed"])
+            ["Speaker", "Voice", "Scope", "Territory", "Expires",
+             "Evidence", "Allowed"])
         self.table.horizontalHeader().setStretchLastSection(True)
         layout.addWidget(self.table, 1)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
@@ -357,10 +424,13 @@ class ConsentManagerDialog(QDialog):
             self.table.setItem(row, 0, QTableWidgetItem(record.speaker))
             self.table.setItem(row, 1, QTableWidgetItem(record.voice_name))
             self.table.setItem(row, 2, QTableWidgetItem(record.scope))
+            self.table.setItem(row, 3, QTableWidgetItem(record.territory))
+            self.table.setItem(row, 4, QTableWidgetItem(
+                record.expires_at or "never"))
             item = QTableWidgetItem(record.evidence)
             item.setData(Qt.UserRole, record.id)
-            self.table.setItem(row, 3, item)
-            self.table.setItem(row, 4, QTableWidgetItem(
+            self.table.setItem(row, 5, item)
+            self.table.setItem(row, 6, QTableWidgetItem(
                 "yes" if record.allowed else "no"))
 
     def _revoke(self):
@@ -368,7 +438,7 @@ class ConsentManagerDialog(QDialog):
         if not rows:
             return
         record_id = str(self.table.item(
-            rows[0].row(), 3).data(Qt.UserRole) or "")
+            rows[0].row(), 5).data(Qt.UserRole) or "")
         if record_id:
             self.store.revoke(record_id)
             self.refresh()
@@ -1007,27 +1077,14 @@ class VoiceStudioView(QWidget):
                 self, "Voice consent",
                 "Save the project before recording consent.")
             return
-        speaker, ok = QInputDialog.getText(
-            self, "Voice consent", "Speaker name:",
-            text=self.clone_speaker.text())
-        if not ok or not speaker.strip():
+        dialog = ConsentRecordDialog(self)
+        dialog.speaker.setText(self.clone_speaker.text().strip())
+        if dialog.exec() != QDialog.Accepted:
             return
-        voice, ok = QInputDialog.getText(
-            self, "Voice consent", "Voice name:", text=speaker.strip())
-        if not ok or not voice.strip():
-            return
-        evidence, _ = QFileDialog.getOpenFileName(
-            self, "Consent evidence", "", "Documents (*.pdf *.txt *.png *.jpg)")
-        if not evidence:
-            QMessageBox.information(
-                self, "Voice consent",
-                "A consent evidence document is required.")
-            return
-        from core.trust.consent import ConsentRecord, ConsentStore
-        ConsentStore(self.project_path).add(ConsentRecord(
-            speaker=speaker.strip(), voice_name=voice.strip(),
-            allowed=True, scope="cloning", evidence=evidence))
-        self.clone_speaker.setText(speaker.strip())
+        from core.trust.consent import ConsentStore
+        record = dialog.values()
+        ConsentStore(self.project_path).add(record)
+        self.clone_speaker.setText(record.speaker)
         self._refresh_creation_access()
         QMessageBox.information(
             self, "Voice consent", "Consent record saved.")

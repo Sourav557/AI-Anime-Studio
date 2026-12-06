@@ -7108,6 +7108,8 @@ class TimelineEditorView(QWidget):
         menu.addAction(
             "Rename...", lambda: self.rename_sequence(index))
         menu.addAction(
+            "Merge with previous", lambda: self.merge_sequence(index))
+        menu.addAction(
             "Delete", lambda: self.delete_sequence(index))
         menu.exec(self.sequence_tabs.mapToGlobal(position))
 
@@ -7359,6 +7361,32 @@ class TimelineEditorView(QWidget):
         if sequence_id == self.active_sequence_id:
             self.timeline.name = name.strip()
         self._refresh_sequence_tabs()
+
+    def merge_sequence(self, index):
+        ids = list(self.sequence_store)
+        if index <= 0 or index >= len(ids):
+            return
+        self._store_active_sequence()
+        previous_id, current_id = ids[index - 1], ids[index]
+        previous = Timeline.from_dict(
+            self.sequence_store[previous_id].get("timeline", {}))
+        current = Timeline.from_dict(
+            self.sequence_store[current_id].get("timeline", {}))
+        offset = float(previous.duration)
+        for clip in current.clips:
+            item = TimelineClip.from_dict(clip.to_dict())
+            item.start += offset
+            previous.add(item)
+        previous.name = (self.sequence_store[previous_id].get("name", "Part")
+                         + " + "
+                         + self.sequence_store[current_id].get("name", "Part"))
+        self.sequence_store[previous_id]["name"] = previous.name
+        self.sequence_store[previous_id]["timeline"] = previous.to_dict()
+        del self.sequence_store[current_id]
+        self._refresh_sequence_tabs()
+        self._load_sequence(previous_id)
+        self._touch()
+        self.lbl_status_msg.setText(f"Merged into {previous.name}")
 
     def delete_sequence(self, index):
         ids = list(self.sequence_store)

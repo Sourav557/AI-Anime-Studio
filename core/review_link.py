@@ -4,6 +4,7 @@ from __future__ import annotations
 import http.server
 import os
 import secrets
+import socket
 import threading
 from urllib.parse import unquote, urlparse
 
@@ -109,12 +110,24 @@ class ReviewLinkServer:
         self._thread.start()
         return self.url
 
+    def _public_host(self) -> str:
+        if self.host not in ("0.0.0.0", "::"):
+            return self.host
+        try:
+            addresses = socket.gethostbyname_ex(socket.gethostname())[2]
+            for address in addresses:
+                if not address.startswith("127."):
+                    return address
+        except OSError:
+            pass
+        return "127.0.0.1"
+
     @property
     def url(self) -> str:
         if self._server is None:
             raise RuntimeError("server is not running")
-        host, port = self._server.server_address[:2]
-        return f"http://{host}:{port}/{self.token}/"
+        _host, port = self._server.server_address[:2]
+        return f"http://{self._public_host()}:{port}/{self.token}/"
 
     def stop(self) -> None:
         if self._server is None:

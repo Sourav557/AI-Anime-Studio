@@ -10632,10 +10632,19 @@ class TimelineEditorView(QWidget):
             served = tempfile.mkdtemp(prefix="aas_review_serve_")
             with zipfile.ZipFile(archive) as handle:
                 handle.extractall(served)
+            allow_lan = QMessageBox.question(
+                self, "Review link scope",
+                "Should reviewers on your local network be able to open "
+                "this link?\n\n"
+                "Only enable this on a trusted network. Anyone with the "
+                "link can view the review package; there is no encryption.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
             from core.review_link import ReviewLinkServer
             if getattr(self, "_review_link_server", None) is not None:
                 self._review_link_server.stop()
-            server = ReviewLinkServer(served)
+            server = ReviewLinkServer(
+                served, host="0.0.0.0" if allow_lan == QMessageBox.Yes
+                else "127.0.0.1")
             url = server.start()
             self._review_link_server = server
             QApplication.clipboard().setText(url)
@@ -10746,7 +10755,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 {len(timeline.get('clips', []))} clips</p>
 <h2>Reviewer notes</h2><pre>{html.escape(notes or 'No notes')}</pre>
 <h2>Markers</h2><ul>{markers or '<li>None</li>'}</ul>
-<h2>Comments</h2><ul>{comments_html or '<li>None</li>'}</ul>
+<h2>Comments</h2><ul id="commentList">{comments_html or '<li>None</li>'}</ul>
 <h2>Approvals</h2><ul>{approvals_html or '<li>None</li>'}</ul>
 <h2>Timeline</h2><table><tr><th>Track</th><th>Clip</th>
 <th>Start</th><th>Duration</th><th>Role</th></tr>{rows}</table>
@@ -10769,8 +10778,24 @@ document.getElementById('commentForm').addEventListener('submit', async (e) => {
       text: text}})
   }});
   document.getElementById('commentStatus').textContent =
-    response.ok ? 'Comment saved. Reload to see it.' : 'Comment failed.';
+    response.ok ? 'Comment saved.' : 'Comment failed.';
+  if (response.ok) loadComments();
 }});
+async function loadComments() {{
+  try {{
+    const response = await fetch('review.json?t=' + Date.now());
+    const data = await response.json();
+    const list = document.getElementById('commentList');
+    const rows = (data.comments || []).map(function (c) {{
+      return '<li>' + Number(c.time || 0).toFixed(2) + 's - ' +
+        String(c.text || '').replace(/[<>&]/g, '') + ' (' +
+        String(c.author || '') + ')</li>';
+    }});
+    list.innerHTML = rows.length ? rows.join('') : '<li>None</li>';
+  }} catch (e) {{}}
+}}
+loadComments();
+setInterval(loadComments, 4000);
 </script>
 </body></html>"""
         with open(os.path.join(destination, "review.html"),

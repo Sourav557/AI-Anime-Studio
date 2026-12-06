@@ -9801,8 +9801,7 @@ class TimelineEditorView(QWidget):
             for segment in getattr(self.project, "segments", []) or []
         }
         for clip in timeline.clips:
-            if (getattr(clip, "original_segment", None) is None
-                    and getattr(clip, "role", "video") == "video"
+            if (getattr(clip, "role", "video") == "video"
                     and clip.name in by_name):
                 clip.original_segment = by_name[clip.name]
 

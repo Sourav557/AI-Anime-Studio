@@ -1,8 +1,8 @@
-"""Undoable commands for the native Assemble timeline."""
+﻿"""Undoable commands for the native Assemble timeline."""
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, List, Optional
 
 from core.editor.model import Timeline, TimelineClip
@@ -283,6 +283,33 @@ class ReplaceVoice(Command):
                 segment.voice_outdated = audio[key]["outdated"]
 
 
+@dataclass
+class ApplyPlan(Command):
+    plan: object
+    project: object
+    step_ids: List[str] = field(default_factory=list)
+    label = "Apply agent plan"
+    before: dict = field(default_factory=dict)
+
+    def execute(self, timeline):
+        from core.semantic.plan import apply_plan
+        self.before = {
+            str(segment.id): (segment.narration, segment.voice_outdated)
+            for segment in getattr(self.project, "segments", []) or []
+        }
+        apply_plan(self.project, self.plan,
+                   self.step_ids if self.step_ids else None)
+
+    def undo(self, timeline):
+        segments = {str(segment.id): segment
+                    for segment in getattr(self.project, "segments", []) or []}
+        for key, values in self.before.items():
+            segment = segments.get(str(key))
+            if segment is None:
+                continue
+            segment.narration, segment.voice_outdated = values
+
+
 class UndoStack:
     def __init__(self, limit: int = 100):
         self._undo: List[Command] = []
@@ -317,3 +344,4 @@ class UndoStack:
         command.execute(timeline)
         self._undo.append(command)
         return command.label
+

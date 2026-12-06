@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 from core.ffmpeg_utils import tool_path
 from core.editor.commands import (
 
-    AddClip, DeleteClip, DuplicateClip, ProjectSettingsCommand,
+    AddClip, ApplyPlan, DeleteClip, DuplicateClip, ProjectSettingsCommand,
     ReplaceTimeline, ReplaceTimelineState, ReplaceVoice, RippleDeleteClip, SetNarration,
     SplitClip, UndoStack,
 )
@@ -6210,7 +6210,7 @@ class TimelineEditorView(QWidget):
         self.semantic_preview.setPlainText("\n".join(plan.preview_lines()))
 
     def _apply_agent_plan(self):
-        from core.semantic.plan import apply_plan, record_plan
+        from core.semantic.plan import record_plan
         plan = getattr(self, "_agent_plan", None)
         if plan is None:
             self.semantic_preview.setPlainText("Build a plan first.")
@@ -6220,13 +6220,14 @@ class TimelineEditorView(QWidget):
             item = self.plan_list.item(index)
             if item.checkState() == Qt.Checked:
                 chosen.append(item.data(Qt.UserRole))
-        result = apply_plan(self.project, plan, chosen)
+        self.undo_stack.do(
+            ApplyPlan(plan, self.project, chosen), self.timeline)
         record_plan(self.project, plan)
         self._touch()
         self._refresh_inspector()
         self.lbl_status_msg.setText(
-            f"Plan applied: {len(result.applied)} step(s), "
-            f"{len(result.skipped)} skipped")
+            f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
+            "Ctrl+Z undoes the plan")
 
     def _short_from_beat(self):
         from core.semantic.indexer import build_semantic_index

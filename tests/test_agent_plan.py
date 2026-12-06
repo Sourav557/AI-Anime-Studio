@@ -1,5 +1,7 @@
-from core.project import Project, Segment, Visual
+﻿from core.project import Project, Segment, Visual
 from core.semantic import Beat, SemanticIndex, Shot
+from core.editor.commands import ApplyPlan
+from core.editor.model import Timeline
 from core.semantic.plan import (
     AgentPlan, PlanStep, apply_plan, record_plan, undo_plan,
 )
@@ -64,3 +66,11 @@ def test_plan_is_recorded_on_project():
     project, plan = make_plan()
     record_plan(project, plan)
     assert project.settings["agent_plans"][0]["intent"] == "rewrite both beats"
+
+def test_apply_plan_command_is_undoable():
+    project, plan = make_plan()
+    command = ApplyPlan(plan, project)
+    command.execute(Timeline())
+    assert project.segments[0].narration == "new one"
+    command.undo(Timeline())
+    assert project.segments[0].narration == "old one"

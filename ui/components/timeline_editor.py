@@ -6341,7 +6341,7 @@ class TimelineEditorView(QWidget):
 
     def _preview_beat_change(self):
         from core.semantic.indexer import build_semantic_index
-        from core.semantic.operations import replace_beat_narration
+        from core.semantic.protocol import narration_operation
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
         text = self.semantic_narration.text().strip()
@@ -6353,18 +6353,18 @@ class TimelineEditorView(QWidget):
         if beat is None:
             self.semantic_preview.setPlainText("No semantic beat available.")
             return
-        work = copy.deepcopy(source)
-        change = replace_beat_narration(work, index, beat.id, text)
+        provider = str(self.project.settings.get("tts_provider", "edge"))
+        rate = float(self.project.settings.get(
+            "tts_cost_per_million_chars", 0.0) or 0.0)
+        operation = narration_operation(
+            source, index, beat.id, text, provider, rate)
         lines = [f"Beat: {beat.id}  shots={len(beat.shot_ids)}"]
-        for segment_id in change.affected:
-            lines.append(
-                f"Segment {segment_id}:\n  before: "
-                f"{change.before.get(segment_id, '')}\n  after: {text}")
+        lines.extend(operation.preview_lines())
         self.semantic_preview.setPlainText("\n".join(lines))
 
     def _apply_beat_change(self):
         from core.semantic.indexer import build_semantic_index
-        from core.semantic.operations import replace_beat_narration
+        from core.semantic.protocol import narration_operation
         source = getattr(self, "_semantic_source", None) or self.project
         index = build_semantic_index(source)
         text = self.semantic_narration.text().strip()
@@ -6376,18 +6376,21 @@ class TimelineEditorView(QWidget):
         if beat is None:
             self.semantic_preview.setPlainText("No semantic beat available.")
             return
-        work = copy.deepcopy(source)
-        change = replace_beat_narration(work, index, beat.id, text)
-        if not change.affected:
+        provider = str(self.project.settings.get("tts_provider", "edge"))
+        rate = float(self.project.settings.get(
+            "tts_cost_per_million_chars", 0.0) or 0.0)
+        operation = narration_operation(
+            source, index, beat.id, text, provider, rate)
+        if not operation.affected:
             self.semantic_preview.setPlainText("No segments matched this beat.")
             return
         self.undo_stack.do(
-            SetNarration(change.affected, change.before, text,
+            SetNarration(operation.affected, operation.before, text,
                          project=self.project), self.timeline)
         self._touch()
         self._refresh_inspector()
         self.lbl_status_msg.setText(
-            f"Applied narration to {len(change.affected)} segment(s); Ctrl+Z undoes")
+            f"Applied narration to {len(operation.affected)} segment(s); Ctrl+Z undoes")
         self._preview_beat_change()
 
     def attach_activity_panel(self, panel):

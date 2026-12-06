@@ -125,6 +125,10 @@ def base_qss() -> str:
         color: {p.text_muted};
         background: {p.bg_panel};
     }}
+    QPushButton:focus, QToolButton:focus {{
+        border: 1px solid {p.accent};
+        background: {p.bg_panel};
+    }}
     QToolTip {{
         background: {p.bg_elevated};
         color: {p.text};

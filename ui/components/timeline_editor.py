@@ -3652,6 +3652,25 @@ class MulticamSyncWorker(QThread):
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
 
+class ShortRenderWorker(QThread):
+    done = Signal(str)
+    failed = Signal(str)
+
+    def __init__(self, timeline, output, settings, parent=None):
+        super().__init__(parent)
+        self.timeline = timeline
+        self.output = output
+        self.settings = settings
+
+    def run(self):
+        try:
+            from core.editor.render import render_timeline
+            render_timeline(self.timeline, self.output, self.settings)
+            self.done.emit(self.output)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class NarrationRegenWorker(QThread):
     ready = Signal(dict)
     failed = Signal(str)
@@ -5478,6 +5497,9 @@ class TimelineEditorView(QWidget):
         self.btn_regenerate_voice = QPushButton("Regenerate voice")
         self.btn_regenerate_voice.clicked.connect(self._regenerate_beat_voice)
         ai_layout.addWidget(self.btn_regenerate_voice)
+        self.btn_short_beat = QPushButton("Create Short from beat")
+        self.btn_short_beat.clicked.connect(self._short_from_beat)
+        ai_layout.addWidget(self.btn_short_beat)
         self.semantic_preview = QTextEdit()
         self.semantic_preview.setReadOnly(True)
         self.semantic_preview.setMaximumHeight(90)
@@ -6149,6 +6171,68 @@ class TimelineEditorView(QWidget):
         if beat is None:
             return []
         return [shot_id.replace("shot_", "") for shot_id in beat.shot_ids]
+
+    def _short_from_beat(self):
+        from core.semantic.indexer import build_semantic_index
+        source = getattr(self, "_semantic_source", None) or self.project
+        index = build_semantic_index(source)
+        beat = self._selected_beat(index)
+        if beat is None or not beat.shot_ids:
+            self.lbl_status_msg.setText("No semantic beat selected")
+            return
+        bounds = []
+        for shot in index.shots:
+            if shot.id in beat.shot_ids:
+                bounds.append((shot.start, shot.end))
+        if not bounds:
+            self.lbl_status_msg.setText("Beat has no time range")
+            return
+        start = min(item[0] for item in bounds)
+        end = max(item[1] for item in bounds)
+        short = Timeline(name=f"Short {beat.id}")
+        for clip in self.timeline.clips:
+            left = max(start, clip.start)
+            right = min(end, clip.end)
+            if right <= left:
+                continue
+            item = TimelineClip.from_dict(clip.to_dict())
+            offset = left - clip.start
+            item.start = left - start
+            item.duration = right - left
+            if item.media_type != "image":
+                item.in_point = clip.in_point + offset
+            short.add(item)
+        if not short.clips:
+            self.lbl_status_msg.setText("No clips in this beat")
+            return
+        base = (os.path.dirname(self.project_path)
+                if self.project_path else os.getcwd())
+        folder = os.path.join(base, "shorts")
+        os.makedirs(folder, exist_ok=True)
+        output = os.path.join(folder, f"short_{beat.id}.mp4")
+        settings = dict(self.project.settings)
+        settings.update({"width": 1080, "height": 1920})
+        worker = ShortRenderWorker(short, output, settings, self)
+        worker.done.connect(self._short_done)
+        worker.failed.connect(self._short_failed)
+        worker.finished.connect(self._short_finished)
+        self._short_worker = worker
+        self.btn_short_beat.setEnabled(False)
+        self.lbl_status_msg.setText(f"Rendering {beat.id} as a Short...")
+        worker.start()
+
+    def _short_done(self, path):
+        self.lbl_status_msg.setText(f"Short rendered: {path}")
+
+    def _short_failed(self, message):
+        self.lbl_status_msg.setText(f"Short failed: {message}")
+
+    def _short_finished(self):
+        self.btn_short_beat.setEnabled(True)
+        worker = getattr(self, "_short_worker", None)
+        self._short_worker = None
+        if worker is not None:
+            worker.deleteLater()
 
     def _regenerate_beat_voice(self):
         ids = self._beat_segment_ids()
@@ -10855,7 +10939,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
                        self._sync_worker,
                        getattr(getattr(self, "canvas", None),
                                "_wave_worker", None),
-                       getattr(self, "_voice_worker", None)):
+                       getattr(self, "_voice_worker", None),
+                       getattr(self, "_short_worker", None)):
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
                 worker.quit()

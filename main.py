@@ -2349,6 +2349,12 @@ if __name__ == "__main__":
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()
     window.show()
+    startup_project = next(
+        (arg for arg in sys.argv[1:]
+         if arg.lower().endswith(".json") and os.path.exists(arg)), "")
+    if startup_project:
+        QTimer.singleShot(
+            300, lambda: window.open_project_path(startup_project))
     telemetry.record("app_start")
 
     smoke_project = os.environ.get("ANIME_SMOKE_PROJECT", "")

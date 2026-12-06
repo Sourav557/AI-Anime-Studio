@@ -10468,6 +10468,47 @@ class TimelineEditorView(QWidget):
         with open(os.path.join(destination, "timeline.json"),
                   "w", encoding="utf-8") as handle:
             json.dump(timeline, handle, indent=2)
+        review_rows = []
+        approvals = []
+        versions = []
+        if self.project_path:
+            from core.editor.review import ReviewStore
+            from core.editor.versions import VersionStore
+            store = ReviewStore(self.project_path)
+            review_rows = store.comments()
+            approvals = store.approvals()
+            versions = VersionStore(self.project_path).list()
+            review_file = store.path
+            if os.path.exists(review_file):
+                shutil.copy2(review_file,
+                             os.path.join(destination, "review.json"))
+        with open(os.path.join(destination, "versions.json"),
+                  "w", encoding="utf-8") as handle:
+            json.dump(versions, handle, indent=2)
+        manifest = {
+            "package_version": 1,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "project": self.project.name,
+            "duration": self.timeline.duration,
+            "clips": len(timeline.get("clips", [])),
+            "comments": len(review_rows),
+            "approvals": len(approvals),
+            "versions": len(versions),
+            "notes": notes,
+        }
+        with open(os.path.join(destination, "manifest.json"),
+                  "w", encoding="utf-8") as handle:
+            json.dump(manifest, handle, indent=2)
+        comments_html = "".join(
+            f"<li>{float(c.get('time', 0)):.2f}s - "
+            f"{html.escape(str(c.get('text', '')))} "
+            f"({html.escape(str(c.get('author', '')))})</li>"
+            for c in review_rows)
+        approvals_html = "".join(
+            f"<li>{html.escape(str(a.get('version_id', '')))} - "
+            f"{html.escape(str(a.get('status', '')))} by "
+            f"{html.escape(str(a.get('reviewer', '')))}</li>"
+            for a in approvals)
         rows = "".join(
             f"<tr><td>{html.escape(str(c.get('track')))}</td>"
             f"<td>{html.escape(str(c.get('name') or c.get('source_path')))}</td>"
@@ -10493,6 +10534,8 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
 {len(timeline.get('clips', []))} clips</p>
 <h2>Reviewer notes</h2><pre>{html.escape(notes or 'No notes')}</pre>
 <h2>Markers</h2><ul>{markers or '<li>None</li>'}</ul>
+<h2>Comments</h2><ul>{comments_html or '<li>None</li>'}</ul>
+<h2>Approvals</h2><ul>{approvals_html or '<li>None</li>'}</ul>
 <h2>Timeline</h2><table><tr><th>Track</th><th>Clip</th>
 <th>Start</th><th>Duration</th><th>Role</th></tr>{rows}</table>
 </body></html>"""
@@ -10504,7 +10547,9 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
             handle.write(
                 "Review package\n"
                 "Open review.html for the summary. project.json and "
-                "timeline.json are the editable source data.\n")
+                "timeline.json are the editable source data. "
+                "review.json, versions.json and manifest.json are included "
+                "for audit.\n")
         return shutil.make_archive(destination, "zip", destination)
 
     def open_export_queue(self):

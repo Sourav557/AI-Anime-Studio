@@ -15,9 +15,10 @@ from PySide6.QtGui import (
 )
 from PySide6.QtMultimedia import QSoundEffect
 from PySide6.QtWidgets import (
-    QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
-    QLabel, QLineEdit, QMessageBox, QPushButton, QScrollArea, QSplitter,
-    QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox, QPushButton,
+    QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
+    QTextEdit, QVBoxLayout, QWidget,
 )
 
 from core.audio.tts_azure import AzureTTSEngine
@@ -328,6 +329,51 @@ class SegmentWaveform(QWidget):
                 QRectF(x, (h - bar_h) / 2, 4, bar_h), 2, 2)
 
 
+class ConsentManagerDialog(QDialog):
+    def __init__(self, store, parent=None):
+        super().__init__(parent)
+        self.store = store
+        self.setWindowTitle("Voice consent records")
+        self.resize(720, 380)
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(
+            ["Speaker", "Voice", "Scope", "Evidence", "Allowed"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        layout.addWidget(self.table, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        revoke = buttons.addButton(
+            "Revoke selected", QDialogButtonBox.ActionRole)
+        revoke.clicked.connect(self._revoke)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.refresh()
+
+    def refresh(self):
+        self.table.setRowCount(0)
+        for record in self.store.records():
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(record.speaker))
+            self.table.setItem(row, 1, QTableWidgetItem(record.voice_name))
+            self.table.setItem(row, 2, QTableWidgetItem(record.scope))
+            item = QTableWidgetItem(record.evidence)
+            item.setData(Qt.UserRole, record.id)
+            self.table.setItem(row, 3, item)
+            self.table.setItem(row, 4, QTableWidgetItem(
+                "yes" if record.allowed else "no"))
+
+    def _revoke(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        record_id = str(self.table.item(
+            rows[0].row(), 3).data(Qt.UserRole) or "")
+        if record_id:
+            self.store.revoke(record_id)
+            self.refresh()
+
+
 class VoiceStudioView(QWidget):
     voiceSelected = Signal(dict)
     settingsRequested = Signal()
@@ -556,6 +602,9 @@ class VoiceStudioView(QWidget):
         record_consent = QPushButton("Record consent...")
         record_consent.clicked.connect(self.record_clone_consent)
         cl_layout.addWidget(record_consent)
+        manage_consent = QPushButton("Manage consents...")
+        manage_consent.clicked.connect(self.open_consent_manager)
+        cl_layout.addWidget(manage_consent)
         self.btn_pick_clone = QPushButton("Choose reference audio…")
         self.btn_pick_clone.clicked.connect(self.choose_clone_files)
         cl_layout.addWidget(self.btn_pick_clone)
@@ -938,6 +987,16 @@ class VoiceStudioView(QWidget):
             return False
         from core.trust.consent import ConsentStore
         return ConsentStore(self.project_path).has_consent(speaker, "cloning")
+
+    def open_consent_manager(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Voice consent", "Save the project first.")
+            return
+        from core.trust.consent import ConsentStore
+        ConsentManagerDialog(
+            ConsentStore(self.project_path), self).exec()
+        self._refresh_creation_access()
 
     def record_clone_consent(self):
         if not self.project_path:

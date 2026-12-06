@@ -2740,6 +2740,64 @@ class BatchExportDialog(QDialog):
         return jobs
 
 
+class PlanHistoryDialog(QDialog):
+    """Read-only audit log of recorded agent plans."""
+
+    def __init__(self, plans, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Agent plan history")
+        self.resize(760, 460)
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Intent", "Steps", "Cost", "Created"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        splitter = QSplitter(Qt.Vertical)
+        splitter.addWidget(self.table)
+        splitter.addWidget(self.details)
+        splitter.setSizes([260, 160])
+        layout.addWidget(splitter, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.plans = list(plans)
+        for plan in self.plans:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            steps = plan.get("steps", [])
+            cost = sum(float(step.get("operation", {}).get(
+                "cost", {}).get("amount", 0.0)) for step in steps)
+            self.table.setItem(row, 0, QTableWidgetItem(
+                str(plan.get("intent", ""))))
+            self.table.setItem(row, 1, QTableWidgetItem(str(len(steps))))
+            self.table.setItem(row, 2, QTableWidgetItem(f"{cost:.4f}"))
+            self.table.setItem(row, 3, QTableWidgetItem(
+                str(plan.get("created_at", ""))))
+        self.table.itemSelectionChanged.connect(self._show_details)
+
+    def _show_details(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        plan = self.plans[rows[0].row()]
+        lines = [f"Intent: {plan.get('intent', '')}",
+                 f"Created: {plan.get('created_at', '')}"]
+        for index, step in enumerate(plan.get("steps", []), 1):
+            operation = step.get("operation", {})
+            lines.append(
+                f"{index}. {operation.get('kind', '')} · "
+                f"{operation.get('target', '')} · "
+                f"confidence {float(operation.get('confidence', 0)):.0%} · "
+                f"applied={step.get('applied', False)}")
+            for key, value in operation.get("after", {}).items():
+                lines.append(f"   {key} → {value!r}")
+        self.details.setPlainText("\n".join(lines))
+
+
 class ExportQueueDialog(QDialog):
     """Inspect and edit the persisted batch export queue."""
 
@@ -5519,6 +5577,9 @@ class TimelineEditorView(QWidget):
         apply_plan_btn = QPushButton("Apply checked steps")
         apply_plan_btn.clicked.connect(self._apply_agent_plan)
         ai_layout.addWidget(apply_plan_btn)
+        history_btn = QPushButton("Plan history")
+        history_btn.clicked.connect(self.open_plan_history)
+        ai_layout.addWidget(history_btn)
         auto_edit_ai = QPushButton("Auto Edit sequence")
         auto_edit_ai.clicked.connect(self.run_auto_edit)
         ai_layout.addWidget(auto_edit_ai)
@@ -6228,6 +6289,14 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
+
+    def open_plan_history(self):
+        plans = self.project.settings.get("agent_plans", [])
+        if not plans:
+            QMessageBox.information(
+                self, "Agent plan history", "No recorded plans.")
+            return
+        PlanHistoryDialog(plans, self).exec()
 
     def _short_from_beat(self):
         from core.semantic.indexer import build_semantic_index

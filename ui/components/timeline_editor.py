@@ -5944,6 +5944,7 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Split into 5-minute sequences...", self.split_into_sequences)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
         more_menu.addSeparator()
@@ -7267,6 +7268,56 @@ class TimelineEditorView(QWidget):
             self._load_sequence(sequence_id)
         finally:
             self._switching_sequence = False
+
+    def split_into_sequences(self, chunk_seconds=300.0):
+        duration = float(self.timeline.duration)
+        if duration <= chunk_seconds:
+            QMessageBox.information(
+                self, "Split sequences",
+                "This timeline is shorter than five minutes.")
+            return
+        answer = QMessageBox.question(
+            self, "Split sequences",
+            f"Create {int(duration // chunk_seconds) + 1} five-minute "
+            "sequence copies? The current sequence stays intact.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        if answer != QMessageBox.Yes:
+            return
+        self._store_active_sequence()
+        source = copy.deepcopy(self.timeline)
+        start = 0.0
+        part = 1
+        while start < duration:
+            end = min(duration, start + chunk_seconds)
+            part_timeline = Timeline(name=f"Part {part}")
+            for clip in source.clips:
+                clip_start = max(start, clip.start)
+                clip_end = min(end, clip.end)
+                if clip_end <= clip_start:
+                    continue
+                item = TimelineClip.from_dict(clip.to_dict())
+                offset = clip_start - clip.start
+                item.start = clip_start - start
+                item.duration = clip_end - clip_start
+                if item.media_type != "image":
+                    item.in_point = clip.in_point + offset
+                part_timeline.add(item)
+            while f"seq{self._sequence_counter}" in self.sequence_store:
+                self._sequence_counter += 1
+            sequence_id = f"seq{self._sequence_counter}"
+            self.sequence_store[sequence_id] = {
+                "name": f"Part {part}",
+                "timeline": part_timeline.to_dict(),
+                "settings": copy.deepcopy(
+                    self.sequence_store[self.active_sequence_id].get(
+                        "settings", {})),
+            }
+            self._sequence_counter += 1
+            start = end
+            part += 1
+        self._refresh_sequence_tabs()
+        self._touch()
+        self.lbl_status_msg.setText(f"Created {part - 1} sequence parts")
 
     def add_sequence(self):
         self._store_active_sequence()

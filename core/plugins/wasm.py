@@ -29,6 +29,22 @@ class WasmSandbox:
         self.engine = wasmtime.Engine(self.config)
         self.module = wasmtime.Module.from_file(self.engine, wasm_path)
 
+    def validate(self) -> list[str]:
+        """Instantiate and verify the required exports without calling."""
+        store = wasmtime.Store(self.engine)
+        store.set_fuel(self.fuel)
+        try:
+            instance = wasmtime.Instance(store, self.module, [])
+            exports = instance.exports(store)
+            required = ["memory", "alloc", "handle"]
+            missing = [name for name in required if name not in exports]
+            if missing:
+                raise WasmSandboxError(
+                    f"missing exports: {', '.join(missing)}")
+            return required
+        except wasmtime.Trap as exc:
+            raise WasmSandboxError(f"WASM trap: {exc}") from exc
+
     def call(self, payload: dict) -> dict:
         store = wasmtime.Store(self.engine)
         store.set_fuel(self.fuel)

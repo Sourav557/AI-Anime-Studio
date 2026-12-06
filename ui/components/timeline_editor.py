@@ -2861,6 +2861,15 @@ class PluginManagerDialog(QDialog):
         if answer != QMessageBox.Yes:
             return
         try:
+            if manifest.plugin_type == "wasm":
+                from core.plugins.wasm import WasmSandbox
+                sandbox = WasmSandbox(os.path.join(
+                    self.root, manifest.id, manifest.entry))
+                exports = sandbox.validate()
+                self.status.setText(
+                    f"Loaded WASM {manifest.id} - exports: "
+                    f"{', '.join(exports)}")
+                return
             api = self.registry.load(
                 os.path.join(self.root, manifest.id))
         except Exception as exc:
@@ -2868,7 +2877,7 @@ class PluginManagerDialog(QDialog):
             return
         effects = ", ".join(api.effects) or "none"
         self.status.setText(
-            f"Loaded {manifest.id} · effects: {effects}")
+            f"Loaded {manifest.id} - effects: {effects}")
 
 
 class EpisodeSearchDialog(QDialog):

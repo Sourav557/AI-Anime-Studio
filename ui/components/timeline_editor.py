@@ -5506,6 +5506,19 @@ class TimelineEditorView(QWidget):
         self.semantic_preview.setPlaceholderText(
             "Before/after preview appears here")
         ai_layout.addWidget(self.semantic_preview)
+        self.plan_input = QLineEdit()
+        self.plan_input.setPlaceholderText(
+            "Plan: replace narration in beat_2 with \"new line\"")
+        ai_layout.addWidget(self.plan_input)
+        build_plan_btn = QPushButton("Build plan")
+        build_plan_btn.clicked.connect(self._build_agent_plan)
+        ai_layout.addWidget(build_plan_btn)
+        self.plan_list = QListWidget()
+        self.plan_list.setMaximumHeight(110)
+        ai_layout.addWidget(self.plan_list)
+        apply_plan_btn = QPushButton("Apply checked steps")
+        apply_plan_btn.clicked.connect(self._apply_agent_plan)
+        ai_layout.addWidget(apply_plan_btn)
         auto_edit_ai = QPushButton("Auto Edit sequence")
         auto_edit_ai.clicked.connect(self.run_auto_edit)
         ai_layout.addWidget(auto_edit_ai)
@@ -6171,6 +6184,49 @@ class TimelineEditorView(QWidget):
         if beat is None:
             return []
         return [shot_id.replace("shot_", "") for shot_id in beat.shot_ids]
+
+    def _build_agent_plan(self):
+        from core.semantic.indexer import build_semantic_index
+        from core.semantic.planner import build_plan
+        source = getattr(self, "_semantic_source", None) or self.project
+        index = build_semantic_index(source)
+        try:
+            plan = build_plan(
+                source, index, self.plan_input.text(),
+                provider=str(self.project.settings.get("tts_provider", "edge")))
+        except Exception as exc:
+            self.semantic_preview.setPlainText(f"Plan error: {exc}")
+            return
+        self._agent_plan = plan
+        self.plan_list.clear()
+        for step in plan.steps:
+            item = QListWidgetItem(
+                f"{step.operation.kind} · {step.operation.target} · "
+                f"{step.cost:.4f}")
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if step.selected else Qt.Unchecked)
+            item.setData(Qt.UserRole, step.operation.id)
+            self.plan_list.addItem(item)
+        self.semantic_preview.setPlainText("\n".join(plan.preview_lines()))
+
+    def _apply_agent_plan(self):
+        from core.semantic.plan import apply_plan, record_plan
+        plan = getattr(self, "_agent_plan", None)
+        if plan is None:
+            self.semantic_preview.setPlainText("Build a plan first.")
+            return
+        chosen = []
+        for index in range(self.plan_list.count()):
+            item = self.plan_list.item(index)
+            if item.checkState() == Qt.Checked:
+                chosen.append(item.data(Qt.UserRole))
+        result = apply_plan(self.project, plan, chosen)
+        record_plan(self.project, plan)
+        self._touch()
+        self._refresh_inspector()
+        self.lbl_status_msg.setText(
+            f"Plan applied: {len(result.applied)} step(s), "
+            f"{len(result.skipped)} skipped")
 
     def _short_from_beat(self):
         from core.semantic.indexer import build_semantic_index

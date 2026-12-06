@@ -5774,6 +5774,10 @@ class TimelineEditorView(QWidget):
         self.btn_regenerate_voice = QPushButton("Regenerate voice")
         self.btn_regenerate_voice.clicked.connect(self._regenerate_beat_voice)
         ai_layout.addWidget(self.btn_regenerate_voice)
+        self.btn_regen_outdated = QPushButton("Regenerate outdated voice")
+        self.btn_regen_outdated.clicked.connect(
+            self._regenerate_outdated_voice)
+        ai_layout.addWidget(self.btn_regen_outdated)
         self.btn_short_beat = QPushButton("Create Short from beat")
         self.btn_short_beat.clicked.connect(self._short_from_beat)
         ai_layout.addWidget(self.btn_short_beat)
@@ -6706,8 +6710,22 @@ class TimelineEditorView(QWidget):
         if worker is not None:
             worker.deleteLater()
 
+    def _outdated_segment_ids(self):
+        return [str(segment.id) for segment in self.project.segments
+                if getattr(segment, "voice_outdated", False)
+                and str(segment.narration or "").strip()]
+
+    def _regenerate_outdated_voice(self):
+        ids = self._outdated_segment_ids()
+        if not ids:
+            self.lbl_status_msg.setText("No voice-outdated segments")
+            return
+        self._start_voice_generation(ids)
+
     def _regenerate_beat_voice(self):
-        ids = self._beat_segment_ids()
+        self._start_voice_generation(self._beat_segment_ids())
+
+    def _start_voice_generation(self, ids):
         if not ids:
             self.lbl_status_msg.setText("No beat segments to regenerate")
             return
@@ -6724,13 +6742,16 @@ class TimelineEditorView(QWidget):
             for segment in self.project.segments
             if str(segment.id) in {str(value) for value in ids}}
         self._voice_before_clips = copy.deepcopy(self.timeline.clips)
+        self._voice_ids = list(ids)
         worker = NarrationRegenWorker(self.project, ids, output_dir, self)
         worker.ready.connect(self._voice_ready)
         worker.failed.connect(self._voice_failed)
         worker.finished.connect(self._voice_finished)
         self._voice_worker = worker
         self.btn_regenerate_voice.setEnabled(False)
-        self.lbl_status_msg.setText("Regenerating voice...")
+        self.btn_regen_outdated.setEnabled(False)
+        self.lbl_status_msg.setText(
+            f"Regenerating voice for {len(ids)} segment(s)...")
         worker.start()
 
     def _voice_ready(self, results):
@@ -6786,6 +6807,7 @@ class TimelineEditorView(QWidget):
 
     def _voice_finished(self):
         self.btn_regenerate_voice.setEnabled(True)
+        self.btn_regen_outdated.setEnabled(True)
         worker = getattr(self, "_voice_worker", None)
         self._voice_worker = None
         if worker is not None:

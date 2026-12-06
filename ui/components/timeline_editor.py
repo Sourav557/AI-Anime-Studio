@@ -5458,6 +5458,13 @@ class TimelineEditorView(QWidget):
         self.semantic_results.itemClicked.connect(
             self._open_semantic_shot)
         ai_layout.addWidget(self.semantic_results)
+        beats_title = QLabel("BEATS")
+        beats_title.setObjectName("panelTitle")
+        ai_layout.addWidget(beats_title)
+        self.semantic_beats = QListWidget()
+        self.semantic_beats.setMaximumHeight(110)
+        self.semantic_beats.itemClicked.connect(self._select_beat)
+        ai_layout.addWidget(self.semantic_beats)
         self.semantic_narration = QLineEdit()
         self.semantic_narration.setPlaceholderText("New narration for beat")
         ai_layout.addWidget(self.semantic_narration)
@@ -6100,6 +6107,12 @@ class TimelineEditorView(QWidget):
             return
         index = build_semantic_index(
             getattr(self, "_semantic_source", None) or self.project)
+        self.semantic_beats.clear()
+        for beat in index.beats:
+            item = QListWidgetItem(
+                f"{beat.id}  shots={len(beat.shot_ids)}  {beat.summary[:38]}")
+            item.setData(Qt.UserRole, beat.id)
+            self.semantic_beats.addItem(item)
         shots = find_entity_shots(index, query)
         for shot in shots:
             item = QListWidgetItem(
@@ -6110,7 +6123,16 @@ class TimelineEditorView(QWidget):
         if not shots:
             self.semantic_results.addItem("No matching shots")
 
+    def _select_beat(self, item):
+        self._semantic_beat_id = str(item.data(Qt.UserRole) or "")
+
     def _selected_beat(self, index):
+        beat_id = getattr(self, "_semantic_beat_id", "")
+        if beat_id:
+            explicit = next(
+                (item for item in index.beats if item.id == beat_id), None)
+            if explicit is not None:
+                return explicit
         shot_id = getattr(self, "_semantic_shot_id", "")
         beat = next((item for item in index.beats
                      if shot_id in item.shot_ids), None)
@@ -6216,6 +6238,7 @@ class TimelineEditorView(QWidget):
             return
         start = float(start)
         self._semantic_shot_id = str(item.data(Qt.UserRole + 1) or "")
+        self._semantic_beat_id = ""
         clip = next(
             (item for item in self.timeline.clips
              if item.role == "video" and item.track == 0

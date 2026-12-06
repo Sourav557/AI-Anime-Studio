@@ -5,9 +5,6 @@ import re
 from typing import Any, Dict, List, Optional
 
 from core.ai.base import LLMProvider
-from core.ai.anthropic_provider import AnthropicProvider
-from core.ai.openai_provider import OpenAIProvider
-from core.ai.ollama_provider import OllamaProvider
 from core.perception.characters import character_summary
 from core.project import Audio, Project
 from core.ai.story_bible import story_bible_text
@@ -123,6 +120,9 @@ def get_provider(
     model: Optional[str] = None,
     base_url: Optional[str] = None,
 ) -> LLMProvider:
+    from core.ai.anthropic_provider import AnthropicProvider
+    from core.ai.ollama_provider import OllamaProvider
+    from core.ai.openai_provider import OpenAIProvider
     name = provider_name.lower()
     if name == "mock":
         return MockLLMProvider()

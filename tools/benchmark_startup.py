@@ -1,4 +1,4 @@
-﻿"""Measure cold installed-exe startup to first show marker."""
+﻿"""Measure installed-exe startup phases to first show marker."""
 from __future__ import annotations
 
 import json
@@ -11,7 +11,7 @@ import time
 def main():
     exe = os.environ.get(
         "ANIME_BENCH_EXE",
-        r"E:\Anime AI Studio Builds\AssembleCore68\AnimeAIStudioFull.exe")
+        r"E:\Anime AI Studio Builds\AssembleCore71\AnimeAIStudioFull.exe")
     if not os.path.exists(exe):
         raise FileNotFoundError(exe)
     folder = tempfile.mkdtemp(prefix="aas_startup_")
@@ -22,30 +22,39 @@ def main():
         "ANIME_DATA_DIR": r"E:\Anime AI Studio Data",
         "ANIME_STARTUP_LOG": marker,
     })
-    start = time.perf_counter()
+    launch_wall = time.time()
     process = subprocess.Popen([exe], env=env)
-    shown = None
-    deadline = start + 30
-    while time.perf_counter() < deadline:
+    marks = {}
+    deadline = launch_wall + 40
+    while time.time() < deadline:
         if os.path.exists(marker):
-            with open(marker, encoding="utf-8") as handle:
-                lines = handle.readlines()
-            if lines:
-                shown = float(lines[-1].split()[0])
+            try:
+                with open(marker, encoding="utf-8") as handle:
+                    rows = [line.split() for line in handle if line.strip()]
+                marks = {row[1]: float(row[0]) for row in rows}
+            except (OSError, IndexError, ValueError):
+                marks = {}
+            if "show" in marks:
                 break
         time.sleep(0.02)
-    elapsed = (shown - time.time()) if shown else None
-    # marker timestamp uses the same wall clock; recompute against process start
-    if shown is not None:
-        elapsed = shown - (time.time() - (time.perf_counter() - start))
     process.terminate()
     try:
         process.wait(timeout=5)
     except subprocess.TimeoutExpired:
         process.kill()
+    phases = {}
+    if "enter" in marks and "show" in marks:
+        phases = {
+            "imports_s": round(marks["enter"] - launch_wall, 3),
+            "qapp_s": round(marks["qapp"] - marks["enter"], 3),
+            "window_s": round(marks["window"] - marks["qapp"], 3),
+            "show_s": round(marks["show"] - marks["window"], 3),
+        }
+    elapsed = marks["show"] - launch_wall if "show" in marks else None
     print(json.dumps({
         "exe": exe,
         "startup_to_show_s": None if elapsed is None else round(elapsed, 3),
+        "phases": phases,
         "target_s": 2.0,
         "pass": elapsed is not None and elapsed <= 2.0,
     }))
@@ -53,4 +62,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 

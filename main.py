@@ -90,7 +90,6 @@ from ui.components.stage_rail import StageRail
 from ui.components.top_bar import TopBar
 from ui.components.activity_panel import ActivityPanel
 from ui.components.command_palette import CommandPalette
-from ui.components.voice_studio import VoiceStudioView
 from ui.components.timeline_editor import TimelineEditorView
 from ui.components.asset_board import AssetBoardView
 from ui.components.editor_menu import EditorMenuBar
@@ -1099,12 +1098,13 @@ class MainWindow(QMainWindow):
             "Voice Studio",
             "Audition voices, compare candidates, and lock the narrator.")
         voice_layout.addWidget(voice_header)
-        self.page_voice = VoiceStudioView(
-            project=self.project, theme=self.current_theme,
-            project_path=self.project_path)
-        self.page_voice.voiceSelected.connect(self.on_voice_selected)
-        self.page_voice.settingsRequested.connect(lambda: self.switch_tab(6))
-        voice_layout.addWidget(self.page_voice, 1)
+        self.page_voice = None
+        self._voice_layout = voice_layout
+        self._voice_placeholder = QLabel(
+            "Voice Studio loads when this workspace is opened.")
+        self._voice_placeholder.setObjectName("muted")
+        self._voice_placeholder.setAlignment(Qt.AlignCenter)
+        voice_layout.addWidget(self._voice_placeholder, 1)
         self.stack.addWidget(voice_page)
         QApplication.processEvents()
 
@@ -1208,6 +1208,22 @@ class MainWindow(QMainWindow):
         if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.toggle_playback()
 
+    def _ensure_voice_page(self):
+        if getattr(self, "page_voice", None) is not None:
+            return
+        from ui.components.voice_studio import VoiceStudioView
+        placeholder = getattr(self, "_voice_placeholder", None)
+        if placeholder is not None:
+            self._voice_layout.removeWidget(placeholder)
+            placeholder.deleteLater()
+        self.page_voice = VoiceStudioView(
+            project=self.project, theme=self.current_theme,
+            project_path=self.project_path)
+        self.page_voice.voiceSelected.connect(self.on_voice_selected)
+        self.page_voice.settingsRequested.connect(lambda: self.switch_tab(6))
+        self._voice_layout.addWidget(self.page_voice, 1)
+        self._voice_placeholder = None
+
     def _ensure_timeline_page(self):
         if getattr(self, "page_timeline", None) is not None:
             return
@@ -1274,6 +1290,8 @@ class MainWindow(QMainWindow):
             self._refresh_delivery_checklist()
         elif index == 5:
             self.populate_diagnostics()
+        elif index == 7:
+            self._ensure_voice_page()
         elif index == 8:
             self._ensure_timeline_page()
             self.page_timeline.refresh_from_project()
@@ -2228,7 +2246,7 @@ class MainWindow(QMainWindow):
                 self.page_timeline.set_project(self.project)
             self.page_timeline.record_settings_history(
                 "Settings page", before_settings)
-        if hasattr(self, "page_voice"):
+        if getattr(self, "page_voice", None) is not None:
             self.page_voice.project = self.project
             self.page_voice.refresh_voices()
         self.statusbar.showMessage("Settings saved")

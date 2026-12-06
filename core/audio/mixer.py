@@ -7,7 +7,6 @@ from typing import Any, Callable, Dict, List, Optional
 
 from core.ai.base import LLMProvider
 from core.audio.mastering import master_audio
-from core.audio.tts_factory import build_tts_engine
 from core.audio.voice_profile import (
     apply_pronunciation,
     get_voice_profile,
@@ -43,8 +42,8 @@ async def process_segment_audio_and_timing(
     """Synthesize TTS audio per segment, apply timing fit rules, and return report table."""
     if output_audio_dir is None:
         bases = [
-            os.path.join(os.environ.get("LOCALAPPDATA", ""),
-                         "AnimeAIStudioData", "audio"),
+            os.path.join(__import__("core.paths", fromlist=["data_dir"]).data_dir(),
+                         "audio"),
             os.path.join(tempfile.gettempdir(), "AnimeAIStudioData", "audio"),
             os.path.join(os.getcwd(), "runtime_audio"),
         ]
@@ -108,6 +107,7 @@ async def process_segment_audio_and_timing(
             on_progress(100.0)
         return [by_id[seg.id] for seg in project.segments if seg.id in by_id]
 
+    from core.audio.tts_factory import build_tts_engine
     tts = build_tts_engine(project)
     base_profile = get_voice_profile(project)
     results = []

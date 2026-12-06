@@ -6690,7 +6690,7 @@ class TimelineEditorView(QWidget):
         try:
             from core.trust.disclosure import write_sidecar
             from core.trust.embed import embed_disclosure
-            write_sidecar(self.project, path)
+            write_sidecar(self.project, path, self.project_path)
             embed_disclosure(self.project, path)
         except Exception:
             pass
@@ -10746,7 +10746,7 @@ padding:6px;text-align:left}}code{{background:#eee;padding:2px}}</style>
         telemetry.record("export_success")
         try:
             from core.trust.disclosure import write_sidecar
-            write_sidecar(self.project, path)
+            write_sidecar(self.project, path, self.project_path)
         except Exception:
             pass
         self._render_worker = None

@@ -39,7 +39,7 @@ def build_disclosure(project) -> dict:
     }
 
 
-def write_sidecar(project, output_path: str) -> str:
+def write_sidecar(project, output_path: str, project_path: str = "") -> str:
     if not os.path.exists(output_path):
         raise FileNotFoundError(output_path)
     sidecar = output_path + ".provenance.json"
@@ -56,4 +56,7 @@ def write_sidecar(project, output_path: str) -> str:
     os.makedirs(os.path.dirname(os.path.abspath(sidecar)), exist_ok=True)
     with open(sidecar, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
+    if project_path:
+        from core.trust.signing import sign_sidecar
+        sign_sidecar(project_path, sidecar)
     return sidecar

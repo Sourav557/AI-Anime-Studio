@@ -2805,6 +2805,71 @@ class ReviewDialog(QDialog):
             self.refresh()
 
 
+class PluginManagerDialog(QDialog):
+    def __init__(self, root, parent=None):
+        super().__init__(parent)
+        self.root = root
+        self.registry = None
+        self.setWindowTitle("Plugins")
+        self.resize(760, 460)
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(
+            ["ID", "Name", "Version", "Type", "Permissions"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        layout.addWidget(self.table, 1)
+        self.status = QLabel("Choose a plugin and load it explicitly.")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        load = buttons.addButton("Load selected", QDialogButtonBox.ActionRole)
+        load.clicked.connect(self._load)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self._discover()
+
+    def _discover(self):
+        from core.plugins.loader import PluginRegistry
+        registry = PluginRegistry()
+        self.registry = registry
+        self.manifests = registry.discover(self.root)
+        for manifest in self.manifests:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(manifest.id))
+            self.table.setItem(row, 1, QTableWidgetItem(manifest.name))
+            self.table.setItem(row, 2, QTableWidgetItem(manifest.version))
+            self.table.setItem(row, 3, QTableWidgetItem(manifest.plugin_type))
+            self.table.setItem(row, 4, QTableWidgetItem(
+                ", ".join(manifest.permissions)))
+        self.status.setText(
+            f"{len(self.manifests)} manifest(s) found in {self.root}")
+
+    def _load(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        manifest = self.manifests[rows[0].row()]
+        answer = QMessageBox.question(
+            self, "Load plugin",
+            f"Load {manifest.name} {manifest.version}?\n\n"
+            "Plugins run with your user permissions.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        try:
+            api = self.registry.load(
+                os.path.join(self.root, manifest.id))
+        except Exception as exc:
+            self.status.setText(f"Load failed: {exc}")
+            return
+        effects = ", ".join(api.effects) or "none"
+        self.status.setText(
+            f"Loaded {manifest.id} · effects: {effects}")
+
+
 class VersionDiffDialog(QDialog):
     def __init__(self, diff, parent=None):
         super().__init__(parent)
@@ -6196,6 +6261,7 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Plugins...", self.open_plugin_manager)
         more_menu.addAction("Review comments...", self.open_review_comments)
         more_menu.addAction("Approve current version...", self.approve_current_version)
         more_menu.addAction("Create version snapshot...", self.create_version_snapshot)
@@ -6470,6 +6536,11 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
+
+    def open_plugin_manager(self):
+        root = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "plugins")
+        PluginManagerDialog(root, self).exec()
 
     def open_review_comments(self):
         if not self.project_path:

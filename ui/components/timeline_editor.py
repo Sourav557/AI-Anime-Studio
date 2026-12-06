@@ -2746,23 +2746,38 @@ class VersionHistoryDialog(QDialog):
         self.setWindowTitle("Project versions")
         self.resize(700, 420)
         layout = QVBoxLayout(self)
-        table = QTableWidget(0, 3)
-        table.setHorizontalHeaderLabels(["When", "Label", "Segments"])
-        table.horizontalHeader().setStretchLastSection(True)
-        table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["When", "Label", "Segments"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         for version in versions:
-            row = table.rowCount()
-            table.insertRow(row)
-            table.setItem(row, 0, QTableWidgetItem(
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(
                 str(version.get("created_at", ""))))
-            table.setItem(row, 1, QTableWidgetItem(
+            self.table.setItem(row, 1, QTableWidgetItem(
                 str(version.get("label", ""))))
-            table.setItem(row, 2, QTableWidgetItem(
-                str(version.get("segments", 0))))
-        layout.addWidget(table, 1)
+            item = QTableWidgetItem(str(version.get("segments", 0)))
+            item.setData(Qt.UserRole, version.get("id", ""))
+            self.table.setItem(row, 2, item)
+        layout.addWidget(self.table, 1)
+        self.selected_id = ""
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        restore = buttons.addButton(
+            "Restore selected", QDialogButtonBox.ActionRole)
+        restore.clicked.connect(self._restore)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
+
+    def _restore(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        self.selected_id = str(
+            self.table.item(rows[0].row(), 2).data(Qt.UserRole) or "")
+        if self.selected_id:
+            self.accept()
 
 
 class PlanHistoryDialog(QDialog):
@@ -6366,7 +6381,25 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Versions", "No saved versions.")
             return
-        VersionHistoryDialog(versions, self).exec()
+        dialog = VersionHistoryDialog(versions, self)
+        if dialog.exec() != QDialog.Accepted or not dialog.selected_id:
+            return
+        answer = QMessageBox.question(
+            self, "Restore version",
+            "Restore this version? A safety snapshot of the current "
+            "project will be created first.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        from core.editor.versions import VersionStore
+        from core.project import Project, save_project
+        store = VersionStore(self.project_path)
+        store.create(self.project, "before restore")
+        restored = Project.from_dict(store.payload(dialog.selected_id))
+        self.set_project(restored, self.project_path)
+        save_project(restored, self.project_path)
+        self.lbl_status_msg.setText(
+            f"Restored version {dialog.selected_id}")
 
     def open_plan_history(self):
         plans = self.project.settings.get("agent_plans", [])

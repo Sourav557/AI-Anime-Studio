@@ -1244,6 +1244,8 @@ class MainWindow(QMainWindow):
             if top_bar_valid:
                 top_bar.agentRequested.connect(self.page_timeline.open_agent)
                 top_bar.exportRequested.connect(self.page_timeline.export_video)
+            self.page_timeline.projectOpenRequested.connect(
+                self.open_episode_result)
             while self._timeline_layout.count():
                 item = self._timeline_layout.takeAt(0)
                 widget = item.widget()
@@ -1705,6 +1707,34 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.transition_to_main_editor)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
+
+    def open_episode_result(self, path, seconds):
+        if (self.project_path
+                and os.path.abspath(path) == os.path.abspath(
+                    self.project_path)):
+            self._seek_episode(seconds)
+            return
+        self._pending_episode_seek = float(seconds)
+        self.open_project_path(path)
+        QTimer.singleShot(700, self._apply_pending_episode_seek)
+
+    def _apply_pending_episode_seek(self):
+        seconds = getattr(self, "_pending_episode_seek", None)
+        if seconds is None or getattr(self, "page_timeline", None) is None:
+            return
+        self._pending_episode_seek = None
+        self._seek_episode(seconds)
+
+    def _seek_episode(self, seconds):
+        self.switch_tab(8)
+        page = getattr(self, "page_timeline", None)
+        if page is None:
+            return
+        page.canvas.playhead = max(0.0, float(seconds))
+        page.on_playhead(page.canvas.playhead)
+        page.canvas.update()
+        self.statusbar.showMessage(
+            f"Opened episode at {page.canvas.playhead:.2f}s")
 
     def save_project_as(self):
         path, _ = QFileDialog.getSaveFileName(self, "Save a Copy", "project.json", "JSON Files (*.json)")

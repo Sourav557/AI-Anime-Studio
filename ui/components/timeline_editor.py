@@ -2871,6 +2871,8 @@ class PluginManagerDialog(QDialog):
 
 
 class EpisodeSearchDialog(QDialog):
+    openRequested = Signal(str, float)
+
     def __init__(self, index, parent=None):
         super().__init__(parent)
         self.index = index
@@ -2893,6 +2895,7 @@ class EpisodeSearchDialog(QDialog):
             ["Project", "Time", "Description", "Path"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.cellDoubleClicked.connect(self._open_result)
         layout.addWidget(self.table, 1)
         self.status = QLabel(f"{len(index.projects())} indexed project(s)")
         layout.addWidget(self.status)
@@ -2915,6 +2918,17 @@ class EpisodeSearchDialog(QDialog):
             self.table.setItem(index, 3, QTableWidgetItem(
                 str(row.get("path", ""))))
         self.status.setText(f"{len(rows)} result(s)")
+
+    def _open_result(self, row, _column):
+        path = self.table.item(row, 3).text()
+        time_text = self.table.item(row, 1).text().replace("s", "")
+        try:
+            time_value = float(time_text)
+        except ValueError:
+            time_value = 0.0
+        if path:
+            self.openRequested.emit(path, time_value)
+            self.accept()
 
     def _search_entity(self):
         self._fill(self.index.search_entity(self.query.text()))
@@ -5075,6 +5089,7 @@ class TimelineCanvas(QWidget):
 class TimelineEditorView(QWidget):
     timelineApplied = Signal()
     exportRequested = Signal()
+    projectOpenRequested = Signal(str, float)
 
     def __init__(self, project=None, project_path=None, theme="dark",
                  parent=None, embedded=False):
@@ -6604,7 +6619,9 @@ class TimelineEditorView(QWidget):
         from core.semantic.episode_index import EpisodeIndex
         index = EpisodeIndex()
         index.index_folder(os.path.dirname(self.project_path))
-        EpisodeSearchDialog(index, self).exec()
+        dialog = EpisodeSearchDialog(index, self)
+        dialog.openRequested.connect(self.projectOpenRequested.emit)
+        dialog.exec()
         index.close()
 
     def open_plugin_manager(self):

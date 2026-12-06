@@ -48,6 +48,11 @@ class EpisodeIndex:
         content_hash = hashlib.sha256(
             open(path, "rb").read()).hexdigest()
         project_id = content_hash[:16]
+        existing = self._db.execute(
+            "SELECT project_id FROM projects WHERE project_id=?",
+            (project_id,)).fetchone()
+        if existing is not None:
+            return existing["project_id"]
         index = build_semantic_index(project)
         self._db.execute("DELETE FROM projects WHERE project_id=?",
                          (project_id,))

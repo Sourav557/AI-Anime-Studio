@@ -106,6 +106,15 @@ def narration_operation(project, index, beat_id: str, text: str,
 
 
 def apply_operation(project, operation: OperationEnvelope) -> None:
+    if operation.kind in ("reframe", "revert_reframe"):
+        segment_id = operation.target.replace("shot_", "")
+        segment = next((item for item in getattr(project, "segments", []) or []
+                        if str(item.id) == segment_id), None)
+        if segment is not None:
+            effects = dict(segment.analysis_data.get("effects", {}))
+            effects["crop_box"] = operation.after.get("crop_box")
+            segment.analysis_data["effects"] = effects
+        return
     if operation.kind not in ("replace_narration", "revert_replace_narration"):
         raise ValueError(f"unsupported operation: {operation.kind}")
     segments = {str(segment.id): segment
@@ -124,3 +133,22 @@ def short_operation(beat_id: str, aspect: str = "9:16") -> OperationEnvelope:
         after={"aspect": aspect}, affected=[beat_id],
         confidence=1.0, cost=CostEstimate(note="local render"),
         created_by="agent")
+
+
+_REFRAME_BOX = {
+    "9:16": [0.21875, 0.0, 0.5625, 1.0],
+    "1:1": [0.125, 0.0, 0.75, 1.0],
+    "4:5": [0.1, 0.0, 0.8, 1.0],
+}
+
+
+def reframe_operation(shot_id: str, aspect: str = "9:16"
+                      ) -> OperationEnvelope:
+    box = _REFRAME_BOX.get(aspect)
+    if box is None:
+        raise ValueError(f"unsupported reframe aspect: {aspect}")
+    return OperationEnvelope(
+        kind="reframe", target=shot_id,
+        after={"crop_box": list(box), "aspect": aspect},
+        affected=[shot_id], confidence=0.9,
+        cost=CostEstimate(note="local crop"), created_by="agent")

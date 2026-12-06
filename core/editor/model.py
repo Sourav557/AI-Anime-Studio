@@ -373,7 +373,9 @@ class Timeline:
             in_point = float(visual.start or 0.0)
             end = float(visual.end or 0.0)
             duration = max(0.05, end - in_point) if end > in_point else 3.0
-            clip_effects = {}
+            clip_effects = dict(
+                (getattr(segment, "analysis_data", {}) or {}).get(
+                    "effects", {}) or {})
             media_type = "image" if visual.type == "image" else "video"
             if (project.settings.get("panel_crop")
                     and len(getattr(project, "segments", ())) <= 200

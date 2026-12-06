@@ -67,3 +67,11 @@ def test_short_intent():
     assert len(plan.steps) == 1
     assert plan.steps[0].operation.kind == "render_short"
     assert plan.steps[0].operation.target == "beat_2"
+
+
+def test_reframe_intent():
+    project, index = make_data()
+    plan = build_plan(project, index, 'reframe beat_2 as 9:16')
+    assert len(plan.steps) == 1
+    assert plan.steps[0].operation.kind == "reframe"
+    assert plan.steps[0].operation.after["aspect"] == "9:16"

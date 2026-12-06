@@ -4,7 +4,9 @@ from __future__ import annotations
 import re
 
 from core.semantic.plan import AgentPlan, PlanStep
-from core.semantic.protocol import narration_operation, short_operation
+from core.semantic.protocol import (
+    narration_operation, reframe_operation, short_operation,
+)
 
 
 _TEXT = re.compile(
@@ -20,6 +22,31 @@ def build_plan(project, index, intent: str,
       replace narration in beat_2 with "new line"
       rewrite narration for Kael with "new line"
     """
+    if "reframe" in intent.lower():
+        aspect_match = re.search(r"(9:16|1:1|4:5)", intent)
+        aspect = aspect_match.group(1) if aspect_match else "9:16"
+        matches = list(_BEAT.finditer(intent))
+        shot_matches = re.findall(r"shot[_\s-]?(\d+)", intent,
+                                  re.IGNORECASE)
+        plan = AgentPlan(intent=intent.strip(), created_by="planner")
+        if matches:
+            by_id = {beat.id: beat for beat in index.beats}
+            for match in matches:
+                beat_id = f"beat_{match.group('beat')}"
+                beat = by_id.get(beat_id)
+                if beat is None:
+                    raise KeyError(f"unknown beat: {beat_id}")
+                for shot_id in beat.shot_ids:
+                    plan.steps.append(PlanStep(
+                        reframe_operation(shot_id, aspect)))
+        elif shot_matches:
+            for value in shot_matches:
+                plan.steps.append(PlanStep(
+                    reframe_operation(f"shot_{value}", aspect)))
+        else:
+            raise ValueError("A reframe instruction needs a beat or shot.")
+        return plan
+
     if "short" in intent.lower():
         matches = list(_BEAT.finditer(intent))
         if not matches:

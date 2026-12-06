@@ -85,3 +85,16 @@ def test_short_plan_uses_callback():
         project, plan, short_callback=lambda beat: calls.append(beat))
     assert calls == ["beat_1"]
     assert result.applied
+
+
+def test_reframe_plan_undo_restores_effects():
+    from core.semantic.protocol import reframe_operation
+    project, plan = make_plan()
+    plan.steps = [PlanStep(reframe_operation("shot_1", "9:16"))]
+    timeline = Timeline()
+    command = ApplyPlan(plan, project)
+    command.execute(timeline)
+    assert project.segments[0].analysis_data["effects"]["crop_box"]
+    command.undo(timeline)
+    assert "crop_box" not in project.segments[0].analysis_data.get(
+        "effects", {})

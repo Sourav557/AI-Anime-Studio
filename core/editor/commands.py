@@ -290,6 +290,8 @@ class ApplyPlan(Command):
     step_ids: List[str] = field(default_factory=list)
     label = "Apply agent plan"
     before: dict = field(default_factory=dict)
+    before_fx: dict = field(default_factory=dict)
+    before_clips: dict = field(default_factory=dict)
 
     def execute(self, timeline):
         from core.semantic.plan import apply_plan
@@ -297,8 +299,25 @@ class ApplyPlan(Command):
             str(segment.id): (segment.narration, segment.voice_outdated)
             for segment in getattr(self.project, "segments", []) or []
         }
+        self.before_fx = {
+            str(segment.id): copy.deepcopy(
+                getattr(segment, "analysis_data", {}) or {})
+            for segment in getattr(self.project, "segments", []) or []
+        }
+        self.before_clips = {
+            clip.id: copy.deepcopy(dict(clip.effects))
+            for clip in timeline.clips
+        }
         apply_plan(self.project, self.plan,
                    self.step_ids if self.step_ids else None)
+        by_id = {str(segment.id): segment
+                 for segment in getattr(self.project, "segments", []) or []}
+        for clip in timeline.clips:
+            segment = by_id.get(
+                str(getattr(clip, "name", "")).replace("Scene ", ""))
+            if segment is not None:
+                clip.effects = dict(
+                    (segment.analysis_data or {}).get("effects", {}))
 
     def undo(self, timeline):
         segments = {str(segment.id): segment
@@ -308,6 +327,13 @@ class ApplyPlan(Command):
             if segment is None:
                 continue
             segment.narration, segment.voice_outdated = values
+        for key, data in self.before_fx.items():
+            segment = segments.get(str(key))
+            if segment is not None:
+                segment.analysis_data = copy.deepcopy(data)
+        for clip in timeline.clips:
+            if clip.id in self.before_clips:
+                clip.effects = copy.deepcopy(self.before_clips[clip.id])
 
 
 class UndoStack:

@@ -2740,6 +2740,71 @@ class BatchExportDialog(QDialog):
         return jobs
 
 
+class ReviewDialog(QDialog):
+    def __init__(self, store, playhead, parent=None):
+        super().__init__(parent)
+        self.store = store
+        self.playhead = float(playhead)
+        self.setWindowTitle("Review comments")
+        self.resize(640, 420)
+        layout = QVBoxLayout(self)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Time", "Comment", "Author", "Resolved"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        layout.addWidget(self.table, 1)
+        row = QHBoxLayout()
+        self.input = QLineEdit()
+        self.input.setPlaceholderText("Comment at playhead")
+        row.addWidget(self.input, 1)
+        add = QPushButton("Add")
+        add.clicked.connect(self._add)
+        row.addWidget(add)
+        layout.addLayout(row)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        resolve = buttons.addButton(
+            "Resolve selected", QDialogButtonBox.ActionRole)
+        resolve.clicked.connect(self._resolve)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.refresh()
+
+    def refresh(self):
+        self.table.setRowCount(0)
+        for row in self.store.comments():
+            index = self.table.rowCount()
+            self.table.insertRow(index)
+            self.table.setItem(index, 0, QTableWidgetItem(
+                f"{float(row.get('time', 0)):.2f}s"))
+            item = QTableWidgetItem(str(row.get("text", "")))
+            item.setData(Qt.UserRole, row.get("id", ""))
+            self.table.setItem(index, 1, item)
+            self.table.setItem(index, 2, QTableWidgetItem(
+                str(row.get("author", ""))))
+            self.table.setItem(index, 3, QTableWidgetItem(
+                "yes" if row.get("resolved") else "no"))
+
+    def _add(self):
+        try:
+            self.store.add_comment(self.playhead, self.input.text())
+        except ValueError:
+            return
+        self.input.clear()
+        self.refresh()
+
+    def _resolve(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        comment_id = str(self.table.item(
+            rows[0].row(), 1).data(Qt.UserRole) or "")
+        if comment_id:
+            self.store.resolve(comment_id)
+            self.refresh()
+
+
 class VersionHistoryDialog(QDialog):
     def __init__(self, versions, parent=None):
         super().__init__(parent)
@@ -6082,6 +6147,8 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Review comments...", self.open_review_comments)
+        more_menu.addAction("Approve current version...", self.approve_current_version)
         more_menu.addAction("Create version snapshot...", self.create_version_snapshot)
         more_menu.addAction("Project versions...", self.open_version_history)
         more_menu.addAction("Split into 5-minute sequences...", self.split_into_sequences)
@@ -6354,6 +6421,34 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText(
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
+
+    def open_review_comments(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Review", "Save the project before adding comments.")
+            return
+        from core.editor.review import ReviewStore
+        ReviewDialog(
+            ReviewStore(self.project_path), self.canvas.playhead,
+            self).exec()
+
+    def approve_current_version(self):
+        if not self.project_path:
+            QMessageBox.information(
+                self, "Review", "Save the project before approving.")
+            return
+        from core.editor.review import ReviewStore
+        from core.editor.versions import VersionStore
+        reviewer, ok = QInputDialog.getText(
+            self, "Approve version", "Reviewer name:")
+        if not ok:
+            return
+        self.sync_to_project()
+        meta = VersionStore(self.project_path).create(
+            self.project, "approved")
+        ReviewStore(self.project_path).approve(
+            meta["id"], "approved", reviewer.strip() or "reviewer")
+        self.lbl_status_msg.setText(f"Version approved: {meta['id']}")
 
     def create_version_snapshot(self):
         if not self.project_path:

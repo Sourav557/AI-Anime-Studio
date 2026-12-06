@@ -42,3 +42,20 @@ def test_missing_text_raises():
     project, index = make_data()
     with pytest.raises(ValueError):
         build_plan(project, index, "replace narration in beat_2")
+
+
+def test_multiple_beats():
+    project, index = make_data()
+    plan = build_plan(
+        project, index,
+        'replace narration in beat_1 and beat_2 with "same line"')
+    assert len(plan.steps) == 2
+    assert {step.operation.target for step in plan.steps} == {
+        "beat_1", "beat_2"}
+
+
+def test_all_beats():
+    project, index = make_data()
+    plan = build_plan(
+        project, index, 'rewrite narration for all beats with "line"')
+    assert len(plan.steps) == 2

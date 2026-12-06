@@ -1,4 +1,4 @@
-"""Deterministic natural-language plan builder for common edit intents."""
+﻿"""Deterministic natural-language plan builder for common edit intents."""
 from __future__ import annotations
 
 import re
@@ -9,7 +9,7 @@ from core.semantic.protocol import narration_operation
 
 _TEXT = re.compile(
     r"(?:with|to|:)\s*(?P<text>.+)$", re.IGNORECASE)
-_BEAT = re.compile(r"beat[_\s-]?(?P<beat>\w+)", re.IGNORECASE)
+_BEAT = re.compile(r"beat[_\s-]?(?P<beat>\d+)", re.IGNORECASE)
 
 
 def build_plan(project, index, intent: str,
@@ -28,16 +28,22 @@ def build_plan(project, index, intent: str,
     if not text:
         raise ValueError("Narration text is empty.")
 
-    beat_match = _BEAT.search(intent)
+    beat_matches = list(_BEAT.finditer(intent))
     beats = []
-    if beat_match:
-        wanted = beat_match.group("beat")
-        beat_id = wanted if wanted.startswith("beat") else f"beat_{wanted}"
-        beat = next((item for item in index.beats
-                     if item.id == beat_id), None)
-        if beat is None:
-            raise KeyError(f"unknown beat: {beat_id}")
-        beats = [beat]
+    if beat_matches:
+        wanted_ids = []
+        for match in beat_matches:
+            wanted = match.group("beat")
+            wanted_ids.append(
+                wanted if wanted.startswith("beat") else f"beat_{wanted}")
+        by_id = {beat.id: beat for beat in index.beats}
+        missing = [beat_id for beat_id in wanted_ids
+                   if beat_id not in by_id]
+        if missing:
+            raise KeyError(f"unknown beat: {missing[0]}")
+        beats = [by_id[beat_id] for beat_id in dict.fromkeys(wanted_ids)]
+    elif "all beat" in intent.lower():
+        beats = list(index.beats)
     else:
         entity_ids = {entity.id for entity in index.entities.values()
                       if entity.name.lower() in intent.lower()}
@@ -58,3 +64,4 @@ def build_plan(project, index, intent: str,
         plan.steps.append(PlanStep(narration_operation(
             project, index, beat.id, text, provider=provider)))
     return plan
+

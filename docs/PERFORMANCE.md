@@ -8,7 +8,7 @@ view construction:      0.453 s
 first frame:            0.417 s
 open total:             0.934 s
 working set:            105.6 MB
-target:                 2.0 s / 2048 MB
+targets:                2.0 s / 2048 MB
 ```
 
 **PASS**
@@ -25,13 +25,34 @@ working set:            78.9 MB
 
 **PASS**
 
+## Media cold cache
+
+```text
+20 cold thumbnails:     2.295 s
+average cold thumbnail: 0.115 s
+20 warm thumbnails:     0.001 s
+real video decode:      0.066 s
+decode target:          0.150 s
+```
+
+**PASS** for decode.
+
+## Installed startup
+
+```text
+exe cold first run:     21.718 s
+exe warm run:           5.704 s
+project-open target:    2.000 s
+```
+
+This is app launch, not the project-open target; it does not count as a PASS.
+
 ## Not measured
 
 ```text
-installed-exe cold start
-real decoded frame (the first-frame metric includes UI paint only)
-thumbnail warm/cold cache
+1000 real video clips
 long-session memory growth
+cold-cache 1000-clip thumbnails
 ```
 
 ## Commands
@@ -39,4 +60,6 @@ long-session memory growth
 ```powershell
 venv\Scripts\python.exe tools\benchmark_1000.py 1000 image
 venv\Scripts\python.exe tools\benchmark_1000.py 100 video
+venv\Scripts\python.exe tools\benchmark_media.py
+venv\Scripts\python.exe tools\benchmark_startup.py
 ```

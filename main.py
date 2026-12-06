@@ -1,6 +1,7 @@
 """Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
+import time
 import logging
 # Use Qt's native Windows media backend in the frozen build. The bundled
 # FFmpeg media plugin depends on DLLs that are not always collected.
@@ -338,7 +339,7 @@ class MainWindow(QMainWindow):
                 self.start_pipeline("voice", stage_idx=2)
                 if hasattr(self, "statusbar"):
                     self.statusbar.showMessage(
-                        f"Regenerating narration with {voice.get('name')}Ã¢â‚¬Â¦")
+                        f"Regenerating narration with {voice.get('name')}ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦")
             else:
                 from core.ai.script_validation import (
                     blocking_issues, validate_script)
@@ -359,7 +360,7 @@ class MainWindow(QMainWindow):
                     if hasattr(self, "statusbar"):
                         self.statusbar.showMessage(
                             f"Approved script; generating voice with "
-                            f"{voice.get('name')}Ã¢â‚¬Â¦")
+                            f"{voice.get('name')}ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦")
 
     def on_home_help(self):
         QMessageBox.information(
@@ -488,7 +489,7 @@ class MainWindow(QMainWindow):
         self.stage_rail = StageRail(on_navigate=self.switch_tab, theme=self.current_theme)
         self.stage_rail.collapseRequested.connect(lambda: self._set_pipeline_visible(False))
         body_layout.addWidget(self.stage_rail)
-        self.pipeline_handle = QPushButton("ÃƒÂ¢Ã¢â€šÂ¬Ã‚Âº")
+        self.pipeline_handle = QPushButton("ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Âº")
         self.pipeline_handle.setObjectName("panelHandle")
         self.pipeline_handle.setFixedWidth(20)
         self.pipeline_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -614,7 +615,7 @@ class MainWindow(QMainWindow):
         sc_title = QLabel("Vertical highlight clips")
         sc_title.setObjectName("sectionTitle")
         sc_desc = QLabel(
-            "Highlights are selected by hook score, reframed to 1080ÃƒÆ’Ã¢â‚¬â€1920 with a "
+            "Highlights are selected by hook score, reframed to 1080ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â1920 with a "
             "blurred background, and exported with SEO copy. Output goes to the "
             "shorts_out folder.")
         sc_desc.setWordWrap(True)
@@ -1126,7 +1127,7 @@ class MainWindow(QMainWindow):
         QApplication.processEvents()
 
         body_layout.addWidget(self.stack, 1)
-        self.activity_handle = QPushButton("ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¹")
+        self.activity_handle = QPushButton("ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¹")
         self.activity_handle.setObjectName("panelHandle")
         self.activity_handle.setFixedWidth(20)
         self.activity_handle.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Expanding)
@@ -1312,7 +1313,7 @@ class MainWindow(QMainWindow):
         else:
             meta = "No source imported"
         duration = sum(max(0.0, seg.visual.end - seg.visual.start) for seg in self.project.segments)
-        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments Ãƒâ€šÃ‚Â· {duration:.0f}s")
+        self.stage_rail.set_project_summary(meta, f"{len(self.project.segments)} segments ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· {duration:.0f}s")
         if hasattr(self, "status_project"):
             self.status_project.setText(f"{len(self.project.segments)} segments")
 
@@ -1726,7 +1727,7 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "Keyboard Shortcuts",
             "Ctrl+N  New Project\nCtrl+O  Open Project\nCtrl+S  Save\nCtrl+I  Import Media\n"
-            "Ctrl+K  Command Palette\nCtrl+1ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“5  Jump to workspace pages\n"
+            "Ctrl+K  Command Palette\nCtrl+1ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ5  Jump to workspace pages\n"
             "Ctrl+T  Transcribe\nCtrl+R  Render long video\nF5  Run full pipeline\nF11  Full screen")
 
     def handle_command_action(self, key: str):
@@ -2024,7 +2025,7 @@ class MainWindow(QMainWindow):
                 "unauthorized", "provider", "model")):
             hint = (
                 "\n\nThis is a provider configuration error.\n"
-                "Settings Ã¢â€ â€™ API keys Ã¢â€ â€™ enter the key for the selected LLM, "
+                "Settings ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ API keys ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ enter the key for the selected LLM, "
                 "then retry Write narration.")
         QMessageBox.critical(
             self, "Error", f"Pipeline failed:\n{message}{hint}")
@@ -2104,7 +2105,7 @@ class MainWindow(QMainWindow):
             clayout.addWidget(lbl)
 
             selected = path == self.project.selected_thumbnail
-            name = QLabel(f"Variant {idx + 1}" + ("  Ãƒâ€šÃ‚Â·  selected" if selected else ""))
+            name = QLabel(f"Variant {idx + 1}" + ("  ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â·  selected" if selected else ""))
             name.setObjectName("muted")
             clayout.addWidget(name)
 
@@ -2332,11 +2333,20 @@ def _run_installed_smoke(app, window, project_path):
     QTimer.singleShot(300, load)
 
 
+def _startup_mark(label):
+    path = os.environ.get("ANIME_STARTUP_LOG", "")
+    if path:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(f"{time.time()} {label}\n")
+
+
 if __name__ == "__main__":
+    _startup_mark("enter")
     sys.excepthook = exception_hook
     QApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
     app = QApplication(sys.argv)
+    _startup_mark("qapp")
     lock = None
     if os.environ.get("ANIME_SKIP_LOCK") != "1":
         lock = QLockFile(
@@ -2350,7 +2360,12 @@ if __name__ == "__main__":
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     app.setStyleSheet(build_component_qss("dark"))
     window = MainWindow()
+    _startup_mark("window")
     window.show()
+    startup_log = os.environ.get("ANIME_STARTUP_LOG", "")
+    if startup_log:
+        with open(startup_log, "a", encoding="utf-8") as handle:
+            handle.write(f"{time.time()} show\n")
     startup_project = next(
         (arg for arg in sys.argv[1:]
          if arg.lower().endswith(".json") and os.path.exists(arg)), "")
@@ -2364,5 +2379,6 @@ if __name__ == "__main__":
         _run_installed_smoke(app, window, smoke_project)
 
     sys.exit(app.exec())
+
 
 

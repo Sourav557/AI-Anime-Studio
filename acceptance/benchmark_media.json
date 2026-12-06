@@ -1,0 +1,18 @@
+﻿{
+    "media":  {
+                  "video_decode_frame_s":  0.066,
+                  "cold_thumbnails_20_s":  2.295,
+                  "warm_thumbnails_20_s":  0.001,
+                  "average_cold_thumb_s":  0.115,
+                  "generated":  "2026-12-06T22:36:51.1943796+05:45",
+                  "decode_pass":  true,
+                  "decode_target_s":  0.15
+              },
+    "startup":  {
+                    "target_project_open_s":  2,
+                    "exe":  "E:\\Anime AI Studio Builds\\AssembleCore68\\AnimeAIStudioFull.exe",
+                    "generated":  "2026-12-06T22:36:51.1943796+05:45",
+                    "note":  "app launch, not project open",
+                    "startup_to_show_s":  5.704
+                }
+}

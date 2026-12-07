@@ -684,6 +684,7 @@ class MainWindow(QMainWindow):
         pc_layout.addWidget(self.thumb_name)
         pc_layout.addStretch()
         preview_card.setFixedWidth(380)
+        preview_card.setMaximumHeight(300)
         preview_card.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Maximum)
         export_row.addWidget(preview_card, 0, Qt.AlignTop)
 

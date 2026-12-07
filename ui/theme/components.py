@@ -16,6 +16,16 @@ QWidget {{
     font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
     font-size: 13px;
 }}
+QCheckBox {{ color: {t["text"]}; spacing: 8px; }}
+QCheckBox::indicator {{
+    width: 14px; height: 14px; border-radius: 3px;
+    border: 1px solid {t["border"]}; background: {t["panel"]};
+}}
+QCheckBox::indicator:hover {{ border-color: {t["accent"]}; }}
+QCheckBox::indicator:checked {{
+    background: {t["accent"]}; border: 1px solid {t["accent"]};
+}}
+QCheckBox::indicator:disabled {{ opacity: 0.45; }}
 QWidget#pageRoot, QWidget#pageCanvas {{
     background-color: {t["background"]};
 }}

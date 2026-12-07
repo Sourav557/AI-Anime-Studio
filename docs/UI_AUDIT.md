@@ -87,8 +87,8 @@ Settings: themed form, readable fields, scrollable sections.
 Shorts: low-density but clear empty state.
 
 open:
-  Settings checkboxes show a filled square without a check glyph.
-  Deliver selected-cover area is very large when empty.
+  Settings checkboxes now show a filled accent square (no check glyph yet).
+  Deliver cover card is capped at 300 px.
 ```
 
 ## Open findings
@@ -110,6 +110,7 @@ open:
 [P2] Deliver and Settings have not been re-audited.
 
 [P2] Keyboard traversal captured; contrast measurement still open.
+[P2] Checkbox indicator is filled but has no check glyph.
 ```
 
 ## Next audit round

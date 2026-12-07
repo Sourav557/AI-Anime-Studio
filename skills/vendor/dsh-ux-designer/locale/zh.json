@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "UX/UI 设计师",
+    "description": "添加 `ux` agent 预设（预设列表中显示为 `UX/UI дизайнер`）以及在该预设上启动设计师子代理的工具 `subagent_ux`。该预设把设计师人格与 DSH 自带的工具、Design Studio 的行（`dsh-design-studio/tool`、`dsh-design-studio/skill`）以及人格中列出的技能组合在一起；工具的 `agent_preset` 接受 `ux`，在任意会话模式下都可用。插件包本身没有 Host 或 Client JavaScript：不添加侧边栏行、面板或设置页，也不安装技能、模型或 Design Studio。"
+  }
+}

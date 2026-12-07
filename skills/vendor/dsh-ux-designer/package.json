@@ -1,0 +1,62 @@
+{
+  "name": "dsh-ux-designer",
+  "version": "1.0.0",
+  "description": "UX/UI designer agent preset for DeepSeek Harness plus the subagent_ux delegation tool: audits an interface and builds a chosen design direction as HTML/CSS from design tokens.",
+  "type": "module",
+  "license": "MIT",
+  "author": {
+    "name": "maxisoft-git",
+    "url": "https://github.com/maxisoft-git"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/maxisoft-git/dsh-ux-designer.git"
+  },
+  "homepage": "https://github.com/maxisoft-git/dsh-ux-designer#readme",
+  "bugs": {
+    "url": "https://github.com/maxisoft-git/dsh-ux-designer/issues"
+  },
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "dsh",
+    "cordis",
+    "agent",
+    "preset",
+    "ux",
+    "design",
+    "subagent",
+    "design-system"
+  ],
+  "engines": {
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "icon.svg",
+    "assets",
+    "README*.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "SECURITY-AUDIT.md",
+    "locale"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "verify": "node scripts/verify-bundle.mjs"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  }
+}

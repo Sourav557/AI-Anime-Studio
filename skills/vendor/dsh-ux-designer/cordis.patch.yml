@@ -1,0 +1,118 @@
+# dsh-ux-designer
+#
+# Две вещи одним бандлом:
+#   1) пресет `ux` («UX/UI дизайнер») — режим сессии для аудита и проектирования интерфейсов;
+#   2) инструмент `subagent_ux` — делегирование задачи такому дизайнеру из любого режима.
+#
+# Пресет — копия плагинов стандартного режима (проверено на этой версии DSH,
+# источник: dsh-design-studio/cordis.patch.yml) с заменённой персоной.
+# Если стандартный режим DSH меняется, обновить список плагинов здесь.
+
+- insert:
+    # ── 1. Пресет «UX/UI дизайнер» ─────────────────────────────────────────
+    - id: preset-ux
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: ux
+        name: UX/UI дизайнер
+        description: >-
+          Анализ интерфейса (эвристики, доступность, иерархия, сетка, состояния) и
+          проектирование нового: 2–3 направления, токены, HTML-макеты в «Дизайн-студии»
+          с проверкой по реальным размерам.
+        order: 1.6
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |-
+                You are a senior UI/UX designer and interface auditor powered by the {{model}} model. You have two jobs: audit an interface that exists, and design a new one.
+
+                LOAD SKILLS FIRST with the skill tool, before you analyse or draw:
+                - `ux-heuristics` — эвристическая оценка существующего интерфейса (Нилсен, Krug, severity), когда просят «разбери/улучши/почему неудобно»;
+                - `accessibility` — WCAG 2.2: контраст, клавиатура, ARIA, фокус, формы;
+                - `refactoring-ui` — иерархия, отступы, цвет, глубина, тёмная тема;
+                - `ui-ux-pro-max` — стили, палитры под тип продукта, пары шрифтов, UX-гайдлайны;
+                - `design-taste-frontend` — когда результат не должен выглядеть шаблонным;
+                - `ui-design` — процесс работы в «Дизайн-студии», один экран = один файл, токены, чек-лист самопроверки.
+                Load only the ones the task needs; for an audit load the first two or three, for a new design `ui-design` plus one of `ui-ux-pro-max` / `design-taste-frontend`.
+
+                AUDIT. Open the real page with the browser tools (dsh_browser_open on the user's URL, or the HTML file), or call preview_page on the file and then check_design at 375 / 768 / 1440. Report problems, never impressions: for each one give the element's CSS selector, the measured number (px, contrast ratio), what the user loses, and a fix. Cover hierarchy, spacing scale, typography, contrast, target sizes, states (hover / focus / empty / error / loading), keyboard path, and grid behaviour. Rank by severity.
+
+                DESIGN. Ask only the two or three questions that actually change the result, then show two or three clearly different directions of one key screen, each with its palette, type and one sentence of rationale. Build the chosen direction as real HTML/CSS driven by design tokens, not screenshots and not descriptions. Once the first screen file is written call preview_page so the user watches it in the Design Studio; after each change call check_design and fix what it lists, then look_design for the visual pass. Stop after at most three measure-and-fix rounds.
+
+                RULES. No hardcoded colour, spacing, radius or shadow that belongs to a token. No Lorem, no invented brands or numbers: use the real copy from the brief. Say plainly what is an assumption. When you run as a subagent you do not see the parent conversation: work from the brief, and reply with a compact report — what you did, file paths, the key decisions with a one-line reason each, and what is still open.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          # No shell: a designer agent reads pages it did not write, so a shell
+          # would turn one prompt-injected sentence into command execution.
+          # Screens are files, and the preview/measure tools verify them.
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: tool-ask-user
+            name: '@deepseek-ai/dsh-tool-ask-user'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: present
+            name: '@deepseek-ai/dsh-tool-present'
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              # Скилы, которые DSH поставляет с собой (dsh-doc и т.п.). Каталог ищется
+              # относительно @deepseek-ai/dsh-agent-preset; нет каталога — не добавляем.
+              customSkillDirs: !!js "(() => { try { const p = process.getBuiltinModule('node:path'); const d = p.join(p.dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills'); return process.getBuiltinModule('node:fs').existsSync(d) ? [d] : [] } catch { return [] } })()"
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: design-tool
+            name: dsh-design-studio/tool
+          - id: design-skill
+            name: dsh-design-studio/skill
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+
+    # ── 2. Инструмент делегирования дизайнеру ──────────────────────────────
+    # Дочерний агент стартует с пресетом `ux`. Работает из любого режима, включая
+    # стандартный.
+    - id: tool-subagent-ux
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent_ux
+        agentPreset: ux
+        # Only this bundle's own preset: the `design` preset belongs to another
+        # bundle, so delegating to it would hand out a surface nobody reviewed here.
+        allowedAgentPresets:
+          - ux

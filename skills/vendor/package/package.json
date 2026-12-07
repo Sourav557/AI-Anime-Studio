@@ -1,0 +1,36 @@
+{
+  "name": "desktop-taste-skills",
+  "version": "0.1.0",
+  "description": "Desktop Taste Skills 技能套件：macOS/Windows 桌面 UI/UX 设计与审计的 DSH 技能集（desktop-router 路由入口 + 13 个专项技能），可安装到 DeepSeek Harness / 支持 SKILL.md 的 Agent 环境。",
+  "keywords": [
+    "dsh",
+    "skill",
+    "skills",
+    "deepseek-harness",
+    "desktop-ui",
+    "ux",
+    "ui-design",
+    "macos",
+    "windows",
+    "design-system",
+    "agent-skills"
+  ],
+  "license": "MIT",
+  "files": [
+    "skills/"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "release": "node scripts/release.mjs",
+    "validate": "node scripts/validate.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Practice019/desktop-taste-skills.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

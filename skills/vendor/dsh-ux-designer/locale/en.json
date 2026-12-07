@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "UX/UI designer",
+    "description": "Adds the `ux` agent preset, shown in the preset list as `UX/UI дизайнер`, and the `subagent_ux` tool that starts a designer subagent on it. The preset composes a designer persona with DSH's own tools, the Design Studio rows (`dsh-design-studio/tool`, `dsh-design-studio/skill`) and the skills the persona names; the tool accepts `agent_preset` `ux` and works from any session mode. The bundle has no Host or Client JavaScript of its own: it adds no sidebar row, panel or settings page, and it installs no skills, models or the Design Studio."
+  }
+}

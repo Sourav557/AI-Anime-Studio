@@ -689,3 +689,39 @@ For design data:
 
 This plan supersedes earlier UI plans. Implementation may start at UI-0 only after the
 Desktop Read and audit evidence are refreshed against the current installed build.
+
+## 16. Implementation status
+
+UI-0 through UI-7 are implemented for the Windows desktop app:
+
+```text
+UI-0  tokenized shell, rail, status bar, themed pages
+UI-1  compact Home, real project thumbnails, recovery path
+UI-2  media / Program-Source monitor / Inspector / Timeline layout
+UI-3  track heights, clip thumbnails/labels/durations, role colors
+UI-4  five Inspector tabs + Activity, AI plan/undo surfaces
+UI-5  Deliver, Settings, Shorts, Thumbnails, Diagnostics audited
+UI-6  keyboard names, focus report, contrast, 125/150% captures
+UI-7  measure-and-fix rounds with before/after screenshots
+```
+
+Evidence:
+
+```text
+docs/UI_AUDIT.md
+docs/screenshots/ui_audit/ (1280, 1440, 1920, light, 125, 150)
+acceptance/ui_keyboard.json
+acceptance/ui_contrast.json
+installed: E:\Anime AI Studio Builds\AssembleCore119
+full suite: 511 passed
+```
+
+Residual polish (does not block the phase contract):
+
+```text
+Source mode shows the selected frame; it is not a full second transport.
+Light theme Activity/transport inline colors need a final contrast pass.
+```
+
+`rgba(255,255,255,0.08)` borders remain low-contrast decoration only; they are not
+used for text.

@@ -18,7 +18,8 @@ The coordinator lives only while the dialog is open.
 python tools\render_worker.py `
   --coordinator https://HOST:PORT `
   --token TOKEN `
-  --ca cert.pem
+  --ca cert.pem `
+  --upload
 ```
 
 The default renderer reconstructs the timeline and calls `render_timeline`.
@@ -67,7 +68,8 @@ ssh -L 8765:127.0.0.1:8765 user@render-host
 ## Limitations
 
 ```text
-no output upload
+--upload sends rendered files back to the coordinator results folder
+without --upload, workers must share the output path
 no worker authentication beyond the shared token
 no automatic retry
 no coordinator persistence

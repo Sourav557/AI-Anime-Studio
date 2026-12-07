@@ -11,6 +11,7 @@ import os
 import secrets
 import ssl
 import tempfile
+import tempfile
 import threading
 import time
 import urllib.request
@@ -51,13 +52,24 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         if not self._authorized():
             self._json(401, {"error": "unauthorized"})
             return
+        path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
+        if path.startswith("/api/jobs/") and path.endswith("/output"):
+            job_id = path[len("/api/jobs/"):-len("/output")]
+            filename = os.path.basename(
+                self.headers.get("X-Filename", "output.mp4"))
+            target = os.path.join(
+                self.coordinator.results_dir, f"{job_id}_{filename}")
+            with open(target, "wb") as handle:
+                handle.write(self.rfile.read(length))
+            self.coordinator.complete_output(job_id, target)
+            self._json(200, {"ok": True, "path": target})
+            return
         try:
             payload = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
             self._json(400, {"error": "invalid json"})
             return
-        path = urlparse(self.path).path
         if path == "/api/jobs":
             self._json(201, self.coordinator.add_job(payload))
         elif path.startswith("/api/jobs/") and path.endswith("/complete"):
@@ -97,12 +109,19 @@ def validate_jobs_media(jobs) -> dict:
 class RenderCoordinator:
     def __init__(self, host: str = "127.0.0.1", token: str = "",
                  tls: bool = False, state_path: str = "",
-                 max_retries: int = 1):
+                 max_retries: int = 1, results_dir: str = ""):
         self.host = host
         self.tls = bool(tls)
         self.cert_path = ""
         self.token = token or secrets.token_urlsafe(18)
         self.max_retries = max(0, int(max_retries))
+        if results_dir:
+            self.results_dir = results_dir
+        else:
+            from core.paths import data_dir
+            self.results_dir = os.path.join(
+                data_dir(), "render_farm", "results")
+        os.makedirs(self.results_dir, exist_ok=True)
         self.jobs: list[dict] = []
         self.state_path = state_path
         if self.state_path:
@@ -171,6 +190,13 @@ class RenderCoordinator:
                     return dict(row, timeline=row["timeline"])
         return {}
 
+    def complete_output(self, job_id: str, path: str) -> None:
+        with self._lock:
+            for row in self.jobs:
+                if row["id"] == job_id:
+                    row["result"] = path
+                    return
+
     def complete(self, job_id: str, ok: bool, error: str = "") -> None:
         with self._lock:
             for row in self.jobs:
@@ -224,10 +250,11 @@ class RenderCoordinator:
 class RemoteRenderWorker:
     def __init__(self, coordinator_url: str, token: str,
                  renderer=None, poll_seconds: float = 0.2,
-                 ca_file: str = ""):
+                 ca_file: str = "", upload: bool = False):
         self.coordinator_url = coordinator_url.rstrip("/")
         self.token = token
         self.ca_file = ca_file
+        self.upload = bool(upload)
         self.poll_seconds = poll_seconds
         self.renderer = renderer or self._default_renderer
 
@@ -251,12 +278,36 @@ class RemoteRenderWorker:
         timeline = Timeline.from_dict(job["timeline"])
         render_timeline(timeline, job["output"], job["settings"])
 
+    def _upload(self, job: dict) -> None:
+        with open(job["output"], "rb") as handle:
+            data = handle.read()
+        request = urllib.request.Request(
+            self.coordinator_url + f"/api/jobs/{job['id']}/output",
+            data=data,
+            headers={"X-Render-Token": self.token,
+                     "X-Filename": os.path.basename(job["output"]),
+                     "Content-Type": "application/octet-stream"},
+            method="POST")
+        context = None
+        if self.ca_file:
+            context = ssl.create_default_context(cafile=self.ca_file)
+        with urllib.request.urlopen(request, timeout=120,
+                                    context=context) as response:
+            response.read()
+
     def run_once(self) -> bool:
         job = self._request("GET", "/api/jobs/next")
         if not job:
             return False
+        if self.upload:
+            job = dict(job)
+            job["output"] = os.path.join(
+                tempfile.gettempdir(),
+                "aas_render_" + os.path.basename(job["output"]))
         try:
             self.renderer(job)
+            if self.upload:
+                self._upload(job)
             self._request("POST", f"/api/jobs/{job['id']}/complete",
                           {"ok": True})
         except Exception as exc:

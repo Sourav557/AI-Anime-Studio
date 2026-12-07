@@ -7018,6 +7018,7 @@ class TimelineEditorView(QWidget):
         coordinator = RenderCoordinator(
             host="0.0.0.0" if lan == QMessageBox.Yes else "127.0.0.1",
             tls=tls == QMessageBox.Yes,
+            results_dir=folder,
             state_path=os.path.join(
                 __import__("core.paths", fromlist=["data_dir"]).data_dir(),
                 "render_farm", "jobs.json"))

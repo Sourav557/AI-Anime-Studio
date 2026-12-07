@@ -1,4 +1,4 @@
-import json
+﻿import json
 import urllib.request
 
 from core.render.distributed import RemoteRenderWorker, RenderCoordinator
@@ -78,3 +78,24 @@ def test_shared_media_validation(tmp_path):
     except ValueError:
         pass
 
+
+def test_worker_uploads_output(tmp_path):
+    results = tmp_path / "results"
+    coordinator = RenderCoordinator(results_dir=str(results))
+    url = coordinator.start()
+    try:
+        output = str(tmp_path / "worker.mp4")
+        coordinator.add_job({
+            "output": output, "settings": {},
+            "timeline": {"clips": []}})
+
+        def renderer(job):
+            open(job["output"], "wb").write(b"video")
+
+        worker = RemoteRenderWorker(
+            url, coordinator.token, renderer, upload=True)
+        worker.run_once()
+        assert coordinator.status()["counts"]["done"] == 1
+        assert any(results.iterdir())
+    finally:
+        coordinator.stop()

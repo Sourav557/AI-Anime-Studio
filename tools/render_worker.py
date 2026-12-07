@@ -14,10 +14,12 @@ def main():
     parser.add_argument("--poll", type=float, default=0.5)
     parser.add_argument("--ca", default="",
                         help="Path to the coordinator's cert.pem for TLS")
+    parser.add_argument("--upload", action="store_true",
+                        help="Upload rendered output to the coordinator")
     args = parser.parse_args()
     worker = RemoteRenderWorker(
         args.coordinator, args.token, poll_seconds=args.poll,
-        ca_file=args.ca)
+        ca_file=args.ca, upload=args.upload)
     worker.run_forever()
 
 

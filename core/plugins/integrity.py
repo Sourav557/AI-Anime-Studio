@@ -2,29 +2,15 @@
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import os
-import secrets
 
 from core.paths import data_dir
+from core.trust import ed25519
 
 
-def key_path() -> str:
-    return os.path.join(data_dir(), "plugin_signing.key")
-
-
-def _key(create: bool = True) -> bytes:
-    path = key_path()
-    if os.path.exists(path):
-        return bytes.fromhex(open(path, encoding="utf-8").read().strip())
-    if not create:
-        raise FileNotFoundError(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    key = secrets.token_bytes(32)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(key.hex())
-    return key
+def _key_base() -> str:
+    return os.path.join(data_dir(), "plugin_keys")
 
 
 def plugin_hashes(plugin_dir: str) -> dict:
@@ -43,15 +29,10 @@ def plugin_hashes(plugin_dir: str) -> dict:
 
 def sign_plugin(plugin_dir: str) -> str:
     hashes = plugin_hashes(plugin_dir)
-    key = _key()
-    payload = {
-        "alg": "HMAC-SHA256",
-        "key_id": hashlib.sha256(key).hexdigest()[:16],
-        **hashes,
-    }
+    payload = {"alg": "Ed25519", **hashes}
     message = json.dumps(payload, sort_keys=True,
                          separators=(",", ":")).encode()
-    payload["signature"] = hmac.new(key, message, hashlib.sha256).hexdigest()
+    payload["signature"] = ed25519.sign(_key_base(), message)
     path = os.path.join(plugin_dir, "plugin.sig")
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(payload, handle, indent=2)
@@ -64,15 +45,13 @@ def verify_plugin(plugin_dir: str) -> bool:
         return False
     try:
         payload = json.load(open(path, encoding="utf-8"))
-        signature = payload.pop("signature", "")
+        signature = payload.pop("signature", {})
         expected_hashes = plugin_hashes(plugin_dir)
         if (payload.get("manifest_sha256") != expected_hashes["manifest_sha256"]
                 or payload.get("entry_sha256") != expected_hashes["entry_sha256"]):
             return False
-        key = _key(create=False)
         message = json.dumps(payload, sort_keys=True,
                              separators=(",", ":")).encode()
-        expected = hmac.new(key, message, hashlib.sha256).hexdigest()
-        return hmac.compare_digest(expected, signature)
+        return ed25519.verify(_key_base(), message, signature)
     except (OSError, ValueError):
         return False

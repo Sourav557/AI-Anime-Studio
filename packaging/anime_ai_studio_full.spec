@@ -1,14 +1,16 @@
 # Full studio build with AI/transcription modules and a lean dependency graph.
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_data_files
+from PyInstaller.utils.hooks import collect_all, collect_data_files
 
 ROOT = Path(SPECPATH).resolve().parent
+_wasm_datas, _wasm_binaries, _wasm_hidden = collect_all("wasmtime")
+_crypto_datas, _crypto_binaries, _crypto_hidden = collect_all("cryptography")
 
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
-    binaries=[],
-    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []) + ([(str(ROOT / "engine" / "build" / "anime_engine.dll"), "engine"), (str(ROOT / "engine" / "build" / "engine_player.exe"), "engine"), (str(ROOT / "engine" / "build" / "anime_preview.dll"), "engine"), (r"C:\ProgramData\anaconda3\Library\bin\ffi.dll", ".")] if (ROOT / "engine" / "build" / "anime_engine.dll").exists() else []),
+    binaries=list(_wasm_binaries) + list(_crypto_binaries),
+    datas=([(str(ROOT / "prompts"), "prompts")] if (ROOT / "prompts").exists() else []) + collect_data_files("kokoro_onnx") + _wasm_datas + _crypto_datas + ([(str(ROOT / "models"), "models")] if (ROOT / "models").exists() else []) + ([(str(ROOT / "assets"), "assets")] if (ROOT / "assets").exists() else []) + ([(str(ROOT / "ui" / "assets"), "ui/assets")] if (ROOT / "ui" / "assets").exists() else []) + ([(str(ROOT / "runtime" / "mpv"), "runtime/mpv")] if (ROOT / "runtime" / "mpv").exists() else []) + ([(str(ROOT / "engine" / "build" / "anime_engine.dll"), "engine"), (str(ROOT / "engine" / "build" / "engine_player.exe"), "engine"), (str(ROOT / "engine" / "build" / "anime_preview.dll"), "engine"), (r"C:\ProgramData\anaconda3\Library\bin\ffi.dll", ".")] if (ROOT / "engine" / "build" / "anime_engine.dll").exists() else []),
     hiddenimports=[
         "keyring.backends.Windows", "core.engine_v2.native", "core.plugins.wasm", "wasmtime", "ctypes", "_ctypes", "ctypes.util",
         "faster_whisper",
@@ -17,7 +19,7 @@ a = Analysis(
         "pyscenedetect",
         "edge_tts",
         "onnxruntime",
-    ],
+    ] + list(_wasm_hidden) + list(_crypto_hidden),
     hookspath=[str(ROOT / "packaging" / "hooks")],
     runtime_hooks=[],
     excludes=[

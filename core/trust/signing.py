@@ -1,34 +1,19 @@
-"""Tamper-evident provenance signing (HMAC-SHA256).
+"""Tamper-evident provenance signing with Ed25519 public keys.
 
-This is NOT C2PA and NOT a public identity signature. It protects a sidecar
-from silent edits when verified with the same local project key.
+The private key stays beside the project; the public key is embedded in the
+sidecar for portable verification.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import os
-import secrets
+
+from core.trust import ed25519
 
 
-def key_path(project_path: str) -> str:
+def _key_base(project_path: str) -> str:
     return os.path.join(os.path.dirname(os.path.abspath(project_path)),
-                        ".anime_ai_studio", "provenance.key")
-
-
-def load_key(project_path: str, create: bool = True) -> bytes:
-    path = key_path(project_path)
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as handle:
-            return bytes.fromhex(handle.read().strip())
-    if not create:
-        raise FileNotFoundError(path)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    key = secrets.token_bytes(32)
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(key.hex())
-    return key
+                        ".anime_ai_studio", "provenance_keys")
 
 
 def _canonical(payload: dict) -> bytes:
@@ -37,14 +22,9 @@ def _canonical(payload: dict) -> bytes:
 
 
 def sign_payload(project_path: str, payload: dict) -> dict:
-    key = load_key(project_path)
     body = {k: v for k, v in payload.items() if k != "signature"}
-    signature = hmac.new(key, _canonical(body), hashlib.sha256).hexdigest()
-    body["signature"] = {
-        "alg": "HMAC-SHA256",
-        "key_id": hashlib.sha256(key).hexdigest()[:16],
-        "value": signature,
-    }
+    body["signature"] = ed25519.sign(_key_base(project_path),
+                                     _canonical(body))
     return body
 
 
@@ -52,10 +32,9 @@ def verify_payload(project_path: str, payload: dict) -> bool:
     signature = payload.get("signature")
     if not isinstance(signature, dict):
         return False
-    key = load_key(project_path, create=False)
     body = {k: v for k, v in payload.items() if k != "signature"}
-    expected = hmac.new(key, _canonical(body), hashlib.sha256).hexdigest()
-    return hmac.compare_digest(expected, str(signature.get("value", "")))
+    return ed25519.verify(_key_base(project_path), _canonical(body),
+                          signature)
 
 
 def sign_sidecar(project_path: str, sidecar_path: str) -> bool:

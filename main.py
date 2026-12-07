@@ -2351,6 +2351,20 @@ def _run_installed_smoke(app, window, project_path):
             preview_status = "preview=%s:%s" % (
                 bool(preview and preview.available),
                 bool(preview and getattr(preview, "_handle", None)))
+            crypto_ok = False
+            try:
+                import cryptography as _crypto
+                crypto_ok = True
+            except Exception:
+                crypto_ok = False
+            wasm_ok = False
+            wasm_error = ""
+            try:
+                import wasmtime as _wasmtime
+                wasm_ok = True
+            except Exception as exc:
+                wasm_ok = False
+                wasm_error = f"{type(exc).__name__}:{exc}"
             probe = ""
             try:
                 from core.engine_v2.native import NativeEngine
@@ -2367,7 +2381,8 @@ def _run_installed_smoke(app, window, project_path):
                     bool(native and native.available),
                     getattr(native, "path", None),
                     getattr(timeline, "_preview_audio_wav", None),
-                    bool(audio.is_playing), preview_status, probe))
+                    bool(audio.is_playing), preview_status, probe)
+                    + f"; wasm={wasm_ok}:{wasm_error}; crypto={crypto_ok}")
         except Exception as exc:
             finish(False, f"check exception {type(exc).__name__}: {exc}")
 

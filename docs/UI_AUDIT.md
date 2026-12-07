@@ -117,6 +117,20 @@ fixed during verification:
   still images use the Qt monitor instead of the transparent native child
 ```
 
+## End-to-end render verification
+
+```text
+voiced project: acceptance/pilot_3min.json
+render:         1080x1920, 25 fps, 60.12 s
+audio:          AAC 48 kHz stereo, 60.0 s, mean -17.0 dB, max -2.2 dB
+narration:      speech from 0 s with 0.63-1.02 s pauses between lines
+frames:         e2e_audio_5s / 30s / 55s
+
+unvoiced project: Untitled Project.json
+  412 segments, 412 narrations, 0 audio refs
+  silent render is expected, not a mixer failure
+```
+
 ## Open findings
 
 ```text

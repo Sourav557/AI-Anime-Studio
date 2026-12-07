@@ -1,0 +1,43 @@
+{
+  "source_project": "E:/Anime AI Studio 1/acceptance/pilot_3min.json",
+  "source_segments": 50,
+  "clips_rendered": 12,
+  "duration_s": 60.0,
+  "output": "E:/Anime AI Studio Data/acceptance_audio_60s.mp4",
+  "size_bytes": 4887120,
+  "video": {
+    "codec": "h264",
+    "width": 1080,
+    "height": 1920,
+    "fps": 25,
+    "duration_s": 60.12
+  },
+  "audio": {
+    "codec": "aac",
+    "sample_rate": 48000,
+    "channels": 2,
+    "duration_s": 60.0,
+    "mean_volume_db": -17.0,
+    "max_volume_db": -2.2
+  },
+  "silence_gaps": [
+    {"start": 4.216, "end": 4.996, "duration": 0.78},
+    {"start": 8.947, "end": 9.894, "duration": 0.95},
+    {"start": 13.845, "end": 14.870, "duration": 1.02},
+    {"start": 39.575, "end": 40.210, "duration": 0.63}
+  ],
+  "frames_checked": [
+    "docs/screenshots/ui_audit/e2e_audio_5s.jpg",
+    "docs/screenshots/ui_audit/e2e_audio_30s.jpg",
+    "docs/screenshots/ui_audit/e2e_audio_55s.jpg"
+  ],
+  "unvoiced_project": {
+    "path": "E:/Anime AI Studio 1/Untitled Project.json",
+    "segments": 412,
+    "narration": 412,
+    "audio_refs": 0,
+    "render": "E:/Anime AI Studio Data/acceptance_60s.mp4",
+    "audio_stream": false,
+    "expected": true
+  }
+}

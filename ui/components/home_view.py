@@ -46,7 +46,7 @@ QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
 QLabel#brand { font-size: 17px; font-weight: 700; }
-QLabel#title { font-size: 33px; font-weight: 700; }
+QLabel#title { font-size: 24px; font-weight: 700; }
 QLabel#sub { font-size: 14px; }
 QLabel#section { font-size: 15px; font-weight: 700; }
 QLabel#cardTitle { font-size: 14px; font-weight: 700; }
@@ -315,7 +315,7 @@ class TypeCard(ClickFrame):
     def __init__(self, key, icon_name, title, subtitle):
         super().__init__("typeCard")
         self.key, self.icon_name = key, icon_name
-        self.setFixedHeight(128)
+        self.setFixedHeight(84)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 24, 14, 12)
         lay.setSpacing(0)
@@ -556,7 +556,7 @@ class HomeView(QWidget):
         host = QWidget()
         host.setObjectName("bodyHost")
         host_lay = QVBoxLayout(host)
-        host_lay.setContentsMargins(50, 1, 50, 0)
+        host_lay.setContentsMargins(24, 16, 24, 16)
         host_lay.setSpacing(0)
         card = QFrame()
         card.setObjectName("homeBody")
@@ -591,7 +591,7 @@ class HomeView(QWidget):
     def _build_left(self, product_name, tagline):
         self.left = GlowPanel(self.theme)
         lay = QVBoxLayout(self.left)
-        lay.setContentsMargins(38, 41, 43, 0)
+        lay.setContentsMargins(24, 24, 24, 18)
         lay.setSpacing(0)
 
         brand = QHBoxLayout()
@@ -612,18 +612,18 @@ class HomeView(QWidget):
         brand.addLayout(names)
         brand.addStretch()
         lay.addLayout(brand)
-        lay.addSpacing(32)
+        lay.addSpacing(20)
 
-        title = QLabel('<div style="line-height:93%">Turn chapters and footage into finished recaps</div>')
+        title = QLabel("Start a project")
         title.setObjectName("title")
         title.setWordWrap(True)
         lay.addWidget(title)
-        lay.addSpacing(5)
-        sub = QLabel("Pick what you\u2019re making, drop your files, and go straight to the workspace.")
+        lay.addSpacing(3)
+        sub = QLabel("Choose a workflow, open recent work, or drop media.")
         sub.setObjectName("sub")
         sub.setWordWrap(True)
         lay.addWidget(sub)
-        lay.addSpacing(42)
+        lay.addSpacing(18)
 
         cards = QHBoxLayout()
         cards.setSpacing(10)
@@ -641,7 +641,7 @@ class HomeView(QWidget):
         self.btn_new = QPushButton("  New Project")
         self.btn_new.setObjectName("primary")
         self.btn_new.setCursor(Qt.PointingHandCursor)
-        self.btn_new.setFixedHeight(47)
+        self.btn_new.setFixedHeight(40)
         self.btn_new.clicked.connect(self.newProjectClicked)
         glow = QGraphicsDropShadowEffect(self.btn_new)
         glow.setBlurRadius(28)
@@ -651,7 +651,7 @@ class HomeView(QWidget):
         self.btn_open = QPushButton("  Open Project")
         self.btn_open.setObjectName("secondary")
         self.btn_open.setCursor(Qt.PointingHandCursor)
-        self.btn_open.setFixedHeight(47)
+        self.btn_open.setFixedHeight(40)
         self.btn_open.clicked.connect(self.openProjectClicked)
         row.addWidget(self.btn_new, 68)
         row.addWidget(self.btn_open, 32)
@@ -660,7 +660,7 @@ class HomeView(QWidget):
         self.btn_sample = QPushButton("Try the 2-panel sample")
         self.btn_sample.setObjectName("secondary")
         self.btn_sample.setCursor(Qt.PointingHandCursor)
-        self.btn_sample.setFixedHeight(36)
+        self.btn_sample.setFixedHeight(32)
         self.btn_sample.setToolTip(
             "Open a ready-made comic project and take the guided tour")
         self.btn_sample.clicked.connect(self.sampleProjectClicked)
@@ -668,7 +668,7 @@ class HomeView(QWidget):
         lay.addSpacing(17)
 
         self.drop = DropZone()
-        self.drop.setFixedHeight(66)
+        self.drop.setFixedHeight(56)
         self.drop.filesDropped.connect(self.filesDropped)
         lay.addWidget(self.drop)
         lay.addSpacing(18)

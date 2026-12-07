@@ -128,7 +128,7 @@ class TopBar(QWidget):
         self.mode_combo = QComboBox()
         self.mode_combo.addItems(["Guided", "Pro", "Auto"])
         self.mode_combo.setCurrentText("Pro")
-        self.mode_combo.setFixedWidth(96)
+        self.mode_combo.setMinimumWidth(118)
         self.mode_combo.currentTextChanged.connect(self.modeChanged)
         layout.addWidget(self.mode_combo)
 

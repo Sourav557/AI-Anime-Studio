@@ -68,7 +68,7 @@ def test_cut_button_splits_at_playhead(qapp):
     view.canvas.playhead = 2.0
     view.split_clip()
     assert len(view.timeline.clips) == 2
-    assert any(button.text() == "✂ Cut"
+    assert any(button.text() == "Cut"
                for button in view.findChildren(QPushButton))
     view.close()
 

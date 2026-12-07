@@ -37,8 +37,9 @@ class StageRailItem(QWidget):
         self.theme_name = theme
 
         self.setObjectName("stageRailItem")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedHeight(60 if show_progress else 42)
+        self.setFixedHeight(44 if show_progress else 34)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self._layout = QVBoxLayout(self)
@@ -49,7 +50,7 @@ class StageRailItem(QWidget):
         top_row.setContentsMargins(0, 0, 0, 0)
         top_row.setSpacing(7)
 
-        self.dot = QLabel("â—")
+        self.dot = QLabel("\u25cf")
         self.dot.setFixedWidth(10)
         top_row.addWidget(self.dot)
 
@@ -63,6 +64,7 @@ class StageRailItem(QWidget):
 
         if subtitle:
             self.sub = QLabel(subtitle)
+            self.sub.hide()
             self.sub.setObjectName("railSub")
             self.sub.setContentsMargins(17, 0, 0, 0)
             self._layout.addWidget(self.sub)
@@ -169,8 +171,9 @@ class StageRail(QWidget):
         self.on_navigate = on_navigate
         self.theme_name = theme
         self.items: dict = {}
-        self.setFixedWidth(216)
+        self.setFixedWidth(184)
         self.setObjectName("stageRail")
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(12, 16, 12, 12)
@@ -182,7 +185,7 @@ class StageRail(QWidget):
         self.pipe_lbl = QLabel("PIPELINE")
         pipe_row.addWidget(self.pipe_lbl)
         pipe_row.addStretch()
-        self.btn_collapse = QPushButton("â€¹")
+        self.btn_collapse = QPushButton("\u2039")
         self.btn_collapse.setObjectName("panelCollapse")
         self.btn_collapse.setFixedSize(22, 22)
         self.btn_collapse.setCursor(Qt.PointingHandCursor)

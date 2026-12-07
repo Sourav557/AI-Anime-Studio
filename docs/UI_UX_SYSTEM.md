@@ -67,12 +67,14 @@ Audit evidence status:
 
 ```text
 code read:       available
-screenshots:     docs/screenshots, acceptance/installed_*.png
-runtime capture: required before completion claims
-keyboard test:   required before completion claims
+screenshots:     docs/screenshots/ui_audit at 1280/1440/1920
+runtime capture: captured for round 1
+keyboard test:   still required before completion
 ```
 
 ## 2. Preliminary audit findings
+
+Round 1 evidence and fixes are recorded in [UI_AUDIT.md](UI_AUDIT.md).
 
 Carried from the existing plan; revalidate with a runtime capture before closing them.
 Every item needs evidence, impact and a minimum fix.

@@ -5940,9 +5940,14 @@ class TimelineEditorView(QWidget):
         self.wasm_effect_combo = QComboBox()
         self.wasm_effect_combo.addItem("No WASM plugin loaded", "")
         ai_layout.addWidget(self.wasm_effect_combo)
-        self.wasm_params = QLineEdit()
-        self.wasm_params.setPlaceholderText('Plugin parameters JSON, e.g. {"amount":0.5}')
-        ai_layout.addWidget(self.wasm_params)
+        self.wasm_param_box = QWidget()
+        self.wasm_param_form = QFormLayout(self.wasm_param_box)
+        self.wasm_param_form.setContentsMargins(0, 0, 0, 0)
+        self.wasm_param_form.setSpacing(4)
+        self._wasm_param_widgets = {}
+        ai_layout.addWidget(self.wasm_param_box)
+        self.wasm_effect_combo.currentIndexChanged.connect(
+            self._rebuild_wasm_params)
         wasm_apply = QPushButton("Apply WASM effect to selected clip")
         wasm_apply.clicked.connect(self._apply_wasm_effect)
         ai_layout.addWidget(wasm_apply)
@@ -6722,12 +6727,49 @@ class TimelineEditorView(QWidget):
         self.wasm_effect_combo.addItem(plugin_id, wasm_path)
         self.wasm_effect_combo.setCurrentIndex(
             self.wasm_effect_combo.count() - 1)
-        defaults = {key: spec.get("default")
-                    for key, spec in (params or {}).items()
-                    if isinstance(spec, dict)}
-        if defaults:
-            import json
-            self.wasm_params.setText(json.dumps(defaults))
+        self._rebuild_wasm_params()
+
+    def _rebuild_wasm_params(self, *_args):
+        while self.wasm_param_form.rowCount():
+            self.wasm_param_form.removeRow(0)
+        self._wasm_param_widgets = {}
+        plugin_id = self.wasm_effect_combo.currentText()
+        schema = self._wasm_param_schemas.get(plugin_id, {})
+        for key, spec in schema.items():
+            spec = spec or {}
+            kind = spec.get("type", "number")
+            if kind == "boolean":
+                widget = QCheckBox()
+                widget.setChecked(bool(spec.get("default", False)))
+            elif kind == "integer":
+                widget = QSpinBox()
+                widget.setRange(int(spec.get("min", -1000000)),
+                                int(spec.get("max", 1000000)))
+                widget.setValue(int(spec.get("default", 0)))
+            elif kind == "string":
+                widget = QLineEdit(str(spec.get("default", "")))
+            else:
+                widget = QDoubleSpinBox()
+                widget.setDecimals(3)
+                widget.setRange(float(spec.get("min", -1000000)),
+                                float(spec.get("max", 1000000)))
+                widget.setSingleStep(0.05)
+                widget.setValue(float(spec.get("default", 0.0)))
+            self._wasm_param_widgets[key] = (kind, widget)
+            self.wasm_param_form.addRow(key, widget)
+
+    def _wasm_param_values(self):
+        values = {}
+        for key, (kind, widget) in self._wasm_param_widgets.items():
+            if kind == "boolean":
+                values[key] = widget.isChecked()
+            elif kind == "string":
+                values[key] = widget.text()
+            elif kind == "integer":
+                values[key] = widget.value()
+            else:
+                values[key] = widget.value()
+        return values
 
     def _apply_wasm_effect(self):
         wasm_path = str(self.wasm_effect_combo.currentData() or "")
@@ -6738,14 +6780,13 @@ class TimelineEditorView(QWidget):
         if clip is None or clip.role != "video":
             self.lbl_status_msg.setText("Select a video clip first")
             return
-        import json
         try:
             from core.plugins.params import validate_params
             plugin_id = self.wasm_effect_combo.currentText()
             effect_params = validate_params(
                 self._wasm_param_schemas.get(plugin_id, {}),
-                json.loads(self.wasm_params.text() or "{}"))
-        except (ValueError, json.JSONDecodeError) as exc:
+                self._wasm_param_values())
+        except ValueError as exc:
             self.lbl_status_msg.setText(f"WASM parameters invalid: {exc}")
             return
         from core.plugins.wasm import WasmSandbox

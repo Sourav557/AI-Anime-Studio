@@ -15,6 +15,9 @@ struct Clip {
     std::string role = "video";
     std::string name;
     std::string text;
+    int x = 0;
+    int y = 0;
+    float opacity = 1.0f;
 
     double end() const { return start + (duration > 0 ? duration : 0); }
 };

@@ -23,6 +23,23 @@ int main() {
         timeline, 5.0, 10, 10, frames);
     assert(empty.pixels[0] == 0);
 
-    std::cout << "native timeline compositor: 3 passed\n";
+    anime::Clip low{"low", 0, 0.0, 2.0};
+    low.opacity = 1.0f;
+    anime::Clip high{"high", 1, 0.0, 2.0};
+    high.x = 2;
+    high.y = 0;
+    high.opacity = 0.5f;
+    anime::Timeline layered({low, high});
+    std::map<std::string, anime::Frame> layered_frames;
+    layered_frames["low"] = anime::solid_frame(10, 10, {255, 0, 0, 255});
+    layered_frames["high"] = anime::solid_frame(3, 3, {0, 0, 255, 255});
+    auto composed = anime::compose_timeline(
+        layered, 0.5, 10, 10, layered_frames);
+    const size_t at = (0 * 10 + 2) * 4;
+    assert(composed.pixels[at] > 100 && composed.pixels[at] < 160);
+    assert(composed.pixels[at + 2] > 100);
+    assert(composed.pixels[0] == 255 && composed.pixels[2] == 0);
+
+    std::cout << "native timeline compositor: 5 passed\n";
     return 0;
 }

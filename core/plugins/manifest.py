@@ -27,6 +27,7 @@ class PluginManifest:
     license: str = ""
     description: str = ""
     permissions: list[str] = field(default_factory=list)
+    params: dict = field(default_factory=dict)
 
     def validate(self) -> None:
         if not _ID.match(self.id):
@@ -45,6 +46,14 @@ class PluginManifest:
             raise ValueError(f"unknown permissions: {', '.join(unknown)}")
         if not self.entry or os.path.isabs(self.entry) or ".." in self.entry:
             raise ValueError("entry must be a relative path inside the plugin")
+        for key, spec in self.params.items():
+            if not isinstance(spec, dict):
+                raise ValueError(f"param {key} must be an object")
+            if spec.get("type", "number") not in (
+                    "number", "integer", "string", "boolean"):
+                raise ValueError(f"param {key} has invalid type")
+            if "default" not in spec:
+                raise ValueError(f"param {key} needs a default")
 
     def to_dict(self) -> dict:
         return {
@@ -53,6 +62,7 @@ class PluginManifest:
             "type": self.plugin_type, "license": self.license,
             "description": self.description,
             "permissions": list(self.permissions),
+            "params": dict(self.params),
         }
 
     @classmethod
@@ -65,7 +75,8 @@ class PluginManifest:
             plugin_type=str(data.get("type", "effect")),
             license=str(data.get("license", "")),
             description=str(data.get("description", "")),
-            permissions=list(data.get("permissions", [])))
+            permissions=list(data.get("permissions", [])),
+            params=dict(data.get("params", {})))
 
 
 def load_manifest(plugin_dir: str) -> PluginManifest:

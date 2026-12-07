@@ -2808,7 +2808,7 @@ class ReviewDialog(QDialog):
 
 
 class PluginManagerDialog(QDialog):
-    wasmLoaded = Signal(str, str)
+    wasmLoaded = Signal(str, str, object)
 
     def __init__(self, root, parent=None):
         super().__init__(parent)
@@ -2901,7 +2901,8 @@ class PluginManagerDialog(QDialog):
                 exports = sandbox.validate()
                 self.wasmLoaded.emit(
                     manifest.id,
-                    os.path.join(self.root, manifest.id, manifest.entry))
+                    os.path.join(self.root, manifest.id, manifest.entry),
+                    dict(manifest.params))
                 self.status.setText(
                     f"Loaded WASM {manifest.id} - exports: "
                     f"{', '.join(exports)}")
@@ -6711,7 +6712,7 @@ class TimelineEditorView(QWidget):
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
 
-    def register_wasm_plugin(self, plugin_id, wasm_path):
+    def register_wasm_plugin(self, plugin_id, wasm_path, params=None):
         self._wasm_plugins[plugin_id] = wasm_path
         for index in range(self.wasm_effect_combo.count()):
             if self.wasm_effect_combo.itemData(index) == wasm_path:
@@ -6719,6 +6720,12 @@ class TimelineEditorView(QWidget):
         self.wasm_effect_combo.addItem(plugin_id, wasm_path)
         self.wasm_effect_combo.setCurrentIndex(
             self.wasm_effect_combo.count() - 1)
+        defaults = {key: spec.get("default")
+                    for key, spec in (params or {}).items()
+                    if isinstance(spec, dict)}
+        if defaults:
+            import json
+            self.wasm_params.setText(json.dumps(defaults))
 
     def _apply_wasm_effect(self):
         wasm_path = str(self.wasm_effect_combo.currentData() or "")

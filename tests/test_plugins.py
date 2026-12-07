@@ -1,4 +1,4 @@
-import json
+﻿import json
 import os
 
 import pytest
@@ -47,3 +47,10 @@ def test_entry_cannot_escape(tmp_path):
     (folder / "manifest.json").write_text(json.dumps(manifest))
     with pytest.raises(ValueError):
         load_manifest(str(folder))
+
+def test_manifest_params_schema():
+    manifest = PluginManifest(
+        "demo.fade", "Demo", "1.0.0", "plugin.py", 1, "effect",
+        params={"amount": {"type": "number", "default": 0.5}})
+    manifest.validate()
+    assert manifest.params["amount"]["default"] == 0.5

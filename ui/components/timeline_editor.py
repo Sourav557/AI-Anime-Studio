@@ -5938,6 +5938,9 @@ class TimelineEditorView(QWidget):
         self.wasm_effect_combo = QComboBox()
         self.wasm_effect_combo.addItem("No WASM plugin loaded", "")
         ai_layout.addWidget(self.wasm_effect_combo)
+        self.wasm_params = QLineEdit()
+        self.wasm_params.setPlaceholderText('Plugin parameters JSON, e.g. {"amount":0.5}')
+        ai_layout.addWidget(self.wasm_params)
         wasm_apply = QPushButton("Apply WASM effect to selected clip")
         wasm_apply.clicked.connect(self._apply_wasm_effect)
         ai_layout.addWidget(wasm_apply)
@@ -6726,6 +6729,14 @@ class TimelineEditorView(QWidget):
         if clip is None or clip.role != "video":
             self.lbl_status_msg.setText("Select a video clip first")
             return
+        import json
+        try:
+            effect_params = json.loads(self.wasm_params.text() or "{}")
+            if not isinstance(effect_params, dict):
+                raise ValueError("parameters must be a JSON object")
+        except ValueError as exc:
+            self.lbl_status_msg.setText(f"WASM parameters invalid: {exc}")
+            return
         from core.plugins.wasm import WasmSandbox
         try:
             result = WasmSandbox(wasm_path).call({
@@ -6733,7 +6744,7 @@ class TimelineEditorView(QWidget):
                     "id": clip.id, "name": clip.name,
                     "duration": clip.duration,
                     "effects": dict(clip.effects)},
-                "effect": {}})
+                "effect": effect_params})
             effects = result.get("effects")
             if not isinstance(effects, dict):
                 raise ValueError("plugin returned no effects object")
@@ -6747,12 +6758,16 @@ class TimelineEditorView(QWidget):
         except Exception as exc:
             self.lbl_status_msg.setText(f"WASM effect failed: {exc}")
             return
+        before_effects = dict(clip.effects)
         self.undo_stack.do(
-            SetClipEffects(clip.id, dict(clip.effects), after), self.timeline)
+            SetClipEffects(clip.id, before_effects, after), self.timeline)
         self._touch()
         self.canvas.update()
         self._refresh_inspector()
-        self.lbl_status_msg.setText("WASM effect applied; Ctrl+Z undoes")
+        applied = ", ".join(f"{key}={after[key]}" for key in allowed
+                            if after.get(key) != before_effects.get(key))
+        self.lbl_status_msg.setText(
+            f"WASM effect applied ({applied or 'no change'}); Ctrl+Z undoes")
 
     def open_episode_search(self):
         if not self.project_path:

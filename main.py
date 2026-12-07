@@ -1263,7 +1263,12 @@ class MainWindow(QMainWindow):
                     widget.deleteLater()
             self._timeline_layout.addWidget(self.page_timeline, 1)
             panel = getattr(self, "activity_panel", None)
-            if panel is not None:
+            try:
+                from shiboken6 import isValid
+                panel_valid = panel is not None and isValid(panel)
+            except Exception:
+                panel_valid = panel is not None
+            if panel_valid:
                 self.body_layout.removeWidget(panel)
                 self.page_timeline.attach_activity_panel(panel)
                 self._activity_in_inspector = True

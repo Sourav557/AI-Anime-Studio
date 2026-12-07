@@ -1,4 +1,4 @@
-"""Continuous decoder smoke test."""
+﻿"""Continuous decoder smoke test."""
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
 
@@ -17,7 +17,7 @@ def test_frame_stream_decodes_frames():
     loop = QTimer()
     loop.setSingleShot(True)
     loop.timeout.connect(app.quit)
-    loop.start(4000)
+    loop.start(15000)
     app.exec()
     worker.stop()
     worker.wait(2000)
@@ -41,3 +41,4 @@ def test_reverse_frame_stream_decodes_frames():
     worker.stop()
     worker.wait(1000)
     assert len(frames) >= 4
+

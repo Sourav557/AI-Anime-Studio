@@ -48,7 +48,7 @@ QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
 QLabel#brand { font-size: 17px; font-weight: 700; }
-QLabel#title { font-size: 22px; font-weight: 700; }
+QLabel#title { font-size: 33px; font-weight: 700; }
 QLabel#sub { font-size: 14px; }
 QLabel#section { font-size: 15px; font-weight: 700; }
 QLabel#cardTitle { font-size: 14px; font-weight: 700; }
@@ -333,7 +333,7 @@ class TypeCard(ClickFrame):
     def __init__(self, key, icon_name, title, subtitle):
         super().__init__("typeCard")
         self.key, self.icon_name = key, icon_name
-        self.setFixedHeight(84)
+        self.setFixedHeight(128)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 24, 14, 12)
         lay.setSpacing(0)
@@ -519,9 +519,9 @@ class HomeView(QWidget):
     commandPaletteRequested = Signal()
     diagnosticsRequested = Signal()
 
-    TYPES = [("video", "video", "Video recap", "Anime / footage"),
-             ("comic", "grid", "Comic recap", "Manga / webtoon"),
-             ("shorts", "phone", "Shorts", "9:16 clips")]
+    TYPES = [("video", "video", "Video recap", "Anime or footage"),
+             ("comic", "grid", "Comic recap", "Manga, manhwa, webtoon"),
+             ("shorts", "phone", "Shorts", "Vertical 9:16 clips")]
 
     def __init__(self, theme="dark", product_name="Anime AI Studio", tagline="AI recap studio",
                  version="v1.1.0", parent=None):
@@ -546,261 +546,480 @@ class HomeView(QWidget):
 
     # ---- building
     def _build_strip(self):
+
         strip = QFrame()
+
         strip.setObjectName("strip")
+
         strip.setFixedHeight(42)
+
         lay = QHBoxLayout(strip)
-        lay.setContentsMargins(24, 0, 24, 0)
-        self.logo = QLabel()
-        self.logo.setFixedSize(26, 26)
-        self.logo.setAlignment(Qt.AlignCenter)
-        lay.addWidget(self.logo)
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        b = QLabel("Anime AI Studio")
-        b.setObjectName("stripBrand")
-        t = QLabel("Start Center")
-        t.setObjectName("stripTag")
-        names.addWidget(b)
-        names.addWidget(t)
-        lay.addLayout(names)
+
+        lay.setContentsMargins(122, 0, 100, 0)
+
+        studio = QLabel("Studio")
+
+        studio.setObjectName("studio")
+
+        lay.addWidget(studio)
+
         lay.addStretch()
+
         s = QLabel("Search commands")
+
         s.setObjectName("muted")
+
         k = QLabel("Ctrl K")
+
         k.setObjectName("kbd")
+
         lay.addWidget(s)
+
         lay.addWidget(k)
+
         lay.addSpacing(8)
+
         self.btn_theme = QPushButton()
+
         self.btn_theme.setObjectName("toggle")
+
         self.btn_theme.setCursor(Qt.PointingHandCursor)
+
         self.btn_theme.setFixedHeight(28)
+
         self.btn_theme.setMinimumWidth(56)
+
         self.btn_theme.setToolTip("Switch between Dark and Light theme")
+
         self.btn_theme.clicked.connect(self.toggle_theme)
+
         lay.addWidget(self.btn_theme)
+
         return strip
 
+
+
     def _build_body(self, product_name, tagline):
+
         host = QWidget()
+
         host.setObjectName("bodyHost")
+
         host_lay = QVBoxLayout(host)
-        host_lay.setContentsMargins(24, 16, 24, 16)
+
+        host_lay.setContentsMargins(50, 1, 50, 0)
+
         host_lay.setSpacing(0)
+
         card = QFrame()
+
         card.setObjectName("homeBody")
+
         card.setAttribute(Qt.WA_StyledBackground, True)
+
         lay = QHBoxLayout(card)
+
         lay.setContentsMargins(0, 0, 0, 0)
+
         lay.setSpacing(0)
-        recent = self._build_right()
-        recent.setObjectName("recentPanel")
-        lay.addWidget(recent, 748)
-        lay.addWidget(self._build_left(product_name, tagline), 484)
+
+        lay.addWidget(self._build_left(product_name, tagline), 604)
+
+        lay.addWidget(self._build_right(), 575)
+
         host_lay.addWidget(card)
+
         return host
 
+
+
     def _build_footer(self, version):
+
         bar = QFrame()
+
         bar.setObjectName("homeFooter")
+
         bar.setFixedHeight(34)
+
         lay = QHBoxLayout(bar)
+
         lay.setContentsMargins(64, 0, 64, 0)
+
         v = QLabel(version)
+
         v.setObjectName("foot")
+
         r = QLabel("Ready")
+
         r.setObjectName("foot")
+
         hint = QLabel("Press Ctrl K for commands")
+
         hint.setObjectName("foot")
+
         lay.addWidget(v)
+
         lay.addSpacing(11)
+
         lay.addWidget(r)
+
         lay.addStretch()
+
         lay.addWidget(hint)
+
         return bar
 
+
+
     def _build_left(self, product_name, tagline):
+
         self.left = GlowPanel(self.theme)
+
         lay = QVBoxLayout(self.left)
-        lay.setContentsMargins(24, 24, 24, 18)
+
+        lay.setContentsMargins(38, 41, 43, 0)
+
         lay.setSpacing(0)
 
 
 
-        title = QLabel("New project")
+        brand = QHBoxLayout()
+
+        brand.setSpacing(4)
+
+        self.logo = QLabel()
+
+        self.logo.setFixedSize(42, 42)
+
+        self.logo.setAlignment(Qt.AlignCenter)
+
+        self.logo.setStyleSheet("")  # tile painted in set_theme
+
+        brand.addWidget(self.logo)
+
+        names = QVBoxLayout()
+
+        names.setSpacing(0)
+
+        b = QLabel(product_name)
+
+        b.setObjectName("brand")
+
+        t = QLabel(tagline)
+
+        t.setObjectName("tagline")
+
+        names.addWidget(b)
+
+        names.addWidget(t)
+
+        brand.addLayout(names)
+
+        brand.addStretch()
+
+        lay.addLayout(brand)
+
+        lay.addSpacing(32)
+
+
+
+        title = QLabel('<div style="line-height:93%">Turn chapters and footage into finished recaps</div>')
+
         title.setObjectName("title")
+
         title.setWordWrap(True)
+
         lay.addWidget(title)
-        lay.addSpacing(2)
-        sub = QLabel("Pick a workflow, then create or open a project.")
+
+        lay.addSpacing(5)
+
+        sub = QLabel("Pick what you\u2019re making, drop your files, and go straight to the workspace.")
+
         sub.setObjectName("sub")
+
         sub.setWordWrap(True)
+
         lay.addWidget(sub)
-        lay.addSpacing(18)
+
+        lay.addSpacing(42)
+
+
 
         cards = QHBoxLayout()
+
         cards.setSpacing(10)
+
         self.cards = []
+
         for key, ic, ttl, st in self.TYPES:
+
             c = TypeCard(key, ic, ttl, st)
+
             c.clicked.connect(lambda k=key: self.select_type(k))
+
             self.cards.append(c)
+
             cards.addWidget(c)
+
         lay.addLayout(cards)
+
         lay.addSpacing(16)
+
+
 
         row = QHBoxLayout()
+
         row.setSpacing(10)
+
         self.btn_new = QPushButton("  New Project")
+
         self.btn_new.setObjectName("primary")
+
         self.btn_new.setCursor(Qt.PointingHandCursor)
-        self.btn_new.setFixedHeight(40)
+
+        self.btn_new.setFixedHeight(47)
+
         self.btn_new.clicked.connect(self.newProjectClicked)
+
         glow = QGraphicsDropShadowEffect(self.btn_new)
+
         glow.setBlurRadius(28)
+
         glow.setOffset(0, 8)
+
         glow.setColor(QColor(124, 92, 255, 90))
+
         self.btn_new.setGraphicsEffect(glow)
+
         self.btn_open = QPushButton("  Open Project")
+
         self.btn_open.setObjectName("secondary")
+
         self.btn_open.setCursor(Qt.PointingHandCursor)
-        self.btn_open.setFixedHeight(40)
+
+        self.btn_open.setFixedHeight(47)
+
         self.btn_open.clicked.connect(self.openProjectClicked)
+
         row.addWidget(self.btn_new, 68)
+
         row.addWidget(self.btn_open, 32)
+
         lay.addLayout(row)
+
         lay.addSpacing(10)
+
         self.btn_sample = QPushButton("Try the 2-panel sample")
+
         self.btn_sample.setObjectName("secondary")
+
         self.btn_sample.setCursor(Qt.PointingHandCursor)
-        self.btn_sample.setFixedHeight(32)
+
+        self.btn_sample.setFixedHeight(36)
+
         self.btn_sample.setToolTip(
+
             "Open a ready-made comic project and take the guided tour")
+
         self.btn_sample.clicked.connect(self.sampleProjectClicked)
+
         lay.addWidget(self.btn_sample)
+
         lay.addSpacing(17)
 
+
+
         self.drop = DropZone()
-        self.drop.setFixedHeight(56)
+
+        self.drop.setFixedHeight(66)
+
         self.drop.filesDropped.connect(self.filesDropped)
+
         lay.addWidget(self.drop)
+
         lay.addSpacing(18)
+
+
 
         links = QHBoxLayout()
-        links.setSpacing(24)
-        self.links = []
-        for name, label, sig in (("sliders", "Settings and API keys", self.settingsClicked),
-                                 ("mic", "Voices", self.voicesClicked),
-                                 ("help", "Help", self.helpClicked)):
-            b = QPushButton(label)
-            b.setObjectName("link")
-            b.setCursor(Qt.PointingHandCursor)
-            b.setProperty("ic", name)
-            if sig is not None:
-                b.clicked.connect(sig)
-            self.links.append(b)
-            links.addWidget(b)
-        links.addStretch()
-        lay.addLayout(links)
-        lay.addSpacing(18)
 
-        keys = QFrame()
-        keys.setObjectName("shortcutCard")
-        kl = QVBoxLayout(keys)
-        kl.setContentsMargins(12, 10, 12, 10)
-        kl.setSpacing(5)
-        kt = QLabel("QUICK KEYS")
-        kt.setObjectName("shortcutTitle")
-        kl.addWidget(kt)
-        for key, text in (("Ctrl K", "Command palette"),
-                          ("Ctrl 8", "Open Assemble"),
-                          ("F5", "Run full pipeline"),
-                          ("Space", "Play / pause")):
-            row = QHBoxLayout()
-            row.setSpacing(10)
-            k = QLabel(key)
-            k.setObjectName("shortcutKey")
-            k.setFixedWidth(52)
-            t = QLabel(text)
-            t.setObjectName("shortcutText")
-            row.addWidget(k)
-            row.addWidget(t, 1)
-            kl.addLayout(row)
-        lay.addWidget(keys)
+        links.setSpacing(24)
+
+        self.links = []
+
+        for name, label, sig in (("sliders", "Settings and API keys", self.settingsClicked),
+
+                                 ("mic", "Voices", self.voicesClicked),
+
+                                 ("help", "Help", self.helpClicked)):
+
+            b = QPushButton(label)
+
+            b.setObjectName("link")
+
+            b.setCursor(Qt.PointingHandCursor)
+
+            b.setProperty("ic", name)
+
+            if sig is not None:
+
+                b.clicked.connect(sig)
+
+            self.links.append(b)
+
+            links.addWidget(b)
+
+        links.addStretch()
+
+        lay.addLayout(links)
+
         lay.addStretch()
+
         return self.left
 
+
+
     def _build_right(self):
+
         panel = QFrame()
+
         panel.setObjectName("rightPanel")
+
         lay = QVBoxLayout(panel)
-        lay.setContentsMargins(28, 28, 28, 16)
+
+        lay.setContentsMargins(36, 43, 39, 0)
+
         lay.setSpacing(0)
+
         head = QHBoxLayout()
+
         h = QLabel("Recent projects")
+
         h.setObjectName("section")
+
         head.addWidget(h)
+
         head.addStretch()
+
         self.search = QLineEdit()
+
         self.search.setObjectName("search")
+
         self.search.setPlaceholderText("Search")
-        self.search.setFixedSize(180, 32)
+
+        self.search.setFixedSize(146, 37)
+
         self.search.textChanged.connect(self._render_rows)
+
         head.addWidget(self.search)
+
         lay.addLayout(head)
+
         lay.addSpacing(13)
 
+
+
         templates_title = QLabel("Start from a template")
+
         templates_title.setObjectName("muted")
+
         lay.addWidget(templates_title)
+
         template_row = QHBoxLayout()
+
         template_row.setSpacing(8)
+
         from core.templates import TEMPLATES
+
         for key, data in TEMPLATES.items():
+
             button = QPushButton(data["label"])
+
             button.setObjectName("secondary")
+
             button.setCursor(Qt.PointingHandCursor)
+
             button.setToolTip(
+
                 f"Create a {data['label'].lower()} project with preset format")
+
             button.clicked.connect(
+
                 lambda checked=False, k=key: self.templateSelected.emit(k))
+
             template_row.addWidget(button)
+
         lay.addLayout(template_row)
+
         lay.addSpacing(16)
 
+
+
         self.scroll = QScrollArea()
+
         self.scroll.setWidgetResizable(True)
-        self.scroll.setMinimumHeight(300)
+
+        self.scroll.setMinimumHeight(260)
+
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+
         host = QWidget()
+
         host.setObjectName("recentHost")
+
         self.rows_layout = QVBoxLayout(host)
+
         self.rows_layout.setContentsMargins(0, 0, 0, 0)
+
         self.rows_layout.setSpacing(13)
+
         self.scroll.setWidget(host)
-        lay.addWidget(self.scroll, 1)
-        lay.addSpacing(14)
+
+        lay.addWidget(self.scroll)
+
+        lay.addSpacing(22)
+
+
 
         self.ready = QFrame()
+
         self.ready.setObjectName("ready")
+
         self.ready.setFixedHeight(38)
+
         rl = QHBoxLayout(self.ready)
+
         rl.setContentsMargins(15, 0, 14, 0)
+
         self.ready_dot = QLabel("\u25cf")
+
         self.ready_text = QLabel("")
+
         self.ready_text.setObjectName("muted")
+
         self.btn_fix = QPushButton("Fix")
+
         self.btn_fix.setObjectName("fix")
+
         self.btn_fix.setCursor(Qt.PointingHandCursor)
+
         self.btn_fix.clicked.connect(self.diagnosticsRequested)
+
         rl.addWidget(self.ready_dot)
+
         rl.addWidget(self.ready_text, 1)
+
         rl.addWidget(self.btn_fix)
+
         self.ready.setVisible(False)
+
         lay.addWidget(self.ready)
+
         lay.addStretch()
+
         return panel
+
+
 
     # ---- behaviour
     def select_type(self, key):

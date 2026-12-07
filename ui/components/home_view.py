@@ -38,9 +38,11 @@ QSS = """
 #homeRoot { background: @bg; }
 #strip { background: @bg; }
 #homeBody { background: @bg; border: 1px solid @line; border-radius: 12px; }
-#leftPanel { background: transparent; border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
-#rightPanel { background: @panel; border-left: 1px solid @line;
+#recentPanel { background: @panel; border-right: 1px solid @line;
+    border-top-left-radius: 12px; border-bottom-left-radius: 12px; }
+#leftPanel { background: @panel; border-left: 1px solid @line;
     border-top-right-radius: 12px; border-bottom-right-radius: 12px; }
+#rightPanel { background: @panel; }
 #homeFooter { background: @bg; }
 QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
@@ -72,6 +74,8 @@ QFrame#shortcutCard { background: @card; border: 1px solid @line; border-radius:
 QLabel#shortcutTitle { color: @muted; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 QLabel#shortcutKey { color: @muted; font-size: 10px; font-family: Consolas, monospace; }
 QLabel#shortcutText { color: @text; font-size: 11px; }
+QLabel#stripBrand { color: @text; font-size: 13px; font-weight: 700; }
+QLabel#stripTag { color: @muted; font-size: 9px; letter-spacing: 1.1px; }
 QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
 QPushButton { font-size: 14px; }
@@ -290,12 +294,9 @@ class GlowPanel(QWidget):
         self.theme = theme
 
     def paintEvent(self, _):
-        g = THEMES[self.theme]["glow"]
+        t = THEMES[self.theme]
         p = QPainter(self)
-        grad = QRadialGradient(QPointF(0, 0), max(self.width(), 700) * 0.85)
-        grad.setColorAt(0, QColor(*g))
-        grad.setColorAt(1, QColor(g[0], g[1], g[2], 0))
-        p.fillRect(self.rect(), grad)
+        p.fillRect(self.rect(), QColor(t["panel"]))
 
 
 class ClickFrame(QFrame):
@@ -545,12 +546,22 @@ class HomeView(QWidget):
     def _build_strip(self):
         strip = QFrame()
         strip.setObjectName("strip")
-        strip.setFixedHeight(42)
+        strip.setFixedHeight(56)
         lay = QHBoxLayout(strip)
-        lay.setContentsMargins(122, 0, 100, 0)
-        studio = QLabel("Studio")
-        studio.setObjectName("studio")
-        lay.addWidget(studio)
+        lay.setContentsMargins(24, 0, 24, 0)
+        self.logo = QLabel()
+        self.logo.setFixedSize(30, 30)
+        self.logo.setAlignment(Qt.AlignCenter)
+        lay.addWidget(self.logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        b = QLabel("Anime AI Studio")
+        b.setObjectName("stripBrand")
+        t = QLabel("Start Center")
+        t.setObjectName("stripTag")
+        names.addWidget(b)
+        names.addWidget(t)
+        lay.addLayout(names)
         lay.addStretch()
         s = QLabel("Search commands")
         s.setObjectName("muted")
@@ -581,8 +592,10 @@ class HomeView(QWidget):
         lay = QHBoxLayout(card)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        lay.addWidget(self._build_left(product_name, tagline), 420)
-        lay.addWidget(self._build_right(), 812)
+        recent = self._build_right()
+        recent.setObjectName("recentPanel")
+        lay.addWidget(recent, 748)
+        lay.addWidget(self._build_left(product_name, tagline), 484)
         host_lay.addWidget(card)
         return host
 
@@ -611,32 +624,14 @@ class HomeView(QWidget):
         lay.setContentsMargins(24, 24, 24, 18)
         lay.setSpacing(0)
 
-        brand = QHBoxLayout()
-        brand.setSpacing(4)
-        self.logo = QLabel()
-        self.logo.setFixedSize(42, 42)
-        self.logo.setAlignment(Qt.AlignCenter)
-        self.logo.setStyleSheet("")  # tile painted in set_theme
-        brand.addWidget(self.logo)
-        names = QVBoxLayout()
-        names.setSpacing(0)
-        b = QLabel(product_name)
-        b.setObjectName("brand")
-        t = QLabel(tagline)
-        t.setObjectName("tagline")
-        names.addWidget(b)
-        names.addWidget(t)
-        brand.addLayout(names)
-        brand.addStretch()
-        lay.addLayout(brand)
-        lay.addSpacing(20)
 
-        title = QLabel("Start a project")
+
+        title = QLabel("New project")
         title.setObjectName("title")
         title.setWordWrap(True)
         lay.addWidget(title)
         lay.addSpacing(2)
-        sub = QLabel("Choose a workflow, then name and create the project.")
+        sub = QLabel("Pick a workflow, then create or open a project.")
         sub.setObjectName("sub")
         sub.setWordWrap(True)
         lay.addWidget(sub)
@@ -833,7 +828,7 @@ class HomeView(QWidget):
             p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
             p.end()
         else:
-            pm = pm.scaled(42, 42, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm = pm.scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.logo.setPixmap(pm)
         for c in self.cards:
             c.retint(t["accent2"])

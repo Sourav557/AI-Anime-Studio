@@ -5826,6 +5826,9 @@ class TimelineEditorView(QWidget):
             f"background:{_preview_bg}; color:{_preview_fg};"
             " border:1px solid #24243a; border-radius:4px;")
         self.preview.set_surface(_preview_bg)
+        self.preview.setAttribute(Qt.WA_OpaquePaintEvent, True)
+        self.preview.setAttribute(Qt.WA_NoSystemBackground, False)
+        self.preview.setAutoFillBackground(True)
         self.native_preview = NativePreviewSurface(self.preview)
         self.native_preview.hide()
         self.preview.installEventFilter(self)

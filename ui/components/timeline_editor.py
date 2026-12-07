@@ -12360,12 +12360,6 @@ setInterval(loadComments, 4000);
         preview_source = self._preview_source(clip)
         key = (preview_source, round(source_time, 3))
         if clip.media_type == "image" and os.path.exists(clip.source_path):
-            native = getattr(self, "native_preview", None)
-            if native is not None and native.available:
-                native.setGeometry(self.preview.contentsRect())
-                if native.show_image(clip.source_path):
-                    native.show()
-                    return
             pixmap = self._image_cache.get(clip.source_path)
             if pixmap is None:
                 pixmap = QPixmap(clip.source_path)

@@ -13,7 +13,7 @@ import time
 import zlib
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal, QByteArray, QPointF, QRectF, QStandardPaths, QUrl
+from PySide6.QtCore import Qt, QTimer, Signal, QByteArray, QPointF, QRectF, QStandardPaths, QUrl
 from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPainter,
                            QPainterPath, QPixmap, QRadialGradient)
 from PySide6.QtSvg import QSvgRenderer
@@ -975,9 +975,9 @@ class HomeView(QWidget):
 
         self.scroll.setWidget(host)
 
-        lay.addWidget(self.scroll)
+        lay.addWidget(self.scroll, 1)
 
-        lay.addSpacing(22)
+        lay.addSpacing(18)
 
 
 
@@ -1105,6 +1105,8 @@ class HomeView(QWidget):
             r.deleteRequested.connect(self._remove_row)
             self.rows_layout.addWidget(r)
         self.rows_layout.addStretch()
+        QTimer.singleShot(
+            0, lambda: self.scroll.verticalScrollBar().setValue(0))
 
     def _open_row(self, path):
         if os.path.isfile(path):

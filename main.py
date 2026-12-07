@@ -1313,6 +1313,8 @@ class MainWindow(QMainWindow):
             self._refresh_delivery_checklist()
         elif index == 5:
             self.populate_diagnostics()
+        elif index == 8:
+            self._ensure_timeline_page()
         elif index == 7:
             self._ensure_voice_page()
         elif index == 8:

@@ -116,9 +116,8 @@ class YOLOXOnnxDetector:
         if not os.path.exists(model_path):
             raise FileNotFoundError(f"YOLOX ONNX model not found: {model_path}")
         import onnxruntime as ort
-        providers = ["CPUExecutionProvider"]
-        if "CUDAExecutionProvider" in ort.get_available_providers():
-            providers.insert(0, "CUDAExecutionProvider")
+        from core.ai.hardware import onnx_providers
+        providers = onnx_providers("auto") or ["CPUExecutionProvider"]
         self.session = ort.InferenceSession(model_path, providers=providers)
         self.input_name = self.session.get_inputs()[0].name
         self.input_size = input_size

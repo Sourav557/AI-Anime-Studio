@@ -491,9 +491,10 @@ That is the system worth building.
 ```text
 DONE
   installed Windows smoke test
-  C++ timeline and compositor built and tested with Zig/Clang
+  C++ timeline, CPU compositor and D3D11 GPU readback built and tested
   unified director/script/editor/audio agent suite
-  NPU/GPU execution-provider discovery
+  NPU/GPU execution-provider discovery wired into ONNX sessions
+  certificate-backed C2PA signing (official c2pa-python)
   native D3D11 preview + WASAPI mixer
   semantic index with evidence and relation edges
   typed AI operations and agent plans
@@ -523,7 +524,8 @@ PARTIAL
 
 ```text
 BLOCKED (external)
-  C2PA trusted certificate and trust chain
+  C2PA trusted certificate and trust chain; signing works with a supplied cert,
+  the test cert is self-signed and not trusted
   real ElevenLabs clone test (API key + consent evidence)
   macOS/Linux/ARM64 runtime verification
   team, legal, rights and support structure

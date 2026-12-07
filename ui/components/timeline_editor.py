@@ -5957,6 +5957,12 @@ class TimelineEditorView(QWidget):
         save_preset = QPushButton("Save preset")
         save_preset.clicked.connect(self._save_wasm_preset)
         preset_row.addWidget(save_preset)
+        rename_preset = QPushButton("Rename")
+        rename_preset.clicked.connect(self._rename_wasm_preset)
+        preset_row.addWidget(rename_preset)
+        delete_preset = QPushButton("Delete")
+        delete_preset.clicked.connect(self._delete_wasm_preset)
+        preset_row.addWidget(delete_preset)
         ai_layout.addLayout(preset_row)
         wasm_apply = QPushButton("Apply WASM effect to selected clip")
         wasm_apply.clicked.connect(self._apply_wasm_effect)
@@ -6813,6 +6819,41 @@ class TimelineEditorView(QWidget):
         if index >= 0:
             self.wasm_preset_combo.setCurrentIndex(index)
         self.lbl_status_msg.setText(f"Preset saved: {name.strip()}")
+
+    def _rename_wasm_preset(self):
+        plugin_id = self.wasm_effect_combo.currentText()
+        old = str(self.wasm_preset_combo.currentData() or "")
+        if not plugin_id or not old:
+            return
+        name, ok = QInputDialog.getText(
+            self, "Rename preset", "New preset name:", text=old)
+        if not ok or not name.strip() or name.strip() == old:
+            return
+        from core.plugins.presets import PresetStore
+        store = PresetStore()
+        values = store.load(plugin_id, old)
+        store.save(plugin_id, name.strip(), values)
+        store.delete(plugin_id, old)
+        self._refresh_wasm_presets(plugin_id)
+        index = self.wasm_preset_combo.findData(name.strip())
+        if index >= 0:
+            self.wasm_preset_combo.setCurrentIndex(index)
+        self.lbl_status_msg.setText(f"Preset renamed: {name.strip()}")
+
+    def _delete_wasm_preset(self):
+        plugin_id = self.wasm_effect_combo.currentText()
+        name = str(self.wasm_preset_combo.currentData() or "")
+        if not plugin_id or not name:
+            return
+        answer = QMessageBox.question(
+            self, "Delete preset", f"Delete preset {name!r}?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer != QMessageBox.Yes:
+            return
+        from core.plugins.presets import PresetStore
+        PresetStore().delete(plugin_id, name)
+        self._refresh_wasm_presets(plugin_id)
+        self.lbl_status_msg.setText(f"Preset deleted: {name}")
 
     def _apply_wasm_preset(self, _index):
         name = str(self.wasm_preset_combo.currentData() or "")

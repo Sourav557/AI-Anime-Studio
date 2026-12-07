@@ -176,6 +176,8 @@ class RenderCoordinator:
         self.state_path = state_path
         if self.state_path:
             self._load_state()
+        self.workers.setdefault(
+            self.worker_token, {"name": "default", "active": True})
         self._lock = threading.Lock()
         self._server = None
         self._thread = None
@@ -258,6 +260,7 @@ class RenderCoordinator:
             "time": time.time(), "event": event, "job_id": job_id,
             "worker": worker, "detail": detail})
         self.audit = self.audit[-1000:]
+        self._save_state()
 
     def next_job(self, worker: str = "") -> dict:
         with self._lock:
@@ -343,6 +346,12 @@ class RenderCoordinator:
             jobs = data.get("jobs", [])
             if isinstance(jobs, list):
                 self.jobs = jobs
+            workers = data.get("workers", {})
+            if isinstance(workers, dict) and workers:
+                self.workers = workers
+            audit = data.get("audit", [])
+            if isinstance(audit, list):
+                self.audit = audit
         except (OSError, ValueError):
             self.jobs = []
 
@@ -356,7 +365,8 @@ class RenderCoordinator:
             suffix=".json")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump({"jobs": self.jobs}, handle, indent=2)
+                json.dump({"jobs": self.jobs, "workers": self.workers,
+                           "audit": self.audit}, handle, indent=2)
             os.replace(temp, self.state_path)
         finally:
             if os.path.exists(temp):

@@ -2868,6 +2868,12 @@ class RenderFarmDialog(QDialog):
         layout.addWidget(self.table, 1)
         self.summary = QLabel("")
         layout.addWidget(self.summary)
+        export_row = QHBoxLayout()
+        export = QPushButton("Export audit CSV...")
+        export.clicked.connect(self.export_audit)
+        export_row.addWidget(export)
+        export_row.addStretch(1)
+        layout.addLayout(export_row)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -2875,6 +2881,21 @@ class RenderFarmDialog(QDialog):
         self.timer.timeout.connect(self.refresh)
         self.timer.start(1000)
         self.refresh()
+
+    def export_audit(self):
+        import csv
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export audit", "render_audit.csv", "CSV (*.csv)")
+        if not path:
+            return
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["time", "event", "job_id", "worker", "detail"])
+            for row in self.coordinator.audit:
+                writer.writerow([row.get("time", ""), row.get("event", ""),
+                                 row.get("job_id", ""), row.get("worker", ""),
+                                 row.get("detail", "")])
+        self.summary.setText(f"Audit exported: {path}")
 
     def refresh(self):
         jobs = list(self.coordinator.jobs)

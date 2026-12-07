@@ -1,0 +1,273 @@
+{
+  "steps": 40,
+  "unique_focus_targets": 38,
+  "targets": [
+    {
+      "class": "QScrollArea",
+      "object": "",
+      "accessible": "",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QLineEdit",
+      "object": "mediaSearch",
+      "accessible": "Media search",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QComboBox",
+      "object": "",
+      "accessible": "Media bin filter",
+      "text": "",
+      "tooltip": "Filter media by user-created bin"
+    },
+    {
+      "class": "QComboBox",
+      "object": "",
+      "accessible": "Media sort order",
+      "text": "",
+      "tooltip": "Sort media by metadata"
+    },
+    {
+      "class": "BinDropList",
+      "object": "",
+      "accessible": "Media bins",
+      "text": "",
+      "tooltip": "Drag media here to assign it to a bin"
+    },
+    {
+      "class": "QTabBar",
+      "object": "",
+      "accessible": "",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Import",
+      "tooltip": "Import video, audio or comic images"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Add",
+      "tooltip": "Add the selected media at the playhead"
+    },
+    {
+      "class": "MediaBin",
+      "object": "mediaBin",
+      "accessible": "Media library",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QToolButton",
+      "object": "",
+      "accessible": "",
+      "text": "Effects",
+      "tooltip": "Apply an effect preset to the selected clip"
+    },
+    {
+      "class": "QToolButton",
+      "object": "",
+      "accessible": "",
+      "text": "Transitions",
+      "tooltip": "Add a transition from the previous clip"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "New Bin",
+      "tooltip": "Create a media bin; use Parent/Child for nested bins"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Scopes",
+      "tooltip": "Toggle live RGB histogram scopes"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Safe",
+      "tooltip": "Toggle title-safe and action-safe guides"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Preview",
+      "tooltip": "Render a low-resolution preview with overlays, captions and transitions"
+    },
+    {
+      "class": "QComboBox",
+      "object": "",
+      "accessible": "",
+      "text": "",
+      "tooltip": "Preview playback resolution"
+    },
+    {
+      "class": "QSlider",
+      "object": "",
+      "accessible": "Timeline scrub",
+      "text": "",
+      "tooltip": "Scrub the sequence"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "|<",
+      "tooltip": "Go to sequence start (Home)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "<",
+      "tooltip": "Previous frame (,)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "Play or pause",
+      "text": "Play",
+      "tooltip": "Play or pause the sequence (Space)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": ">",
+      "tooltip": "Next frame (.)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": ">|",
+      "tooltip": "Go to sequence end (End)"
+    },
+    {
+      "class": "QTabBar",
+      "object": "qt_tabwidget_tabbar",
+      "accessible": "",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QTabBar",
+      "object": "sequenceTabs",
+      "accessible": "Sequences",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QToolButton",
+      "object": "ScrollRightButton",
+      "accessible": "Scroll Right",
+      "text": "",
+      "tooltip": ""
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "+",
+      "tooltip": "Create a new sequence"
+    },
+    {
+      "class": "QComboBox",
+      "object": "",
+      "accessible": "Target track",
+      "text": "",
+      "tooltip": "Target visual track for new media"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Add Clip",
+      "tooltip": "Add a video or image clip"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Cut",
+      "tooltip": "Cut the selected clip at the playhead (S)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Auto Edit",
+      "tooltip": "Close gaps, attach narration, add a hook title and transitions"
+    },
+    {
+      "class": "QToolButton",
+      "object": "",
+      "accessible": "Timeline tools",
+      "text": "Tools",
+      "tooltip": "Clipboard, proxies, captions and recovery"
+    },
+    {
+      "class": "QPushButton",
+      "object": "",
+      "accessible": "",
+      "text": "Play",
+      "tooltip": "Play from the playhead"
+    },
+    {
+      "class": "QToolButton",
+      "object": "",
+      "accessible": "More timeline actions",
+      "text": "\u22ef",
+      "tooltip": "More timeline actions"
+    },
+    {
+      "class": "QPushButton",
+      "object": "iconBtn",
+      "accessible": "",
+      "text": "",
+      "tooltip": "Back to Launcher"
+    },
+    {
+      "class": "QLineEdit",
+      "object": "",
+      "accessible": "",
+      "text": "Untitled project",
+      "tooltip": ""
+    },
+    {
+      "class": "QPushButton",
+      "object": "searchBtn",
+      "accessible": "",
+      "text": "  Search commands",
+      "tooltip": "Search commands (Ctrl+K)"
+    },
+    {
+      "class": "QPushButton",
+      "object": "iconBtn",
+      "accessible": "",
+      "text": "",
+      "tooltip": "Toggle light / dark theme"
+    },
+    {
+      "class": "QPushButton",
+      "object": "iconBtn",
+      "accessible": "",
+      "text": "",
+      "tooltip": "Show / hide pipeline panel"
+    }
+  ],
+  "unnamed_targets": 2
+}

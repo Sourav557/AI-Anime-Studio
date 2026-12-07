@@ -69,7 +69,9 @@ evidence:         Qt source + runtime screenshots at 1280/1440/1920
 ```text
 dark:   1280 / 1440 / 1920 stable
 125%:   1280 logical at 1600x1000 stable
-light:  Home and rail render light
+light:  Home, rail, editor panels, timeline canvas and media bin render light
+150%:   1280 logical at 1920x1200 stable
+keyboard: 40 Tab steps, 38 unique focus targets, 2 unnamed
 full suite: 511 passed
 installed: AssembleCore112 smoke PASS
 ```
@@ -77,9 +79,8 @@ installed: AssembleCore112 smoke PASS
 ## Open findings
 
 ```text
-[P1] light theme: editor panels now use a light override and the timeline
-     canvas follows tokens, but MediaBin cards/Activity panel still use
-     dark custom painting. Light theme is not shippable yet.
+[P2] light theme: panels, timeline canvas and media bin are light now.
+     Some inline transport/activity colors still need a final contrast pass.
 
 [P1] media panel still shows a horizontal scroll affordance.
 
@@ -93,7 +94,7 @@ installed: AssembleCore112 smoke PASS
 
 [P2] Deliver and Settings have not been re-audited.
 
-[P2] Keyboard-only traversal and contrast measurements are not captured.
+[P2] Keyboard traversal captured; contrast measurement still open.
 ```
 
 ## Next audit round
@@ -103,5 +104,5 @@ installed: AssembleCore112 smoke PASS
 2. remove the media horizontal scroll affordance
 3. keyboard-only pass with focus screenshots
 4. Deliver and Settings audit
-5. 150% scale and high-contrast check
+5. high-contrast check
 ```

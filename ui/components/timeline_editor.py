@@ -5471,6 +5471,7 @@ class TimelineEditorView(QWidget):
         header.addWidget(self.lbl_pipeline)
         header.addSpacing(8)
         self.workspace_tabs = QTabBar()
+        self.workspace_tabs.setAccessibleName("Workspace")
         self.workspace_tabs.setDrawBase(False)
         self.workspace_tabs.setExpanding(False)
         for name in ("Edit", "Color", "Audio", "Delivery"):
@@ -5590,6 +5591,7 @@ class TimelineEditorView(QWidget):
         self.media_search.setClearButtonEnabled(True)
         ll.addWidget(self.media_search)
         self.bin_combo = QComboBox()
+        self.bin_combo.setAccessibleName("Media bin filter")
         self.bin_combo.addItem("All Bins", "all")
         self.bin_combo.addItem("Unassigned", "unassigned")
         self.bin_combo.setToolTip("Filter media by user-created bin")
@@ -5599,6 +5601,7 @@ class TimelineEditorView(QWidget):
         bin_row = QHBoxLayout()
         bin_row.addWidget(self.bin_combo, 1)
         self.media_sort = QComboBox()
+        self.media_sort.setAccessibleName("Media sort order")
         for label, key in (("Sort", "file"), ("Name", "name"),
                            ("Duration", "duration"),
                            ("Resolution", "resolution")):
@@ -5611,7 +5614,15 @@ class TimelineEditorView(QWidget):
         bin_row.addWidget(self.media_sort)
         ll.addLayout(bin_row)
         self.bin_list = BinDropList()
+        self.bin_list.setAccessibleName("Media bins")
         self.bin_list.setMaximumHeight(74)
+        if self.theme_name == "light":
+            self.bin_list.setStyleSheet(
+                "QTreeWidget { background:#FFFFFF; color:#14141F;"
+                " border:1px solid #E1E1EC; border-radius:5px; }"
+                "QTreeWidget::item { padding:3px; }"
+                "QTreeWidget::item:selected { background:#EDE8FF;"
+                " color:#14141F; }")
         self.bin_list.setToolTip("Drag media here to assign it to a bin")
         self.bin_list.mediaDropped.connect(self.assign_media_bin)
         self.bin_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -5625,6 +5636,14 @@ class TimelineEditorView(QWidget):
         ll.addWidget(self.library_tabs)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
+        self.media_bin.setAccessibleName("Media library")
+        self.media_bin.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        if self.theme_name == "light":
+            self.media_bin.setStyleSheet(
+                "QListWidget#mediaBin { background:#FFFFFF; color:#14141F;"
+                " border:1px solid #E1E1EC; }"
+                "QListWidget#mediaBin::item:selected {"
+                " background:#EDE8FF; color:#14141F; }")
         self.media_bin.setContextMenuPolicy(Qt.CustomContextMenu)
         self.media_bin.customContextMenuRequested.connect(
             self.media_bin_menu)
@@ -5801,6 +5820,7 @@ class TimelineEditorView(QWidget):
         self._scope_timer.timeout.connect(self.update_scopes)
         cl.addWidget(self.preview, 1)
         self.scrub = QSlider(Qt.Horizontal)
+        self.scrub.setAccessibleName("Timeline scrub")
         self.scrub.setRange(0, 1000)
         self.scrub.setToolTip("Scrub the sequence")
         self.scrub.sliderMoved.connect(self.scrub_to)
@@ -5892,6 +5912,7 @@ class TimelineEditorView(QWidget):
 
         self.inspector_tabs = QTabWidget()
         self.inspector_tabs.setObjectName("inspectorTabs")
+        self.inspector_tabs.setAccessibleName("Inspector tabs")
         self.inspector_tabs.setStyleSheet(
             "QTabWidget::pane { border:none; background:transparent; }"
             "QTabBar::tab { background:transparent; color:#8d8da6;"
@@ -6467,6 +6488,7 @@ class TimelineEditorView(QWidget):
         tl_title.setMinimumWidth(72)
         tl_header.addWidget(tl_title)
         self.sequence_tabs = QTabBar()
+        self.sequence_tabs.setAccessibleName("Sequences")
         self.sequence_tabs.setObjectName("sequenceTabs")
         self.sequence_tabs.setDrawBase(False)
         self.sequence_tabs.setExpanding(False)
@@ -6493,6 +6515,7 @@ class TimelineEditorView(QWidget):
         tl_header.addWidget(sequence_settings)
         tl_header.addWidget(QLabel("Track"))
         self.track_combo = QComboBox()
+        self.track_combo.setAccessibleName("Target track")
         self.track_combo.addItem("Video", 0)
         self.track_combo.addItem("Overlay", 1)
         self.track_combo.setToolTip("Target visual track for new media")
@@ -6528,6 +6551,7 @@ class TimelineEditorView(QWidget):
             if text in ("Add Audio", "Add Caption", "Ripple Delete", "Delete"):
                 button.hide()
         self.btn_more = QToolButton()
+        self.btn_more.setAccessibleName("Timeline tools")
         self.btn_more.setText("Tools")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.btn_more)
@@ -6617,6 +6641,7 @@ class TimelineEditorView(QWidget):
         tl_header.addWidget(self.btn_fit)
         self.btn_fit.hide()
         self.btn_overflow = QToolButton()
+        self.btn_overflow.setAccessibleName("More timeline actions")
         self.btn_overflow.setText("\u22ef")
         self.btn_overflow.setToolTip("More timeline actions")
         self.btn_overflow.setPopupMode(QToolButton.InstantPopup)
@@ -6651,6 +6676,7 @@ class TimelineEditorView(QWidget):
         tl_header.addWidget(zoom_label)
         zoom_label.hide()
         self.zoom = QSlider(Qt.Horizontal)
+        self.zoom.setAccessibleName("Timeline zoom")
         self.zoom.setRange(40, 220)
         self.zoom.setValue(100)
         self.zoom.setFixedWidth(120)

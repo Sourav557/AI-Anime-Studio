@@ -5948,6 +5948,16 @@ class TimelineEditorView(QWidget):
         ai_layout.addWidget(self.wasm_param_box)
         self.wasm_effect_combo.currentIndexChanged.connect(
             self._rebuild_wasm_params)
+        preset_row = QHBoxLayout()
+        self.wasm_preset_combo = QComboBox()
+        self.wasm_preset_combo.addItem("No preset", "")
+        self.wasm_preset_combo.currentIndexChanged.connect(
+            self._apply_wasm_preset)
+        preset_row.addWidget(self.wasm_preset_combo, 1)
+        save_preset = QPushButton("Save preset")
+        save_preset.clicked.connect(self._save_wasm_preset)
+        preset_row.addWidget(save_preset)
+        ai_layout.addLayout(preset_row)
         wasm_apply = QPushButton("Apply WASM effect to selected clip")
         wasm_apply.clicked.connect(self._apply_wasm_effect)
         ai_layout.addWidget(wasm_apply)
@@ -6757,6 +6767,7 @@ class TimelineEditorView(QWidget):
                 widget.setValue(float(spec.get("default", 0.0)))
             self._wasm_param_widgets[key] = (kind, widget)
             self.wasm_param_form.addRow(key, widget)
+        self._refresh_wasm_presets(plugin_id)
 
     def _wasm_param_values(self):
         values = {}
@@ -6770,6 +6781,59 @@ class TimelineEditorView(QWidget):
             else:
                 values[key] = widget.value()
         return values
+
+    def _refresh_wasm_presets(self, plugin_id):
+        from core.plugins.presets import PresetStore
+        self.wasm_preset_combo.blockSignals(True)
+        self.wasm_preset_combo.clear()
+        self.wasm_preset_combo.addItem("No preset", "")
+        for name in PresetStore().names(plugin_id):
+            self.wasm_preset_combo.addItem(name, name)
+        self.wasm_preset_combo.blockSignals(False)
+
+    def _save_wasm_preset(self):
+        plugin_id = self.wasm_effect_combo.currentText()
+        if not plugin_id:
+            return
+        name, ok = QInputDialog.getText(self, "Save preset", "Preset name:")
+        if not ok or not name.strip():
+            return
+        from core.plugins.params import validate_params
+        from core.plugins.presets import PresetStore
+        try:
+            values = validate_params(
+                self._wasm_param_schemas.get(plugin_id, {}),
+                self._wasm_param_values())
+            PresetStore().save(plugin_id, name.strip(), values)
+        except ValueError as exc:
+            self.lbl_status_msg.setText(f"Preset error: {exc}")
+            return
+        self._refresh_wasm_presets(plugin_id)
+        index = self.wasm_preset_combo.findData(name.strip())
+        if index >= 0:
+            self.wasm_preset_combo.setCurrentIndex(index)
+        self.lbl_status_msg.setText(f"Preset saved: {name.strip()}")
+
+    def _apply_wasm_preset(self, _index):
+        name = str(self.wasm_preset_combo.currentData() or "")
+        plugin_id = self.wasm_effect_combo.currentText()
+        if not name or not plugin_id:
+            return
+        from core.plugins.presets import PresetStore
+        values = PresetStore().load(plugin_id, name)
+        for key, value in values.items():
+            entry = self._wasm_param_widgets.get(key)
+            if entry is None:
+                continue
+            kind, widget = entry
+            if kind == "boolean":
+                widget.setChecked(bool(value))
+            elif kind == "string":
+                widget.setText(str(value))
+            elif kind == "integer":
+                widget.setValue(int(value))
+            else:
+                widget.setValue(float(value))
 
     def _apply_wasm_effect(self):
         wasm_path = str(self.wasm_effect_combo.currentData() or "")

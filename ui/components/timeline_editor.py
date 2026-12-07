@@ -5812,9 +5812,11 @@ class TimelineEditorView(QWidget):
         self.preview.setAccessibleName("Program monitor")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(220)
+        _preview_bg = "#05050A" if self.theme_name == "dark" else "#FFFFFF"
+        _preview_fg = "#888" if self.theme_name == "dark" else "#5D5D73"
         self.preview.setStyleSheet(
-            "background:transparent; color:#777; border:1px solid #24243a;"
-            " border-radius:4px;")
+            f"background:{_preview_bg}; color:{_preview_fg};"
+            " border:1px solid #24243a; border-radius:4px;")
         self.native_preview = NativePreviewSurface(self.preview)
         self.native_preview.hide()
         self.preview.installEventFilter(self)

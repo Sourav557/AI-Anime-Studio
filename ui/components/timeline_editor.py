@@ -5199,6 +5199,7 @@ class TimelineEditorView(QWidget):
         self._export_queue = []
         self._review_link_server = None
         self._wasm_plugins = {}
+        self._wasm_param_schemas = {}
         self._sequence_jobs = []
         self._track_worker = None
         self._sync_worker = None
@@ -6714,6 +6715,7 @@ class TimelineEditorView(QWidget):
 
     def register_wasm_plugin(self, plugin_id, wasm_path, params=None):
         self._wasm_plugins[plugin_id] = wasm_path
+        self._wasm_param_schemas[plugin_id] = dict(params or {})
         for index in range(self.wasm_effect_combo.count()):
             if self.wasm_effect_combo.itemData(index) == wasm_path:
                 return
@@ -6738,10 +6740,12 @@ class TimelineEditorView(QWidget):
             return
         import json
         try:
-            effect_params = json.loads(self.wasm_params.text() or "{}")
-            if not isinstance(effect_params, dict):
-                raise ValueError("parameters must be a JSON object")
-        except ValueError as exc:
+            from core.plugins.params import validate_params
+            plugin_id = self.wasm_effect_combo.currentText()
+            effect_params = validate_params(
+                self._wasm_param_schemas.get(plugin_id, {}),
+                json.loads(self.wasm_params.text() or "{}"))
+        except (ValueError, json.JSONDecodeError) as exc:
             self.lbl_status_msg.setText(f"WASM parameters invalid: {exc}")
             return
         from core.plugins.wasm import WasmSandbox

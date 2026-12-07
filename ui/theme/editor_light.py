@@ -61,8 +61,8 @@ QTabBar#monitorTabs::tab { color:#5D5D73; }
 QTabBar#monitorTabs::tab:selected {
     color:#14141F; border-bottom:2px solid #0891B2;
 }
-QTabBar#inspectorTabs::tab { color:#5D5D73; }
-QTabBar#inspectorTabs::tab:selected {
+QTabWidget#inspectorTabs QTabBar::tab { color:#5D5D73; }
+QTabWidget#inspectorTabs QTabBar::tab:selected {
     color:#14141F; border-bottom:2px solid #7C5CFF;
 }
 QTabBar#workspaceTabs::tab { color:#5D5D73; }

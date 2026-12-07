@@ -1324,9 +1324,12 @@ class MainWindow(QMainWindow):
     def _setup_statusbar(self):
         self.statusbar.setSizeGripEnabled(False)
         self.statusbar.setFixedHeight(28)
+        from ui.theme.tokens import TOKENS
+        _t = TOKENS.get(self.current_theme, TOKENS["dark"])
         self.statusbar.setStyleSheet(
-            "QStatusBar { background:#0B0D12; border-top:1px solid #252B36;"
-            " color:#A7AFBE; font-size:11px; padding:0 10px; }")
+            f"QStatusBar {{ background:{_t['background']};"
+            f" border-top:1px solid {_t['border']};"
+            f" color:{_t['muted']}; font-size:11px; padding:0 10px; }}")
         for attr in ("status_left", "status_project", "status_version"):
             widget = getattr(self, attr, None)
             if widget is not None:

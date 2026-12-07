@@ -105,8 +105,7 @@ open:  Review detection remains enabled with no media.
 ## Open findings
 
 ```text
-[P2] light theme: panels, timeline canvas and media bin are light now.
-     Some inline transport/activity colors still need a final contrast pass.
+[P2] light theme: status bar, tabs, media bin and activity surfaces now follow tokens.
 
 [P1] media horizontal scroll removed.
 

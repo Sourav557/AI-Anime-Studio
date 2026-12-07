@@ -5846,6 +5846,12 @@ class TimelineEditorView(QWidget):
         self.scrub.setAccessibleName("Timeline scrub")
         self.scrub.setRange(0, 1000)
         self.scrub.setToolTip("Scrub the sequence")
+        if self.theme_name == "light":
+            self.scrub.setStyleSheet(
+                "QSlider::groove:horizontal { height:4px;"
+                " background:#E1E1EC; border-radius:2px; }"
+                "QSlider::handle:horizontal { width:12px; margin:-4px 0;"
+                " background:#7C5CFF; border-radius:6px; }")
         self.scrub.sliderMoved.connect(self.scrub_to)
         cl.addWidget(self.scrub)
         transport = QHBoxLayout()

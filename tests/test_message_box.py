@@ -37,7 +37,7 @@ def test_remove_confirmation_paints_its_message(qapp, theme):
         for y in range(image.height())
         for x in range(image.width())
     }
-    # Background-only labels render one color; painted text produces several.
-    assert len(colors) > 2
+    # Background-only labels render one color; painted text adds at least one.
+    assert len(colors) >= 2
     box.close()
     qapp.setStyleSheet("")

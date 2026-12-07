@@ -92,11 +92,36 @@ class Beat:
 
 
 @dataclass
+class Relation:
+    id: str
+    source: str
+    target: str
+    kind: str
+    evidence: list[Evidence] = field(default_factory=list)
+    attributes: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"id": self.id, "source": self.source,
+                "target": self.target, "kind": self.kind,
+                "evidence": [item.to_dict() for item in self.evidence],
+                "attributes": dict(self.attributes)}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Relation":
+        return cls(str(data["id"]), str(data.get("source", "")),
+                   str(data.get("target", "")), str(data.get("kind", "")),
+                   [Evidence.from_dict(item)
+                    for item in data.get("evidence", [])],
+                   dict(data.get("attributes", {})))
+
+
+@dataclass
 class SemanticIndex:
     version: int = 1
     entities: dict[str, Entity] = field(default_factory=dict)
     shots: list[Shot] = field(default_factory=list)
     beats: list[Beat] = field(default_factory=list)
+    relations: list[Relation] = field(default_factory=list)
 
     def add_entity(self, entity: Entity) -> None:
         self.entities[entity.id] = entity
@@ -104,6 +129,23 @@ class SemanticIndex:
     def add_shot(self, shot: Shot) -> None:
         self.shots.append(shot)
         self.shots.sort(key=lambda item: item.start)
+
+    def add_relation(self, relation: Relation) -> None:
+        if not any(item.id == relation.id for item in self.relations):
+            self.relations.append(relation)
+
+    def relations_for(self, node_id: str) -> list[Relation]:
+        return [item for item in self.relations
+                if node_id in (item.source, item.target)]
+
+    def neighbors(self, node_id: str) -> list[str]:
+        found = []
+        for item in self.relations_for(node_id):
+            neighbor = (item.target if item.source == node_id
+                        else item.source)
+            if neighbor not in found:
+                found.append(neighbor)
+        return found
 
     def shots_at(self, time: float) -> list[Shot]:
         return [shot for shot in self.shots
@@ -118,7 +160,8 @@ class SemanticIndex:
                 "entities": [item.to_dict()
                              for item in self.entities.values()],
                 "shots": [item.to_dict() for item in self.shots],
-                "beats": [item.to_dict() for item in self.beats]}
+                "beats": [item.to_dict() for item in self.beats],
+                "relations": [item.to_dict() for item in self.relations]}
 
     @classmethod
     def from_dict(cls, data: dict) -> "SemanticIndex":
@@ -130,4 +173,6 @@ class SemanticIndex:
             index.add_shot(Shot.from_dict(item))
         index.beats = [Beat.from_dict(item)
                        for item in data.get("beats", [])]
+        index.relations = [Relation.from_dict(item)
+                           for item in data.get("relations", [])]
         return index

@@ -1,7 +1,9 @@
 """Build and persist a semantic index from the project model."""
 from __future__ import annotations
 
-from core.semantic.model import Beat, Entity, Evidence, SemanticIndex, Shot
+from core.semantic.model import (
+    Beat, Entity, Evidence, Relation, SemanticIndex, Shot,
+)
 
 
 def build_semantic_index(project) -> SemanticIndex:
@@ -34,15 +36,29 @@ def build_semantic_index(project) -> SemanticIndex:
             entity_ids, analysis or getattr(segment, "narration", "") or "",
             [Evidence(source, start, end, 1.0)] if source else [])
         index.add_shot(shot)
+        for entity_id in entity_ids:
+            index.add_relation(Relation(
+                f"rel_{entity_id}_{shot.id}", entity_id, shot.id,
+                "appears_in", list(shot.evidence)))
+        if len(index.shots) > 1:
+            previous = index.shots[-2]
+            index.add_relation(Relation(
+                f"rel_{previous.id}_{shot.id}", previous.id, shot.id,
+                "follows", list(shot.evidence)))
 
     for chunk_start in range(0, len(index.shots), 5):
         shots = index.shots[chunk_start:chunk_start + 5]
         if not shots:
             continue
-        index.beats.append(Beat(
+        beat = Beat(
             f"beat_{chunk_start // 5 + 1}", [shot.id for shot in shots],
             "; ".join(shot.description for shot in shots if shot.description)[:500],
-            ""))
+            "")
+        index.beats.append(beat)
+        for shot in shots:
+            index.add_relation(Relation(
+                f"rel_{beat.id}_{shot.id}", beat.id, shot.id,
+                "contains", list(shot.evidence)))
     return index
 
 

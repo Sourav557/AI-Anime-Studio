@@ -205,6 +205,7 @@ def test_generate_and_export_actions(editor):
         assert start.call_args.args[0] == "thumbnails"
         editor.handle_menu_action("gen.seo")
         assert start.call_args.args[0] == "seo"
+        editor.switch_tab(1)
         with patch.object(editor.script_view, "rewrite_selected") as rewrite:
             editor.handle_menu_action("gen.rewrite")
             assert rewrite.called

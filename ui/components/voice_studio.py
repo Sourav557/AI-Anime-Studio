@@ -979,26 +979,26 @@ class VoiceStudioView(QWidget):
         if hasattr(self, "design_badge"):
             self.design_badge.setText(
                 "AVAILABLE - ElevenLabs connected" if design_ready
-                else "DISABLED - Voice Design is off in this build")
+                else "COMING SOON - Voice Design is off in this build")
         if hasattr(self, "clone_badge"):
             if clone_ready:
                 text = "READY - ElevenLabs key and consent recorded"
             elif not key_ready:
-                text = "LOCKED - add an ElevenLabs API key"
+                text = "COMING SOON - add an ElevenLabs API key"
             else:
-                text = "LOCKED - record speaker consent first"
+                text = "COMING SOON - record speaker consent first"
             self.clone_badge.setText(text)
         if hasattr(self, "tab_buttons"):
             self.tab_buttons[1].setText(
-                "Voice Design" if design_ready else "Voice Design - Off")
+                "Voice Design" if design_ready else "Voice Design - Soon")
             self.tab_buttons[2].setText(
-                "Voice Clone" if clone_ready else "Voice Clone - Locked")
+                "Voice Clone" if clone_ready else "Voice Clone - Soon")
         if hasattr(self, "btn_gen_candidates"):
             self.btn_gen_candidates.setEnabled(False)
             self.btn_gen_candidates.setToolTip(
                 "Voice Design is disabled in this build.")
         if hasattr(self, "btn_pick_clone"):
-            self.btn_pick_clone.setEnabled(VOICE_CLONE_ENABLED)
+            self.btn_pick_clone.setEnabled(clone_ready)
         if hasattr(self, "btn_clone"):
             self.btn_clone.setEnabled(clone_ready)
 

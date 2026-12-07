@@ -189,13 +189,36 @@ def generate_story_outline(project: Project, provider: LLMProvider) -> str:
 
 def generate_segment_narration(
     project: Project,
-    provider: LLMProvider
+    provider: LLMProvider,
+    memory=None,
+    project_path: str = "",
 ) -> Project:
-    """Generate narration for each segment in the project and update story_so_far."""
+    """Generate narration for each segment and update story_so_far.
+
+    When series memory is available, prior-episode continuity is injected into
+    every prompt and blocked spoiler terms are rejected.
+    """
     narration_template = load_prompt_template("narration.txt")
     update_template = load_prompt_template("story_update.txt")
 
     from core.ai.story_plan import beat_for_segment
+    if memory is None:
+        try:
+            from core.agent.memory import SeriesMemory
+            memory = SeriesMemory.load(project_path or None, project)
+        except Exception:
+            memory = None
+    continuity_text = ""
+    blocked = []
+    if memory is not None:
+        context = memory.context()
+        continuity_text = (
+            "SERIES CONTINUITY:\n"
+            f"Series: {context.get('series', '')}\n"
+            f"Known characters: {', '.join(context.get('characters', [])) or 'none'}\n"
+            f"Continuity facts: {' | '.join(context.get('continuity', [])) or 'none'}\n"
+            f"Prior episodes: {' | '.join(item.get('summary', '') for item in context.get('prior_episodes', [])) or 'none'}")
+        blocked = [term.lower() for term in context.get("blocked_terms", [])]
 
     for index, seg in enumerate(project.segments):
         duration = seg.visual.end - seg.visual.start
@@ -234,6 +257,8 @@ def generate_segment_narration(
             analysis=seg.analysis or "Visual scene clip.",
             dialogue=dialogue_str
         )
+        if continuity_text:
+            prompt = f"{prompt}\n\n{continuity_text}"
 
         logger.info(f"Generating narration for segment {seg.id} (budget: {word_budget} words)")
         try:
@@ -254,6 +279,11 @@ def generate_segment_narration(
             words = narration.split()
             if len(words) > max_words:
                 narration = " ".join(words[:max_words]).rstrip(" ,;:")
+            leaked = [term for term in blocked
+                      if term and term in narration.lower()]
+            if leaked:
+                raise RuntimeError(
+                    f"Spoiler terms leaked into segment {seg.id}: {leaked}")
             seg.narration = narration
             seg.word_budget = word_budget
 

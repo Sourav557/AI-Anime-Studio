@@ -1,9 +1,9 @@
-# Distributed Render Farm
+﻿# Distributed Render Farm
 
 ## Start the coordinator
 
 ```text
-Assemble → Tools → Render farm...
+Assemble â†’ Tools â†’ Render farm...
   choose output folder
   choose local-only or LAN
   sequences are queued
@@ -80,3 +80,4 @@ no coordinator persistence
 ```powershell
 venv\Scripts\python.exe -m pytest -q tests\test_distributed_render.py
 ```
+

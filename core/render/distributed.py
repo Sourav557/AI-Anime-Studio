@@ -58,12 +58,17 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             job_id = path[len("/api/jobs/"):-len("/output")]
             filename = os.path.basename(
                 self.headers.get("X-Filename", "output.mp4"))
-            target = os.path.join(
-                self.coordinator.results_dir, f"{job_id}_{filename}")
-            with open(target, "wb") as handle:
-                handle.write(self.rfile.read(length))
-            self.coordinator.complete_output(job_id, target)
-            self._json(200, {"ok": True, "path": target})
+            offset = int(self.headers.get("X-Offset", "0"))
+            data = self.rfile.read(length)
+            try:
+                target = self.coordinator.append_output(
+                    job_id, filename, data, offset)
+            except ValueError as exc:
+                self._json(409, {"error": str(exc),
+                                 "received": self.coordinator.received(job_id)})
+                return
+            self._json(200, {"ok": True, "path": target,
+                             "received": self.coordinator.received(job_id)})
             return
         try:
             payload = json.loads(self.rfile.read(length) or b"{}")
@@ -171,7 +176,7 @@ class RenderCoordinator:
             "id": uuid.uuid4().hex,
             "output": str(payload["output"]),
             "settings": dict(payload.get("settings", {})),
-            "attempts": 0,
+            "attempts": 0, "received": 0,
             "timeline": payload["timeline"],
             "status": "queued", "worker": "",
             "error": "",
@@ -189,6 +194,32 @@ class RenderCoordinator:
                     self._save_state()
                     return dict(row, timeline=row["timeline"])
         return {}
+
+    def received(self, job_id: str) -> int:
+        with self._lock:
+            for row in self.jobs:
+                if row["id"] == job_id:
+                    return int(row.get("received", 0))
+        return 0
+
+    def append_output(self, job_id: str, filename: str,
+                      data: bytes, offset: int) -> str:
+        with self._lock:
+            row = next((item for item in self.jobs
+                        if item["id"] == job_id), None)
+            if row is None:
+                raise ValueError("unknown job")
+            if offset != int(row.get("received", 0)):
+                raise ValueError("offset mismatch")
+            target = os.path.join(
+                self.results_dir, f"{job_id}_{filename}")
+            mode = "ab" if offset else "wb"
+            with open(target, mode) as handle:
+                handle.write(data)
+            row["received"] = offset + len(data)
+            row["result"] = target
+            self._save_state()
+            return target
 
     def complete_output(self, job_id: str, path: str) -> None:
         with self._lock:
@@ -279,21 +310,36 @@ class RemoteRenderWorker:
         render_timeline(timeline, job["output"], job["settings"])
 
     def _upload(self, job: dict) -> None:
-        with open(job["output"], "rb") as handle:
-            data = handle.read()
-        request = urllib.request.Request(
-            self.coordinator_url + f"/api/jobs/{job['id']}/output",
-            data=data,
-            headers={"X-Render-Token": self.token,
-                     "X-Filename": os.path.basename(job["output"]),
-                     "Content-Type": "application/octet-stream"},
-            method="POST")
+        block = 1024 * 1024
         context = None
         if self.ca_file:
             context = ssl.create_default_context(cafile=self.ca_file)
-        with urllib.request.urlopen(request, timeout=120,
-                                    context=context) as response:
-            response.read()
+        with open(job["output"], "rb") as handle:
+            offset = 0
+            while True:
+                data = handle.read(block)
+                if not data:
+                    break
+                request = urllib.request.Request(
+                    self.coordinator_url + f"/api/jobs/{job['id']}/output",
+                    data=data,
+                    headers={"X-Render-Token": self.token,
+                             "X-Filename": os.path.basename(job["output"]),
+                             "X-Offset": str(offset),
+                             "Content-Type": "application/octet-stream"},
+                    method="POST")
+                try:
+                    with urllib.request.urlopen(
+                            request, timeout=120, context=context) as response:
+                        response.read()
+                    offset += len(data)
+                except urllib.error.HTTPError as exc:
+                    if exc.code != 409:
+                        raise
+                    received = json.loads(exc.read() or b"{}").get(
+                        "received", 0)
+                    handle.seek(int(received))
+                    offset = int(received)
 
     def run_once(self) -> bool:
         job = self._request("GET", "/api/jobs/next")

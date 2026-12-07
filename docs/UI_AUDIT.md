@@ -109,7 +109,8 @@ open:
 
 [P2] Deliver and Settings have not been re-audited.
 
-[P2] Keyboard traversal captured; contrast measurement still open.
+[P2] Keyboard traversal captured.
+[P2] Contrast measured: dark 16.84/6.76/8.84, light 18.27/6.40/6.83.
 [P2] Timeline populated audit: thumbnails, labels, durations and role colors are readable.
 ```
 

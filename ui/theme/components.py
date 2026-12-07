@@ -60,7 +60,7 @@ QMenu::item {{
     border-radius: 5px;
     background: transparent;
 }}
-QMenu::item:selected {{ background-color: {t["accent"]}; color: #ffffff; }}
+QMenu::item:selected {{ background-color: {t["accent_text"]}; color: #ffffff; }}
 QMenu::item:disabled {{ color: {t["muted"]}; }}
 QMenu::separator {{ height: 1px; background: {t["border"]}; margin: 5px 9px; }}
 QMenu::icon {{ padding-left: 8px; }}
@@ -83,7 +83,7 @@ QPushButton {{
     font-weight: 600;
     min-height: 26px;
 }}
-QPushButton:hover {{ background-color: {t["card_hover"]}; border-color: {t["accent"]}; }}
+QPushButton:hover {{ background-color: {t["card_hover"]}; border-color: {t["accent_text"]}; }}
 QPushButton:pressed {{ background-color: {t["panel"]}; }}
 QPushButton:disabled {{ color: {t["muted"]}; border-color: {t["border"]}; }}
 QPushButton#primaryBtn {{
@@ -114,7 +114,7 @@ QPushButton#panelHandle {{
 }}
 QPushButton#panelHandle:hover {{
     background-color: {t["card_hover"]};
-    color: {t["accent"]};
+    color: {t["accent_text"]};
 }}
 QPushButton#segBtn {{
     background: transparent; border: 1px solid transparent; color: {t["muted"]};
@@ -136,7 +136,7 @@ QLineEdit, QTextEdit, QPlainTextEdit {{
     color: {t["text"]};
     border-radius: 7px;
     padding: 7px 9px;
-    selection-background-color: {t["accent"]};
+    selection-background-color: {t["accent_text"]};
     selection-color: #ffffff;
 }}
 QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {{ border: 1px solid {t["accent"]}; }}
@@ -150,13 +150,13 @@ QComboBox {{
     padding: 6px 9px;
     min-height: 24px;
 }}
-QComboBox:hover {{ border-color: {t["accent"]}; }}
+QComboBox:hover {{ border-color: {t["accent_text"]}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
 QComboBox QAbstractItemView {{
     background-color: {t["card"]};
     color: {t["text"]};
     border: 1px solid {t["border"]};
-    selection-background-color: {t["accent"]};
+    selection-background-color: {t["accent_text"]};
     selection-color: #ffffff;
     outline: none;
 }}
@@ -175,8 +175,8 @@ QListWidget::item {{
     padding: 6px; border-radius: 8px; color: {t["text"]};
     background-color: {t["card"]}; border: 1px solid {t["border"]};
 }}
-QListWidget::item:selected {{ background: {t["accent"]}; color: #ffffff; border-color: {t["accent"]}; }}
-QListWidget::item:hover {{ background: {t["card_hover"]}; border-color: {t["accent"]}; }}
+QListWidget::item:selected {{ background: {t["accent"]}; color: #ffffff; border-color: {t["accent_text"]}; }}
+QListWidget::item:hover {{ background: {t["card_hover"]}; border-color: {t["accent_text"]}; }}
 QTableWidget {{
     gridline-color: {t["border"]};
     selection-background-color: {t["card_hover"]};
@@ -217,7 +217,7 @@ QLabel#pageSubtitle {{ font-size: 13px; color: {t["muted"]}; }}
 QLabel#sectionTitle {{ font-size: 13px; font-weight: 700; color: {t["text"]}; }}
 QLabel#muted {{ color: {t["muted"]}; }}
 QLabel#pill {{
-    color: {t["accent"]}; background: {t["card_hover"]}; border: 1px solid {t["border"]};
+    color: {t["accent_text"]}; background: {t["card_hover"]}; border: 1px solid {t["border"]};
     border-radius: 8px; padding: 2px 7px; font-size: 10px; font-weight: 700;
 }}
 QLabel#previewBox {{
@@ -277,4 +277,5 @@ QInputDialog QPushButton {{
     min-height: 28px;
 }}
 """
+
 

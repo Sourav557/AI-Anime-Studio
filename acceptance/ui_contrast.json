@@ -1,0 +1,76 @@
+{
+  "dark": {
+    "primary_on_panel": {
+      "ratio": 16.84,
+      "fg": "#f3f3f8",
+      "bg": "#12121a",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "secondary_on_panel": {
+      "ratio": 6.76,
+      "fg": "#9a9ab0",
+      "bg": "#12121a",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "accent_on_panel": {
+      "ratio": 8.84,
+      "fg": "#b9a6ff",
+      "bg": "#12121a",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "primary_on_background": {
+      "ratio": 17.75,
+      "fg": "#f3f3f8",
+      "bg": "#0b0b10",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "muted_on_background": {
+      "ratio": 7.13,
+      "fg": "#9a9ab0",
+      "bg": "#0b0b10",
+      "body_aa": true,
+      "ui_aa": true
+    }
+  },
+  "light": {
+    "primary_on_panel": {
+      "ratio": 18.27,
+      "fg": "#14141f",
+      "bg": "#ffffff",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "secondary_on_panel": {
+      "ratio": 6.4,
+      "fg": "#5d5d73",
+      "bg": "#ffffff",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "accent_on_panel": {
+      "ratio": 6.83,
+      "fg": "#5b3fd1",
+      "bg": "#ffffff",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "primary_on_background": {
+      "ratio": 16.66,
+      "fg": "#14141f",
+      "bg": "#f4f4f9",
+      "body_aa": true,
+      "ui_aa": true
+    },
+    "muted_on_background": {
+      "ratio": 5.84,
+      "fg": "#5d5d73",
+      "bg": "#f4f4f9",
+      "body_aa": true,
+      "ui_aa": true
+    }
+  }
+}

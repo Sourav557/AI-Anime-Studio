@@ -74,8 +74,8 @@ QFrame#shortcutCard { background: @card; border: 1px solid @line; border-radius:
 QLabel#shortcutTitle { color: @muted; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 QLabel#shortcutKey { color: @muted; font-size: 10px; font-family: Consolas, monospace; }
 QLabel#shortcutText { color: @text; font-size: 11px; }
-QLabel#stripBrand { color: @text; font-size: 13px; font-weight: 700; }
-QLabel#stripTag { color: @muted; font-size: 9px; letter-spacing: 1.1px; }
+QLabel#stripBrand { color: @text; font-size: 12px; font-weight: 700; }
+QLabel#stripTag { color: @muted; font-size: 8px; letter-spacing: 1.0px; }
 QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
 QPushButton { font-size: 14px; }
@@ -546,11 +546,11 @@ class HomeView(QWidget):
     def _build_strip(self):
         strip = QFrame()
         strip.setObjectName("strip")
-        strip.setFixedHeight(56)
+        strip.setFixedHeight(42)
         lay = QHBoxLayout(strip)
         lay.setContentsMargins(24, 0, 24, 0)
         self.logo = QLabel()
-        self.logo.setFixedSize(30, 30)
+        self.logo.setFixedSize(26, 26)
         self.logo.setAlignment(Qt.AlignCenter)
         lay.addWidget(self.logo)
         names = QVBoxLayout()
@@ -828,7 +828,7 @@ class HomeView(QWidget):
             p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
             p.end()
         else:
-            pm = pm.scaled(30, 30, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            pm = pm.scaled(26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation)
         self.logo.setPixmap(pm)
         for c in self.cards:
             c.retint(t["accent2"])

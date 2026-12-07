@@ -42,7 +42,7 @@ def test_home_theme_switch_and_editor_transition(qapp):
 
     title = window.home_view.findChild(QLabel, "title")
     assert title is not None
-    assert "Start a project" in title.text()
+    assert "New project" in title.text()
     assert window.home_view.theme == "dark"
     assert window.current_theme == "dark"
 

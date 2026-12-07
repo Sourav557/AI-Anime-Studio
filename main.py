@@ -131,6 +131,11 @@ class MainWindow(QMainWindow):
         self.setMinimumSize(1280, 800)
         self.resize(1280, 800)
         self.current_theme = "dark"
+        from ui.theme.checkbox_style import CheckStyle
+        app = QApplication.instance()
+        if app is not None:
+            self._check_style = CheckStyle(app.style(), self.current_theme)
+            app.setStyle(self._check_style)
         self._undo_stack = []
         self._redo_stack = []
         self._activity_visible = True
@@ -205,6 +210,9 @@ class MainWindow(QMainWindow):
 
     def on_home_theme_changed(self, theme: str):
         self.current_theme = theme
+        if hasattr(self, "_check_style"):
+            self._check_style.set_theme(theme)
+            QApplication.instance().setStyle(self._check_style)
         from ui.components.home_view import apply_titlebar_theme
         apply_titlebar_theme(self, theme)
 

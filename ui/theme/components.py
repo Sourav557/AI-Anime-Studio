@@ -1,4 +1,4 @@
-"""Application QSS for the editor shell and its pages."""
+﻿"""Application QSS for the editor shell and its pages."""
 
 from ui.theme.tokens import TOKENS
 
@@ -17,15 +17,6 @@ QWidget {{
     font-size: 13px;
 }}
 QCheckBox {{ color: {t["text"]}; spacing: 8px; }}
-QCheckBox::indicator {{
-    width: 14px; height: 14px; border-radius: 3px;
-    border: 1px solid {t["border"]}; background: {t["panel"]};
-}}
-QCheckBox::indicator:hover {{ border-color: {t["accent"]}; }}
-QCheckBox::indicator:checked {{
-    background: {t["accent"]}; border: 1px solid {t["accent"]};
-}}
-QCheckBox::indicator:disabled {{ opacity: 0.45; }}
 QWidget#pageRoot, QWidget#pageCanvas {{
     background-color: {t["background"]};
 }}
@@ -286,3 +277,4 @@ QInputDialog QPushButton {{
     min-height: 28px;
 }}
 """
+

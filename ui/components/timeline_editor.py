@@ -5737,6 +5737,7 @@ class TimelineEditorView(QWidget):
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        left_scroll.horizontalScrollBar().setVisible(False)
         left_scroll.setWidget(left)
         upper.addWidget(left_scroll)
         left_scroll.setMinimumWidth(280)

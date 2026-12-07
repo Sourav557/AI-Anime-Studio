@@ -87,7 +87,7 @@ Settings: themed form, readable fields, scrollable sections.
 Shorts: low-density but clear empty state.
 
 open:
-  Settings checkboxes now show a filled accent square (no check glyph yet).
+  Settings checkboxes now paint a real check glyph through CheckStyle.
   Deliver cover card is capped at 300 px.
 ```
 
@@ -110,7 +110,7 @@ open:
 [P2] Deliver and Settings have not been re-audited.
 
 [P2] Keyboard traversal captured; contrast measurement still open.
-[P2] Checkbox indicator is filled but has no check glyph.
+[P2] Timeline populated audit: thumbnails, labels, durations and role colors are readable.
 ```
 
 ## Next audit round

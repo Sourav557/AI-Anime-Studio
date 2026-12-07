@@ -9,6 +9,9 @@ docs/screenshots/ui_audit/home_1920.png
 docs/screenshots/ui_audit/edit_1280.png
 docs/screenshots/ui_audit/edit_1440.png
 docs/screenshots/ui_audit/edit_1920.png
+
+light:  *_light.png
+125%:   *_125.png   (physical 1600x1000 at 1280 logical)
 ```
 
 ## Desktop Read
@@ -47,7 +50,7 @@ evidence:         Qt source + runtime screenshots at 1280/1440/1920
 [P1] monitor controls clipped
   "PROGRAM MONITOR" -> "PROGRAM"
   "Composite Preview" -> "Preview"; "Safe Areas" -> "Safe"
-  Play minimum width; compact mode keeps only core controls
+  Play minimum width; compact mode hides Audition/Full
 
 [P1] timeline toolbar clipped
   compact mode no longer hides Add Clip / Cut / Auto Edit
@@ -55,30 +58,50 @@ evidence:         Qt source + runtime screenshots at 1280/1440/1920
   Delete, Snap, Fit, zoom and track height moved to overflow
 
 [P2] Home recent thumbnails were gradient placeholders
-  real project image is now used when a selected/segment image exists
+  real project image now used when a selected/segment image exists
 
-[P2] monitor transport labels clipped
-  Play has a minimum width; compact mode hides Audition/Full
+[P2] caption list could be deleted while a timer refreshed it
+  guard with shiboken6.isValid
 ```
 
-## Still open
+## Verified in round 1
 
 ```text
-The Source Monitor is exposed from Tools → Open Source Monitor...
-(it is a dialog, not a second embedded monitor).
-Media panel still shows a horizontal scroll affordance.
-State coverage is not complete (loading/offline/permission).
-Deliver and Settings have not been re-audited.
-Keyboard-only pass, 125%/150% scale, light theme and contrast measurements
-are not yet captured for the new layout.
+dark:   1280 / 1440 / 1920 stable
+125%:   1280 logical at 1600x1000 stable
+light:  Home and rail render light
+full suite: 511 passed
+installed: AssembleCore112 smoke PASS
+```
+
+## Open findings
+
+```text
+[P1] light theme: the editor panels and timeline remain hardcoded dark
+     while Home/rail turn light. Either tokenize TimelineEditorView or
+     keep the light toggle disabled until it is complete.
+
+[P1] media panel still shows a horizontal scroll affordance.
+
+[P2] Source Monitor is a dialog opened from Tools, not an embedded
+     Source/Program monitor.
+
+[P2] Timeline toolbar at 1920 shows extra commands while 1280 uses overflow;
+     this is intentional but should be documented/tested.
+
+[P2] State coverage is incomplete: loading/offline/permission states.
+
+[P2] Deliver and Settings have not been re-audited.
+
+[P2] Keyboard-only traversal and contrast measurements are not captured.
 ```
 
 ## Next audit round
 
 ```text
-1. Source/Program monitor with shared transport and timecode
-2. real recent-project thumbnails and empty states
-3. remove horizontal scroll from the media panel
-4. 125/150% scale and light-theme screenshots
-5. keyboard-only traversal of Edit workspace
+1. make TimelineEditorView light-theme safe or hide light until safe
+2. remove the media horizontal scroll affordance
+3. keyboard-only pass with focus screenshots
+4. Deliver and Settings audit
+5. 150% scale and high-contrast check
 ```

@@ -485,7 +485,5 @@ class NewProjectDialog(QDialog):
             QLabel#summaryMeta {{ font-size: 11px; color: {t["muted"]}; }}
             QTabWidget::pane {{ border: 1px solid {t["border"]}; border-radius: 8px; background: {t["panel"]}; }}
             QTabBar::tab {{ padding: 7px 16px; }}
-            QCheckBox {{ color: {t["text"]}; font-size: 11px; }}
-            QCheckBox::indicator {{ width: 14px; height: 14px; border: 1px solid {t["border"]}; border-radius: 3px; background: {t["card"]}; }}
-            QCheckBox::indicator:checked {{ background: {t["accent"]}; border-color: {t["accent"]}; }}
+            QCheckBox {{ color: {t["text"]}; font-size: 11px; spacing: 8px; }}
         """)

@@ -5447,6 +5447,9 @@ class TimelineEditorView(QWidget):
             " padding:4px 9px; border-bottom:2px solid transparent; }"
             "QTabBar#sequenceTabs::tab:selected { color:#fff;"
             " border-bottom:2px solid #22d3ee; }")
+        if self.theme_name == "light":
+            from ui.theme.editor_light import LIGHT_EDITOR_QSS
+            self.setStyleSheet(self.styleSheet() + LIGHT_EDITOR_QSS)
 
         # ---------- top bar ----------
         header = QHBoxLayout()
@@ -5831,6 +5834,7 @@ class TimelineEditorView(QWidget):
         go_end.clicked.connect(self.go_end)
         transport.addWidget(go_end)
         stop = QPushButton("Stop")
+        self.btn_stop = stop
         stop.setToolTip("Stop playback without moving the playhead")
         stop.clicked.connect(self.transport_stop)
         transport.addWidget(stop)
@@ -5852,8 +5856,9 @@ class TimelineEditorView(QWidget):
         self.master_meter = AudioMeter()
         transport.addWidget(self.master_meter)
         self.lbl_time = QLabel("00:00:00:00")
+        self.lbl_time.setObjectName("timecode")
         self.lbl_time.setStyleSheet(
-            "font-family:Consolas,monospace; font-weight:600; color:#c9c9dc;")
+            "font-family:Consolas,monospace; font-weight:600;")
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
@@ -5874,7 +5879,7 @@ class TimelineEditorView(QWidget):
         rl.addWidget(inspector_title)
         self.lbl_inspector_name = QLabel("Nothing selected")
         self.lbl_inspector_name.setStyleSheet(
-            "font-size:13px; font-weight:700; color:#f2f2f8;")
+            "font-size:13px; font-weight:700;")
         rl.addWidget(self.lbl_inspector_name)
         self.lbl_inspector_details = QLabel(
             "Select a clip to edit effects, transitions and keyframes.")
@@ -5886,6 +5891,7 @@ class TimelineEditorView(QWidget):
         rl.addWidget(self.lbl_inspector_details)
 
         self.inspector_tabs = QTabWidget()
+        self.inspector_tabs.setObjectName("inspectorTabs")
         self.inspector_tabs.setStyleSheet(
             "QTabWidget::pane { border:none; background:transparent; }"
             "QTabBar::tab { background:transparent; color:#8d8da6;"
@@ -9619,8 +9625,8 @@ class TimelineEditorView(QWidget):
         compact = (bool(force_compact) if force_compact is not None
                    else self.width() < 1500)
         for name in ("btn_title", "btn_snap", "btn_fit",
-                     "btn_audition", "btn_fullscreen",
-                     "btn_delete", "btn_source"):
+                     "btn_audition", "btn_fullscreen", "btn_stop",
+                     "btn_loop", "btn_delete", "btn_source"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)

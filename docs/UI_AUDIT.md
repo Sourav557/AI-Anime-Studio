@@ -77,9 +77,9 @@ installed: AssembleCore112 smoke PASS
 ## Open findings
 
 ```text
-[P1] light theme: the editor panels and timeline remain hardcoded dark
-     while Home/rail turn light. Either tokenize TimelineEditorView or
-     keep the light toggle disabled until it is complete.
+[P1] light theme: editor panels now use a light override and the timeline
+     canvas follows tokens, but MediaBin cards/Activity panel still use
+     dark custom painting. Light theme is not shippable yet.
 
 [P1] media panel still shows a horizontal scroll affordance.
 

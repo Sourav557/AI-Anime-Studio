@@ -2826,6 +2826,22 @@ class RenderFarmDialog(QDialog):
             lambda: QApplication.clipboard().setText(coordinator.token))
         token_row.addWidget(copy)
         layout.addLayout(token_row)
+        if coordinator.cert_path:
+            from core.render.tls import fingerprint
+            try:
+                fp = fingerprint(coordinator.cert_path)
+            except Exception:
+                fp = ""
+            fp_row = QHBoxLayout()
+            fp_label = QLabel(f"TLS fingerprint: {fp}")
+            fp_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            fp_label.setWordWrap(True)
+            fp_row.addWidget(fp_label, 1)
+            copy_fp = QPushButton("Copy fingerprint")
+            copy_fp.clicked.connect(
+                lambda: QApplication.clipboard().setText(fp))
+            fp_row.addWidget(copy_fp)
+            layout.addLayout(fp_row)
         hint = QLabel(
             "Start workers with tools/render_worker.py. Media paths must be "
             "visible to every worker (shared drive or UNC path)."

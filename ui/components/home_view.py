@@ -380,10 +380,11 @@ class ProjectRow(ClickFrame):
         name = _ghost(QLabel(info["name"] or "Untitled project"))
         name.setObjectName("projName")
         col.addWidget(name)
-        if info["exists"]:
-            ed = _ghost(QLabel("Edited " + rel_time(info["edited"]) if info["edited"] else ""))
-            ed.setObjectName("edited")
-            col.addWidget(ed)
+        ed = _ghost(QLabel(""))
+        if info["exists"] and info["edited"]:
+            ed.setText("Edited " + rel_time(info["edited"]))
+        ed.setObjectName("edited")
+        ed.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         chips = QHBoxLayout()
         chips.setSpacing(6)
         if not info["exists"]:
@@ -396,6 +397,7 @@ class ProjectRow(ClickFrame):
         chips.addStretch()
         col.addLayout(chips)
         row.addLayout(col, 1)
+        row.addWidget(ed)
         self.hint = _ghost(QLabel("Open"))
         self.hint.setObjectName("openHint")
         self.hint.setVisible(False)

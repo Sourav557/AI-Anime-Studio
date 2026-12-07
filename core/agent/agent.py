@@ -10,6 +10,7 @@ from core.agent.constraints import ConstraintLedger
 from core.agent.coverage import build_blueprint, build_coverage, build_rhythm
 from core.agent.continuity import check_continuity
 from core.agent.critic import CriticResult, critique_frames
+from core.agent.learning import LearningStore
 from core.agent.memory import SeriesMemory
 from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
@@ -17,6 +18,7 @@ from core.agent.planner import (
 from core.agent.proxy import render_proxy_and_frames
 from core.agent.safety import assess_overlays
 from core.agent.session import AgentSession
+from core.agent.skills import SkillLibrary
 from core.agent.tools import apply_patch, tool_catalog
 
 
@@ -37,6 +39,11 @@ class AgentResult:
     series_memory: Dict[str, Any] | None = None
     continuity: Dict[str, Any] | None = None
     overlay_safety: Dict[str, Any] | None = None
+    run_id: str = ""
+    learning_path: str = ""
+    tools: List[str] = field(default_factory=list)
+    skill_ids: List[str] = field(default_factory=list)
+    learning_context: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -70,6 +77,10 @@ class RecapAgent:
             critic_min_score: float = 6.0, frame_critic=None) -> AgentResult:
         style = dict(style or {})
         memory = SeriesMemory.load(project_path, project)
+        skill_library = (SkillLibrary.load(project_path) if project_path
+                         else SkillLibrary("", {"version": 1, "skills": {},
+                                                "custom": []}))
+        learning = (LearningStore.load(project_path) if project_path else None)
         merged_constraints = dict(constraints or {})
         blocked = list(merged_constraints.get("forbidden_terms", []))
         for term in memory.blocked_terms():
@@ -87,6 +98,8 @@ class RecapAgent:
             project, timeline, style, ledger.as_dict(),
             coverage=coverage, blueprint=blueprint, rhythm=rhythm,
             series_memory=memory.context(), continuity=continuity)
+        context["skills"] = skill_library.context()
+        context["learning"] = learning.context() if learning else {}
         session = self.session or AgentSession(project_path)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
@@ -101,6 +114,8 @@ class RecapAgent:
         session.write("blueprint.json", blueprint)
         session.write("rhythm.json", rhythm)
         session.write("context.json", context)
+        session.write("skills.json", skill_library.context())
+        session.write("learning_context.json", context["learning"])
         raw = ""
         try:
             raw = self._plan(user_prompt, context)
@@ -269,6 +284,20 @@ class RecapAgent:
                         bundle.cleanup()
                     except Exception:
                         pass
+        tools = [str(step.get("tool")) for step in plan.get("steps", [])]
+        skill_ids = skill_library.skill_ids_for_tools(tools)
+        run_id = ""
+        learning_path = ""
+        if learning is not None:
+            run_id = learning.begin_run(
+                request=user_prompt, summary=plan.get("summary", ""),
+                style=style, tools=tools, skill_ids=skill_ids,
+                changes=changes, issues=issues, critic=critic_data)
+            learning_path = learning.path
+            session.write("outcome.json", {
+                "run_id": run_id, "tools": tools, "skill_ids": skill_ids,
+                "learning_path": learning_path,
+            })
         result = AgentResult(
             plan=plan, timeline=working, changes=changes, issues=issues,
             message=plan.get("message", ""),
@@ -276,7 +305,10 @@ class RecapAgent:
             raw=raw, critic=critic_data, coverage=coverage,
             blueprint=blueprint, rhythm=rhythm,
             series_memory=memory.context(), continuity=continuity,
-            overlay_safety=overlay_safety)
+            overlay_safety=overlay_safety,
+            run_id=run_id, learning_path=learning_path,
+            tools=tools, skill_ids=skill_ids,
+            learning_context=context["learning"])
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

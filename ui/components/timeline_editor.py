@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QApplication, QCheckBox, QColorDialog, QComboBox, QDialog,
     QGraphicsBlurEffect, QGraphicsPixmapItem, QGraphicsScene,
     QDialogButtonBox,
-    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout,
+    QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHeaderView,
     QDockWidget,
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
@@ -1297,6 +1297,11 @@ class AgentDialog(QDialog):
         self.vision.setChecked(False)
         action_row.addWidget(self.vision)
         action_row.addStretch()
+        self.btn_discard = QPushButton("Discard")
+        self.btn_discard.setEnabled(False)
+        self.btn_discard.setToolTip("Reject this plan and teach the agent")
+        self.btn_discard.clicked.connect(self.discard_result)
+        action_row.addWidget(self.btn_discard)
         self.btn_apply = QPushButton("Apply")
         self.btn_apply.setObjectName("agentPrimary")
         self.btn_apply.setEnabled(False)
@@ -1321,13 +1326,7 @@ class AgentDialog(QDialog):
         layout.addWidget(self.status)
 
     def open_skills(self):
-        from core.agent.skills import skill_brief
-        from core.agent.tools import TOOL_NAMES
-        text = (
-            "PROFESSIONAL SKILLS\n" + skill_brief()
-            + "\n\nTIMELINE TOOLS\n- " + "\n- ".join(TOOL_NAMES)
-        )
-        QMessageBox.information(self, "Editor agent skills", text)
+        SkillTrainerDialog(self.view, self).exec()
 
     def open_memory(self):
         dialog = SeriesMemoryDialog(self.view, self)
@@ -1437,16 +1436,24 @@ class AgentDialog(QDialog):
             self._append("\nIssues:")
             for issue in result.issues:
                 self._append(f"  - {issue.get('message', issue)}")
+        if result.learning_context:
+            learned = result.learning_context
+            self._append(
+                "Learning: "
+                f"{learned.get('decisions', 0)} decision(s), "
+                f"acceptance {learned.get('acceptance_rate', 'new')}.")
         self.status.setText(
             f"Artifacts: {result.session_dir}" if result.session_dir else "Plan ready")
         if result.changes and not any(
                 issue.get("severity") == "error" for issue in result.issues):
+            self.btn_discard.setEnabled(True)
             if self.mode.currentData():
                 self.apply_result()
             else:
                 self.btn_apply.setEnabled(True)
         elif result.issues:
             self.btn_apply.setEnabled(bool(result.changes))
+            self.btn_discard.setEnabled(bool(result.changes))
 
     def apply_result(self):
         if self._result is None or self._applied:
@@ -1501,7 +1508,197 @@ class AgentDialog(QDialog):
         self.view.lbl_status_msg.setText("Recap Copilot applied")
         self._applied = True
         self.btn_apply.setEnabled(False)
+        self.btn_discard.setEnabled(False)
+        self._record_feedback(True)
         self._append("\nApplied. Use Undo to revert this agent edit.")
+
+    def discard_result(self):
+        if self._result is None or self._applied:
+            return
+        self._record_feedback(False)
+        self.btn_apply.setEnabled(False)
+        self.btn_discard.setEnabled(False)
+        self._append("\nDiscarded. The agent will avoid this pattern next time.")
+
+    def _record_feedback(self, accepted: bool):
+        run_id = getattr(self._result, "run_id", "")
+        if not run_id:
+            return
+        from core.agent.learning import LearningStore
+        from core.agent.skills import SkillLibrary
+        store = LearningStore.load(self.view.project_path)
+        try:
+            store.record_feedback(run_id, accepted)
+        except KeyError:
+            return
+        library = SkillLibrary.load(self.view.project_path)
+        touched = library.record(
+            getattr(self._result, "tools", []), accepted)
+        self._append(
+            f"Learning saved: {'accepted' if accepted else 'rejected'}; "
+            f"{len(touched)} skill(s) updated.")
+
+
+class TeachSkillDialog(QDialog):
+    """Create a reusable craft rule tied to real timeline tools."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from core.agent.tools import TOOL_NAMES
+        self.tools = TOOL_NAMES
+        self.setWindowTitle("Teach a skill")
+        self.resize(560, 420)
+        layout = QVBoxLayout(self)
+        title = QLabel("Teach the editor a reusable rule")
+        title.setStyleSheet("font-size:15px; font-weight:700;")
+        layout.addWidget(title)
+        hint = QLabel(
+            "The rule is added to this project and used in every future agent plan.")
+        hint.setStyleSheet("color:#9a9ab2;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        form = QFormLayout()
+        self.id_edit = QLineEdit()
+        self.id_edit.setPlaceholderText("comic-punch")
+        form.addRow("Skill id", self.id_edit)
+        self.category = QLineEdit("Custom")
+        form.addRow("Category", self.category)
+        self.tool_edit = QLineEdit()
+        self.tool_edit.setPlaceholderText("set_keyframes, trim_clip")
+        self.tool_edit.setToolTip("Tools: " + ", ".join(TOOL_NAMES))
+        form.addRow("Tools", self.tool_edit)
+        layout.addLayout(form)
+        self.instruction = QPlainTextEdit()
+        self.instruction.setPlaceholderText(
+            "Punch in on the strongest panel line, then hold for one beat.")
+        layout.addWidget(self.instruction, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Save | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self._save)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.skill = None
+
+    def _save(self):
+        from core.agent.skills import SkillLibrary
+        skill_id = self.id_edit.text().strip()
+        instruction = self.instruction.toPlainText().strip()
+        tools = [part.strip() for part in self.tool_edit.text().split(",")
+                 if part.strip()]
+        unknown = [tool for tool in tools if tool not in self.tools]
+        if unknown:
+            QMessageBox.warning(
+                self, "Unknown tool",
+                "Unknown timeline tool(s): " + ", ".join(unknown))
+            return
+        if not skill_id or not instruction or not tools:
+            QMessageBox.warning(
+                self, "Missing skill detail",
+                "Enter an id, an instruction and at least one timeline tool.")
+            return
+        self.skill = (skill_id, instruction, tools,
+                      self.category.text().strip() or "Custom")
+        self.accept()
+
+
+class SkillTrainerDialog(QDialog):
+    """Inspect learned weights and add custom craft rules."""
+
+    def __init__(self, view, parent=None):
+        super().__init__(parent or view)
+        self.view = view
+        self.setWindowTitle("Editor skills")
+        self.resize(860, 560)
+        self.setStyleSheet(
+            "QDialog { background:#0d0d14; color:#e8e8f2; }"
+            "QLabel { color:#c9c9d8; }"
+            "QTableWidget { background:#12121a; color:#e8e8f2;"
+            " border:1px solid #262636; gridline-color:#242432; }"
+            "QHeaderView::section { background:#171722; color:#9a9ab2;"
+            " border:none; padding:6px; }"
+            "QPushButton { background:#1e1e2c; color:#e8e8f2;"
+            " border:1px solid #2e2e42; border-radius:6px; padding:7px 12px; }"
+            "QPushButton:hover { border-color:#7c5cff; }"
+            "QPushButton#agentPrimary { background:#7c5cff; color:#ffffff;"
+            " border:none; font-weight:600; }")
+        layout = QVBoxLayout(self)
+        title = QLabel("Professional editing skills")
+        title.setStyleSheet("font-size:17px; font-weight:700;")
+        layout.addWidget(title)
+        hint = QLabel(
+            "Weights move when you Apply or Discard an agent plan. "
+            "Higher weight means the planner receives that rule earlier.")
+        hint.setStyleSheet("color:#9a9ab2;")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Skill", "Category", "Weight", "Accepted / rejected"])
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(
+            0, QHeaderView.Stretch)
+        for column in (1, 2, 3):
+            self.table.horizontalHeader().setSectionResizeMode(
+                column, QHeaderView.ResizeToContents)
+        layout.addWidget(self.table, 1)
+        row = QHBoxLayout()
+        self.btn_teach = QPushButton("Teach skill...")
+        self.btn_teach.setObjectName("agentPrimary")
+        self.btn_teach.clicked.connect(self.teach)
+        row.addWidget(self.btn_teach)
+        self.btn_reset = QPushButton("Reset weights")
+        self.btn_reset.clicked.connect(self.reset)
+        row.addWidget(self.btn_reset)
+        row.addStretch()
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        layout.addLayout(row)
+        self.refresh()
+
+    def refresh(self):
+        from core.agent.skills import SkillLibrary
+        library = SkillLibrary.load(self.view.project_path)
+        skills = sorted(
+            library.all_skills(), key=lambda skill: -library.weight(skill.id))
+        self.table.setRowCount(len(skills))
+        for index, skill in enumerate(skills):
+            weight = library.weight(skill.id)
+            stat = library._stat(skill.id)
+            values = [
+                skill.instruction, skill.category, f"{weight:.2f}",
+                f"{stat.get('accepted', 0)} / {stat.get('rejected', 0)}",
+            ]
+            for column, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if column == 0:
+                    item.setToolTip(skill.instruction)
+                self.table.setItem(index, column, item)
+
+    def teach(self):
+        from core.agent.skills import SkillLibrary
+        dialog = TeachSkillDialog(self)
+        if dialog.exec() != QDialog.Accepted or dialog.skill is None:
+            return
+        skill_id, instruction, tools, category = dialog.skill
+        try:
+            SkillLibrary.load(self.view.project_path).add_custom(
+                skill_id, instruction, tools, category)
+        except (ValueError, KeyError) as exc:
+            QMessageBox.warning(self, "Could not add skill", str(exc))
+            return
+        self.refresh()
+
+    def reset(self):
+        from core.agent.skills import SkillLibrary
+        if QMessageBox.question(
+                self, "Reset weights",
+                "Reset every learned weight to 1.00? Custom skills are kept."
+        ) != QMessageBox.Yes:
+            return
+        SkillLibrary.load(self.view.project_path).reset()
+        self.refresh()
 
 
 class SeriesMemoryDialog(QDialog):

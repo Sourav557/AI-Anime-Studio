@@ -74,6 +74,10 @@ def build_prompt(user_prompt: str, context: Dict[str, Any]) -> str:
     return (
         "USER REQUEST:\n" + user_prompt.strip() + "\n\n"
         "PROJECT CONTEXT:\n" + json.dumps(context, ensure_ascii=False) + "\n\n"
+        "LEARNED PREFERENCES (accepted edits and rejected patterns):\n"
+        + json.dumps(context.get("learning", {}), ensure_ascii=False) + "\n\n"
+        "WEIGHTED PROJECT SKILLS (higher weight means this editor prefers it):\n"
+        + json.dumps(context.get("skills", {}), ensure_ascii=False) + "\n\n"
         "Follow the story blueprint sections and rhythm plan. "
         "Prefer beats that serve the section purpose. "
         "Never cut on every musical beat. Preserve reaction shots.\n\n"

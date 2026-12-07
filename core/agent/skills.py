@@ -1,50 +1,339 @@
-"""Editorial craft rules shared by the planner and deterministic Auto Edit."""
+"""Weighted professional editing skills with project-local learning.
 
-EDITING_SKILLS = (
-    "HOOK: earn attention in the first 1-3 seconds with a strong image, "
-    "motion or line; never open on a slow title card.",
-    "STORY: every cut advances goal, obstacle, consequence or revelation. "
-    "Cut exposition, keep reactions, end beats on forward motion.",
-    "RHYTHM: vary shot length; use short bursts for escalation and longer "
-    "holds for emotion. Do not cut on every beat.",
-    "CONTINUITY: respect the 180-degree line, 30-degree rule, eye trace, "
-    "screen direction and match cuts on action.",
-    "AUDIO: use J-cuts and L-cuts to lead or trail sound across picture; "
-    "duck music under narration; keep room tone continuous; trim silence.",
-    "COVERAGE: insert B-roll, reaction shots and subject reframes when the "
-    "main shot runs out of visual information.",
-    "MUSIC: choose a licensed music bed and cut picture on a musical beat "
-    "grid when the scene calls for rhythm.",
-    "FINISHING: use colour grading, keyframes, multicam angle cuts and "
-    "delivery settings only when they serve the story.",
-    "CAPTIONS: keep text inside safe areas, one idea per line, high contrast, "
-    "and never cover faces or source text.",
-    "TRANSITIONS: hard cuts by default; use fades, wipes or speed ramps only "
-    "when they serve a story beat.",
-    "CUTS: use jump cuts to remove dead time, match cuts to connect shapes "
-    "or actions, and cutaways to cover edits without breaking continuity.",
-    "MONTAGE: compress time with a rhythm of wide, detail and reaction shots; "
-    "never montage two shots that occupy the same story beat.",
-    "SOUND DESIGN: separate dialogue, music, ambience and effects; add Foley "
-    "and whooshes only at physical actions or transitions.",
-    "MIX: level dialogue first, duck music under speech, keep peaks below "
-    "clipping, and preserve meaningful pauses.",
-    "COLOR: correct exposure and white balance before grading; keep skin "
-    "tones consistent and use a restrained palette per act.",
-    "MOTION: animate stills with slow zoom, directional pan or parallax; "
-    "avoid fast moves that expose low-resolution art.",
-    "MULTICAM: sync by audio waveform, cut to the active speaker, and hold a "
-    "wide shot when speakers overlap.",
-    "ACCESSIBILITY: keep captions inside safe areas, high contrast, one idea "
-    "per line, and never cover faces or source lettering.",
-    "ORGANIZATION: name clips, separate selects, keep proxies, and remove "
-    "unused media before delivery.",
-    "DELIVERY: match resolution, frame rate, aspect ratio and loudness to the "
-    "platform; verify the final file after export.",
-    "FINISH: add a restrained hook title, close dead air, normalize loudness "
-    "and deliver a clean final frame."
+The library is intentionally data-driven: every skill has stable id, craft
+category, instruction and the timeline tools that exercise it.  Accepted and
+rejected edits adjust weights, so the same planner receives a different brief
+as the editor learns a project's taste.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from dataclasses import dataclass
+from typing import Any, Dict, Iterable, List, Tuple
+
+
+@dataclass(frozen=True)
+class EditingSkill:
+    id: str
+    category: str
+    instruction: str
+    tools: Tuple[str, ...]
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "category": self.category,
+            "instruction": self.instruction,
+            "tools": list(self.tools),
+        }
+
+
+SKILLS: Tuple[EditingSkill, ...] = (
+    EditingSkill(
+        "hook", "Story",
+        "HOOK: earn attention in the first 1-3 seconds with a strong image, "
+        "motion or line; never open on a slow title card.",
+        ("trim_clip", "add_title", "select_cutaway", "split_clip")),
+    EditingSkill(
+        "story", "Story",
+        "STORY: every cut advances goal, obstacle, consequence or revelation. "
+        "Cut exposition, keep reactions, end beats on forward motion.",
+        ("delete_clip", "move_clip", "trim_clip", "select_cutaway")),
+    EditingSkill(
+        "rhythm", "Rhythm",
+        "RHYTHM: vary shot length; use short bursts for escalation and longer "
+        "holds for emotion. Do not cut on every beat.",
+        ("trim_clip", "set_speed", "beat_sync")),
+    EditingSkill(
+        "continuity", "Continuity",
+        "CONTINUITY: respect the 180-degree line, 30-degree rule, eye trace, "
+        "screen direction and match cuts on action.",
+        ("move_clip", "split_clip", "match_cut")),
+    EditingSkill(
+        "audio", "Audio",
+        "AUDIO: use J-cuts and L-cuts to lead or trail sound across picture; "
+        "duck music under narration; keep room tone continuous; trim silence.",
+        ("set_volume", "set_jl_cut", "set_bus", "trim_silence",
+         "mute_fillers")),
+    EditingSkill(
+        "coverage", "Coverage",
+        "COVERAGE: insert B-roll, reaction shots and subject reframes when the "
+        "main shot runs out of visual information.",
+        ("insert_broll", "select_cutaway", "reframe_subject")),
+    EditingSkill(
+        "music", "Music",
+        "MUSIC: choose a licensed music bed and cut picture on a musical beat "
+        "grid when the scene calls for rhythm.",
+        ("select_music", "auto_music", "beat_sync")),
+    EditingSkill(
+        "finishing", "Finishing",
+        "FINISHING: use colour grading, keyframes, multicam angle cuts and "
+        "delivery settings only when they serve the story.",
+        ("apply_effect", "set_color_grade", "set_keyframes")),
+    EditingSkill(
+        "captions", "Captions",
+        "CAPTIONS: keep text inside safe areas, one idea per line, high "
+        "contrast, and never cover faces or source text.",
+        ("add_caption", "add_title")),
+    EditingSkill(
+        "transitions", "Transitions",
+        "TRANSITIONS: hard cuts by default; use fades, wipes or speed ramps "
+        "only when they serve a story beat.",
+        ("set_transition",)),
+    EditingSkill(
+        "cuts", "Cutting",
+        "CUTS: use jump cuts to remove dead time, match cuts to connect shapes "
+        "or actions, and cutaways to cover edits without breaking continuity.",
+        ("split_clip", "delete_clip", "trim_clip")),
+    EditingSkill(
+        "montage", "Montage",
+        "MONTAGE: compress time with a rhythm of wide, detail and reaction "
+        "shots; never montage two shots that occupy the same story beat.",
+        ("build_montage", "move_clip")),
+    EditingSkill(
+        "sound_design", "Sound",
+        "SOUND DESIGN: separate dialogue, music, ambience and effects; add "
+        "Foley and whooshes only at physical actions or transitions.",
+        ("auto_sfx",)),
+    EditingSkill(
+        "mix", "Audio",
+        "MIX: level dialogue first, duck music under speech, keep peaks below "
+        "clipping, and preserve meaningful pauses.",
+        ("set_volume", "set_bus", "trim_silence")),
+    EditingSkill(
+        "color", "Color",
+        "COLOR: correct exposure and white balance before grading; keep skin "
+        "tones consistent and use a restrained palette per act.",
+        ("set_color_grade", "apply_effect")),
+    EditingSkill(
+        "motion", "Motion",
+        "MOTION: animate stills with slow zoom, directional pan or parallax; "
+        "avoid fast moves that expose low-resolution art.",
+        ("set_keyframes", "reframe_subject", "reframe_face")),
+    EditingSkill(
+        "multicam", "Multicam",
+        "MULTICAM: sync by audio waveform, cut to the active speaker, and hold "
+        "a wide shot when speakers overlap.",
+        ("multicam_cut",)),
+    EditingSkill(
+        "accessibility", "Accessibility",
+        "ACCESSIBILITY: keep captions inside safe areas, high contrast, one "
+        "idea per line, and never cover faces or source lettering.",
+        ("add_caption",)),
+    EditingSkill(
+        "organization", "Organization",
+        "ORGANIZATION: name clips, separate selects, keep proxies, and remove "
+        "unused media before delivery.",
+        ("export_decision",)),
+    EditingSkill(
+        "delivery", "Delivery",
+        "DELIVERY: match resolution, frame rate, aspect ratio and loudness to "
+        "the platform; verify the final file after export.",
+        ("export_decision",)),
+    EditingSkill(
+        "finish", "Finishing",
+        "FINISH: add a restrained hook title, close dead air, normalize "
+        "loudness and deliver a clean final frame.",
+        ("add_title", "trim_silence", "set_volume")),
+    EditingSkill(
+        "silence", "Audio",
+        "SILENCE: remove dead air and filler words, but preserve intentional "
+        "pauses that carry emotion or comic timing.",
+        ("trim_silence", "mute_silences", "mute_fillers")),
+    EditingSkill(
+        "reframe", "Reframing",
+        "REFRAME: keep the subject's eyes on the upper third, protect gestures "
+        "and source text, and use one deliberate push-in per beat.",
+        ("reframe_subject", "reframe_face")),
+    EditingSkill(
+        "speed", "Rhythm",
+        "SPEED: change clip speed only to compress travel, time or repeated "
+        "action; keep speech natural and never rush an emotional beat.",
+        ("set_speed",)),
+    EditingSkill(
+        "titles", "Titles",
+        "TITLES: use one clear title per idea, keep it inside safe areas and "
+        "remove it before it competes with the next beat.",
+        ("add_title",)),
+    EditingSkill(
+        "broll", "Coverage",
+        "B-ROLL: cover cuts and flat narration with relevant inserts, "
+        "reaction shots or environmental detail; never repeat the same shot.",
+        ("insert_broll", "select_cutaway", "match_cut")),
+    EditingSkill(
+        "beat_sync", "Music",
+        "BEAT SYNC: detect the real music beats and align only major cuts; "
+        "leave breathing room between cuts and skip weak beats.",
+        ("detect_beats", "beat_sync", "select_music")),
 )
+
+EDITING_SKILLS = tuple(skill.instruction for skill in SKILLS)
+MIN_WEIGHT = 0.35
+MAX_WEIGHT = 2.0
+DEFAULT_WEIGHT = 1.0
 
 
 def skill_brief() -> str:
+    """All built-in craft rules, used as the planner's standing doctrine."""
     return "\n".join(f"- {line}" for line in EDITING_SKILLS)
+
+
+def default_skill_path(project_path: str | None) -> str:
+    if project_path:
+        base = os.path.dirname(os.path.abspath(project_path))
+    else:
+        base = os.path.expanduser("~")
+    return os.path.join(base, ".anime_ai_studio", "editor_skills.json")
+
+
+class SkillLibrary:
+    """Persistent per-project skill weights and custom craft rules."""
+
+    def __init__(self, path: str, data: Dict[str, Any] | None = None):
+        self.path = path
+        if data is None and os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                data = None
+        self.data = data or {"version": 1, "skills": {}, "custom": []}
+
+    @classmethod
+    def load(cls, project_path: str | None) -> "SkillLibrary":
+        path = default_skill_path(project_path)
+        data: Dict[str, Any] = {}
+        if os.path.exists(path):
+            try:
+                with open(path, encoding="utf-8") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                data = {}
+        if not isinstance(data, dict):
+            data = {}
+        data.setdefault("version", 1)
+        data.setdefault("skills", {})
+        data.setdefault("custom", [])
+        return cls(path=path, data=data)
+
+    def save(self) -> None:
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        temporary = self.path + ".tmp"
+        with open(temporary, "w", encoding="utf-8") as handle:
+            json.dump(self.data, handle, ensure_ascii=False, indent=2)
+        os.replace(temporary, self.path)
+
+    def custom_skills(self) -> List[EditingSkill]:
+        result = []
+        for item in self.data.get("custom", []):
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            result.append(EditingSkill(
+                str(item["id"]), str(item.get("category", "Custom")),
+                str(item.get("instruction", "")),
+                tuple(str(tool) for tool in item.get("tools", []))))
+        return result
+
+    def all_skills(self) -> List[EditingSkill]:
+        return list(SKILLS) + self.custom_skills()
+
+    def _stat(self, skill_id: str) -> Dict[str, Any]:
+        stats = self.data.setdefault("skills", {})
+        return stats.setdefault(skill_id, {
+            "weight": DEFAULT_WEIGHT, "accepted": 0, "rejected": 0})
+
+    def weight(self, skill_id: str) -> float:
+        if skill_id not in {skill.id for skill in self.all_skills()}:
+            return 0.0
+        return float(self._stat(skill_id).get("weight", DEFAULT_WEIGHT))
+
+    def context(self, limit: int = 12) -> Dict[str, Any]:
+        ranked = sorted(
+            self.all_skills(),
+            key=lambda skill: (-self.weight(skill.id),
+                               EDITING_SKILLS.index(skill.instruction)
+                               if skill.instruction in EDITING_SKILLS else 999))
+        return {
+            "top": [
+                {
+                    "id": skill.id,
+                    "category": skill.category,
+                    "weight": round(self.weight(skill.id), 3),
+                    "accepted": int(self._stat(skill.id).get("accepted", 0)),
+                    "rejected": int(self._stat(skill.id).get("rejected", 0)),
+                    "instruction": skill.instruction,
+                }
+                for skill in ranked[:limit]
+            ],
+            "custom_count": len(self.custom_skills()),
+        }
+
+    def scored_brief(self, limit: int = 12) -> str:
+        ranked = sorted(
+            self.all_skills(), key=lambda skill: -self.weight(skill.id))
+        lines = []
+        for skill in ranked[:limit]:
+            weight = self.weight(skill.id)
+            lines.append(f"- [{weight:.2f}] {skill.instruction}")
+        return "\n".join(lines)
+
+    def skill_ids_for_tools(self, tool_names: Iterable[str]) -> List[str]:
+        used = {str(tool) for tool in tool_names}
+        return [skill.id for skill in self.all_skills()
+                if used.intersection(skill.tools)]
+
+    def record(self, tool_names: Iterable[str], accepted: bool,
+               amount: float = 0.12) -> List[str]:
+        """Credit or penalize every skill exercised by a plan's tools."""
+        touched = []
+        for skill in self.all_skills():
+            if not {str(tool) for tool in tool_names}.intersection(skill.tools):
+                continue
+            stat = self._stat(skill.id)
+            delta = abs(float(amount)) * (1 if accepted else -1)
+            stat["weight"] = round(max(
+                MIN_WEIGHT, min(MAX_WEIGHT,
+                                float(stat.get("weight", DEFAULT_WEIGHT))
+                                + delta)), 4)
+            key = "accepted" if accepted else "rejected"
+            stat[key] = int(stat.get(key, 0)) + 1
+            touched.append(skill.id)
+        if touched:
+            self.save()
+        return touched
+
+    def set_weight(self, skill_id: str, weight: float) -> float:
+        if skill_id not in {skill.id for skill in self.all_skills()}:
+            raise KeyError(f"Unknown skill: {skill_id}")
+        clamped = round(max(MIN_WEIGHT, min(MAX_WEIGHT, float(weight))), 4)
+        self._stat(skill_id)["weight"] = clamped
+        self.save()
+        return clamped
+
+    def add_custom(self, skill_id: str, instruction: str,
+                   tools: Iterable[str], category: str = "Custom") -> EditingSkill:
+        clean = re.sub(r"[^a-z0-9_-]+", "-", skill_id.lower()).strip("-")
+        if not clean:
+            raise ValueError("Skill id must contain letters or digits.")
+        if not instruction.strip():
+            raise ValueError("Skill instruction cannot be empty.")
+        if not list(tools):
+            raise ValueError("A custom skill needs at least one timeline tool.")
+        if clean in {skill.id for skill in self.all_skills()}:
+            raise ValueError(f"Skill id already exists: {clean}")
+        item = {
+            "id": clean, "category": category,
+            "instruction": instruction.strip(),
+            "tools": [str(tool) for tool in tools],
+        }
+        self.data.setdefault("custom", []).append(item)
+        self._stat(clean)
+        self.save()
+        return EditingSkill(clean, category, item["instruction"],
+                            tuple(item["tools"]))
+
+    def reset(self) -> None:
+        self.data["skills"] = {}
+        self.save()

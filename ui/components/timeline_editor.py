@@ -6523,6 +6523,7 @@ class TimelineEditorView(QWidget):
         self.btn_more.setText("Tools")
         self.btn_more.setPopupMode(QToolButton.InstantPopup)
         more_menu = QMenu(self.btn_more)
+        more_menu.addAction("Open Source Monitor...", self.open_selected_source)
         more_menu.addAction("Add Audio...", self.add_audio)
         more_menu.addAction("Add Caption...", self.add_caption)
         more_menu.addAction("Ripple Delete", self.ripple_delete)
@@ -9257,6 +9258,18 @@ class TimelineEditorView(QWidget):
             "Media (*.mp4 *.mov *.mkv *.webm *.png *.jpg *.jpeg *.webp *.wav *.mp3 *.m4a)")
         for path in paths:
             self.media_bin.add_media(path)
+
+    def open_selected_source(self):
+        path = ""
+        item = self.media_bin.currentItem() if hasattr(
+            self, "media_bin") else None
+        if item is not None:
+            path = str(item.data(Qt.UserRole) or "")
+        if not path and self.selected_id:
+            clip = self.timeline.find(self.selected_id)
+            if clip is not None:
+                path = clip.source_path
+        self.open_source_monitor(path)
 
     def open_source_monitor(self, path):
         if not path or not os.path.exists(path):

@@ -93,7 +93,7 @@ Every item needs evidence, impact and a minimum fix.
 [P1] layout: no Source / Program monitor distinction
   evidence: single preview surface in current editor
   impact: professional trim/insert workflow is impossible to read
-  minimum_fix: Source and Program modes sharing one monitor with explicit tabs
+  minimum_fix: Program monitor plus an explicit Source Monitor dialog entry
 
 [P1] toolbar: too many equal-weight actions at 1280 px
   evidence: existing compact toolbar and 1280 captures

@@ -64,7 +64,8 @@ evidence:         Qt source + runtime screenshots at 1280/1440/1920
 ## Still open
 
 ```text
-Source / Program monitor is not implemented as a real two-mode monitor.
+The Source Monitor is exposed from Tools → Open Source Monitor...
+(it is a dialog, not a second embedded monitor).
 Media panel still shows a horizontal scroll affordance.
 State coverage is not complete (loading/offline/permission).
 Deliver and Settings have not been re-audited.

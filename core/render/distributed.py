@@ -9,6 +9,7 @@ import http.server
 import json
 import os
 import secrets
+import ssl
 import threading
 import time
 import urllib.request
@@ -93,8 +94,11 @@ def validate_jobs_media(jobs) -> dict:
 
 
 class RenderCoordinator:
-    def __init__(self, host: str = "127.0.0.1", token: str = ""):
+    def __init__(self, host: str = "127.0.0.1", token: str = "",
+                 tls: bool = False):
         self.host = host
+        self.tls = bool(tls)
+        self.cert_path = ""
         self.token = token or secrets.token_urlsafe(18)
         self.jobs: list[dict] = []
         self._lock = threading.Lock()
@@ -106,6 +110,14 @@ class RenderCoordinator:
             *args, coordinator=self, **kwargs)
         self._server = http.server.ThreadingHTTPServer(
             (self.host, int(port)), handler)
+        if self.tls:
+            from core.render.tls import ensure_certificate
+            cert_path, key_path = ensure_certificate()
+            self.cert_path = cert_path
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(cert_path, key_path)
+            self._server.socket = context.wrap_socket(
+                self._server.socket, server_side=True)
         self._thread = threading.Thread(
             target=self._server.serve_forever, daemon=True)
         self._thread.start()
@@ -116,7 +128,8 @@ class RenderCoordinator:
                 host = socket.gethostbyname(socket.gethostname())
             except OSError:
                 host = "127.0.0.1"
-        return f"http://{host}:{actual}"
+        scheme = "https" if self.tls else "http"
+        return f"{scheme}://{host}:{actual}"
 
     def stop(self):
         if self._server is not None:
@@ -167,9 +180,11 @@ class RenderCoordinator:
 
 class RemoteRenderWorker:
     def __init__(self, coordinator_url: str, token: str,
-                 renderer=None, poll_seconds: float = 0.2):
+                 renderer=None, poll_seconds: float = 0.2,
+                 ca_file: str = ""):
         self.coordinator_url = coordinator_url.rstrip("/")
         self.token = token
+        self.ca_file = ca_file
         self.poll_seconds = poll_seconds
         self.renderer = renderer or self._default_renderer
 
@@ -179,7 +194,11 @@ class RemoteRenderWorker:
             self.coordinator_url + path, data=data,
             headers={"X-Render-Token": self.token,
                      "Content-Type": "application/json"}, method=method)
-        with urllib.request.urlopen(request, timeout=30) as response:
+        context = None
+        if self.ca_file:
+            context = ssl.create_default_context(cafile=self.ca_file)
+        with urllib.request.urlopen(
+                request, timeout=30, context=context) as response:
             return json.loads(response.read() or b"{}")
 
     @staticmethod

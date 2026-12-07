@@ -16,8 +16,9 @@ The coordinator lives only while the dialog is open.
 
 ```powershell
 python tools\render_worker.py `
-  --coordinator http://HOST:PORT `
-  --token TOKEN
+  --coordinator https://HOST:PORT `
+  --token TOKEN `
+  --ca cert.pem
 ```
 
 The default renderer reconstructs the timeline and calls `render_timeline`.
@@ -44,9 +45,17 @@ It does not prove that each worker can read the path.
 
 ```text
 token protects the job API
-no TLS in the coordinator
+TLS is available and enabled by default in the UI
+copy the coordinator cert.pem to every worker and pass --ca
+self-signed cert: verify its fingerprint out of band
 prefer a private LAN or SSH tunnel
 do not expose the port to the public internet
+```
+
+Find the cert at:
+
+```text
+<ANIME_DATA_DIR>\render_tls\cert.pem
 ```
 
 SSH tunnel example:

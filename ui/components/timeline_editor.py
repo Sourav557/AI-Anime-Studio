@@ -2828,7 +2828,9 @@ class RenderFarmDialog(QDialog):
         layout.addLayout(token_row)
         hint = QLabel(
             "Start workers with tools/render_worker.py. Media paths must be "
-            "visible to every worker (shared drive or UNC path).")
+            "visible to every worker (shared drive or UNC path)."
+            + (f"\nTLS cert: {coordinator.cert_path}" if coordinator.cert_path
+               else "\nTLS: off"))
         hint.setWordWrap(True)
         hint.setStyleSheet("color:#8d8da6;")
         layout.addWidget(hint)
@@ -6997,6 +6999,11 @@ class TimelineEditorView(QWidget):
             "Allow workers on the local network to connect?\n\n"
             "This exposes a token-authenticated job queue on the LAN.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        tls = QMessageBox.question(
+            self, "Render farm TLS",
+            "Require TLS for worker connections?\n\n"
+            "You must copy cert.pem to each worker and pass --ca.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         from core.render.distributed import (
             RenderCoordinator, validate_jobs_media,
         )
@@ -7009,7 +7016,8 @@ class TimelineEditorView(QWidget):
                 "worker can read.")
             return
         coordinator = RenderCoordinator(
-            host="0.0.0.0" if lan == QMessageBox.Yes else "127.0.0.1")
+            host="0.0.0.0" if lan == QMessageBox.Yes else "127.0.0.1",
+            tls=tls == QMessageBox.Yes)
         try:
             url = coordinator.start()
             for sequence_id, data in self.sequence_store.items():

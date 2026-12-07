@@ -56,7 +56,13 @@ def main() -> int:
     path = os.path.join("docs", "screenshots", "ui_audit",
                         "edit_populated_1280.png")
     window.grab().save(path)
-    print("saved", path)
+    page.selected_id = page.timeline.clips[2].id
+    page.monitor_tabs.setCurrentIndex(1)
+    app.processEvents()
+    source_path = os.path.join("docs", "screenshots", "ui_audit",
+                               "edit_source_1280.png")
+    window.grab().save(source_path)
+    print("saved", path, source_path)
     window.close()
     return 0
 

@@ -99,8 +99,8 @@ open:
 
 [P1] media horizontal scroll removed.
 
-[P2] Source Monitor is a dialog opened from Tools, not an embedded
-     Source/Program monitor.
+[P2] Source/Program is now an embedded two-tab monitor; Source shows the
+     selected frame, Program shows the timeline.
 
 [P2] Timeline toolbar at 1920 shows extra commands while 1280 uses overflow;
      this is intentional but should be documented/tested.

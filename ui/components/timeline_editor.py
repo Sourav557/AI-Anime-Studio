@@ -5446,6 +5446,11 @@ class TimelineEditorView(QWidget):
             "QTabBar#sequenceTabs::tab { color:#8d8da6; background:transparent;"
             " padding:4px 9px; border-bottom:2px solid transparent; }"
             "QTabBar#sequenceTabs::tab:selected { color:#fff;"
+            " border-bottom:2px solid #22d3ee; }"
+            "QTabBar#monitorTabs::tab { color:#9AA4B2; background:transparent;"
+            " padding:3px 5px; font-size:11px;"
+            " border-bottom:2px solid transparent; }"
+            "QTabBar#monitorTabs::tab:selected { color:#F2F5FA;"
             " border-bottom:2px solid #22d3ee; }")
         if self.theme_name == "light":
             from ui.theme.editor_light import LIGHT_EDITOR_QSS
@@ -5751,9 +5756,16 @@ class TimelineEditorView(QWidget):
         cl.setContentsMargins(12, 10, 12, 10)
         cl.setSpacing(7)
         monitor_row = QHBoxLayout()
-        monitor_title = QLabel("PROGRAM")
-        monitor_title.setObjectName("panelTitle")
-        monitor_row.addWidget(monitor_title)
+        self.monitor_tabs = QTabBar()
+        self.monitor_tabs.setObjectName("monitorTabs")
+        self.monitor_tabs.setAccessibleName("Monitor mode")
+        self.monitor_tabs.setDrawBase(False)
+        self.monitor_tabs.setExpanding(False)
+        self.monitor_tabs.setMinimumWidth(164)
+        self.monitor_tabs.addTab("Program")
+        self.monitor_tabs.addTab("Source")
+        self.monitor_tabs.currentChanged.connect(self._monitor_mode_changed)
+        monitor_row.addWidget(self.monitor_tabs)
         monitor_row.addStretch()
         self.btn_scopes = QPushButton("Scopes")
         self.btn_scopes.setCheckable(True)
@@ -9298,7 +9310,72 @@ class TimelineEditorView(QWidget):
         for path in paths:
             self.media_bin.add_media(path)
 
+    def _selected_source_path(self) -> str:
+        item = self.media_bin.currentItem() if hasattr(
+            self, "media_bin") else None
+        if item is not None:
+            path = str(item.data(Qt.UserRole) or "")
+            if path:
+                return path
+        if self.selected_id:
+            clip = self.timeline.find(self.selected_id)
+            if clip is not None:
+                return clip.source_path
+        return ""
+
+    def _monitor_mode_changed(self, index):
+        source = index == 1
+        for name in ("btn_scopes", "btn_safe", "btn_composite",
+                     "preview_quality", "lbl_aspect", "lbl_nested",
+                     "lbl_monitor"):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.setVisible(not source)
+        if source:
+            self.show_source_mode()
+        else:
+            self.lbl_monitor.setText("PROGRAM")
+            self.refresh_preview()
+
+    def show_source_mode(self):
+        path = self._selected_source_path()
+        if not path or not os.path.exists(path):
+            self.lbl_status_msg.setText(
+                "Select media or a clip to open the Source monitor")
+            self.monitor_tabs.setCurrentIndex(0)
+            return
+        pixmap = QPixmap(path) if os.path.splitext(path)[1].lower() in (
+            ".png", ".jpg", ".jpeg", ".webp", ".bmp") else QPixmap()
+        if pixmap.isNull():
+            frame = os.path.join(
+                __import__("tempfile").gettempdir(),
+                "aas_source_frame.png")
+            try:
+                subprocess.run(
+                    [tool_path("ffmpeg"), "-y", "-ss", "0", "-i", path,
+                     "-frames:v", "1", frame],
+                    check=True, capture_output=True)
+                pixmap = QPixmap(frame)
+            except Exception:
+                pixmap = QPixmap()
+        if pixmap.isNull():
+            self.lbl_status_msg.setText(
+                f"Source preview unavailable: {os.path.basename(path)}")
+            self.monitor_tabs.setCurrentIndex(0)
+            return
+        target = self.preview.size()
+        self.preview.setPixmap(pixmap.scaled(
+            max(1, target.width() - 8), max(1, target.height() - 8),
+            Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.lbl_monitor.setText("SOURCE")
+        self.lbl_status_msg.setText(
+            f"Source: {os.path.basename(path)}")
+
     def open_selected_source(self):
+        self.monitor_tabs.setCurrentIndex(1)
+        self.show_source_mode()
+
+    def open_source_monitor(self, path):
         path = ""
         item = self.media_bin.currentItem() if hasattr(
             self, "media_bin") else None

@@ -512,6 +512,7 @@ class MainWindow(QMainWindow):
         self.btn_sub_board.clicked.connect(lambda: self.switch_ingest_subview(1))
         self.btn_review_detection = QPushButton("Review detection")
         self.btn_review_detection.setObjectName("secondaryBtn")
+        self.btn_review_detection.setEnabled(bool(self.project.source_files))
         self.btn_review_detection.clicked.connect(self.open_detection_review)
         media_header.add_action(self.btn_sub_import)
         media_header.add_action(self.btn_sub_board)

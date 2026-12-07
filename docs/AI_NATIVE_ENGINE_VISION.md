@@ -491,6 +491,9 @@ That is the system worth building.
 ```text
 DONE
   installed Windows smoke test
+  C++ timeline and compositor built and tested with Zig/Clang
+  unified director/script/editor/audio agent suite
+  NPU/GPU execution-provider discovery
   native D3D11 preview + WASAPI mixer
   semantic index with evidence and relation edges
   typed AI operations and agent plans
@@ -509,11 +512,10 @@ DONE
 
 ```text
 PARTIAL
-  C++ timeline/compositor: existing source and tests, but no C++ toolchain
-    in this workspace to rebuild or verify
-  agent suite: planner/autopilot/critic/continuity modules exist, not one
-    unified director/script/editor/audio service
+  C++ compositor: CPU path/track ordering/opacity verified; full GPU
+    D3D12/Vulkan/Metal backend is not complete
   NPU: provider selection only; no NPU model benchmarked
+  agent suite: unified facade exists; production agent quality is not proven
   cross-platform: builds are defined but not run on macOS/Linux here
   1000 real videos: harness exists; no 1000-file real library supplied
   KPIs: local counters, no dashboard or upload

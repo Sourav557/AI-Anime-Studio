@@ -5734,10 +5734,12 @@ class TimelineEditorView(QWidget):
         library_row.addWidget(new_bin)
         ll.addLayout(library_row)
         left_scroll = QScrollArea()
+        left_scroll.setObjectName("mediaScroll")
         left_scroll.setWidgetResizable(True)
         left_scroll.setFrameShape(QFrame.NoFrame)
         left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         left_scroll.horizontalScrollBar().setVisible(False)
+        left_scroll.horizontalScrollBar().setFixedHeight(0)
         left_scroll.setWidget(left)
         upper.addWidget(left_scroll)
         left_scroll.setMinimumWidth(280)
@@ -6459,6 +6461,7 @@ class TimelineEditorView(QWidget):
         inspector_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inspector_scroll.setStyleSheet(
             "QScrollArea { background:transparent; border:none; }"
+            "QScrollArea#mediaScroll QScrollBar:horizontal { height:0; max-height:0; }"
             "QScrollBar:vertical { background:#101018; width:7px; }"
             "QScrollBar::handle:vertical { background:#303044;"
             " border-radius:3px; min-height:24px; }")

@@ -97,7 +97,7 @@ open:
 [P2] light theme: panels, timeline canvas and media bin are light now.
      Some inline transport/activity colors still need a final contrast pass.
 
-[P1] media panel still shows a horizontal scroll affordance.
+[P1] media horizontal scroll removed.
 
 [P2] Source Monitor is a dialog opened from Tools, not an embedded
      Source/Program monitor.
@@ -117,8 +117,8 @@ open:
 ## Next audit round
 
 ```text
-1. make TimelineEditorView light-theme safe or hide light until safe
-2. remove the media horizontal scroll affordance
+1. finish the embedded Source/Program monitor
+2. finish light-theme contrast on Activity/transport
 3. keyboard-only pass with focus screenshots
 4. Deliver and Settings audit
 5. high-contrast check

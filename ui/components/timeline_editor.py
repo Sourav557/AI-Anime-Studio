@@ -4351,7 +4351,12 @@ class ProgramMonitor(QLabel):
         self._frame = None
         self._background = None
         self._background_size = QSize()
+        self._surface = QColor("#05050A")
         self.setAlignment(Qt.AlignCenter)
+
+    def set_surface(self, color):
+        self._surface = QColor(color)
+        self.update()
 
     def setText(self, text):
         self._frame = None
@@ -4394,6 +4399,9 @@ class ProgramMonitor(QLabel):
 
     def paintEvent(self, event):
         if self._frame is None:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), self._surface)
+            painter.end()
             super().paintEvent(event)
             return
         painter = QPainter(self)
@@ -5817,6 +5825,7 @@ class TimelineEditorView(QWidget):
         self.preview.setStyleSheet(
             f"background:{_preview_bg}; color:{_preview_fg};"
             " border:1px solid #24243a; border-radius:4px;")
+        self.preview.set_surface(_preview_bg)
         self.native_preview = NativePreviewSurface(self.preview)
         self.native_preview.hide()
         self.preview.installEventFilter(self)

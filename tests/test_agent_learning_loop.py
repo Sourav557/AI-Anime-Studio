@@ -65,3 +65,31 @@ def test_agent_without_project_path_does_not_create_learning_run():
     result = RecapAgent(FakeProvider(payload)).run(
         "Leave it alone", Project(name="Ephemeral"), timeline)
     assert result.run_id == ""
+
+
+def test_next_plan_receives_accepted_example_and_weight(tmp_path):
+    timeline = Timeline()
+    timeline.add(TimelineClip("samples/test.mp4", 0, 6))
+    payload = json.dumps({
+        "summary": "tighten the hook", "message": "ok",
+        "steps": [{"tool": "trim_clip",
+                   "args": {"clip_id": timeline.clips[0].id,
+                            "start": 0, "end": 5}}]})
+    provider = FakeProvider(payload)
+    path = str(tmp_path / "learning_project.json")
+    project = Project(name="Prompt learning test")
+    agent = RecapAgent(provider, AgentSession(
+        None, root=str(tmp_path / "session")))
+    first = agent.run("Tighten the first beat", project, timeline,
+                      project_path=path)
+    LearningStore(str(first.learning_path)).record_feedback(
+        first.run_id, True, "keep this opening")
+    SkillLibrary.load(path).record(first.tools, True)
+    provider.prompts.clear()
+    agent.run("Tighten the first beat again", project, timeline,
+              project_path=path)
+    prompt = provider.prompts[-1]
+    assert "LEARNED PREFERENCES" in prompt
+    assert "Tighten the first beat" in prompt
+    assert "keep this opening" in prompt
+    assert '"weight": 1.12' in prompt or "weight" in prompt

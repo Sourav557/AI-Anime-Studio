@@ -314,19 +314,20 @@ class SkillLibrary:
 
     def add_custom(self, skill_id: str, instruction: str,
                    tools: Iterable[str], category: str = "Custom") -> EditingSkill:
+        tool_list = [str(tool) for tool in tools]
         clean = re.sub(r"[^a-z0-9_-]+", "-", skill_id.lower()).strip("-")
         if not clean:
             raise ValueError("Skill id must contain letters or digits.")
         if not instruction.strip():
             raise ValueError("Skill instruction cannot be empty.")
-        if not list(tools):
+        if not tool_list:
             raise ValueError("A custom skill needs at least one timeline tool.")
         if clean in {skill.id for skill in self.all_skills()}:
             raise ValueError(f"Skill id already exists: {clean}")
         item = {
             "id": clean, "category": category,
             "instruction": instruction.strip(),
-            "tools": [str(tool) for tool in tools],
+            "tools": tool_list,
         }
         self.data.setdefault("custom", []).append(item)
         self._stat(clean)

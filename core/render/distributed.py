@@ -1,0 +1,188 @@
+﻿"""LAN render coordinator and worker protocol.
+
+Media paths in jobs must be visible to workers (shared drive/UNC).
+This is a job queue, not a file-transfer service.
+"""
+from __future__ import annotations
+
+import http.server
+import json
+import os
+import secrets
+import threading
+import time
+import urllib.request
+import uuid
+from urllib.parse import urlparse
+
+
+class _Handler(http.server.BaseHTTPRequestHandler):
+    def __init__(self, *args, coordinator=None, **kwargs):
+        self.coordinator = coordinator
+        super().__init__(*args, **kwargs)
+
+    def _authorized(self) -> bool:
+        return (self.headers.get("X-Render-Token", "")
+                == self.coordinator.token)
+
+    def _json(self, status, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        path = urlparse(self.path).path
+        if path == "/api/jobs/next":
+            self._json(200, self.coordinator.next_job())
+        elif path == "/api/status":
+            self._json(200, self.coordinator.status())
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if not self._authorized():
+            self._json(401, {"error": "unauthorized"})
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            payload = json.loads(self.rfile.read(length) or b"{}")
+        except ValueError:
+            self._json(400, {"error": "invalid json"})
+            return
+        path = urlparse(self.path).path
+        if path == "/api/jobs":
+            self._json(201, self.coordinator.add_job(payload))
+        elif path.startswith("/api/jobs/") and path.endswith("/complete"):
+            job_id = path[len("/api/jobs/"):-len("/complete")]
+            self.coordinator.complete(
+                job_id, bool(payload.get("ok", False)),
+                str(payload.get("error", "")))
+            self._json(200, {"ok": True})
+        else:
+            self._json(404, {"error": "not found"})
+
+    def log_message(self, *args):
+        return
+
+
+class RenderCoordinator:
+    def __init__(self, host: str = "127.0.0.1", token: str = ""):
+        self.host = host
+        self.token = token or secrets.token_urlsafe(18)
+        self.jobs: list[dict] = []
+        self._lock = threading.Lock()
+        self._server = None
+        self._thread = None
+
+    def start(self, port: int = 0) -> str:
+        handler = lambda *args, **kwargs: _Handler(
+            *args, coordinator=self, **kwargs)
+        self._server = http.server.ThreadingHTTPServer(
+            (self.host, int(port)), handler)
+        self._thread = threading.Thread(
+            target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        host, actual = self._server.server_address[:2]
+        if host in ("0.0.0.0", "::"):
+            import socket
+            try:
+                host = socket.gethostbyname(socket.gethostname())
+            except OSError:
+                host = "127.0.0.1"
+        return f"http://{host}:{actual}"
+
+    def stop(self):
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+
+    def add_job(self, payload: dict) -> dict:
+        if not isinstance(payload.get("timeline"), dict):
+            raise ValueError("timeline object is required")
+        if not payload.get("output"):
+            raise ValueError("output path is required")
+        row = {
+            "id": uuid.uuid4().hex,
+            "output": str(payload["output"]),
+            "settings": dict(payload.get("settings", {})),
+            "timeline": payload["timeline"],
+            "status": "queued", "worker": "",
+            "error": "",
+        }
+        with self._lock:
+            self.jobs.append(row)
+        return {"id": row["id"], "status": "queued"}
+
+    def next_job(self) -> dict:
+        with self._lock:
+            for row in self.jobs:
+                if row["status"] == "queued":
+                    row["status"] = "running"
+                    return dict(row, timeline=row["timeline"])
+        return {}
+
+    def complete(self, job_id: str, ok: bool, error: str = "") -> None:
+        with self._lock:
+            for row in self.jobs:
+                if row["id"] == job_id:
+                    row["status"] = "done" if ok else "failed"
+                    row["error"] = error
+                    return
+
+    def status(self) -> dict:
+        with self._lock:
+            counts = {}
+            for row in self.jobs:
+                counts[row["status"]] = counts.get(row["status"], 0) + 1
+            return {"total": len(self.jobs), "counts": counts}
+
+
+class RemoteRenderWorker:
+    def __init__(self, coordinator_url: str, token: str,
+                 renderer=None, poll_seconds: float = 0.2):
+        self.coordinator_url = coordinator_url.rstrip("/")
+        self.token = token
+        self.poll_seconds = poll_seconds
+        self.renderer = renderer or self._default_renderer
+
+    def _request(self, method: str, path: str, payload=None) -> dict:
+        data = None if payload is None else json.dumps(payload).encode()
+        request = urllib.request.Request(
+            self.coordinator_url + path, data=data,
+            headers={"X-Render-Token": self.token,
+                     "Content-Type": "application/json"}, method=method)
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return json.loads(response.read() or b"{}")
+
+    @staticmethod
+    def _default_renderer(job: dict) -> None:
+        from core.editor.model import Timeline
+        from core.editor.render import render_timeline
+        timeline = Timeline.from_dict(job["timeline"])
+        render_timeline(timeline, job["output"], job["settings"])
+
+    def run_once(self) -> bool:
+        job = self._request("GET", "/api/jobs/next")
+        if not job:
+            return False
+        try:
+            self.renderer(job)
+            self._request("POST", f"/api/jobs/{job['id']}/complete",
+                          {"ok": True})
+        except Exception as exc:
+            self._request("POST", f"/api/jobs/{job['id']}/complete",
+                          {"ok": False, "error": str(exc)})
+        return True
+
+    def run_forever(self):
+        while True:
+            if not self.run_once():
+                time.sleep(self.poll_seconds)
+

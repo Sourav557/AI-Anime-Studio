@@ -17,8 +17,9 @@ from PySide6.QtCore import Qt, QTimer, Signal, QByteArray, QPointF, QRectF, QSta
 from PySide6.QtGui import (QColor, QDesktopServices, QIcon, QLinearGradient, QPainter,
                            QPainterPath, QPixmap, QRadialGradient)
 from PySide6.QtSvg import QSvgRenderer
-from PySide6.QtWidgets import (QFrame, QGraphicsDropShadowEffect, QHBoxLayout, QLabel, QLineEdit,
-                               QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QFileDialog, QFrame, QGraphicsDropShadowEffect, QHBoxLayout,
+                               QLabel, QLineEdit, QMenu, QPushButton, QScrollArea,
+                               QVBoxLayout, QWidget)
 
 _ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOGO_PATH = _ASSETS / "logo.png"
@@ -69,7 +70,14 @@ QFrame#ready { background: @card; border: 1px solid @line; border-radius: 10px; 
 QFrame#typeCard:hover, QFrame#projRow:hover { background: @cardh; border-color: @accent; }
 QFrame#typeCard:focus, QFrame#projRow:focus { border-color: @accent2; }
 QFrame#typeCard[selected="true"] { border: 2px solid @accent; }
-QFrame#drop { border: 1px dashed @line; border-radius: 14px; background: transparent; }
+QFrame#drop { background: @card; border: 1px dashed @line; border-radius: 10px; }
+QFrame#drop:hover { background: @cardh; border-color: @accent; }
+QFrame#drop[drag="true"] { background: @cardh; border-color: @accent; }
+QLabel#dropTitle { color: @text; font-size: 12px; font-weight: 600; }
+QLabel#dropHint { color: @muted; font-size: 10px; }
+QPushButton#dropBrowse { color: @text; background: @panel; border: 1px solid @line;
+    border-radius: 6px; padding: 6px 12px; font-size: 11px; }
+QPushButton#dropBrowse:hover { border-color: @accent; color: @accent; }
 QFrame#shortcutCard { background: @card; border: 1px solid @line; border-radius: 8px; }
 QLabel#shortcutTitle { color: @muted; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
 QLabel#shortcutKey { color: @muted; font-size: 10px; font-family: Consolas, monospace; }
@@ -473,21 +481,52 @@ class ProjectRow(ClickFrame):
 
 class DropZone(QFrame):
     filesDropped = Signal(list)
+    browseRequested = Signal()
 
     def __init__(self):
         super().__init__()
         self.setObjectName("drop")
         self.setAcceptDrops(True)
-        self.setMinimumHeight(68)
-        lay = QVBoxLayout(self)
-        t = _ghost(QLabel("Drop a video, images, PDF or folder here to start"))
-        t.setObjectName("dropText")
-        t.setAlignment(Qt.AlignCenter)
-        lay.addWidget(t)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setMinimumHeight(88)
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 12, 14, 12)
+        lay.setSpacing(12)
+        self.ic = QLabel()
+        self.ic.setFixedSize(36, 36)
+        self.ic.setAlignment(Qt.AlignCenter)
+        self.ic.setPixmap(icon_pixmap("folder", "#8f8fa8", 20))
+        lay.addWidget(self.ic)
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.title = _ghost(QLabel("Drop media here"))
+        self.title.setObjectName("dropTitle")
+        self.hint = _ghost(QLabel("Video, image sequence, PDF or folder"))
+        self.hint.setObjectName("dropHint")
+        col.addWidget(self.title)
+        col.addWidget(self.hint)
+        lay.addLayout(col, 1)
+        self.browse = QPushButton("Browse files")
+        self.browse.setObjectName("dropBrowse")
+        self.browse.setCursor(Qt.PointingHandCursor)
+        self.browse.clicked.connect(self.browseRequested)
+        lay.addWidget(self.browse)
 
     def _set(self, on):
         self.setProperty("drag", "true" if on else "false")
+        self.title.setText("Release to add media" if on else "Drop media here")
         _repolish(self)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.browseRequested.emit()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+            self.browseRequested.emit()
+        else:
+            super().keyPressEvent(e)
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
@@ -1107,6 +1146,15 @@ class HomeView(QWidget):
         self.rows_layout.addStretch()
         QTimer.singleShot(
             0, lambda: self.scroll.verticalScrollBar().setValue(0))
+
+    def _browse_media(self):
+        files, _ = QFileDialog.getOpenFileNames(
+            self, "Choose media",
+            "",
+            "Media (*.mp4 *.mov *.mkv *.webm *.avi *.png *.jpg *.jpeg "
+            "*.webp *.pdf);;All files (*.*)")
+        if files:
+            self.filesDropped.emit(files)
 
     def _open_row(self, path):
         if os.path.isfile(path):

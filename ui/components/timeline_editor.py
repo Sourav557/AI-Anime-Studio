@@ -2826,6 +2826,16 @@ class RenderFarmDialog(QDialog):
             lambda: QApplication.clipboard().setText(coordinator.token))
         token_row.addWidget(copy)
         layout.addLayout(token_row)
+        admin_row = QHBoxLayout()
+        admin_label = QLabel(f"Admin token: {coordinator.admin_token}")
+        admin_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        admin_row.addWidget(admin_label, 1)
+        admin_copy = QPushButton("Copy admin token")
+        admin_copy.clicked.connect(
+            lambda: QApplication.clipboard().setText(
+                coordinator.admin_token))
+        admin_row.addWidget(admin_copy)
+        layout.addLayout(admin_row)
         if coordinator.cert_path:
             from core.render.tls import fingerprint
             try:

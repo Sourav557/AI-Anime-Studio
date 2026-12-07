@@ -26,7 +26,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
     def _authorized(self) -> bool:
         return (self.headers.get("X-Render-Token", "")
-                == self.coordinator.token)
+                == self.coordinator.worker_token)
+
+    def _admin(self) -> bool:
+        return (self.headers.get("X-Admin-Token", "")
+                == self.coordinator.admin_token)
 
     def _json(self, status, payload):
         body = json.dumps(payload).encode("utf-8")
@@ -49,10 +53,14 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             self._json(404, {"error": "not found"})
 
     def do_POST(self):
-        if not self._authorized():
+        path = urlparse(self.path).path
+        if path == "/api/jobs":
+            if not self._admin():
+                self._json(401, {"error": "admin token required"})
+                return
+        elif not self._authorized():
             self._json(401, {"error": "unauthorized"})
             return
-        path = urlparse(self.path).path
         length = int(self.headers.get("Content-Length", "0"))
         if path.startswith("/api/jobs/") and path.endswith("/output"):
             job_id = path[len("/api/jobs/"):-len("/output")]
@@ -115,11 +123,14 @@ def validate_jobs_media(jobs) -> dict:
 class RenderCoordinator:
     def __init__(self, host: str = "127.0.0.1", token: str = "",
                  tls: bool = False, state_path: str = "",
-                 max_retries: int = 1, results_dir: str = ""):
+                 max_retries: int = 1, results_dir: str = "",
+                 admin_token: str = ""):
         self.host = host
         self.tls = bool(tls)
         self.cert_path = ""
         self.token = token or secrets.token_urlsafe(18)
+        self.worker_token = self.token
+        self.admin_token = admin_token or secrets.token_urlsafe(18)
         self.max_retries = max(0, int(max_retries))
         if results_dir:
             self.results_dir = results_dir

@@ -102,6 +102,21 @@ fixed: Voice activity dock hidden outside Edit; provider labels fit.
 open:  Review detection remains enabled with no media.
 ```
 
+## Installed-build verification
+
+```text
+v131 installed screenshot:
+  installed_v131_ctrl8.png
+  Assemble opens via Ctrl+8
+  Program monitor shows a real frame, no Media-page ghost
+  timeline, inspector and status bar render
+
+fixed during verification:
+  switch_tab(8) now calls _ensure_timeline_page()
+  deleted activity panel is guarded before reparenting
+  still images use the Qt monitor instead of the transparent native child
+```
+
 ## Open findings
 
 ```text

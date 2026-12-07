@@ -8,7 +8,7 @@ public class W { [DllImport("user32.dll")] public static extern bool SetForegrou
 public struct RECT { public int Left,Top,Right,Bottom; } }
 "@
 $env:ANIME_DATA_DIR='E:\Anime AI Studio Data'; $env:ANIME_SKIP_LOCK='1'
-$exe='E:\Anime AI Studio Builds\AssembleCore125\AnimeAIStudioFull.exe'
+$exe='E:\Anime AI Studio Builds\AssembleCore128\AnimeAIStudioFull.exe'
 $p=Start-Process $exe -ArgumentList '"E:\Anime AI Studio 1\Untitled Project.json"' -PassThru
 for($i=0;$i -lt 80 -and $p.MainWindowHandle -eq 0;$i++){Start-Sleep -Milliseconds 500;$p.Refresh()}
 Start-Sleep -Seconds 20
@@ -21,6 +21,9 @@ Start-Sleep -Seconds 8
 $r=New-Object W+RECT; [W]::GetWindowRect($p.MainWindowHandle,[ref]$r)|Out-Null
 $bmp=New-Object System.Drawing.Bitmap ($r.Right-$r.Left),($r.Bottom-$r.Top)
 $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($r.Left,$r.Top,0,0,$bmp.Size)
-$bmp.Save('E:\Anime AI Studio 1\docs\screenshots\ui_audit\installed_assemble_v125.png',[System.Drawing.Imaging.ImageFormat]::Png)
+$bmp.Save('E:\Anime AI Studio 1\docs\screenshots\ui_audit\installed_assemble_v128.png',[System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose();$bmp.Dispose()
 'edited'
+
+
+

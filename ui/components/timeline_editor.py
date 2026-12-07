@@ -54,6 +54,7 @@ from core.ffmpeg_utils import tool_path
 from core.editor.commands import (
 
     AddClip, ApplyPlan, DeleteClip, DuplicateClip, ProjectSettingsCommand,
+    SetClipEffects,
     ReplaceTimeline, ReplaceTimelineState, ReplaceVoice, RippleDeleteClip, SetNarration,
     SplitClip, UndoStack,
 )
@@ -2807,6 +2808,8 @@ class ReviewDialog(QDialog):
 
 
 class PluginManagerDialog(QDialog):
+    wasmLoaded = Signal(str, str)
+
     def __init__(self, root, parent=None):
         super().__init__(parent)
         self.root = root
@@ -2866,6 +2869,9 @@ class PluginManagerDialog(QDialog):
                 sandbox = WasmSandbox(os.path.join(
                     self.root, manifest.id, manifest.entry))
                 exports = sandbox.validate()
+                self.wasmLoaded.emit(
+                    manifest.id,
+                    os.path.join(self.root, manifest.id, manifest.entry))
                 self.status.setText(
                     f"Loaded WASM {manifest.id} - exports: "
                     f"{', '.join(exports)}")
@@ -5161,6 +5167,7 @@ class TimelineEditorView(QWidget):
         self._agent_dock = None
         self._export_queue = []
         self._review_link_server = None
+        self._wasm_plugins = {}
         self._sequence_jobs = []
         self._track_worker = None
         self._sync_worker = None
@@ -5895,6 +5902,15 @@ class TimelineEditorView(QWidget):
         self.btn_regen_outdated.clicked.connect(
             self._regenerate_outdated_voice)
         ai_layout.addWidget(self.btn_regen_outdated)
+        wasm_title = QLabel("WASM EFFECT")
+        wasm_title.setObjectName("panelTitle")
+        ai_layout.addWidget(wasm_title)
+        self.wasm_effect_combo = QComboBox()
+        self.wasm_effect_combo.addItem("No WASM plugin loaded", "")
+        ai_layout.addWidget(self.wasm_effect_combo)
+        wasm_apply = QPushButton("Apply WASM effect to selected clip")
+        wasm_apply.clicked.connect(self._apply_wasm_effect)
+        ai_layout.addWidget(wasm_apply)
         self.btn_short_beat = QPushButton("Create Short from beat")
         self.btn_short_beat.clicked.connect(self._short_from_beat)
         ai_layout.addWidget(self.btn_short_beat)
@@ -6662,6 +6678,52 @@ class TimelineEditorView(QWidget):
             f"Plan applied: {len(chosen) or len(plan.steps)} step(s); "
             "Ctrl+Z undoes the plan")
 
+    def register_wasm_plugin(self, plugin_id, wasm_path):
+        self._wasm_plugins[plugin_id] = wasm_path
+        for index in range(self.wasm_effect_combo.count()):
+            if self.wasm_effect_combo.itemData(index) == wasm_path:
+                return
+        self.wasm_effect_combo.addItem(plugin_id, wasm_path)
+        self.wasm_effect_combo.setCurrentIndex(
+            self.wasm_effect_combo.count() - 1)
+
+    def _apply_wasm_effect(self):
+        wasm_path = str(self.wasm_effect_combo.currentData() or "")
+        if not wasm_path:
+            self.lbl_status_msg.setText("Load a WASM plugin first")
+            return
+        clip = self.timeline.find(self.selected_id) if self.selected_id else None
+        if clip is None or clip.role != "video":
+            self.lbl_status_msg.setText("Select a video clip first")
+            return
+        from core.plugins.wasm import WasmSandbox
+        try:
+            result = WasmSandbox(wasm_path).call({
+                "clip": {
+                    "id": clip.id, "name": clip.name,
+                    "duration": clip.duration,
+                    "effects": dict(clip.effects)},
+                "effect": {}})
+            effects = result.get("effects")
+            if not isinstance(effects, dict):
+                raise ValueError("plugin returned no effects object")
+            allowed = ("brightness", "contrast", "saturation",
+                       "fade_in", "fade_out", "scale",
+                       "position_x", "position_y")
+            after = dict(clip.effects)
+            for key in allowed:
+                if key in effects:
+                    after[key] = float(effects[key])
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"WASM effect failed: {exc}")
+            return
+        self.undo_stack.do(
+            SetClipEffects(clip.id, dict(clip.effects), after), self.timeline)
+        self._touch()
+        self.canvas.update()
+        self._refresh_inspector()
+        self.lbl_status_msg.setText("WASM effect applied; Ctrl+Z undoes")
+
     def open_episode_search(self):
         if not self.project_path:
             QMessageBox.information(
@@ -6678,7 +6740,9 @@ class TimelineEditorView(QWidget):
     def open_plugin_manager(self):
         root = os.path.join(os.path.dirname(os.path.dirname(
             os.path.dirname(os.path.abspath(__file__)))), "plugins")
-        PluginManagerDialog(root, self).exec()
+        dialog = PluginManagerDialog(root, self)
+        dialog.wasmLoaded.connect(self.register_wasm_plugin)
+        dialog.exec()
 
     def open_review_comments(self):
         if not self.project_path:

@@ -336,6 +336,24 @@ class ApplyPlan(Command):
                 clip.effects = copy.deepcopy(self.before_clips[clip.id])
 
 
+@dataclass
+class SetClipEffects(Command):
+    clip_id: int
+    before: dict
+    after: dict
+    label = "Apply clip effect"
+
+    def execute(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip is not None:
+            clip.effects = dict(self.after)
+
+    def undo(self, timeline):
+        clip = timeline.find(self.clip_id)
+        if clip is not None:
+            clip.effects = dict(self.before)
+
+
 class UndoStack:
     def __init__(self, limit: int = 100):
         self._undo: List[Command] = []

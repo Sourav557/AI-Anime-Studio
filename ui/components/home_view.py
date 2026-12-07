@@ -516,9 +516,9 @@ class HomeView(QWidget):
     commandPaletteRequested = Signal()
     diagnosticsRequested = Signal()
 
-    TYPES = [("video", "video", "Video recap", "Anime or footage"),
-             ("comic", "grid", "Comic recap", "Manga, manhwa, webtoon"),
-             ("shorts", "phone", "Shorts", "Vertical 9:16 clips")]
+    TYPES = [("video", "video", "Video recap", "Anime / footage"),
+             ("comic", "grid", "Comic recap", "Manga / webtoon"),
+             ("shorts", "phone", "Shorts", "9:16 clips")]
 
     def __init__(self, theme="dark", product_name="Anime AI Studio", tagline="AI recap studio",
                  version="v1.1.0", parent=None):

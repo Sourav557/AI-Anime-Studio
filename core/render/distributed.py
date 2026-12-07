@@ -71,6 +71,27 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return
 
 
+def validate_jobs_media(jobs) -> dict:
+    """Check that every source path is absolute and locally readable."""
+    missing = []
+    relative = []
+    for job in jobs:
+        timeline = job.get("timeline", {}) if isinstance(job, dict) else {}
+        for clip in timeline.get("clips", []) or []:
+            path = str(clip.get("source_path", "") or "")
+            if not path:
+                continue
+            if not os.path.isabs(path):
+                relative.append(path)
+            elif not os.path.exists(path):
+                missing.append(path)
+    if relative or missing:
+        raise ValueError(
+            "media paths must be absolute and readable on every worker; "
+            f"relative={len(relative)}, missing={len(missing)}")
+    return {"jobs": len(jobs), "checked": True}
+
+
 class RenderCoordinator:
     def __init__(self, host: str = "127.0.0.1", token: str = ""):
         self.host = host

@@ -1,4 +1,4 @@
-import json
+﻿import json
 import urllib.request
 
 from core.render.distributed import RemoteRenderWorker, RenderCoordinator
@@ -64,3 +64,16 @@ def test_failed_job_is_reported(tmp_path):
         assert coordinator.status()["counts"]["failed"] == 1
     finally:
         coordinator.stop()
+
+def test_shared_media_validation(tmp_path):
+    from core.render.distributed import validate_jobs_media
+    existing = tmp_path / "media.png"
+    existing.write_bytes(b"x")
+    jobs = [{"timeline": {"clips": [{"source_path": str(existing)}]}}]
+    assert validate_jobs_media(jobs)["checked"] is True
+    jobs = [{"timeline": {"clips": [{"source_path": "relative.png"}]}}]
+    try:
+        validate_jobs_media(jobs)
+        assert False
+    except ValueError:
+        pass

@@ -81,7 +81,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             job_id = path[len("/api/jobs/"):-len("/complete")]
             self.coordinator.complete(
                 job_id, bool(payload.get("ok", False)),
-                str(payload.get("error", "")))
+                str(payload.get("error", "")),
+                str(payload.get("sha256", "")))
             self._json(200, {"ok": True})
         else:
             self._json(404, {"error": "not found"})
@@ -228,10 +229,23 @@ class RenderCoordinator:
                     row["result"] = path
                     return
 
-    def complete(self, job_id: str, ok: bool, error: str = "") -> None:
+    def complete(self, job_id: str, ok: bool, error: str = "",
+                 sha256: str = "") -> None:
         with self._lock:
             for row in self.jobs:
                 if row["id"] == job_id:
+                    if ok and sha256:
+                        import hashlib
+                        result = str(row.get("result", ""))
+                        if not result or not os.path.exists(result):
+                            ok = False
+                            error = "missing output for checksum"
+                        else:
+                            digest = hashlib.sha256(
+                                open(result, "rb").read()).hexdigest()
+                            if digest != sha256:
+                                ok = False
+                                error = "output checksum mismatch"
                     if ok:
                         row["status"] = "done"
                     else:
@@ -309,7 +323,9 @@ class RemoteRenderWorker:
         timeline = Timeline.from_dict(job["timeline"])
         render_timeline(timeline, job["output"], job["settings"])
 
-    def _upload(self, job: dict) -> None:
+    def _upload(self, job: dict) -> str:
+        import hashlib
+        digest = hashlib.sha256()
         block = 1024 * 1024
         context = None
         if self.ca_file:
@@ -320,6 +336,7 @@ class RemoteRenderWorker:
                 data = handle.read(block)
                 if not data:
                     break
+                digest.update(data)
                 request = urllib.request.Request(
                     self.coordinator_url + f"/api/jobs/{job['id']}/output",
                     data=data,
@@ -340,6 +357,7 @@ class RemoteRenderWorker:
                         "received", 0)
                     handle.seek(int(received))
                     offset = int(received)
+        return digest.hexdigest()
 
     def run_once(self) -> bool:
         job = self._request("GET", "/api/jobs/next")
@@ -352,10 +370,9 @@ class RemoteRenderWorker:
                 "aas_render_" + os.path.basename(job["output"]))
         try:
             self.renderer(job)
-            if self.upload:
-                self._upload(job)
+            checksum = self._upload(job) if self.upload else ""
             self._request("POST", f"/api/jobs/{job['id']}/complete",
-                          {"ok": True})
+                          {"ok": True, "sha256": checksum})
         except Exception as exc:
             self._request("POST", f"/api/jobs/{job['id']}/complete",
                           {"ok": False, "error": str(exc)})

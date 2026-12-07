@@ -2807,6 +2807,65 @@ class ReviewDialog(QDialog):
             self.refresh()
 
 
+class RenderFarmDialog(QDialog):
+    def __init__(self, coordinator, url, parent=None):
+        super().__init__(parent)
+        self.coordinator = coordinator
+        self.setWindowTitle("Render farm")
+        self.resize(780, 480)
+        layout = QVBoxLayout(self)
+        info = QLabel(f"Coordinator: {url}")
+        info.setWordWrap(True)
+        layout.addWidget(info)
+        token_row = QHBoxLayout()
+        token = QLabel(f"Worker token: {coordinator.token}")
+        token.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        token_row.addWidget(token, 1)
+        copy = QPushButton("Copy token")
+        copy.clicked.connect(
+            lambda: QApplication.clipboard().setText(coordinator.token))
+        token_row.addWidget(copy)
+        layout.addLayout(token_row)
+        hint = QLabel(
+            "Start workers with tools/render_worker.py. Media paths must be "
+            "visible to every worker (shared drive or UNC path).")
+        hint.setWordWrap(True)
+        hint.setStyleSheet("color:#8d8da6;")
+        layout.addWidget(hint)
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Job", "Output", "Status", "Error"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        layout.addWidget(self.table, 1)
+        self.summary = QLabel("")
+        layout.addWidget(self.summary)
+        buttons = QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(1000)
+        self.refresh()
+
+    def refresh(self):
+        jobs = list(self.coordinator.jobs)
+        self.table.setRowCount(0)
+        for job in jobs:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(job["id"][:8]))
+            self.table.setItem(row, 1, QTableWidgetItem(job["output"]))
+            self.table.setItem(row, 2, QTableWidgetItem(job["status"]))
+            self.table.setItem(row, 3, QTableWidgetItem(job["error"]))
+        counts = {}
+        for job in jobs:
+            counts[job["status"]] = counts.get(job["status"], 0) + 1
+        self.summary.setText(
+            f"{len(jobs)} job(s) · " + " · ".join(
+                f"{key} {value}" for key, value in sorted(counts.items())))
+
+
 class PluginManagerDialog(QDialog):
     wasmLoaded = Signal(str, str, object)
 
@@ -6456,6 +6515,7 @@ class TimelineEditorView(QWidget):
             "Import Settings History...", self.import_settings_history)
         more_menu.addAction(
             "Restore Last Bin State", self.restore_last_bin_state)
+        more_menu.addAction("Render farm...", self.open_render_farm)
         more_menu.addAction("Search episodes...", self.open_episode_search)
         more_menu.addAction("Plugins...", self.open_plugin_manager)
         more_menu.addAction("Share review link...", self.share_review_link)
@@ -6925,6 +6985,39 @@ class TimelineEditorView(QWidget):
                             if after.get(key) != before_effects.get(key))
         self.lbl_status_msg.setText(
             f"WASM effect applied ({applied or 'no change'}); Ctrl+Z undoes")
+
+    def open_render_farm(self):
+        self._store_active_sequence()
+        folder = QFileDialog.getExistingDirectory(
+            self, "Render farm output folder")
+        if not folder:
+            return
+        lan = QMessageBox.question(
+            self, "Render farm network",
+            "Allow workers on the local network to connect?\n\n"
+            "This exposes a token-authenticated job queue on the LAN.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        from core.render.distributed import RenderCoordinator
+        coordinator = RenderCoordinator(
+            host="0.0.0.0" if lan == QMessageBox.Yes else "127.0.0.1")
+        try:
+            url = coordinator.start()
+            for sequence_id, data in self.sequence_store.items():
+                timeline = Timeline.from_dict(data.get("timeline", {}))
+                if not timeline.clips:
+                    continue
+                name = "".join(
+                    ch if ch.isalnum() or ch in " -_" else "_"
+                    for ch in data.get("name", sequence_id)).strip()
+                coordinator.add_job({
+                    "output": os.path.join(
+                        folder, f"{name or sequence_id}.mp4"),
+                    "settings": dict(data.get("settings", {})),
+                    "timeline": timeline.to_dict(),
+                })
+            RenderFarmDialog(coordinator, url, self).exec()
+        finally:
+            coordinator.stop()
 
     def open_episode_search(self):
         if not self.project_path:

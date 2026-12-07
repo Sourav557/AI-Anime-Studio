@@ -71,9 +71,24 @@ dark:   1280 / 1440 / 1920 stable
 125%:   1280 logical at 1600x1000 stable
 light:  Home, rail, editor panels, timeline canvas and media bin render light
 150%:   1280 logical at 1920x1200 stable
-keyboard: 40 Tab steps, 38 unique focus targets, 2 unnamed
+keyboard: 40 Tab steps, 38 unique focus targets, 2 unnamed scroll buttons
 full suite: 511 passed
 installed: AssembleCore112 smoke PASS
+```
+
+## Surface audit (Deliver / Settings / Shorts)
+
+```text
+fixed: pageRoot widgets now paint the themed background with WA_StyledBackground
+fixed: audit tools apply build_component_qss before init_main_editor
+
+Deliver: title, actions, status strip, metadata form and empty cover panel are usable.
+Settings: themed form, readable fields, scrollable sections.
+Shorts: low-density but clear empty state.
+
+open:
+  Settings checkboxes show a filled square without a check glyph.
+  Deliver selected-cover area is very large when empty.
 ```
 
 ## Open findings

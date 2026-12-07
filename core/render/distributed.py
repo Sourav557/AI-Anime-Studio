@@ -104,13 +104,9 @@ class RenderCoordinator:
         self.token = token or secrets.token_urlsafe(18)
         self.max_retries = max(0, int(max_retries))
         self.jobs: list[dict] = []
-        if state_path:
-            self.state_path = state_path
-        else:
-            from core.paths import data_dir
-            self.state_path = os.path.join(
-                data_dir(), "render_farm", "jobs.json")
-        self._load_state()
+        self.state_path = state_path
+        if self.state_path:
+            self._load_state()
         self._lock = threading.Lock()
         self._server = None
         self._thread = None
@@ -202,6 +198,8 @@ class RenderCoordinator:
             self.jobs = []
 
     def _save_state(self):
+        if not self.state_path:
+            return
         os.makedirs(os.path.dirname(os.path.abspath(self.state_path)),
                     exist_ok=True)
         fd, temp = tempfile.mkstemp(

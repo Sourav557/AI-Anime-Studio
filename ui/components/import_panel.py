@@ -145,6 +145,8 @@ class ImportPanel(QWidget):
         heading.addWidget(self.import_btn)
         self.remove_btn = QPushButton("Remove")
         self.remove_btn.setObjectName("dangerBtn")
+        self.remove_btn.setEnabled(False)
+        self.remove_btn.setVisible(False)
         self.remove_btn.clicked.connect(self.remove_selected)
         heading.addWidget(self.remove_btn)
         root.addLayout(heading)
@@ -291,6 +293,9 @@ class ImportPanel(QWidget):
         self.populate_media()
 
     def populate_media(self):
+        has_media = bool(self.media_items)
+        self.remove_btn.setEnabled(has_media)
+        self.remove_btn.setVisible(has_media)
         query = self._query.lower()
         for i in range(self.tabs.count()):
             widget = self.tabs.widget(i)

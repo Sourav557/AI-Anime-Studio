@@ -1193,6 +1193,7 @@ class MainWindow(QMainWindow):
         placeholder = getattr(self, "_script_placeholder", None)
         if placeholder is not None:
             self._script_layout.removeWidget(placeholder)
+            placeholder.hide()
             placeholder.deleteLater()
         self.script_view = ScriptStudioView(
             self.project, theme=self.current_theme)
@@ -1277,6 +1278,14 @@ class MainWindow(QMainWindow):
         names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
                  4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Assemble"}
         self.stack.setCurrentIndex(index)
+        try:
+            page = self.stack.widget(index)
+            if page is not None:
+                page.setAttribute(Qt.WA_StyledBackground, True)
+        except Exception:
+            pass
+        if hasattr(self, "activity_panel"):
+            self.activity_panel.setVisible(index == 8)
         self.stage_rail.set_current(index)
         if hasattr(self, "top_bar"):
             self.top_bar.set_editor_actions_visible(index == 8)

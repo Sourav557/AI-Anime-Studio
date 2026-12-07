@@ -14,8 +14,9 @@ from PySide6.QtWidgets import QApplication
 from main import MainWindow
 from ui.theme.components import build_component_qss
 
-SURFACES = ((2, "shorts"), (3, "thumbnails"), (4, "deliver"),
-            (5, "diagnostics"), (6, "settings"))
+SURFACES = ((0, "media"), (1, "script"), (2, "shorts"),
+            (3, "thumbnails"), (4, "deliver"), (5, "diagnostics"),
+            (6, "settings"), (7, "voice"))
 
 
 def main() -> int:

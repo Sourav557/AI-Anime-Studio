@@ -209,7 +209,7 @@ class VoiceCard(QWidget):
         self.layout.addStretch()
 
         self.lbl_cost = QLabel(self.voice_data.get("provider", "Edge"))
-        self.lbl_cost.setFixedWidth(42)
+        self.lbl_cost.setFixedWidth(64)
         self.lbl_cost.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.layout.addWidget(self.lbl_cost)
 

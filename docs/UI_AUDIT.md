@@ -91,6 +91,17 @@ open:
   Deliver cover card is capped at 300 px.
 ```
 
+## Media / Script / Voice audit
+
+```text
+fixed: Media Remove is hidden when the project has no media.
+fixed: Script actions split into two rows; primary row no longer clips.
+fixed: Script placeholder hidden after lazy load.
+fixed: Story brief side 320-380 px; checks word-wrap.
+fixed: Voice activity dock hidden outside Edit; provider labels fit.
+open:  Review detection remains enabled with no media.
+```
+
 ## Open findings
 
 ```text

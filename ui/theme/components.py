@@ -19,6 +19,12 @@ QWidget {{
 QWidget#pageRoot, QWidget#pageCanvas {{
     background-color: {t["background"]};
 }}
+QStackedWidget {{
+    background-color: {t["background"]};
+}}
+QStackedWidget > QWidget {{
+    background-color: {t["background"]};
+}}
 QFrame#panelCard {{
     background-color: {t["panel"]};
     border: 1px solid {t["border"]};

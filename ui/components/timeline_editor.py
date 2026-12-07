@@ -7513,7 +7513,8 @@ class TimelineEditorView(QWidget):
         panel.setParent(self)
         index = self.inspector_tabs.insertTab(0, panel, "Activity")
         self._activity_tab = panel
-        self.inspector_tabs.setCurrentIndex(index)
+        self.inspector_tabs.setCurrentIndex(
+            min(1, self.inspector_tabs.count() - 1))
         return index
 
     def set_project(self, project, project_path=None):

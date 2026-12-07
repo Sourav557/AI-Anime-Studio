@@ -13,6 +13,7 @@ from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from main import MainWindow
+from ui.theme.components import build_component_qss
 
 SIZES = (1280, 1440, 1920)
 
@@ -33,6 +34,7 @@ def main() -> int:
     os.makedirs(out, exist_ok=True)
     for width in SIZES:
         window = MainWindow()
+        app.setStyleSheet(build_component_qss(window.current_theme))
         window.current_theme = args.theme
         window.home_view.set_theme(args.theme)
         window.setMinimumSize(960, 640)

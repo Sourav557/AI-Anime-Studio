@@ -6,16 +6,17 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files
 ROOT = Path(SPECPATH).resolve().parent
 _wasm_datas, _wasm_binaries, _wasm_hidden = collect_all("wasmtime")
 _crypto_datas, _crypto_binaries, _crypto_hidden = collect_all("cryptography")
+_c2pa_datas, _c2pa_binaries, _c2pa_hidden = collect_all("c2pa")
 
 a = Analysis(
     [str(ROOT / "main.py")],
     pathex=[str(ROOT)],
-    binaries=list(_wasm_binaries) + list(_crypto_binaries),
+    binaries=list(_wasm_binaries) + list(_crypto_binaries) + list(_c2pa_binaries),
     datas=(
         ([(str(ROOT / "prompts"), "prompts")]
          if (ROOT / "prompts").exists() else [])
         + collect_data_files("kokoro_onnx")
-        + _wasm_datas + _crypto_datas
+        + _wasm_datas + _crypto_datas + _c2pa_datas
         + ([(str(ROOT / "models"), "models")]
            if (ROOT / "models").exists() else [])
         + ([(str(ROOT / "assets"), "assets")]
@@ -27,7 +28,7 @@ a = Analysis(
         "core.engine_v2.native", "core.plugins.wasm", "wasmtime",
         "ctypes", "_ctypes", "ctypes.util", "faster_whisper",
         "ctranslate2", "cv2", "edge_tts", "onnxruntime",
-    ] + list(_wasm_hidden) + list(_crypto_hidden),
+    ] + list(_wasm_hidden) + list(_crypto_hidden) + list(_c2pa_hidden),
     hookspath=[str(ROOT / "packaging" / "hooks")],
     runtime_hooks=[],
     excludes=["pytest", "tests", "tensorflow", "fsspec",

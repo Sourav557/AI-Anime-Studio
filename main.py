@@ -2351,6 +2351,12 @@ def _run_installed_smoke(app, window, project_path):
             preview_status = "preview=%s:%s" % (
                 bool(preview and preview.available),
                 bool(preview and getattr(preview, "_handle", None)))
+            c2pa_ok = False
+            try:
+                import c2pa as _c2pa
+                c2pa_ok = True
+            except Exception:
+                c2pa_ok = False
             crypto_ok = False
             try:
                 import cryptography as _crypto
@@ -2382,7 +2388,7 @@ def _run_installed_smoke(app, window, project_path):
                     getattr(native, "path", None),
                     getattr(timeline, "_preview_audio_wav", None),
                     bool(audio.is_playing), preview_status, probe)
-                    + f"; wasm={wasm_ok}:{wasm_error}; crypto={crypto_ok}")
+                    + f"; wasm={wasm_ok}:{wasm_error}; crypto={crypto_ok}; c2pa={c2pa_ok}")
         except Exception as exc:
             finish(False, f"check exception {type(exc).__name__}: {exc}")
 

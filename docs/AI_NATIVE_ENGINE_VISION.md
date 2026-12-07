@@ -485,3 +485,44 @@ the result is reproducible and rights-auditable
 ```
 
 That is the system worth building.
+
+## 16. Implementation Status (repository)
+
+```text
+DONE
+  installed Windows smoke test
+  native D3D11 preview + WASAPI mixer
+  semantic index with evidence and relation edges
+  typed AI operations and agent plans
+  review, versions, comments
+  WASM plugin runtime, signing, effects, presets
+  distributed render: TLS, retries, resumable/checksummed upload, audit
+  cross-episode search
+  Ed25519 provenance and plugin signing
+  model routing policy + hardware/NPU provider discovery
+  multilingual dubbing track pipeline
+  continuity-aware narration with spoiler rejection
+  local KPI computation + crash telemetry
+  real-video 1000-clip soak harness
+  macOS/Linux PyInstaller spec + CI matrix
+```
+
+```text
+PARTIAL
+  C++ timeline/compositor: existing source and tests, but no C++ toolchain
+    in this workspace to rebuild or verify
+  agent suite: planner/autopilot/critic/continuity modules exist, not one
+    unified director/script/editor/audio service
+  NPU: provider selection only; no NPU model benchmarked
+  cross-platform: builds are defined but not run on macOS/Linux here
+  1000 real videos: harness exists; no 1000-file real library supplied
+  KPIs: local counters, no dashboard or upload
+```
+
+```text
+BLOCKED (external)
+  C2PA trusted certificate and trust chain
+  real ElevenLabs clone test (API key + consent evidence)
+  macOS/Linux/ARM64 runtime verification
+  team, legal, rights and support structure
+```

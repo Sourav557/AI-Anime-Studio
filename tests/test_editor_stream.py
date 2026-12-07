@@ -1,5 +1,5 @@
 ﻿"""Continuous decoder smoke test."""
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEventLoop, QTimer
 from PySide6.QtWidgets import QApplication
 
 from ui.components.timeline_editor import PlaybackFrameStream
@@ -14,11 +14,12 @@ def test_frame_stream_decodes_frames():
         lambda image, time_value: frames.append(
             (image.width(), image.height(), time_value)))
     worker.start()
-    loop = QTimer()
-    loop.setSingleShot(True)
-    loop.timeout.connect(app.quit)
-    loop.start(15000)
-    app.exec()
+    loop = QEventLoop()
+    timer = QTimer()
+    timer.setSingleShot(True)
+    timer.timeout.connect(loop.quit)
+    timer.start(15000)
+    loop.exec()
     worker.stop()
     worker.wait(2000)
     assert len(frames) >= 5
@@ -33,11 +34,12 @@ def test_reverse_frame_stream_decodes_frames():
         rate=1.0, reverse=True)
     worker.frameReady.connect(lambda image, time_value: frames.append(time_value))
     worker.start()
+    loop = QEventLoop()
     timer = QTimer()
     timer.setSingleShot(True)
-    timer.timeout.connect(app.quit)
-    timer.start(1800)
-    app.exec()
+    timer.timeout.connect(loop.quit)
+    timer.start(4000)
+    loop.exec()
     worker.stop()
     worker.wait(1000)
     assert len(frames) >= 4

@@ -24,9 +24,12 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         self.coordinator = coordinator
         super().__init__(*args, **kwargs)
 
+    def _worker_name(self):
+        return self.coordinator.worker_name(
+            self.headers.get("X-Render-Token", ""))
+
     def _authorized(self) -> bool:
-        return (self.headers.get("X-Render-Token", "")
-                == self.coordinator.worker_token)
+        return self._worker_name() is not None
 
     def _admin(self) -> bool:
         return (self.headers.get("X-Admin-Token", "")
@@ -46,7 +49,19 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return
         path = urlparse(self.path).path
         if path == "/api/jobs/next":
-            self._json(200, self.coordinator.next_job())
+            self._json(200, self.coordinator.next_job(
+                self._worker_name() or ""))
+        elif path == "/api/workers":
+            if not self._admin():
+                self._json(401, {"error": "admin token required"})
+                return
+            self._json(200, {"workers": self.coordinator.workers_list(),
+                             "audit": self.coordinator.audit})
+        elif path == "/api/audit":
+            if not self._admin():
+                self._json(401, {"error": "admin token required"})
+                return
+            self._json(200, {"audit": self.coordinator.audit})
         elif path == "/api/status":
             self._json(200, self.coordinator.status())
         else:
@@ -70,7 +85,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             data = self.rfile.read(length)
             try:
                 target = self.coordinator.append_output(
-                    job_id, filename, data, offset)
+                    job_id, filename, data, offset,
+                    self._worker_name() or "")
             except ValueError as exc:
                 self._json(409, {"error": str(exc),
                                  "received": self.coordinator.received(job_id)})
@@ -83,14 +99,28 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             self._json(400, {"error": "invalid json"})
             return
-        if path == "/api/jobs":
+        if path == "/api/workers":
+            if not self._admin():
+                self._json(401, {"error": "admin token required"})
+                return
+            token = self.coordinator.issue_worker(
+                str(payload.get("name", "worker")))
+            self._json(201, {"token": token})
+        elif path == "/api/workers/revoke":
+            if not self._admin():
+                self._json(401, {"error": "admin token required"})
+                return
+            self.coordinator.revoke_worker(str(payload.get("token", "")))
+            self._json(200, {"ok": True})
+        elif path == "/api/jobs":
             self._json(201, self.coordinator.add_job(payload))
         elif path.startswith("/api/jobs/") and path.endswith("/complete"):
             job_id = path[len("/api/jobs/"):-len("/complete")]
             self.coordinator.complete(
                 job_id, bool(payload.get("ok", False)),
                 str(payload.get("error", "")),
-                str(payload.get("sha256", "")))
+                str(payload.get("sha256", "")),
+                self._worker_name() or "")
             self._json(200, {"ok": True})
         else:
             self._json(404, {"error": "not found"})
@@ -131,6 +161,9 @@ class RenderCoordinator:
         self.token = token or secrets.token_urlsafe(18)
         self.worker_token = self.token
         self.admin_token = admin_token or secrets.token_urlsafe(18)
+        self.workers = {self.worker_token: {"name": "default",
+                                          "active": True}}
+        self.audit: list[dict] = []
         self.max_retries = max(0, int(max_retries))
         if results_dir:
             self.results_dir = results_dir
@@ -198,11 +231,41 @@ class RenderCoordinator:
             self._save_state()
         return {"id": row["id"], "status": "queued"}
 
-    def next_job(self) -> dict:
+    def worker_name(self, token: str):
+        entry = self.workers.get(token)
+        return entry["name"] if entry and entry.get("active") else None
+
+    def issue_worker(self, name: str) -> str:
+        token = secrets.token_urlsafe(18)
+        self.workers[token] = {"name": str(name)[:80], "active": True}
+        self._audit("worker_issued", detail=str(name)[:80])
+        return token
+
+    def revoke_worker(self, token: str) -> None:
+        if token in self.workers:
+            self.workers[token]["active"] = False
+            self._audit("worker_revoked",
+                        detail=self.workers[token]["name"])
+
+    def workers_list(self) -> list[dict]:
+        return [{"name": entry["name"], "active": entry["active"],
+                 "token": token}
+                for token, entry in self.workers.items()]
+
+    def _audit(self, event: str, job_id: str = "", worker: str = "",
+               detail: str = "") -> None:
+        self.audit.append({
+            "time": time.time(), "event": event, "job_id": job_id,
+            "worker": worker, "detail": detail})
+        self.audit = self.audit[-1000:]
+
+    def next_job(self, worker: str = "") -> dict:
         with self._lock:
             for row in self.jobs:
                 if row["status"] == "queued":
                     row["status"] = "running"
+                    row["worker"] = worker
+                    self._audit("job_claimed", row["id"], worker)
                     self._save_state()
                     return dict(row, timeline=row["timeline"])
         return {}
@@ -215,7 +278,7 @@ class RenderCoordinator:
         return 0
 
     def append_output(self, job_id: str, filename: str,
-                      data: bytes, offset: int) -> str:
+                      data: bytes, offset: int, worker: str = "") -> str:
         with self._lock:
             row = next((item for item in self.jobs
                         if item["id"] == job_id), None)
@@ -230,6 +293,8 @@ class RenderCoordinator:
                 handle.write(data)
             row["received"] = offset + len(data)
             row["result"] = target
+            self._audit("output_chunk", job_id, worker,
+                        f"{row['received']} bytes")
             self._save_state()
             return target
 
@@ -241,7 +306,7 @@ class RenderCoordinator:
                     return
 
     def complete(self, job_id: str, ok: bool, error: str = "",
-                 sha256: str = "") -> None:
+                 sha256: str = "", worker: str = "") -> None:
         with self._lock:
             for row in self.jobs:
                 if row["id"] == job_id:
@@ -264,6 +329,8 @@ class RenderCoordinator:
                         row["status"] = ("queued" if row["attempts"]
                                          <= self.max_retries else "failed")
                     row["error"] = error
+                    self._audit("job_done" if ok else "job_failed",
+                                job_id, worker, error)
                     self._save_state()
                     return
 

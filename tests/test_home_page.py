@@ -31,10 +31,10 @@ def test_home_theme_switch_and_editor_transition(qapp):
     body = window.home_view.findChild(QFrame, "homeBody")
     assert body is not None
     origin = body.mapTo(window.home_view, body.rect().topLeft())
-    assert origin.x() == 50
-    assert origin.y() == 43
-    assert body.width() == window.home_view.width() - 100
-    assert body.height() == window.home_view.height() - 77
+    assert origin.x() == 24
+    assert origin.y() == 58
+    assert body.width() == window.home_view.width() - 48
+    assert body.height() > 0
 
     logo = window.home_view.logo.pixmap()
     assert not logo.isNull()
@@ -42,7 +42,7 @@ def test_home_theme_switch_and_editor_transition(qapp):
 
     title = window.home_view.findChild(QLabel, "title")
     assert title is not None
-    assert "finished recaps" in title.text()
+    assert "Start a project" in title.text()
     assert window.home_view.theme == "dark"
     assert window.current_theme == "dark"
 

@@ -1,6 +1,7 @@
 """Capture installed UI at audit sizes; no manual interaction."""
 from __future__ import annotations
 
+import argparse
 import os
 import sys
 
@@ -17,6 +18,10 @@ SIZES = (1280, 1440, 1920)
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--theme", choices=("dark", "light"), default="dark")
+    parser.add_argument("--suffix", default="")
+    args = parser.parse_args()
     app = QApplication.instance() or QApplication([])
     for name in ("segoeui.ttf", "segoeuib.ttf", "seguisb.ttf", "consola.ttf"):
         path = os.path.join(os.environ.get("WINDIR", r"C:\Windows"),
@@ -28,17 +33,21 @@ def main() -> int:
     os.makedirs(out, exist_ok=True)
     for width in SIZES:
         window = MainWindow()
+        window.current_theme = args.theme
+        window.home_view.set_theme(args.theme)
         window.setMinimumSize(960, 640)
         window.resize(width, 800)
         window.show()
         app.processEvents()
-        window.grab().save(os.path.join(out, f"home_{width}.png"))
+        window.grab().save(os.path.join(
+            out, f"home_{width}{args.suffix}.png"))
 
         window.init_main_editor()
         window.resize(width, 800)
         window.switch_tab(8)
         app.processEvents()
-        window.grab().save(os.path.join(out, f"edit_{width}.png"))
+        window.grab().save(os.path.join(
+            out, f"edit_{width}{args.suffix}.png"))
         window.close()
         app.processEvents()
     print(f"captured {len(SIZES) * 2} screenshots in {out}")

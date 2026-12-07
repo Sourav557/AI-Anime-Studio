@@ -6120,6 +6120,8 @@ class TimelineEditorView(QWidget):
         ai_hint.setStyleSheet("color:#8d8da6; font-size:11px;")
         ai_layout.addWidget(ai_hint)
         ai_layout.addStretch()
+        self._captions_page = captions_page
+        self._info_page = info_page
         self.inspector_tabs.addTab(edit_page, "Clip")
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")

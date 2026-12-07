@@ -1,4 +1,4 @@
-﻿import json
+import json
 import urllib.request
 
 from core.render.distributed import RemoteRenderWorker, RenderCoordinator
@@ -49,7 +49,7 @@ def test_wrong_token_rejected(tmp_path):
 
 
 def test_failed_job_is_reported(tmp_path):
-    coordinator = RenderCoordinator()
+    coordinator = RenderCoordinator(max_retries=0)
     url = coordinator.start()
     try:
         coordinator.add_job({
@@ -77,3 +77,4 @@ def test_shared_media_validation(tmp_path):
         assert False
     except ValueError:
         pass
+

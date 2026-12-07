@@ -10,6 +10,7 @@ import json
 import os
 import secrets
 import ssl
+import tempfile
 import threading
 import time
 import urllib.request
@@ -95,12 +96,21 @@ def validate_jobs_media(jobs) -> dict:
 
 class RenderCoordinator:
     def __init__(self, host: str = "127.0.0.1", token: str = "",
-                 tls: bool = False):
+                 tls: bool = False, state_path: str = "",
+                 max_retries: int = 1):
         self.host = host
         self.tls = bool(tls)
         self.cert_path = ""
         self.token = token or secrets.token_urlsafe(18)
+        self.max_retries = max(0, int(max_retries))
         self.jobs: list[dict] = []
+        if state_path:
+            self.state_path = state_path
+        else:
+            from core.paths import data_dir
+            self.state_path = os.path.join(
+                data_dir(), "render_farm", "jobs.json")
+        self._load_state()
         self._lock = threading.Lock()
         self._server = None
         self._thread = None
@@ -146,12 +156,14 @@ class RenderCoordinator:
             "id": uuid.uuid4().hex,
             "output": str(payload["output"]),
             "settings": dict(payload.get("settings", {})),
+            "attempts": 0,
             "timeline": payload["timeline"],
             "status": "queued", "worker": "",
             "error": "",
         }
         with self._lock:
             self.jobs.append(row)
+            self._save_state()
         return {"id": row["id"], "status": "queued"}
 
     def next_job(self) -> dict:
@@ -159,6 +171,7 @@ class RenderCoordinator:
             for row in self.jobs:
                 if row["status"] == "queued":
                     row["status"] = "running"
+                    self._save_state()
                     return dict(row, timeline=row["timeline"])
         return {}
 
@@ -166,9 +179,41 @@ class RenderCoordinator:
         with self._lock:
             for row in self.jobs:
                 if row["id"] == job_id:
-                    row["status"] = "done" if ok else "failed"
+                    if ok:
+                        row["status"] = "done"
+                    else:
+                        row["attempts"] = int(row.get("attempts", 0)) + 1
+                        row["status"] = ("queued" if row["attempts"]
+                                         <= self.max_retries else "failed")
                     row["error"] = error
+                    self._save_state()
                     return
+
+    def _load_state(self):
+        if not os.path.exists(self.state_path):
+            return
+        try:
+            with open(self.state_path, encoding="utf-8") as handle:
+                data = json.load(handle)
+            jobs = data.get("jobs", [])
+            if isinstance(jobs, list):
+                self.jobs = jobs
+        except (OSError, ValueError):
+            self.jobs = []
+
+    def _save_state(self):
+        os.makedirs(os.path.dirname(os.path.abspath(self.state_path)),
+                    exist_ok=True)
+        fd, temp = tempfile.mkstemp(
+            dir=os.path.dirname(os.path.abspath(self.state_path)),
+            suffix=".json")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump({"jobs": self.jobs}, handle, indent=2)
+            os.replace(temp, self.state_path)
+        finally:
+            if os.path.exists(temp):
+                os.remove(temp)
 
     def status(self) -> dict:
         with self._lock:

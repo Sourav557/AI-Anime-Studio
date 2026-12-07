@@ -53,13 +53,18 @@ evidence:         Qt source + runtime screenshots at 1280/1440/1920
   compact mode no longer hides Add Clip / Cut / Auto Edit
   only 6 primary commands + overflow at 1280
   Delete, Snap, Fit, zoom and track height moved to overflow
+
+[P2] Home recent thumbnails were gradient placeholders
+  real project image is now used when a selected/segment image exists
+
+[P2] monitor transport labels clipped
+  Play has a minimum width; compact mode hides Audition/Full
 ```
 
 ## Still open
 
 ```text
 Source / Program monitor is not implemented as a real two-mode monitor.
-Home project thumbnails are gradient placeholders.
 Media panel still shows a horizontal scroll affordance.
 State coverage is not complete (loading/offline/permission).
 Deliver and Settings have not been re-audited.

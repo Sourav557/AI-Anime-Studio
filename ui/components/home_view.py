@@ -261,6 +261,19 @@ def describe_project(path):
     if isinstance(thumb, str):
         thumb = thumb if os.path.isabs(thumb) else os.path.join(os.path.dirname(path), thumb)
         info["thumb"] = thumb if os.path.isfile(thumb) else None
+    if not info.get("thumb"):
+        for segment in segments:
+            visual = segment.get("visual") if isinstance(segment, dict) else None
+            candidate = (visual or {}).get("file") if isinstance(visual, dict) else ""
+            if not candidate:
+                continue
+            if not os.path.isabs(candidate):
+                candidate = os.path.join(os.path.dirname(path), candidate)
+            if os.path.splitext(candidate)[1].lower() in (
+                    ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+                if os.path.isfile(candidate):
+                    info["thumb"] = candidate
+                    break
     return info
 
 

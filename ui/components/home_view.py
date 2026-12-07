@@ -46,7 +46,7 @@ QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
 QLabel#brand { font-size: 17px; font-weight: 700; }
-QLabel#title { font-size: 24px; font-weight: 700; }
+QLabel#title { font-size: 22px; font-weight: 700; }
 QLabel#sub { font-size: 14px; }
 QLabel#section { font-size: 15px; font-weight: 700; }
 QLabel#cardTitle { font-size: 14px; font-weight: 700; }
@@ -68,6 +68,10 @@ QFrame#typeCard:hover, QFrame#projRow:hover { background: @cardh; border-color: 
 QFrame#typeCard:focus, QFrame#projRow:focus { border-color: @accent2; }
 QFrame#typeCard[selected="true"] { border: 2px solid @accent; }
 QFrame#drop { border: 1px dashed @line; border-radius: 14px; background: transparent; }
+QFrame#shortcutCard { background: @card; border: 1px solid @line; border-radius: 8px; }
+QLabel#shortcutTitle { color: @muted; font-size: 9px; font-weight: 700; letter-spacing: 1.2px; }
+QLabel#shortcutKey { color: @muted; font-size: 10px; font-family: Consolas, monospace; }
+QLabel#shortcutText { color: @text; font-size: 11px; }
 QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
 QPushButton { font-size: 14px; }
@@ -577,8 +581,8 @@ class HomeView(QWidget):
         lay = QHBoxLayout(card)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(0)
-        lay.addWidget(self._build_left(product_name, tagline), 604)
-        lay.addWidget(self._build_right(), 575)
+        lay.addWidget(self._build_left(product_name, tagline), 420)
+        lay.addWidget(self._build_right(), 812)
         host_lay.addWidget(card)
         return host
 
@@ -631,8 +635,8 @@ class HomeView(QWidget):
         title.setObjectName("title")
         title.setWordWrap(True)
         lay.addWidget(title)
-        lay.addSpacing(3)
-        sub = QLabel("Choose a workflow, open recent work, or drop media.")
+        lay.addSpacing(2)
+        sub = QLabel("Choose a workflow, then name and create the project.")
         sub.setObjectName("sub")
         sub.setWordWrap(True)
         lay.addWidget(sub)
@@ -702,6 +706,31 @@ class HomeView(QWidget):
             links.addWidget(b)
         links.addStretch()
         lay.addLayout(links)
+        lay.addSpacing(18)
+
+        keys = QFrame()
+        keys.setObjectName("shortcutCard")
+        kl = QVBoxLayout(keys)
+        kl.setContentsMargins(12, 10, 12, 10)
+        kl.setSpacing(5)
+        kt = QLabel("QUICK KEYS")
+        kt.setObjectName("shortcutTitle")
+        kl.addWidget(kt)
+        for key, text in (("Ctrl K", "Command palette"),
+                          ("Ctrl 8", "Open Assemble"),
+                          ("F5", "Run full pipeline"),
+                          ("Space", "Play / pause")):
+            row = QHBoxLayout()
+            row.setSpacing(10)
+            k = QLabel(key)
+            k.setObjectName("shortcutKey")
+            k.setFixedWidth(52)
+            t = QLabel(text)
+            t.setObjectName("shortcutText")
+            row.addWidget(k)
+            row.addWidget(t, 1)
+            kl.addLayout(row)
+        lay.addWidget(keys)
         lay.addStretch()
         return self.left
 
@@ -709,7 +738,7 @@ class HomeView(QWidget):
         panel = QFrame()
         panel.setObjectName("rightPanel")
         lay = QVBoxLayout(panel)
-        lay.setContentsMargins(36, 43, 39, 0)
+        lay.setContentsMargins(28, 28, 28, 16)
         lay.setSpacing(0)
         head = QHBoxLayout()
         h = QLabel("Recent projects")
@@ -719,7 +748,7 @@ class HomeView(QWidget):
         self.search = QLineEdit()
         self.search.setObjectName("search")
         self.search.setPlaceholderText("Search")
-        self.search.setFixedSize(146, 37)
+        self.search.setFixedSize(180, 32)
         self.search.textChanged.connect(self._render_rows)
         head.addWidget(self.search)
         lay.addLayout(head)
@@ -745,7 +774,7 @@ class HomeView(QWidget):
 
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
-        self.scroll.setFixedHeight(320)
+        self.scroll.setMinimumHeight(300)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         host = QWidget()
         host.setObjectName("recentHost")
@@ -753,8 +782,8 @@ class HomeView(QWidget):
         self.rows_layout.setContentsMargins(0, 0, 0, 0)
         self.rows_layout.setSpacing(13)
         self.scroll.setWidget(host)
-        lay.addWidget(self.scroll)
-        lay.addSpacing(22)
+        lay.addWidget(self.scroll, 1)
+        lay.addSpacing(14)
 
         self.ready = QFrame()
         self.ready.setObjectName("ready")

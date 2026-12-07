@@ -133,7 +133,7 @@ class NewProjectDialog(QDialog):
         self.tabs.setDocumentMode(True)
         self.tabs.addTab(self._build_general_tab(), "General")
         self.tabs.addTab(self._build_video_tab(), "Video")
-        self.tabs.addTab(self._build_ai_tab(), "AI & Voice")
+        self.tabs.addTab(self._build_ai_tab(), "AI && Voice")
         body_layout.addWidget(self.tabs, 1)
         body_layout.addWidget(self._build_summary(), 0)
         root.addWidget(body, 1)

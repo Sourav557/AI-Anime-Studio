@@ -2817,9 +2817,9 @@ class PluginManagerDialog(QDialog):
         self.setWindowTitle("Plugins")
         self.resize(760, 460)
         layout = QVBoxLayout(self)
-        self.table = QTableWidget(0, 5)
+        self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(
-            ["ID", "Name", "Version", "Type", "Permissions"])
+            ["ID", "Name", "Version", "Type", "Signed", "Permissions"])
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -2830,6 +2830,8 @@ class PluginManagerDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         load = buttons.addButton("Load selected", QDialogButtonBox.ActionRole)
         load.clicked.connect(self._load)
+        sign = buttons.addButton("Sign selected", QDialogButtonBox.ActionRole)
+        sign.clicked.connect(self._sign)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self._discover()
@@ -2846,10 +2848,28 @@ class PluginManagerDialog(QDialog):
             self.table.setItem(row, 1, QTableWidgetItem(manifest.name))
             self.table.setItem(row, 2, QTableWidgetItem(manifest.version))
             self.table.setItem(row, 3, QTableWidgetItem(manifest.plugin_type))
+            from core.plugins.integrity import verify_plugin
+            signed = verify_plugin(os.path.join(self.root, manifest.id))
             self.table.setItem(row, 4, QTableWidgetItem(
+                "yes" if signed else "unsigned"))
+            self.table.setItem(row, 5, QTableWidgetItem(
                 ", ".join(manifest.permissions)))
         self.status.setText(
             f"{len(self.manifests)} manifest(s) found in {self.root}")
+
+    def _sign(self):
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return
+        manifest = self.manifests[rows[0].row()]
+        try:
+            from core.plugins.integrity import sign_plugin
+            sign_plugin(os.path.join(self.root, manifest.id))
+        except Exception as exc:
+            self.status.setText(f"Sign failed: {exc}")
+            return
+        self.table.setItem(rows[0].row(), 4, QTableWidgetItem("yes"))
+        self.status.setText(f"Signed {manifest.id}")
 
     def _load(self):
         rows = self.table.selectionModel().selectedRows()
@@ -2865,6 +2885,16 @@ class PluginManagerDialog(QDialog):
             return
         try:
             if manifest.plugin_type == "wasm":
+                from core.plugins.integrity import verify_plugin
+                folder = os.path.join(self.root, manifest.id)
+                if not verify_plugin(folder):
+                    unsigned = QMessageBox.question(
+                        self, "Unsigned plugin",
+                        "This WASM plugin has no valid signature. Load it "
+                        "anyway?",
+                        QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+                    if unsigned != QMessageBox.Yes:
+                        return
                 from core.plugins.wasm import WasmSandbox
                 sandbox = WasmSandbox(os.path.join(
                     self.root, manifest.id, manifest.entry))

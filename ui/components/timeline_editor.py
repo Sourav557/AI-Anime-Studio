@@ -5822,6 +5822,14 @@ class TimelineEditorView(QWidget):
         self.mpv_preview.setGeometry(self.preview.rect())
         self.mpv_preview.hide()
         self._mpv_mode = False
+        self._source_mode = False
+        self._source_path = ""
+        self._source_duration = 0.0
+        self._source_time = 0.0
+        self._source_timer = QTimer(self)
+        self._source_timer.setInterval(200)
+        self._source_timer.timeout.connect(self._source_tick)
+
         self.safe_overlay = SafeAreaOverlay(self.preview)
         self.safe_overlay.setGeometry(self.preview.rect())
         self.safe_overlay.hide()
@@ -8261,6 +8269,10 @@ class TimelineEditorView(QWidget):
                 max(self._meter_values.values(), default=0.0))
 
     def scrub_to(self, value):
+        if getattr(self, "_source_mode", False):
+            self._source_seek(
+                self._source_duration * value / 1000.0)
+            return
         duration = float(self.timeline.duration or 0.0)
         if duration <= 0:
             return
@@ -9325,6 +9337,17 @@ class TimelineEditorView(QWidget):
 
     def _monitor_mode_changed(self, index):
         source = index == 1
+        self._source_mode = source
+        if not source:
+            self._source_timer.stop()
+            if hasattr(self, "btn_play"):
+                self.btn_play.setText("Play")
+            if hasattr(self, "scrub"):
+                self.scrub.blockSignals(True)
+                duration = max(0.001, float(self.timeline.duration or 0.0))
+                self.scrub.setValue(int(
+                    self.canvas.playhead / duration * 1000))
+                self.scrub.blockSignals(False)
         for name in ("btn_scopes", "btn_safe", "btn_composite",
                      "preview_quality", "lbl_aspect", "lbl_nested",
                      "lbl_monitor"):
@@ -9337,6 +9360,48 @@ class TimelineEditorView(QWidget):
             self.lbl_monitor.setText("PROGRAM")
             self.refresh_preview()
 
+    def _source_frame(self, path, seconds):
+        if os.path.splitext(path)[1].lower() in (
+                ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            return QPixmap(path)
+        frame = os.path.join(
+            __import__("tempfile").gettempdir(), "aas_source_frame.png")
+        try:
+            subprocess.run(
+                [tool_path("ffmpeg"), "-y", "-ss", f"{max(0.0, seconds):.3f}",
+                 "-i", path, "-frames:v", "1", frame],
+                check=True, capture_output=True)
+            return QPixmap(frame)
+        except Exception:
+            return QPixmap()
+
+    def _source_seek(self, seconds):
+        if not self._source_path:
+            return
+        self._source_time = max(
+            0.0, min(self._source_duration, float(seconds)))
+        pixmap = self._source_frame(self._source_path, self._source_time)
+        if not pixmap.isNull():
+            target = self.preview.size()
+            self.preview.setPixmap(pixmap.scaled(
+                max(1, target.width() - 8), max(1, target.height() - 8),
+                Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.lbl_time.setText(self._format(self._source_time))
+        self.scrub.blockSignals(True)
+        self.scrub.setValue(int(
+            self._source_time / max(0.001, self._source_duration) * 1000))
+        self.scrub.blockSignals(False)
+
+    def _source_tick(self):
+        if not self._source_mode:
+            self._source_timer.stop()
+            return
+        if self._source_time >= self._source_duration - 0.05:
+            self._source_timer.stop()
+            self.btn_play.setText("Play")
+            return
+        self._source_seek(self._source_time + 0.2)
+
     def show_source_mode(self):
         path = self._selected_source_path()
         if not path or not os.path.exists(path):
@@ -9344,32 +9409,21 @@ class TimelineEditorView(QWidget):
                 "Select media or a clip to open the Source monitor")
             self.monitor_tabs.setCurrentIndex(0)
             return
-        pixmap = QPixmap(path) if os.path.splitext(path)[1].lower() in (
-            ".png", ".jpg", ".jpeg", ".webp", ".bmp") else QPixmap()
-        if pixmap.isNull():
-            frame = os.path.join(
-                __import__("tempfile").gettempdir(),
-                "aas_source_frame.png")
-            try:
-                subprocess.run(
-                    [tool_path("ffmpeg"), "-y", "-ss", "0", "-i", path,
-                     "-frames:v", "1", frame],
-                    check=True, capture_output=True)
-                pixmap = QPixmap(frame)
-            except Exception:
-                pixmap = QPixmap()
-        if pixmap.isNull():
-            self.lbl_status_msg.setText(
-                f"Source preview unavailable: {os.path.basename(path)}")
-            self.monitor_tabs.setCurrentIndex(0)
-            return
-        target = self.preview.size()
-        self.preview.setPixmap(pixmap.scaled(
-            max(1, target.width() - 8), max(1, target.height() - 8),
-            Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self._source_path = path
+        try:
+            self._source_duration = max(
+                0.1, float(probe(path).get("duration", 0.0) or 0.0))
+        except Exception:
+            self._source_duration = 10.0
+        if os.path.splitext(path)[1].lower() in (
+                ".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+            self._source_duration = 10.0
+        self.scrub.blockSignals(True)
+        self.scrub.setRange(0, 1000)
+        self.scrub.blockSignals(False)
+        self._source_seek(0.0)
         self.lbl_monitor.setText("SOURCE")
-        self.lbl_status_msg.setText(
-            f"Source: {os.path.basename(path)}")
+        self.lbl_status_msg.setText(f"Source: {os.path.basename(path)}")
 
     def open_selected_source(self):
         self.monitor_tabs.setCurrentIndex(1)
@@ -10582,12 +10636,22 @@ class TimelineEditorView(QWidget):
         self.lbl_status_msg.setText("Playback stopped")
 
     def go_start(self):
+        if getattr(self, "_source_mode", False):
+            self._source_timer.stop()
+            self.btn_play.setText("Play")
+            self._source_seek(0.0)
+            return
         self._stop_playback()
         self.canvas.playhead = 0.0
         self.on_playhead(0.0)
         self.canvas.update()
 
     def go_end(self):
+        if getattr(self, "_source_mode", False):
+            self._source_timer.stop()
+            self.btn_play.setText("Play")
+            self._source_seek(self._source_duration)
+            return
         self._stop_playback()
         self.canvas.playhead = self.timeline.duration
         self.on_playhead(self.canvas.playhead)
@@ -10646,6 +10710,11 @@ class TimelineEditorView(QWidget):
 
     def step_frame(self, direction):
         fps = int(self.project.settings.get("fps", 30) or 30) if self.project else 30
+        if getattr(self, "_source_mode", False):
+            self._source_timer.stop()
+            self.btn_play.setText("Play")
+            self._source_seek(self._source_time + direction / fps)
+            return
         self.canvas.playhead = max(
             0.0, self.canvas.playhead + direction / fps)
         self.on_playhead(self.canvas.playhead)
@@ -11747,6 +11816,16 @@ setInterval(loadComments, 4000);
         self._audition_stopped()
 
     def toggle_playback(self):
+        if getattr(self, "_source_mode", False):
+            if self._source_timer.isActive():
+                self._source_timer.stop()
+                self.btn_play.setText("Play")
+            elif self._source_path:
+                if self._source_time >= self._source_duration - 0.05:
+                    self._source_seek(0.0)
+                self._source_timer.start()
+                self.btn_play.setText("Pause")
+            return
         if self.is_playing:
             self._stop_playback()
             return

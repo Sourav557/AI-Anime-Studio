@@ -19,17 +19,26 @@ def _source_texts(project) -> set:
 def repair_caption_collisions(timeline: Timeline) -> int:
     captions = sorted(
         (clip for clip in timeline.clips if clip.role == "caption"),
-        key=lambda clip: (clip.start, clip.id))
+        key=lambda clip: (clip.start, clip.end, clip.id))
     repaired = 0
-    for previous, current in zip(captions, captions[1:]):
-        if current.start >= previous.end - 0.001:
+    kept: List[TimelineClip] = []
+    for clip in captions:
+        if not kept:
+            kept.append(clip)
             continue
-        new_duration = current.start - previous.start - 0.03
-        if new_duration < 0.08:
-            timeline.remove(previous.id)
+        previous = kept[-1]
+        if clip.start >= previous.end - 0.001:
+            kept.append(clip)
+            continue
+        # Preserve the earlier caption and trim it to end before the next
+        # caption. If even a minimum caption cannot fit, drop the later one.
+        new_duration = clip.start - previous.start - 0.03
+        if new_duration >= 0.08:
+            previous.duration = new_duration
+            kept.append(clip)
             repaired += 1
         else:
-            previous.duration = new_duration
+            timeline.remove(clip.id)
             repaired += 1
     return repaired
 

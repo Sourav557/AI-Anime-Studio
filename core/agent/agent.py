@@ -130,7 +130,8 @@ class RecapAgent:
                 message=f"Planning failed: {exc}",
                 session_dir=session.root, raw=raw)
         session.write("plan.json", plan)
-        patch = apply_patch(timeline, plan.get("steps", []))
+        patch = apply_patch(
+            timeline, plan.get("steps", []), continue_on_error=True)
         issues = [{
             "severity": "error", "code": "patch", "message": error}
             for error in patch.errors]
@@ -167,7 +168,8 @@ class RecapAgent:
                     "severity": "error", "code": "repair",
                     "message": str(exc)})
                 break
-            repaired = apply_patch(working, repair.get("steps", []))
+            repaired = apply_patch(
+                working, repair.get("steps", []), continue_on_error=True)
             if repaired.errors:
                 issues.extend({
                     "severity": "error", "code": "patch",
@@ -299,7 +301,8 @@ class RecapAgent:
                 f"{len(working.clips)} clips.\n"
                 "Review the current timeline and improve it in one deliberate "
                 "pass. Preserve what is already working. Avoid every pattern "
-                "in learned preferences, respect the constraints, and return "
+                "in learned preferences unless the explicit request asks for "
+                "one of them, respect the constraints, and return "
                 "only steps that make a measurable improvement. If no edit is "
                 "needed, return an empty steps list."
             )
@@ -322,7 +325,8 @@ class RecapAgent:
             if not refinement.get("steps"):
                 session.write(f"round_{rounds_done}.json", refinement)
                 break
-            refined = apply_patch(working, refinement.get("steps", []))
+            refined = apply_patch(
+                working, refinement.get("steps", []), continue_on_error=True)
             if refined.errors:
                 issues.extend({
                     "severity": "error", "code": "patch",

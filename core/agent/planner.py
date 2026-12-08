@@ -20,6 +20,10 @@ screen direction and spatial continuity.
 Prefer few, deliberate edits. Preserve performance and reaction shots.
 Never invent clip IDs. Only use IDs present in the timeline.
 Respect every constraint in the ledger.
+The current USER REQUEST outranks learned preferences. Learned preferences are
+defaults for ambiguous choices. If the user explicitly asks for something that
+conflicts with a learned preference, obey the user, note the conflict in
+"message", and do not silently substitute a different edit.
 
 PROFESSIONAL EDITING SKILLS:
 {skill_brief()}
@@ -74,6 +78,8 @@ def build_prompt(user_prompt: str, context: Dict[str, Any]) -> str:
     return (
         "USER REQUEST:\n" + user_prompt.strip() + "\n\n"
         "PROJECT CONTEXT:\n" + json.dumps(context, ensure_ascii=False) + "\n\n"
+        "LEARNED PREFERENCES are advisory defaults. Explicit USER REQUEST wins "
+        "when they conflict; note that conflict in message.\n"
         "LEARNED PREFERENCES (accepted edits and rejected patterns):\n"
         + json.dumps(context.get("learning", {}), ensure_ascii=False) + "\n\n"
         "WEIGHTED PROJECT SKILLS (higher weight means this editor prefers it):\n"

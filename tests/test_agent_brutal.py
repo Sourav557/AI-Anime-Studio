@@ -396,3 +396,44 @@ def test_bounded_iterative_refinement(tmp_path):
     assert len(provider.prompts) == 2
     assert len(result.changes) == 1
     assert (tmp_path / "round_session" / "round_2.json").exists()
+
+
+def test_invalid_filler_model_is_a_tool_error_not_a_crash():
+    from core.agent.tools import apply_patch
+    timeline = Timeline()
+    timeline.add(TimelineClip("a.wav", 0, 3, track=2, role="audio",
+                              media_type="audio"))
+    clip = timeline.clips[0]
+    result = apply_patch(timeline, [{
+        "tool": "mute_fillers",
+        "args": {"clip_id": clip.id, "model": "huge"},
+    }])
+    assert not result.ok
+    assert "mute_fillers model" in result.errors[0]
+
+
+def test_caption_collision_sweep_removes_triple_overlap():
+    from core.agent.quality import repair_caption_collisions
+    timeline = Timeline()
+    for index in range(4):
+        clip = TimelineClip("", 0, 1, track=3, role="caption",
+                            media_type="caption", text=str(index))
+        clip.start = 0.5
+        timeline.add(clip)
+    assert repair_caption_collisions(timeline) == 3
+    captions = [clip for clip in timeline.clips if clip.role == "caption"]
+    assert len(captions) == 1
+
+
+def test_patch_keeps_valid_steps_when_one_step_is_invalid():
+    from core.agent.tools import apply_patch
+    timeline = Timeline()
+    timeline.add(TimelineClip("samples/test.mp4", 0, 6))
+    clip = timeline.clips[0]
+    result = apply_patch(timeline, [
+        {"tool": "trim_clip", "args": {"clip_id": clip.id, "end": 4}},
+        {"tool": "not_a_tool", "args": {}},
+    ], continue_on_error=True)
+    assert not result.ok
+    assert result.timeline.clips[0].duration == 4
+    assert result.changes

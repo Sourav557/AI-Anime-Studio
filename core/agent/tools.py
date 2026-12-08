@@ -381,9 +381,14 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
 
     if tool == "mute_fillers":
         clip = _clip(timeline, args.get("clip_id"))
-        from core.agent.filler import detect_fillers
-        hits = detect_fillers(clip.source_path,
-                              str(args.get("model", "base")))
+        from core.agent.filler import VALID_MODELS, detect_fillers
+        model_size = str(args.get("model", "base")).strip().lower()
+        if model_size in ("", "default"):
+            model_size = "base"
+        if model_size not in VALID_MODELS:
+            raise AgentToolError(
+                f"mute_fillers model must be one of {', '.join(VALID_MODELS)}")
+        hits = detect_fillers(clip.source_path, model_size)
         if not hits:
             return f"no fillers found in clip {clip.id}"
         points = [{"time": 0.0, "value": clip.volume}]
@@ -425,7 +430,8 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
     raise AgentToolError(f"Unknown tool: {tool}")
 
 
-def apply_patch(timeline: Timeline, steps: List[Dict[str, Any]]) -> PatchResult:
+def apply_patch(timeline: Timeline, steps: List[Dict[str, Any]],
+                continue_on_error: bool = False) -> PatchResult:
     working = copy.deepcopy(timeline)
     changes: List[str] = []
     errors: List[str] = []
@@ -439,16 +445,22 @@ def apply_patch(timeline: Timeline, steps: List[Dict[str, Any]]) -> PatchResult:
         args = step.get("args", {})
         if tool not in TOOL_NAMES:
             errors.append(f"Step {index}: unknown tool {tool!r}.")
+            if continue_on_error:
+                continue
             break
         if not isinstance(args, dict):
             errors.append(f"Step {index}: args must be an object.")
+            if continue_on_error:
+                continue
             break
         try:
             changes.append(_apply_one(working, tool, args))
         except AgentToolError as exc:
             errors.append(f"Step {index}: {exc}")
+            if continue_on_error:
+                continue
             break
-    if errors:
+    if errors and not continue_on_error:
         return PatchResult(timeline, changes, errors)
     return PatchResult(working, changes, errors)
 

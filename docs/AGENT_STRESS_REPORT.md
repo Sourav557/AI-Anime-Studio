@@ -1,14 +1,14 @@
 # Agent Stress and Learning Report
 
 Date: 2026-12-08
-Build: `E:\Anime AI Studio Builds\AssembleCore146`
+Build: `E:\Anime AI Studio Builds\AssembleCore147`
 
 ## Verdict
 
 The agent stands up as a real, inspectable learning system:
 
 ```text
-88 agent tests passed
+91 agent tests passed
 546 full-project tests passed, 7 warnings
 thread stress:      90/90 runs preserved under 6 threads
 process stress:     20/20 runs preserved under 4 processes
@@ -92,6 +92,26 @@ Report: `acceptance/agent_learning_benchmark.json`
 
 This demonstrates that feedback changes the next plan. It does not demonstrate
 LLM editorial judgement; no real LLM API key was present in this environment.
+
+## Real-provider A/B
+
+```text
+DeepSeek deepseek-chat, 10 prompts x 2 arms, two runs
+Run 5: A 3/10, B 6/10
+Run 6: A 4/10, B 3/10
+Combined: A 7/20, B 9/20
+Verdict: no reliable editorial gain; variance dominates
+report: docs/DEEPSEEK_AB_REPORT.md
+```
+
+Real bugs found by this A/B:
+
+```text
+mute_fillers model "default" crashed
+one invalid step discarded all valid edits
+triple caption overlap survived repair
+learned preference vs explicit request conflict
+```
 
 ## OpenRouter
 

@@ -45,6 +45,7 @@ Autopilot now performs up to two bounded refinement rounds.
 No automatic loudness/QC loop on the exported MP4 yet.
 No real-time collaboration or multi-editor taste profile.
 No guarantee of JSON; invalid output gets one retry and then fails.
+Real-provider A/B did not prove a reliable editorial gain (see DEEPSEEK_AB_REPORT).
 ```
 
 ## Safety and data

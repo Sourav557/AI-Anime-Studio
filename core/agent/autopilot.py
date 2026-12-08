@@ -189,8 +189,7 @@ def add_panel_motion(timeline: Timeline) -> int:
 
 
 def add_captions(timeline: Timeline, project=None) -> int:
-    if any(clip.role == "caption" and (clip.name == "Auto caption" or clip.text)
-           for clip in timeline.clips):
+    if any(clip.name == "Auto caption" for clip in timeline.clips):
         return 0
     videos = _video_clips(timeline)
     segments = list(getattr(project, "segments", []) or [])
@@ -301,6 +300,23 @@ def quality_score(timeline: Timeline) -> float:
     transitions = sum(1 for clip in videos if clip.transition is not None)
     score += min(0.8, transitions * 0.08)
     return round(max(0.0, min(10.0, score)), 1)
+
+
+def polish_timeline(timeline: Timeline, project=None) -> Timeline:
+    """Assembly polish after a story-aware agent edit.
+
+    Does not add a second cold open or reshape the agent's story trims.
+    """
+    working = copy.deepcopy(timeline)
+    close_gaps(working)
+    attach_narration(working)
+    add_captions(working, project)
+    add_panel_motion(working)
+    set_cut_style(working)
+    from core.agent.quality import normalize_timeline
+    normalize_timeline(working, project)
+    working._sort()
+    return working
 
 
 def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:

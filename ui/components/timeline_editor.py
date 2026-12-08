@@ -6932,7 +6932,8 @@ class TimelineEditorView(QWidget):
         overflow = QMenu(self.btn_overflow)
         overflow.addAction("Add clip...", self.add_clip)
         overflow.addAction("Cut at playhead", self.split_clip)
-        overflow.addAction("Auto Edit", self.run_auto_edit)
+        overflow.addAction("AI Auto Edit", self.run_auto_edit)
+        overflow.addAction("Classic Auto Edit", self.run_classic_auto_edit)
         overflow.addAction("Delete clip", self.delete_clip)
         overflow.addAction("Fit sequence", self.fit_timeline)
         overflow.addAction("Zoom in", lambda: self.zoom.setValue(
@@ -11345,6 +11346,55 @@ class TimelineEditorView(QWidget):
         self._load_timeline_thumbnails()
 
     def run_auto_edit(self):
+        """Auto Edit button: run the in-house AI director."""
+        if not self.timeline.clips:
+            self.lbl_status_msg.setText("Add clips before Auto Edit.")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        from core.agent.agent import RecapAgent
+        from core.agent.autopilot import (
+            auto_edit as classic_edit, polish_timeline, quality_score)
+        from core.agent.session import AgentSession
+        from core.ai.native_provider import NativeEditorProvider
+        prompt = (
+            "Professional first pass: open on the strongest hook, preserve "
+            "reaction shots, tighten weak pacing, add clear captions for the "
+            "first three story beats, and add one restrained opening title.")
+        result = None
+        try:
+            result = RecapAgent(
+                NativeEditorProvider(),
+                AgentSession(self.project_path)).run(
+                    prompt, self.project, self.timeline,
+                    project_path=self.project_path,
+                    max_rounds=1, max_candidates=1)
+        except Exception as exc:
+            self.lbl_status_msg.setText(
+                f"AI Auto Edit failed ({exc}); using classic edit")
+        if (result is not None and result.changes
+                and not any(issue.get("severity") == "error"
+                            for issue in result.issues)):
+            polished = polish_timeline(result.timeline, self.project)
+            updated_clips = polished.clips
+            mode = "AI Auto Edit"
+            summary = (result.summary
+                       + "; assembly polish: narration, captions, motion, cuts")
+        else:
+            updated = classic_edit(self.timeline, self.project)
+            updated_clips = updated.clips
+            mode = "Classic Auto Edit"
+            summary = "deterministic assembly fallback"
+        self.undo_stack.do(
+            ReplaceTimeline(before, updated_clips, mode),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"{mode} {quality_score(self.timeline):.1f}/10: {summary}")
+
+    def run_classic_auto_edit(self):
         if not self.timeline.clips:
             self.lbl_status_msg.setText("Add clips before Auto Edit.")
             return
@@ -11352,15 +11402,15 @@ class TimelineEditorView(QWidget):
         from core.agent.autopilot import auto_edit, quality_score
         updated = auto_edit(self.timeline, self.project)
         self.undo_stack.do(
-            ReplaceTimeline(before, updated.clips, "Auto Edit"),
+            ReplaceTimeline(before, updated.clips, "Classic Auto Edit"),
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
         self.refresh_preview()
         self.lbl_status_msg.setText(
-            f"Auto Edit {quality_score(self.timeline):.1f}/10: gaps closed, "
-            "J-cut narration, hook, captions and transitions")
+            f"Classic Auto Edit {quality_score(self.timeline):.1f}/10: "
+            "gaps closed, J-cut narration, hook, captions and transitions")
 
     def split_clip(self):
         at = max(0.0, self.canvas.playhead)

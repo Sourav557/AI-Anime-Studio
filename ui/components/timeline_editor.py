@@ -11356,6 +11356,7 @@ class TimelineEditorView(QWidget):
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
         self.refresh_preview()
         self.lbl_status_msg.setText(
             f"Auto Edit {quality_score(self.timeline):.1f}/10: gaps closed, "

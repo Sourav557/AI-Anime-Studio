@@ -481,3 +481,21 @@ def test_invalid_wav_is_a_tool_error(tmp_path):
     }])
     assert not result.ok
     assert "WAV" in result.errors[0]
+
+
+def test_delete_beat_ripples_later_clips():
+    from types import SimpleNamespace
+    from core.agent.tools import apply_patch
+    timeline = Timeline()
+    for index in range(3):
+        segment = SimpleNamespace(id=index + 1)
+        timeline.add(TimelineClip(
+            "a.mp4", float(index * 2), 2, track=0, role="video",
+            original_segment=segment))
+    result = apply_patch(timeline, [{
+        "tool": "delete_beat", "args": {"segment_id": 2},
+    }])
+    assert result.ok, result.errors
+    assert len(result.timeline.clips) == 2
+    assert result.timeline.clips[-1].start == 2.0
+    assert result.timeline.duration == 4.0

@@ -1445,6 +1445,14 @@ class AgentDialog(QDialog):
             self._append("\nIssues:")
             for issue in result.issues:
                 self._append(f"  - {issue.get('message', issue)}")
+        if result.preflight and (result.preflight.get("relinked")
+                                 or result.preflight.get("removed")
+                                 or result.preflight.get("caption_fixes")):
+            self._append(
+                "Preflight: "
+                f"{result.preflight.get('relinked', 0)} relinked, "
+                f"{len(result.preflight.get('removed', []))} removed, "
+                f"{result.preflight.get('caption_fixes', 0)} caption fix(es)")
         if result.learning_context:
             learned = result.learning_context
             self._append(

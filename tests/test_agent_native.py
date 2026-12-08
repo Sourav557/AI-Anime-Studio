@@ -85,3 +85,24 @@ def test_native_director_respects_step_cap():
     }
     plan = provider.plan_edit("make the recap under 90 seconds", context)
     assert len(plan["steps"]) <= 40
+
+
+def test_native_can_delete_low_story_beats_for_target():
+    clips = [{"clip_id": index, "track": 0, "role": "video",
+              "start": float(index * 10), "duration": 10.0,
+              "segment_id": index} for index in range(1, 21)]
+    context = {
+        "project": {"name": "target"}, "style": {"pace": "fast"},
+        "skills": {"top": []}, "learning": {}, "segments": [],
+        "clips": clips,
+        "story_graph": {
+            "beats": [{"segment_id": index, "importance": 0.1}
+                      for index in range(1, 21)],
+            "protected_ids": [1],
+        },
+    }
+    plan = NativeEditorProvider().plan_edit(
+        "make the recap under 60 seconds", context)
+    assert plan["steps"]
+    assert any(step["tool"] == "delete_beat" for step in plan["steps"])
+    assert len(plan["steps"]) <= 40

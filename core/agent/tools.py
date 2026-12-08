@@ -18,6 +18,7 @@ TOOL_NAMES = (
     "split_clip",
     "move_clip",
     "delete_clip",
+    "delete_beat",
     "set_speed",
     "set_volume",
     "set_transition",
@@ -122,6 +123,44 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
         clip = _clip(timeline, args.get("clip_id"))
         timeline.remove(clip.id)
         return f"deleted clip {clip.id}"
+
+    if tool == "delete_beat":
+        segment_id = int(args.get("segment_id"))
+        victims = [
+            clip for clip in timeline.clips
+            if getattr(getattr(clip, "original_segment", None), "id", None)
+            == segment_id]
+        linked = {str(getattr(clip, "linked_audio", "") or "")
+                  for clip in victims if getattr(clip, "linked_audio", "")}
+        starts = [float(getattr(clip, "start", 0.0)) for clip in victims
+                  if getattr(clip, "role", "") == "video"]
+        extra = []
+        for clip in timeline.clips:
+            if clip in victims:
+                continue
+            same_source = (clip.role == "audio"
+                           and str(clip.source_path) in linked)
+            same_start = (clip.role in ("audio", "caption")
+                          and any(abs(float(clip.start) - start) < 0.06
+                                  for start in starts))
+            if same_source or same_start:
+                extra.append(clip)
+        victims.extend(extra)
+        if not victims:
+            raise AgentToolError(
+                f"No timeline clips belong to segment {segment_id}.")
+        start = min(float(getattr(clip, "start", 0.0)) for clip in victims)
+        end = max(float(getattr(clip, "end", clip.start)) for clip in victims)
+        length = max(0.0, end - start)
+        for victim in victims:
+            timeline.remove(victim.id)
+        # Ripple later clips so the gap does not preserve the old duration.
+        for clip in timeline.clips:
+            if float(getattr(clip, "start", 0.0)) >= end - 0.001:
+                clip.start = max(0.0, float(clip.start) - length)
+        timeline._sort()
+        return (f"ripple-deleted beat {segment_id} ({len(victims)} clip(s), "
+                f"{length:.2f}s)")
 
     if tool == "set_speed":
         clip = _clip(timeline, args.get("clip_id"))
@@ -477,6 +516,7 @@ def tool_catalog() -> str:
 - split_clip {clip_id, at}
 - move_clip {clip_id, start, track?}
 - delete_clip {clip_id}
+- delete_beat {segment_id}  removes picture, audio and captions of one beat
 - set_speed {clip_id, speed 0.25-4.0}
 - set_volume {clip_id, volume 0-2.0}
 - set_transition {clip_id, duration, style?}

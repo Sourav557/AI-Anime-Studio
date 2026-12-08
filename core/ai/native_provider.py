@@ -124,12 +124,13 @@ class NativeEditorProvider(LLMProvider):
         if target is not None and clips:
             total = sum(float(clip.get("duration", 0.0)) for clip in clips)
             excess = total - target
-            for clip in sorted(
+            huge = excess > total * 0.25
+            for clip in ([] if huge else sorted(
                     clips, key=lambda item: (
                         float(frame_signals.get(
                             int(item.get("clip_id", 0)), {}).get(
                                 "visual_interest", 0.0)),
-                        -float(item.get("duration", 0.0)))):
+                        -float(item.get("duration", 0.0))))):
                 if excess <= 0.2:
                     break
                 duration = float(clip.get("duration", 0.0))
@@ -150,8 +151,52 @@ class NativeEditorProvider(LLMProvider):
                 notes.append(f"trimmed clip {clip['clip_id']}")
 
         if target is not None and excess > max(1.0, target * 0.05):
-            # A partial target edit destroys the opening without reaching the
-            # requested length. Refuse rather than ship a misleading cut.
+            story = context.get("story_graph") or {}
+            protected = set(story.get("protected_ids", []))
+            importance = {
+                int(beat.get("segment_id")): float(
+                    beat.get("importance", 0.0))
+                for beat in story.get("beats", [])
+                if beat.get("segment_id") is not None}
+            candidates = []
+            for clip in clips:
+                segment_id = clip.get("segment_id")
+                if segment_id is None:
+                    continue
+                if int(segment_id) in protected:
+                    continue
+                signal = frame_signals.get(int(clip.get("clip_id", 0)), {})
+                if float(signal.get("face_ratio", 0.0)) > 0.02:
+                    continue
+                candidates.append((importance.get(int(segment_id), 0.0),
+                                   -float(clip.get("duration", 0.0)),
+                                   clip, int(segment_id)))
+            if not candidates:
+                # Explicit duration targets may require removing face-bearing
+                # beats. Keep the two strongest story beats and choose the rest
+                # by lowest importance.
+                keep = set(sorted(
+                    importance, key=lambda key: -importance[key])[:2])
+                candidates = [
+                    (importance.get(int(clip.get("segment_id")), 0.0),
+                     -float(clip.get("duration", 0.0)), clip,
+                     int(clip.get("segment_id")))
+                    for clip in clips
+                    if clip.get("segment_id") is not None
+                    and int(clip.get("segment_id")) not in keep]
+            for _, _, clip, segment_id in sorted(
+                    candidates, key=lambda item: (item[0], item[1])):
+                if excess <= max(0.5, target * 0.02):
+                    break
+                if len(steps) >= 40:
+                    break
+                step = {"tool": "delete_beat",
+                        "args": {"segment_id": segment_id}}
+                steps.append(step)
+                target_steps.append(step)
+                excess -= float(clip.get("duration", 0.0))
+                notes.append(f"deleted low-story beat {segment_id}")
+        if target is not None and excess > max(1.0, target * 0.05):
             steps = [step for step in steps if step not in target_steps]
             notes.append(
                 "target needs more than the 40-step cap; timing unchanged")

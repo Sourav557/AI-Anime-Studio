@@ -52,6 +52,7 @@ class AgentResult:
     learning_context: Dict[str, Any] | None = None
     style: Dict[str, Any] = field(default_factory=dict)
     series_profile: Dict[str, Any] | None = None
+    preflight: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -88,11 +89,11 @@ class RecapAgent:
             critic_min_score: float = 6.0, frame_critic=None,
             max_rounds: int = 1, max_candidates: int = 1) -> AgentResult:
         style = dict(style or {})
-        # Normalize a working copy before planning so existing caption
-        # collisions do not make every caption slot look occupied.
-        timeline = copy.deepcopy(timeline)
-        from core.agent.quality import normalize_timeline
-        normalize_timeline(timeline, project)
+        # Repair broken media and caption collisions before planning. The
+        # report is explicit and is returned with the result.
+        from core.agent.preflight import preflight_timeline
+        timeline, preflight = preflight_timeline(
+            timeline, project_path, project, drop_missing=True)
         memory = SeriesMemory.load(project_path, project)
         skill_library = (SkillLibrary.load(project_path) if project_path
                          else SkillLibrary("", {"version": 1, "skills": {},
@@ -135,6 +136,8 @@ class RecapAgent:
             except Exception as exc:
                 context["story_graph"] = {"error": str(exc), "beats": []}
         session = self.session or AgentSession(project_path)
+        if preflight.changed:
+            session.write("preflight.json", preflight.as_dict())
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
             "constraints": ledger.as_dict(),
@@ -201,6 +204,10 @@ class RecapAgent:
         issues = [{
             "severity": "error", "code": "patch", "message": error}
             for error in patch.errors]
+        if preflight.changed:
+            issues.append({
+                "severity": "warning", "code": "preflight",
+                "message": "; ".join(preflight.notes[:6])})
         working = patch.timeline
         changes = list(patch.changes)
         from core.agent.quality import normalize_timeline
@@ -436,7 +443,8 @@ class RecapAgent:
             tools=tools, skill_ids=skill_ids,
             learning_context=context["learning"], style=dict(style),
             series_profile=(series_profile.context()
-                            if series_profile else None))
+                            if series_profile else None),
+            preflight=preflight.as_dict())
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

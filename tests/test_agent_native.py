@@ -63,3 +63,21 @@ def test_native_agent_runs_offline(tmp_path):
     # The run is recorded because project_path was supplied.
     assert result.run_id
     assert result.learning_path
+
+
+def test_native_director_respects_step_cap():
+    provider = NativeEditorProvider()
+    context = {
+        "project": {"name": "Cap"},
+        "style": {"pace": "fast"},
+        "skills": {"top": []},
+        "learning": {},
+        "segments": [],
+        "clips": [
+            {"clip_id": index, "track": 0, "role": "video",
+             "start": float(index * 10), "duration": 10.0}
+            for index in range(1, 60)
+        ],
+    }
+    plan = provider.plan_edit("make the recap under 90 seconds", context)
+    assert len(plan["steps"]) <= 40

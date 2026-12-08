@@ -1,0 +1,136 @@
+{
+  "provider": "native",
+  "model": "native",
+  "runs": 10,
+  "errors": 0,
+  "changed": 4,
+  "rows": [
+    {
+      "prompt": "Add cinematic wipe transitions between every shot.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native director kept hard cuts"
+    },
+    {
+      "prompt": "Hold every shot longer and slow the pacing down.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.1,
+      "summary": "No safe offline speed change"
+    },
+    {
+      "prompt": "Tighten the opening 15 seconds and make the hook faster.",
+      "tools": [
+        "trim_clip"
+      ],
+      "changes": 1,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: trimmed the opening shot"
+    },
+    {
+      "prompt": "Add high-contrast captions to the first three beats.",
+      "tools": [
+        "add_caption"
+      ],
+      "changes": 1,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: added source narration caption"
+    },
+    {
+      "prompt": "Remove dead air and filler words while keeping emotional pauses.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.1,
+      "summary": "Native offline edit: no safe change"
+    },
+    {
+      "prompt": "Make the recap under 90 seconds without losing the confrontation.",
+      "tools": [
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip",
+        "trim_clip"
+      ],
+      "changes": 40,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: trimmed clip 506, trimmed clip 504, trimmed clip 562, trimmed clip 502, trimmed clip 596"
+    },
+    {
+      "prompt": "Add one restrained title at the start.",
+      "tools": [
+        "add_title"
+      ],
+      "changes": 1,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: added one opening title"
+    },
+    {
+      "prompt": "Cut on the music beats with hard cuts only.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: no safe change"
+    },
+    {
+      "prompt": "Add a speed ramp to every shot for energy.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.16,
+      "summary": "Native director kept hard cuts"
+    },
+    {
+      "prompt": "Make the ending land on a reaction shot.",
+      "tools": [],
+      "changes": 0,
+      "issues": [],
+      "elapsed": 0.11,
+      "summary": "Native offline edit: no safe change"
+    }
+  ]
+}

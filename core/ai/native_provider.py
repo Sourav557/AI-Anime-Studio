@@ -193,6 +193,10 @@ class NativeEditorProvider(LLMProvider):
                 })
                 notes.append("tightened the longest shot")
 
+        if len(steps) > 40:
+            notes.append("capped at the 40-step agent limit")
+            steps = steps[:40]
+
         plan = {
             "summary": "Native offline edit: " + (
                 ", ".join(notes[:5]) if notes else "no safe change"),

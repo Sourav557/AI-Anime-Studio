@@ -193,6 +193,11 @@ def add_captions(timeline: Timeline, project=None) -> int:
         return 0
     videos = _video_clips(timeline)
     segments = list(getattr(project, "segments", []) or [])
+    title_end = max((
+        clip.end for clip in timeline.clips
+        if clip.role == "caption"
+        and (clip.name == "Title"
+             or (clip.effects or {}).get("title_style"))), default=0.0)
     added = 0
     for index, video in enumerate(videos):
         text = ""
@@ -205,7 +210,8 @@ def add_captions(timeline: Timeline, project=None) -> int:
                   for i in range(0, len(words), 6)] or [text]
         span = max(0.8, video.duration / len(chunks))
         for number, chunk in enumerate(chunks):
-            start = video.start + number * span
+            start = max(video.start + number * span,
+                        title_end + 0.08 if title_end else 0.0)
             timeline.add(TimelineClip(
                 source_path="", start=start,
                 duration=max(0.55, min(span, video.end - start)),

@@ -1,5 +1,7 @@
 # Self-Improving Editor Agent
 
+Stress results: `docs/AGENT_STRESS_REPORT.md`.
+
 This is the in-house editing agent, built on Anime AI Studio's own timeline tools.
 It does not depend on third-party agent skills.
 

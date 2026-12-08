@@ -359,6 +359,8 @@ def polish_timeline(timeline: Timeline, project=None) -> Timeline:
     add_captions(working, project)
     add_panel_motion(working)
     set_cut_style(working)
+    from core.agent.asset_library import professional_finish
+    professional_finish(working, project)
     align_caption_timing(working)
     from core.agent.quality import normalize_timeline
     normalize_timeline(working, project)

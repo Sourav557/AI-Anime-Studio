@@ -1,0 +1,560 @@
+{
+  "projects": [
+    {
+      "name": "original",
+      "project": "acceptance\\original_comic.json",
+      "prompt": "Add one restrained title at the start.",
+      "plan_summary": "Native offline edit: added one opening title",
+      "tools": [
+        "add_title"
+      ],
+      "changes": 1,
+      "issues": [],
+      "edit_seconds": 0.19,
+      "baseline": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\original_baseline.mp4",
+        "ok": true,
+        "duration": 32.16,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 32.16
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 32.16
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -20.1,
+          "max_volume_db": -4.5
+        },
+        "issues": []
+      },
+      "edited": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\original_edited.mp4",
+        "ok": true,
+        "duration": 32.16,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 32.16
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 32.16
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -20.1,
+          "max_volume_db": -4.5
+        },
+        "issues": []
+      },
+      "baseline_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.256,
+          "contrast": 0.595,
+          "saturation": 0.469,
+          "face_ratio": 0.0489,
+          "faces": 2,
+          "edge_density": 0.099,
+          "visual_interest": 0.383
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.269,
+          "contrast": 0.58,
+          "saturation": 0.416,
+          "face_ratio": 0.0632,
+          "faces": 2,
+          "edge_density": 0.102,
+          "visual_interest": 0.407
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.307,
+          "contrast": 0.552,
+          "saturation": 0.453,
+          "face_ratio": 0.0412,
+          "faces": 2,
+          "edge_density": 0.099,
+          "visual_interest": 0.361
+        }
+      ],
+      "edited_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.257,
+          "contrast": 0.613,
+          "saturation": 0.468,
+          "face_ratio": 0.0489,
+          "faces": 2,
+          "edge_density": 0.129,
+          "visual_interest": 0.392
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.269,
+          "contrast": 0.58,
+          "saturation": 0.416,
+          "face_ratio": 0.0632,
+          "faces": 2,
+          "edge_density": 0.102,
+          "visual_interest": 0.407
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.307,
+          "contrast": 0.552,
+          "saturation": 0.453,
+          "face_ratio": 0.0412,
+          "faces": 2,
+          "edge_density": 0.099,
+          "visual_interest": 0.361
+        }
+      ]
+    },
+    {
+      "name": "full_chapter",
+      "project": "acceptance\\full_chapter_clean.json",
+      "prompt": "Tighten the opening 15 seconds and add high-contrast captions to the first three beats.",
+      "plan_summary": "Native offline edit: trimmed the opening shot, added source narration caption",
+      "tools": [
+        "trim_clip",
+        "add_caption"
+      ],
+      "changes": 2,
+      "issues": [],
+      "edit_seconds": 0.26,
+      "baseline": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\full_chapter_baseline.mp4",
+        "ok": true,
+        "duration": 45.0,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 45.0
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 45.0
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -16.8,
+          "max_volume_db": -2.4
+        },
+        "issues": []
+      },
+      "edited": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\full_chapter_edited.mp4",
+        "ok": true,
+        "duration": 43.92,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 43.92
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 43.92
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -16.8,
+          "max_volume_db": -2.3
+        },
+        "issues": []
+      },
+      "baseline_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.681,
+          "contrast": 0.663,
+          "saturation": 0.151,
+          "face_ratio": 0.8542,
+          "faces": 2,
+          "edge_density": 0.432,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.53,
+          "contrast": 0.683,
+          "saturation": 0.34,
+          "face_ratio": 0.4635,
+          "faces": 3,
+          "edge_density": 0.849,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.643,
+          "contrast": 1.0,
+          "saturation": 0.15,
+          "face_ratio": 0.5904,
+          "faces": 3,
+          "edge_density": 0.741,
+          "visual_interest": 1.0
+        }
+      ],
+      "edited_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.661,
+          "contrast": 0.824,
+          "saturation": 0.162,
+          "face_ratio": 0.8542,
+          "faces": 2,
+          "edge_density": 0.596,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.53,
+          "contrast": 0.683,
+          "saturation": 0.34,
+          "face_ratio": 0.4635,
+          "faces": 3,
+          "edge_density": 0.849,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.643,
+          "contrast": 1.0,
+          "saturation": 0.15,
+          "face_ratio": 0.5904,
+          "faces": 3,
+          "edge_density": 0.741,
+          "visual_interest": 1.0
+        }
+      ]
+    },
+    {
+      "name": "pilot",
+      "project": "acceptance\\pilot_3min.json",
+      "prompt": "Remove dead air and make the recap under 60 seconds.",
+      "plan_summary": "Native offline edit: trimmed clip 161, trimmed clip 159, trimmed clip 217, trimmed clip 251, trimmed clip 175",
+      "tools": [
+        "auto_trim_silence",
+        "auto_trim_silence",
+        "auto_trim_silence"
+      ],
+      "changes": 3,
+      "issues": [],
+      "edit_seconds": 0.24,
+      "baseline": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\pilot_baseline.mp4",
+        "ok": true,
+        "duration": 44.92,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 44.92
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 44.92
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -17.1,
+          "max_volume_db": -2.3
+        },
+        "issues": []
+      },
+      "edited": {
+        "path": "E:\\Anime AI Studio Data\\multi_project_test\\pilot_edited.mp4",
+        "ok": true,
+        "duration": 44.92,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 44.92
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 44.92
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -17.1,
+          "max_volume_db": -2.3
+        },
+        "issues": []
+      },
+      "baseline_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.681,
+          "contrast": 0.663,
+          "saturation": 0.151,
+          "face_ratio": 0.8542,
+          "faces": 2,
+          "edge_density": 0.432,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.742,
+          "contrast": 0.543,
+          "saturation": 0.312,
+          "face_ratio": 0.102,
+          "faces": 2,
+          "edge_density": 0.137,
+          "visual_interest": 0.549
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.643,
+          "contrast": 1.0,
+          "saturation": 0.15,
+          "face_ratio": 0.5904,
+          "faces": 3,
+          "edge_density": 0.741,
+          "visual_interest": 1.0
+        }
+      ],
+      "edited_frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.681,
+          "contrast": 0.663,
+          "saturation": 0.151,
+          "face_ratio": 0.8542,
+          "faces": 2,
+          "edge_density": 0.432,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.742,
+          "contrast": 0.543,
+          "saturation": 0.312,
+          "face_ratio": 0.102,
+          "faces": 2,
+          "edge_density": 0.137,
+          "visual_interest": 0.549
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.643,
+          "contrast": 1.0,
+          "saturation": 0.15,
+          "face_ratio": 0.5904,
+          "faces": 3,
+          "edge_density": 0.741,
+          "visual_interest": 1.0
+        }
+      ]
+    }
+  ],
+  "deepseek": [
+    {
+      "name": "original",
+      "prompt": "Tighten the opening and remove weak pauses.",
+      "comparison": {
+        "fresh": {
+          "tools": [
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "trim_clip",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "reframe_subject",
+            "set_keyframes"
+          ],
+          "changes": 20,
+          "issues": [],
+          "duration": 29.2,
+          "summary": "Trim the front-loaded 5s Scene 1 down to a tighter hook by removing its leading dead air and tail, then close the weak trailing pause on the final beat, and ripple all later clips earlier to keep sync. Narration tracks are tightened with silence trims so picture and voice stay locked.",
+          "run_id": "run_ff48d77ca415"
+        },
+        "learned": {
+          "tools": [
+            "trim_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "trim_silence",
+            "move_clip",
+            "trim_silence",
+            "move_clip",
+            "trim_silence",
+            "move_clip",
+            "trim_silence",
+            "move_clip",
+            "trim_silence",
+            "move_clip"
+          ],
+          "changes": 17,
+          "issues": [],
+          "duration": 29.676000000000002,
+          "summary": "Tighten the hook by trimming Scene 1 to 2.5s (ends on a strong forward beat, no slow open), pull Scene 2 earlier to close the gap, and trim the flat tails of the narration tracks to remove weak pauses while preserving the emotional final beat. Closed gaps are closed by shifting video clips and re-laying the audio cuts as J/L-style continuity rather than reaching for transitions (learned caution against wipes confirmed).",
+          "run_id": "run_539a54333183"
+        }
+      }
+    },
+    {
+      "name": "full_chapter",
+      "prompt": "Tighten the opening and remove weak pauses.",
+      "comparison": {
+        "fresh": {
+          "tools": [
+            "trim_clip",
+            "trim_silence",
+            "trim_silence",
+            "trim_silence",
+            "trim_silence",
+            "trim_silence",
+            "trim_silence",
+            "trim_silence"
+          ],
+          "changes": 8,
+          "issues": [],
+          "duration": 123.54800000000003,
+          "summary": "Trim the opening scene 1 and remove weak lead/tail pauses from narration clips throughout, splitting the repeated lead-in silence from scene 1's narration.",
+          "run_id": "run_165a6d615daf"
+        },
+        "learned": {
+          "tools": [
+            "trim_clip",
+            "trim_clip",
+            "move_clip",
+            "move_clip",
+            "trim_silence",
+            "trim_silence"
+          ],
+          "changes": 6,
+          "issues": [],
+          "duration": 123.54800000000003,
+          "summary": "Trims a tail pause off the cold-open clip and tightens the second clip, then pulls the first two follow-on clips earlier to close the resulting gaps, and strips weak pauses from the opening narration.",
+          "run_id": "run_37250026314d"
+        }
+      }
+    },
+    {
+      "name": "pilot",
+      "prompt": "Tighten the opening and remove weak pauses.",
+      "comparison": {
+        "fresh": {
+          "tools": [
+            "trim_silence",
+            "trim_silence",
+            "trim_clip",
+            "trim_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "add_title"
+          ],
+          "changes": 11,
+          "issues": [],
+          "duration": 191.26099999999997,
+          "summary": "Tighten the opening by trimming the slow establishing panel (Scene 1) and the weak beat in Scene 2, removing dead air at the head/tail of their narration, and pull-syncing the following clips so the sequence stays glued to the audio. Hook the viewer on Scene 3's extreme close-up earlier by shortening Scenes 1–2, remove trailing silence on the first two narration stems, and slide everything after inward so no gaps are left.",
+          "run_id": "run_c8ff968a0dbb"
+        },
+        "learned": {
+          "tools": [
+            "move_clip",
+            "move_clip",
+            "move_clip",
+            "trim_clip",
+            "trim_clip",
+            "auto_trim_silence",
+            "auto_trim_silence",
+            "auto_trim_silence"
+          ],
+          "changes": 8,
+          "issues": [],
+          "duration": 191.26099999999997,
+          "summary": "Move the hook close-up (Scene 3, clip 161) to open the video, reorder the cold-open wide shots after it, and tighten dead air by trimming silence on narration clips and closing weak pauses at the head of the opening beats.",
+          "run_id": "run_33b73ef9bfaa"
+        }
+      }
+    }
+  ],
+  "limit_seconds": 45.0
+}

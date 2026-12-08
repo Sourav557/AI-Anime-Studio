@@ -437,3 +437,47 @@ def test_patch_keeps_valid_steps_when_one_step_is_invalid():
     assert not result.ok
     assert result.timeline.clips[0].duration == 4
     assert result.changes
+
+
+def test_candidate_ranking_prefers_target_duration(tmp_path):
+    class Sequence(FakeProvider):
+        def __init__(self, payloads):
+            super().__init__(payloads[0])
+            self.payloads = list(payloads)
+
+        def generate_text(self, prompt, system_prompt=None):
+            self.prompts.append(prompt)
+            return self.payloads.pop(0)
+
+    timeline = _timeline()
+    clip_id = timeline.clips[0].id
+    short = json.dumps({"summary": "short", "message": "short",
+                        "steps": [{"tool": "trim_clip",
+                                   "args": {"clip_id": clip_id,
+                                            "start": 0, "end": 4}}]})
+    long = json.dumps({"summary": "long", "message": "long", "steps": []})
+    provider = Sequence([short, long])
+    agent = RecapAgent(provider, AgentSession(
+        None, root=str(tmp_path / "candidate_session")))
+    result = agent.run(
+        "make it under 4 seconds", Project(name="rank"),
+        timeline, max_candidates=2,
+        constraints={"target_duration": 4, "duration_tolerance": 0.1})
+    assert result.candidates == 2
+    assert result.timeline.duration == 4
+    assert (tmp_path / "candidate_session" / "candidates.json").exists()
+
+
+def test_invalid_wav_is_a_tool_error(tmp_path):
+    from core.agent.tools import apply_patch
+    bad = tmp_path / "bad.wav"
+    bad.write_bytes(b"not RIFF data")
+    timeline = Timeline()
+    timeline.add(TimelineClip(str(bad), 0, 3, track=2, role="audio",
+                              media_type="audio"))
+    result = apply_patch(timeline, [{
+        "tool": "auto_trim_silence",
+        "args": {"clip_id": timeline.clips[0].id},
+    }])
+    assert not result.ok
+    assert "WAV" in result.errors[0]

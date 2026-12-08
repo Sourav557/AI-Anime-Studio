@@ -1091,6 +1091,9 @@ def render_timeline(timeline: Timeline, output_path: str,
                         "[aout]dynaudnorm=p=0.9:m=10:g=15,"
                         "alimiter=limit=0.95[aout_norm]")
                 audio_label = "aout_norm"
+            # Pad short audio with silence so the muxed streams end together.
+            filters.append(f"[{audio_label}]apad[aout_padded]")
+            audio_label = "aout_padded"
             audio_map = ["-map", f"[{audio_label}]"]
         else:
             audio_map = ["-an"]

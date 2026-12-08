@@ -118,6 +118,7 @@ class NativeEditorProvider(LLMProvider):
         # Target duration: remove time from the longest shots first, never
         # below a two-second minimum.
         target = _target_seconds(text)
+        target_steps = []
         if target is not None and clips:
             total = sum(float(clip.get("duration", 0.0)) for clip in clips)
             excess = total - target
@@ -137,12 +138,21 @@ class NativeEditorProvider(LLMProvider):
                     continue
                 end = round(float(clip.get("start", 0.0))
                             + duration - cut, 3)
-                steps.append({
+                step = {
                     "tool": "trim_clip",
                     "args": {"clip_id": clip["clip_id"], "end": end},
-                })
+                }
+                steps.append(step)
+                target_steps.append(step)
                 excess -= cut
                 notes.append(f"trimmed clip {clip['clip_id']}")
+
+        if target is not None and excess > max(1.0, target * 0.05):
+            # A partial target edit destroys the opening without reaching the
+            # requested length. Refuse rather than ship a misleading cut.
+            steps = [step for step in steps if step not in target_steps]
+            notes.append(
+                "target needs more than the 40-step cap; timing unchanged")
 
         # Captions: add narration from source segments if requested and no
         # caption already covers that time.

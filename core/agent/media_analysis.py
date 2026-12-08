@@ -59,7 +59,11 @@ def detect_faces(image_path: str) -> List[Tuple[int, int, int, int]]:
 
 
 def _read_wav(path: str) -> Tuple[np.ndarray, int]:
-    with wave.open(path, "rb") as handle:
+    try:
+        handle = wave.open(path, "rb")
+    except (wave.Error, OSError, EOFError) as exc:
+        raise ValueError(f"Not a readable WAV file: {path}") from exc
+    with handle:
         channels = handle.getnchannels()
         width = handle.getsampwidth()
         rate = handle.getframerate()

@@ -319,9 +319,12 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
     if tool == "auto_trim_silence":
         clip = _clip(timeline, args.get("clip_id"))
         from core.agent.media_analysis import detect_silence
-        intervals = detect_silence(
-            clip.source_path, float(args.get("threshold_db", -40.0)),
-            float(args.get("min_seconds", 0.25)))
+        try:
+            intervals = detect_silence(
+                clip.source_path, float(args.get("threshold_db", -40.0)),
+                float(args.get("min_seconds", 0.25)))
+        except (ValueError, OSError) as exc:
+            raise AgentToolError(str(exc)) from exc
         lead = intervals[0][1] if intervals and intervals[0][0] <= 0.05 else 0.0
         tail = (clip.duration - intervals[-1][0]
                 if intervals and intervals[-1][1] >= clip.duration - 0.05
@@ -363,9 +366,12 @@ def _apply_one(timeline: Timeline, tool: str, args: Dict[str, Any]) -> str:
     if tool == "mute_silences":
         clip = _clip(timeline, args.get("clip_id"))
         from core.agent.media_analysis import detect_silence
-        intervals = detect_silence(
-            clip.source_path, float(args.get("threshold_db", -40.0)),
-            float(args.get("min_seconds", 0.25)))
+        try:
+            intervals = detect_silence(
+                clip.source_path, float(args.get("threshold_db", -40.0)),
+                float(args.get("min_seconds", 0.25)))
+        except (ValueError, OSError) as exc:
+            raise AgentToolError(str(exc)) from exc
         if not intervals:
             return f"no silence found in clip {clip.id}"
         points = [{"time": 0.0, "value": clip.volume}]

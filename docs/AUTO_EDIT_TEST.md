@@ -1,7 +1,7 @@
 # Auto Edit Test Report
 
 Date: 2026-12-08
-Build: `AssembleCore164`
+Build: `AssembleCore166`
 Feature: Assemble -> Auto Edit
 
 ## What Auto Edit does
@@ -189,3 +189,28 @@ quality is structural, not human/audience
 no semantic vision
 Classic Auto Edit still exists for comparison
 ```
+
+
+## v166 fixes
+
+```text
+first caption starts 0.07s after the title in timeline data
+caption gaps up to 1.5s are closed
+agent owns captions; polish no longer adds a second caption set
+Classic Auto Edit no longer inserts a cold open
+Auto Edit runs in a QThread with a progress dialog
+score is explicitly labelled structural
+```
+
+Manual v166 result:
+
+```text
+64 clips -> 93 clips
+123.55s -> 122.45s
+quality 8.0/10 structural
+title preserved
+29 agent captions
+no cold open in AI path
+```
+
+Screenshot: `docs/screenshots/ui_audit/manual_ai_auto_v166.png`

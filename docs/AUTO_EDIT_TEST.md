@@ -1,7 +1,7 @@
 # Auto Edit Test Report
 
 Date: 2026-12-08
-Build: `AssembleCore159`
+Build: `AssembleCore163`
 Feature: Assemble -> Auto Edit
 
 ## What Auto Edit does
@@ -111,3 +111,53 @@ Evidence:
 - `acceptance/auto_edit.log`
 - `docs/screenshots/ui_audit/auto_edit_before_ui.png`
 - `docs/screenshots/ui_audit/auto_edit_after_ui.png`
+
+
+## Update: Auto Edit now calls the AI agent
+
+The Auto Edit button was connected to the native AI director.
+
+```text
+Auto Edit button
+  -> AutoEditWorker QThread
+  -> RecapAgent + NativeEditorProvider
+  -> preflight + story/visual plan
+  -> polish_timeline
+  -> undoable apply
+
+overflow menu
+  -> Classic Auto Edit (deterministic)
+```
+
+Manual v163 result:
+
+```text
+before: 64 clips / 123.55s
+after:  128 clips / 122.45s
+quality: 8.4/10
+title preserved: full_chapter_demo
+captions: sentence-aware, no overlaps
+UI: remained responsive during the worker
+```
+
+Screenshot: `docs/screenshots/ui_audit/manual_ai_auto_v163.png`
+
+Fixed flaws:
+
+```text
+quality score no longer always 10.0
+captions use sentence/42-character wrapping
+title window is reserved before captions
+Auto Edit no longer blocks the UI thread
+footer refreshes to the real clip count
+second AI Auto Edit does not duplicate the cold open
+```
+
+Remaining:
+
+```text
+the agent itself makes a small story pass; polish supplies most captions
+quality 8.4 is structural, not an audience rating
+no semantic vision or human labels
+Classic Auto Edit remains available and still duplicates a cold-open shot
+```

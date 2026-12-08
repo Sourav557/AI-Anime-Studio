@@ -1,7 +1,7 @@
 # Auto Edit Test Report
 
 Date: 2026-12-08
-Build: `AssembleCore163`
+Build: `AssembleCore164`
 Feature: Assemble -> Auto Edit
 
 ## What Auto Edit does
@@ -160,4 +160,32 @@ the agent itself makes a small story pass; polish supplies most captions
 quality 8.4 is structural, not an audience rating
 no semantic vision or human labels
 Classic Auto Edit remains available and still duplicates a cold-open shot
+```
+
+
+## v164 manual AI Auto Edit
+
+```text
+before: 64 clips / 123.55s
+after:  93 clips / 122.45s
+quality: 8.0/10 structural
+title: full_chapter_demo preserved
+captions: 29, agent-owned
+cold open: none (AI path)
+UI: responsive, progress dialog shown during worker
+```
+
+The agent now adds captions itself; deterministic polish skips caption generation
+when captions already exist.
+
+Screenshot: `docs/screenshots/ui_audit/manual_ai_auto_v164.png`
+
+Remaining:
+
+```text
+first caption starts a few seconds after the title
+caption timing across very short shots is still imperfect
+quality is structural, not human/audience
+no semantic vision
+Classic Auto Edit still exists for comparison
 ```

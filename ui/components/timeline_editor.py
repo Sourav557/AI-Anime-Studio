@@ -1457,7 +1457,21 @@ class AgentDialog(QDialog):
                 issue.get("severity") == "error" for issue in result.issues):
             self.btn_discard.setEnabled(True)
             if self.mode.currentData():
-                self.apply_result()
+                from core.agent.autonomy import assess
+                decision = assess(
+                    result,
+                    provider_name=str(self.view.project.settings.get("llm", "")),
+                    clip_count=len(self.view.timeline.clips))
+                self._append(
+                    f"Autonomy: {decision.confidence:.2f} confidence, "
+                    + ("auto apply" if decision.auto else "review required"))
+                if decision.reasons:
+                    self._append("  " + "; ".join(decision.reasons))
+                if decision.auto:
+                    self.apply_result()
+                else:
+                    self.btn_apply.setEnabled(True)
+                    self.status.setText("Review required")
             else:
                 self.btn_apply.setEnabled(True)
         elif result.issues:
@@ -1543,6 +1557,12 @@ class AgentDialog(QDialog):
         library = SkillLibrary.load(self.view.project_path)
         touched = library.record(
             getattr(self._result, "tools", []), accepted)
+        from core.agent.preference_ranker import PreferenceRanker
+        ranker = PreferenceRanker.load(self.view.project_path)
+        ranker.learn(
+            getattr(self._result, "candidate_scores", []),
+            int(getattr(self._result, "chosen_candidate", 0)),
+            accepted)
         from core.agent.profile import SeriesProfile
         profile = SeriesProfile.load(self.view.project_path)
         profile.record(
@@ -11934,13 +11954,20 @@ setInterval(loadComments, 4000);
                 handle.write(__import__("json").dumps(
                     report.as_dict(), ensure_ascii=False, indent=2))
             if not report.ok:
-                self.lbl_status_msg.setText("Export finished with QC issues")
-                QMessageBox.warning(
-                    self, "Export QC",
-                    "Export completed, but QC found issues. See:\n"
+                self._render_worker = None
+                self.btn_pause_export.hide()
+                self.btn_cancel_export.hide()
+                self.btn_cancel_export.setEnabled(True)
+                self.btn_export.setEnabled(True)
+                self.btn_export.setText("Export")
+                self.lbl_status_msg.setText(
+                    "Export blocked by QC; review the report and retry")
+                QMessageBox.critical(
+                    self, "Export QC failed",
+                    "Export completed but failed QC. Delivery is blocked.\n\n"
                     + path + ".qc.json")
-            else:
-                self.lbl_status_msg.setText("Export QC passed")
+                return
+            self.lbl_status_msg.setText("Export QC passed")
         except Exception as exc:
             self.lbl_status_msg.setText(
                 f"Export finished; QC could not run: {exc}")

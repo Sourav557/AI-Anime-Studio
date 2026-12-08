@@ -45,3 +45,19 @@ def test_series_profile_does_not_leak_to_another_folder(tmp_path):
     a.record(True, style={"pace": "fast"}, tools=["trim_clip"])
     b = SeriesProfile.load(str(tmp_path / "b" / "ep1.json"))
     assert b.context()["preferred_style"] == {}
+
+
+def test_preference_ranker_learns_from_candidate_choice(tmp_path):
+    from core.agent.preference_ranker import PreferenceRanker
+    from core.agent.ranking import PlanScore
+
+    good = {"errors": 0, "duration": 10, "desired": 10,
+            "dropped_face": 0.0, "changes": 3}
+    bad = {"errors": 2, "duration": 30, "desired": 10,
+           "dropped_face": 0.3, "changes": 0}
+    ranker = PreferenceRanker(str(tmp_path / "ranker.json"))
+    for _ in range(20):
+        ranker.learn([good, bad], 0, True)
+    assert ranker.predict(good) > ranker.predict(bad)
+    reloaded = PreferenceRanker(str(tmp_path / "ranker.json"))
+    assert reloaded.predict(good) > reloaded.predict(bad)

@@ -44,6 +44,8 @@ class AgentResult:
     run_id: str = ""
     rounds: int = 1
     candidates: int = 1
+    candidate_scores: List[Dict[str, Any]] = field(default_factory=list)
+    chosen_candidate: int = 0
     learning_path: str = ""
     tools: List[str] = field(default_factory=list)
     skill_ids: List[str] = field(default_factory=list)
@@ -159,13 +161,24 @@ class RecapAgent:
                 message="Planning failed: " + (
                     failures[-1] if failures else "unknown error"),
                 session_dir=session.root, raw=raw)
+        candidate_scores: List[Dict[str, Any]] = []
+        chosen_index = 0
         if len(plans) > 1:
+            from core.agent.preference_ranker import PreferenceRanker
             from core.agent.ranking import rank_plans
+            ranker = (PreferenceRanker.load(project_path)
+                      if project_path else None)
             plan, scores = rank_plans(
-                plans, timeline, user_prompt, project, context.get("visual"))
+                plans, timeline, user_prompt, project,
+                context.get("visual"), ranker=ranker)
+            candidate_scores = [score.as_dict() for score in scores]
+            chosen_index = next(
+                (index for index, candidate in enumerate(plans)
+                 if candidate is plan), 0)
             session.write("candidates.json", {
                 "chosen": plan.get("summary", ""),
-                "scores": [score.as_dict() for score in scores],
+                "chosen_index": chosen_index,
+                "scores": candidate_scores,
             })
         else:
             plan = plans[0]
@@ -404,6 +417,8 @@ class RecapAgent:
             overlay_safety=overlay_safety,
             run_id=run_id, rounds=rounds_done,
             candidates=max(1, min(3, int(max_candidates or 1))),
+            candidate_scores=candidate_scores,
+            chosen_candidate=chosen_index,
             learning_path=learning_path,
             tools=tools, skill_ids=skill_ids,
             learning_context=context["learning"], style=dict(style),

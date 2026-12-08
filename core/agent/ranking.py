@@ -27,12 +27,15 @@ class PlanScore:
     errors: int
     duration: float
     changes: int
+    wanted: float | None
+    dropped_face: float
     reasons: List[str]
 
     def as_dict(self) -> Dict[str, Any]:
         return {
             "score": self.score, "errors": self.errors,
             "duration": self.duration, "changes": self.changes,
+            "desired": self.wanted, "dropped_face": self.dropped_face,
             "reasons": self.reasons,
             "summary": self.plan.get("summary", ""),
         }
@@ -56,6 +59,7 @@ def score_plan(plan: Dict[str, Any], timeline, project=None,
         if delta > 0.75:
             reasons.append(
                 f"duration {duration:.1f}s vs target {desired:.1f}s")
+    dropped_face = 0.0
     # Preserve face-bearing clips where possible.
     if visual and visual.get("frames"):
         faces = {int(item.get("clip_id")): float(
@@ -69,6 +73,7 @@ def score_plan(plan: Dict[str, Any], timeline, project=None,
             lost = sum(value for clip_id, value in faces.items()
                        if clip_id not in remaining and value > 0.02)
             if lost > 0:
+                dropped_face = lost
                 score -= min(2.0, lost * 2.0)
                 reasons.append("dropped face-bearing clips")
     changes = len(patch.changes)
@@ -77,14 +82,19 @@ def score_plan(plan: Dict[str, Any], timeline, project=None,
         reasons.append("no changes for a target request")
     return PlanScore(
         plan=plan, score=round(max(0.0, score), 3), errors=errors,
-        duration=round(duration, 2), changes=changes, reasons=reasons)
+        duration=round(duration, 2), changes=changes, wanted=desired,
+        dropped_face=round(dropped_face, 4), reasons=reasons)
 
 
 def rank_plans(plans: List[Dict[str, Any]], timeline, prompt: str,
-               project=None, visual: Dict[str, Any] | None = None
-               ) -> Tuple[Dict[str, Any], List[PlanScore]]:
+               project=None, visual: Dict[str, Any] | None = None,
+               ranker=None) -> Tuple[Dict[str, Any], List[PlanScore]]:
     desired = desired_duration(prompt)
     scored = [score_plan(plan, timeline, project, desired, visual)
               for plan in plans]
+    if ranker is not None:
+        for item in scored:
+            item.score += ranker.predict(item.as_dict())
+            item.score = round(item.score, 3)
     scored.sort(key=lambda item: (-item.score, item.errors, item.changes))
     return scored[0].plan, scored

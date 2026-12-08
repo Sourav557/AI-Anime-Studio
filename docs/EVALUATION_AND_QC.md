@@ -1,6 +1,6 @@
 # Visual Direction, Candidate Ranking, Evaluation and Export QC
 
-Build: `AssembleCore150`
+Build: `AssembleCore152`
 
 ## Local visual direction
 
@@ -36,7 +36,8 @@ changes made
 ```
 
 `RecapAgent(max_candidates=2)` applies and ranks alternatives; Autopilot uses two.
-This is a deterministic ranker, not a learned quality model.
+The heuristic ranker is augmented by `core/agent/preference_ranker.py`, an
+online linear preference model trained from candidate accept/reject feedback.
 
 ## Independent rubric evaluation
 
@@ -98,6 +99,7 @@ no human audience labels or retention data
 face detection is not emotion or story understanding
 candidate ranking is heuristic, not learned
 native director still refuses creative requests it cannot do safely
-no automatic QC call inside the export queue yet; QC is a separate command
+QC is now called automatically at render completion and blocks delivery on a
+hard failure. It still does not automatically retry or repair the export.
 series profiles are shared files, not multi-user accounts
 ```

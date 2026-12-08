@@ -42,7 +42,7 @@ def test_run_records_pending_outcome_without_writing_home(tmp_path):
         constraints={"target_duration": 4, "duration_tolerance": 0.1})
 
     assert result.run_id.startswith("run_")
-    assert result.learning_path.endswith("agent_learning.json")
+    assert "agent_learning.json" in result.learning_path
     assert result.tools == ["trim_clip"]
     assert result.skill_ids
     store = LearningStore(str(result.learning_path))

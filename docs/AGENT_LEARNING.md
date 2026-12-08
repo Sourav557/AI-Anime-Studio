@@ -38,8 +38,8 @@ tests/test_agent_learning_loop.py
 Project-local state, stored beside the project JSON:
 
 ```text
-.anime_ai_studio/editor_skills.json
-.anime_ai_studio/agent_learning.json
+.anime_ai_studio/<project>.editor_skills.json
+.anime_ai_studio/<project>.agent_learning.json
 .anime_ai_studio/agent_sessions/<timestamp>/
 ```
 
@@ -104,13 +104,34 @@ python -m core.agent.training_cli --project "E:\Show\ep1.json" reject `
 python -m core.agent.training_cli --project "E:\Show\ep1.json" reset
 ```
 
+## Learning benchmark
+
+A deterministic simulated editor rejects wipes and accepts trims. The fake
+planner reads the learned-preference block exactly as a real planner would.
+
+```text
+first plan:          set_transition  -> rejected ("too many wipes")
+last plan:           trim_clip       -> accepted
+accepted:            7 / 8 rounds
+transition weight:   0.88
+hook weight:         1.84
+report:              acceptance/agent_learning_benchmark.json
+```
+
+This proves context adaptation, not LLM quality. A real provider still supplies
+the language reasoning.
+
 ## Verification
 
 ```text
 tests/test_agent_learning.py        persistence, reward, recall, custom skills
 tests/test_agent_learning_loop.py   agent run -> pending outcome -> feedback
 tests/test_agent.py                 existing planner/patch/verify behaviour
-agent test group                    25 passed
+agent test group                    83+ passed
+threaded writers                    90/90 runs preserved
+separate-process writers            20/20 runs preserved
+per-project isolation               tested
+concurrent reset                    tested
 ```
 
 ## Boundaries

@@ -1,0 +1,203 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "tools": [
+        "set_transition"
+      ],
+      "summary": "opening wipe",
+      "accepted": false,
+      "transition_weight": 0.88,
+      "hook_weight": 1.0,
+      "learned_avoid": []
+    },
+    {
+      "round": 2,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.12,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 3,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.24,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 4,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.36,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 5,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.48,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 6,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.6,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 7,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.72,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    },
+    {
+      "round": 8,
+      "tools": [
+        "trim_clip"
+      ],
+      "summary": "learned: avoid wipes",
+      "accepted": true,
+      "transition_weight": 0.88,
+      "hook_weight": 1.84,
+      "learned_avoid": [
+        {
+          "request": "Tighten the opening",
+          "summary": "opening wipe",
+          "note": "too many wipes",
+          "tools": [
+            "set_transition"
+          ],
+          "reward": -0.75,
+          "critic_score": null,
+          "changes": [
+            "set transition on clip 1 to 0.40s"
+          ]
+        }
+      ]
+    }
+  ],
+  "accepted": 7,
+  "total": 8,
+  "first_plan": [
+    "set_transition"
+  ],
+  "last_plan": [
+    "trim_clip"
+  ],
+  "transition_weight": 0.88,
+  "hook_weight": 1.84,
+  "learning_path": "E:\\Anime AI Studio Data\\agent_learning_benchmark\\.anime_ai_studio\\benchmark_project.agent_learning.json",
+  "skills_path": "E:\\Anime AI Studio Data\\agent_learning_benchmark\\.anime_ai_studio\\benchmark_project.editor_skills.json",
+  "note": "Simulated preference benchmark; fake planner reads learned context."
+}

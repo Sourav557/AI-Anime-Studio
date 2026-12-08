@@ -13,6 +13,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, List, Tuple
 
+from core.agent.statefile import locked_state, write_json_atomic
+
 
 @dataclass(frozen=True)
 class EditingSkill:
@@ -141,7 +143,8 @@ SKILLS: Tuple[EditingSkill, ...] = (
         "silence", "Audio",
         "SILENCE: remove dead air and filler words, but preserve intentional "
         "pauses that carry emotion or comic timing.",
-        ("trim_silence", "mute_silences", "mute_fillers")),
+        ("trim_silence", "auto_trim_silence", "mute_silences",
+         "mute_fillers")),
     EditingSkill(
         "reframe", "Reframing",
         "REFRAME: keep the subject's eyes on the upper third, protect gestures "
@@ -183,9 +186,13 @@ def skill_brief() -> str:
 def default_skill_path(project_path: str | None) -> str:
     if project_path:
         base = os.path.dirname(os.path.abspath(project_path))
+        stem = os.path.splitext(os.path.basename(project_path))[0]
+        name = (stem.replace(os.sep, "_").strip()[:80] or "project")
+        filename = f"{name}.editor_skills.json"
     else:
         base = os.path.expanduser("~")
-    return os.path.join(base, ".anime_ai_studio", "editor_skills.json")
+        filename = "editor_skills.json"
+    return os.path.join(base, ".anime_ai_studio", filename)
 
 
 class SkillLibrary:
@@ -218,12 +225,45 @@ class SkillLibrary:
         data.setdefault("custom", [])
         return cls(path=path, data=data)
 
-    def save(self) -> None:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        temporary = self.path + ".tmp"
-        with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(self.data, handle, ensure_ascii=False, indent=2)
-        os.replace(temporary, self.path)
+    @staticmethod
+    def _read(path: str) -> Dict[str, Any] | None:
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as handle:
+                value = json.load(handle)
+            return value if isinstance(value, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _merge(self, current: Dict[str, Any] | None) -> None:
+        if not current:
+            return
+        local = self.data.setdefault("skills", {})
+        for skill_id, external in (current.get("skills") or {}).items():
+            if not isinstance(external, dict):
+                continue
+            existing = local.get(skill_id)
+            if not isinstance(existing, dict):
+                local[skill_id] = dict(external)
+                continue
+            local_total = (int(existing.get("accepted", 0))
+                           + int(existing.get("rejected", 0)))
+            ext_total = (int(external.get("accepted", 0))
+                         + int(external.get("rejected", 0)))
+            if ext_total > local_total:
+                local[skill_id] = dict(external)
+        custom = self.data.setdefault("custom", [])
+        known = {item.get("id") for item in custom if isinstance(item, dict)}
+        for item in current.get("custom", []):
+            if isinstance(item, dict) and item.get("id") not in known:
+                custom.append(item)
+
+    def save(self, merge: bool = True) -> None:
+        with locked_state(self.path):
+            if merge:
+                self._merge(self._read(self.path))
+            write_json_atomic(self.path, self.data)
 
     def custom_skills(self) -> List[EditingSkill]:
         result = []
@@ -244,10 +284,18 @@ class SkillLibrary:
         return stats.setdefault(skill_id, {
             "weight": DEFAULT_WEIGHT, "accepted": 0, "rejected": 0})
 
+    def _resolve(self, skill_id: str) -> str:
+        wanted = str(skill_id).strip().lower()
+        for skill in self.all_skills():
+            if skill.id.lower() == wanted:
+                return skill.id
+        return ""
+
     def weight(self, skill_id: str) -> float:
-        if skill_id not in {skill.id for skill in self.all_skills()}:
+        resolved = self._resolve(skill_id)
+        if not resolved:
             return 0.0
-        return float(self._stat(skill_id).get("weight", DEFAULT_WEIGHT))
+        return float(self._stat(resolved).get("weight", DEFAULT_WEIGHT))
 
     def context(self, limit: int = 12) -> Dict[str, Any]:
         ranked = sorted(
@@ -305,28 +353,33 @@ class SkillLibrary:
         return touched
 
     def set_weight(self, skill_id: str, weight: float) -> float:
-        if skill_id not in {skill.id for skill in self.all_skills()}:
+        resolved = self._resolve(skill_id)
+        if not resolved:
             raise KeyError(f"Unknown skill: {skill_id}")
         clamped = round(max(MIN_WEIGHT, min(MAX_WEIGHT, float(weight))), 4)
-        self._stat(skill_id)["weight"] = clamped
+        self._stat(resolved)["weight"] = clamped
         self.save()
         return clamped
 
     def add_custom(self, skill_id: str, instruction: str,
                    tools: Iterable[str], category: str = "Custom") -> EditingSkill:
         tool_list = [str(tool) for tool in tools]
-        clean = re.sub(r"[^a-z0-9_-]+", "-", skill_id.lower()).strip("-")
+        clean = re.sub(r"[^a-z0-9_-]+", "-", skill_id.lower()).strip("-")[:64]
         if not clean:
             raise ValueError("Skill id must contain letters or digits.")
         if not instruction.strip():
             raise ValueError("Skill instruction cannot be empty.")
         if not tool_list:
             raise ValueError("A custom skill needs at least one timeline tool.")
+        from core.agent.tools import TOOL_NAMES
+        unknown = [tool for tool in tool_list if tool not in TOOL_NAMES]
+        if unknown:
+            raise ValueError("Unknown timeline tool(s): " + ", ".join(unknown))
         if clean in {skill.id for skill in self.all_skills()}:
             raise ValueError(f"Skill id already exists: {clean}")
         item = {
             "id": clean, "category": category,
-            "instruction": instruction.strip(),
+            "instruction": instruction.strip()[:1200],
             "tools": tool_list,
         }
         self.data.setdefault("custom", []).append(item)
@@ -337,4 +390,4 @@ class SkillLibrary:
 
     def reset(self) -> None:
         self.data["skills"] = {}
-        self.save()
+        self.save(merge=False)

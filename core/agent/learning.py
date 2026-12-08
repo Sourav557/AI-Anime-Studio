@@ -12,13 +12,19 @@ import time
 import uuid
 from typing import Any, Dict, Iterable, List
 
+from core.agent.statefile import locked_state, write_json_atomic
+
 
 def default_learning_path(project_path: str | None) -> str:
     if project_path:
         base = os.path.dirname(os.path.abspath(project_path))
+        stem = os.path.splitext(os.path.basename(project_path))[0]
+        name = (stem.replace(os.sep, "_").strip()[:80] or "project")
+        filename = f"{name}.agent_learning.json"
     else:
         base = os.path.expanduser("~")
-    return os.path.join(base, ".anime_ai_studio", "agent_learning.json")
+        filename = "agent_learning.json"
+    return os.path.join(base, ".anime_ai_studio", filename)
 
 
 class LearningStore:
@@ -50,12 +56,49 @@ class LearningStore:
         data.setdefault("runs", [])
         return cls(path=path, data=data)
 
+    @staticmethod
+    def _read(path: str) -> Dict[str, Any] | None:
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as handle:
+                value = json.load(handle)
+            return value if isinstance(value, dict) else None
+        except (OSError, ValueError):
+            return None
+
+    def _merged_runs(self, current: Dict[str, Any] | None) -> List[Dict[str, Any]]:
+        local = {run.get("run_id"): run for run in self.runs
+                 if run.get("run_id")}
+        if current:
+            for external in current.get("runs", []):
+                if not isinstance(external, dict):
+                    continue
+                run_id = external.get("run_id")
+                if not run_id:
+                    continue
+                existing = local.get(run_id)
+                if existing is None:
+                    local[run_id] = external
+                    continue
+                # A decision made elsewhere wins over a pending local copy.
+                if (existing.get("accepted") is None
+                        and external.get("accepted") is not None):
+                    local[run_id] = external
+                elif (existing.get("accepted") is not None
+                      and external.get("accepted") is not None
+                      and str(external.get("decided", ""))
+                      > str(existing.get("decided", ""))):
+                    local[run_id] = external
+        ordered = sorted(local.values(),
+                         key=lambda run: str(run.get("created", "")))
+        return ordered[-500:]
+
     def save(self) -> None:
-        os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        temporary = self.path + ".tmp"
-        with open(temporary, "w", encoding="utf-8") as handle:
-            json.dump(self.data, handle, ensure_ascii=False, indent=2)
-        os.replace(temporary, self.path)
+        with locked_state(self.path):
+            current = self._read(self.path)
+            self.data["runs"] = self._merged_runs(current)
+            write_json_atomic(self.path, self.data)
 
     @property
     def runs(self) -> List[Dict[str, Any]]:
@@ -80,14 +123,15 @@ class LearningStore:
         self.data.setdefault("runs", []).append({
             "run_id": run_id,
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"),
-            "request": str(request or "").strip(),
-            "summary": str(summary or "").strip(),
+            "request": str(request or "").strip()[:2000],
+            "summary": str(summary or "").strip()[:2000],
             "style": {
-                str(key): value for key, value in (style or {}).items()
+                str(key)[:60]: (value[:200] if isinstance(value, str) else value)
+                for key, value in (style or {}).items()
                 if isinstance(value, (str, int, float, bool))},
-            "tools": sorted({str(tool) for tool in tools}),
-            "skill_ids": sorted({str(skill) for skill in skill_ids}),
-            "changes": [str(change) for change in changes][:40],
+            "tools": sorted({str(tool) for tool in tools})[:80],
+            "skill_ids": sorted({str(skill) for skill in skill_ids})[:80],
+            "changes": [str(change)[:300] for change in changes][:40],
             "issues": [dict(issue) for issue in issues][:20],
             "critic_score": critic_score,
             "accepted": None,
@@ -106,7 +150,7 @@ class LearningStore:
             if run.get("run_id") != run_id:
                 continue
             run["accepted"] = bool(accepted)
-            run["note"] = str(note or "").strip()
+            run["note"] = str(note or "").strip()[:1000]
             run["decided"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             critic = run.get("critic_score")
             quality = float(critic) / 10.0 if isinstance(critic, (int, float)) else 0.5
@@ -126,7 +170,10 @@ class LearningStore:
         tool_score: Dict[str, int] = {}
         for run in decided:
             delta = 1 if run.get("accepted") else -1
-            for tool in run.get("tools", []):
+            tools = run.get("tools")
+            if not isinstance(tools, list):
+                continue
+            for tool in tools:
                 tool_score[str(tool)] = tool_score.get(str(tool), 0) + delta
         preferred_tools = [
             tool for tool, score in sorted(
@@ -135,7 +182,10 @@ class LearningStore:
         ][:8]
         style_counts: Dict[str, Dict[str, int]] = {}
         for run in accepted:
-            for key, value in (run.get("style") or {}).items():
+            style = run.get("style")
+            if not isinstance(style, dict):
+                continue
+            for key, value in style.items():
                 key_values = style_counts.setdefault(str(key), {})
                 key_values[str(value)] = key_values.get(str(value), 0) + 1
         preferred_style = {
@@ -144,14 +194,16 @@ class LearningStore:
         }
 
         def lesson(run: Dict[str, Any]) -> Dict[str, Any]:
+            changes = run.get("changes")
+            tools = run.get("tools")
             return {
                 "request": run.get("request", ""),
                 "summary": run.get("summary", ""),
                 "note": run.get("note", ""),
-                "tools": run.get("tools", []),
+                "tools": tools if isinstance(tools, list) else [],
                 "reward": run.get("reward"),
                 "critic_score": run.get("critic_score"),
-                "changes": run.get("changes", [])[:6],
+                "changes": changes[:6] if isinstance(changes, list) else [],
             }
 
         return {

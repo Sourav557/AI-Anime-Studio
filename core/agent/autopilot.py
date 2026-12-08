@@ -363,7 +363,6 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
     attach_narration(working)
     add_captions(working, project)
     add_panel_motion(working)
-    add_cold_open(working)
     add_hook_title(working, title or "THE STORY BEGINS")
     set_cut_style(working)
     if project is not None:

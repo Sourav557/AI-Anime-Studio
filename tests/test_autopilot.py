@@ -40,13 +40,13 @@ def test_auto_edit_closes_gap_and_attaches_narration():
     videos = sorted(
         (clip for clip in edited.clips if clip.role == "video"),
         key=lambda clip: clip.start)
-    assert videos[0].name == "Cold open"
+    assert videos[0].name != "Cold open"
     assert abs(videos[1].start - videos[0].end) < 0.001
     voices = sorted(
         (clip for clip in edited.clips if clip.role == "audio"),
         key=lambda clip: clip.start)
-    assert voices[0].start == videos[1].start
-    assert voices[1].start <= videos[2].start
+    assert voices[0].start == videos[0].start
+    assert voices[1].start <= videos[1].start
     assert any(clip.name == "Auto hook" for clip in edited.clips)
     assert any(clip.name == "Auto caption" for clip in edited.clips)
 
@@ -68,4 +68,4 @@ def test_auto_edit_is_idempotent():
     second = auto_edit(first, _project())
     assert len(second.clips) == len(first.clips)
     assert abs(second.duration - first.duration) < 0.001
-    assert sum(1 for clip in second.clips if clip.name == "Cold open") == 1
+    assert sum(1 for clip in second.clips if clip.name == "Cold open") == 0

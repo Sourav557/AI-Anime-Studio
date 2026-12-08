@@ -237,7 +237,7 @@ class NativeEditorProvider(LLMProvider):
                                max(0.5, next_start - start - 0.03))
                 steps.append({
                     "tool": "add_caption",
-                    "args": {"start": round(start + 0.1, 3),
+                    "args": {"start": round(start + 0.02, 3),
                              "duration": round(duration, 3),
                              "text": narration[:120]},
                 })

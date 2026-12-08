@@ -190,7 +190,8 @@ class NativeEditorProvider(LLMProvider):
         # One restrained title, if explicitly requested and absent.
         if any(word in text for word in TITLE_WORDS) and not any(
                 word in text for word in CAPTION_WORDS):
-            if not any((clip.get("text") or "").strip() for clip in captions):
+            if not any(str(clip.get("name", "")).lower() == "title"
+                       for clip in captions):
                 name = str((context.get("project") or {}).get("name", "Recap"))
                 steps.append({
                     "tool": "add_title",

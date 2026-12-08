@@ -61,3 +61,19 @@ def test_preference_ranker_learns_from_candidate_choice(tmp_path):
     assert ranker.predict(good) > ranker.predict(bad)
     reloaded = PreferenceRanker(str(tmp_path / "ranker.json"))
     assert reloaded.predict(good) > reloaded.predict(bad)
+
+
+def test_ranker_bootstraps_from_historical_runs(tmp_path):
+    from core.agent.preference_ranker import PreferenceRanker
+    ranker = PreferenceRanker(str(tmp_path / "bootstrap.json"))
+    runs = [
+        {"accepted": True, "issues": [], "changes": ["a"]},
+        {"accepted": False, "issues": [{"severity": "error"}],
+         "changes": []},
+    ] * 10
+    assert ranker.bootstrap_from_runs(runs) == 20
+    good = {"errors": 0, "duration_error": 0, "dropped_face": 0,
+            "changes": 2, "no_change": 0}
+    bad = {"errors": 1, "duration_error": 0, "dropped_face": 0,
+           "changes": 0, "no_change": 1}
+    assert ranker.predict(good) > ranker.predict(bad)

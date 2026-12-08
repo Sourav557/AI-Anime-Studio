@@ -88,6 +88,11 @@ class RecapAgent:
             critic_min_score: float = 6.0, frame_critic=None,
             max_rounds: int = 1, max_candidates: int = 1) -> AgentResult:
         style = dict(style or {})
+        # Normalize a working copy before planning so existing caption
+        # collisions do not make every caption slot look occupied.
+        timeline = copy.deepcopy(timeline)
+        from core.agent.quality import normalize_timeline
+        normalize_timeline(timeline, project)
         memory = SeriesMemory.load(project_path, project)
         skill_library = (SkillLibrary.load(project_path) if project_path
                          else SkillLibrary("", {"version": 1, "skills": {},

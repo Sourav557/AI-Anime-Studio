@@ -83,6 +83,19 @@ Agent run
 Autopilot still verifies changes, but the Apply decision is what teaches the
 agent.
 
+## OpenRouter
+
+```text
+provider:      OpenRouter
+base URL:      https://openrouter.ai/api/v1
+default model: openrouter/auto
+key:           OPENROUTER_API_KEY or ~/.openrouter/api_key
+```
+
+OpenRouter is an OpenAI-compatible provider with vision support on selected
+models. Choose it in Settings or New Project, then set a model available to your
+account. See `docs/AGENT_PROVIDER_TEST.md`.
+
 ## Training from the command line
 
 ```powershell

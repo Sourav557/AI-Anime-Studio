@@ -108,6 +108,7 @@ DEFAULT_MODELS = {
     "anthropic": "claude-sonnet-5-5",
     "openai": "gpt-4o",
     "omniroute": "auto/vision",
+    "openrouter": "openrouter/auto",
     "deepseek": "deepseek-chat",
     "gemini": "gemini-3.8-flash",
     "ollama": "qwen2.5vl:7b",
@@ -134,6 +135,11 @@ def get_provider(
         return OpenAIProvider(
             model=model or DEFAULT_MODELS["omniroute"],
             base_url=base_url or "http://localhost:20128/v1",
+        )
+    elif name == "openrouter":
+        return OpenAIProvider(
+            model=model or DEFAULT_MODELS["openrouter"],
+            base_url=base_url or "https://openrouter.ai/api/v1",
         )
     elif name == "deepseek":
         from core.ai.deepseek_provider import DeepSeekProvider

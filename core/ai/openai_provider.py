@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import time
+from pathlib import Path
 from typing import List, Optional
 import openai
 from core.ai.base import LLMProvider
@@ -33,26 +34,44 @@ class OpenAIProvider(LLMProvider):
         model: str = "gpt-4o",
         base_url: Optional[str] = None,
     ):
-        self.api_key = api_key or read_secret(
-            ("OPENAI_API_KEY", "OMNIROUTE_API_KEY"),
-            omniroute_key_file(),
-        )
         resolved_base = (
             base_url
+            or os.environ.get("OPENROUTER_BASE_URL")
             or os.environ.get("OMNIROUTE_BASE_URL")
             or os.environ.get("OPENAI_BASE_URL")
         )
-        if not self.api_key:
+        is_openrouter = bool(
+            resolved_base and "openrouter.ai" in resolved_base)
+        if is_openrouter:
+            key = api_key or read_secret(
+                ("OPENROUTER_API_KEY",),
+                Path.home() / ".openrouter" / "api_key")
+            if not key:
+                raise ValueError(
+                    "OPENROUTER_API_KEY is required for OpenRouter "
+                    "(or ~/.openrouter/api_key).")
+        else:
+            key = api_key or read_secret(
+                ("OPENAI_API_KEY", "OMNIROUTE_API_KEY"),
+                omniroute_key_file())
+        if not key:
             if not resolved_base:
                 raise ValueError(
                     "OPENAI_API_KEY / OMNIROUTE_API_KEY is required, "
                     "or configure an OpenAI-compatible base URL.")
-            self.api_key = "local"
+            key = "local"
+        self.api_key = key
         kwargs = {"api_key": self.api_key}
         if resolved_base:
             kwargs["base_url"] = resolved_base
+        if is_openrouter:
+            kwargs["default_headers"] = {
+                "HTTP-Referer": "https://animeaistudio.local",
+                "X-Title": "Anime AI Studio",
+            }
         self.client = openai.OpenAI(**kwargs)
         self.model = model
+        self.base_url = resolved_base or ""
 
     def _create(self, **kwargs):
         """Retry rate limits using the server's retry window."""

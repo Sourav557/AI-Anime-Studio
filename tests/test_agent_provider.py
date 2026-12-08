@@ -37,3 +37,25 @@ def test_deepseek_provider_uses_openai_compatible_endpoint(monkeypatch):
     assert provider.model == "deepseek-chat"
     assert str(provider.client.base_url).startswith(
         "https://api.deepseek.com")
+
+
+def test_openrouter_requires_key(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.setattr("pathlib.Path.home", lambda: __import__("pathlib").Path(
+        "C:/nonexistent-openrouter-home"))
+    from core.ai.script import get_provider
+    try:
+        get_provider("openrouter")
+    except ValueError as exc:
+        assert "OPENROUTER_API_KEY" in str(exc)
+    else:
+        raise AssertionError("OpenRouter must require a key")
+
+
+def test_openrouter_configures_endpoint_and_model(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "test-key-not-used")
+    from core.ai.script import get_provider
+    provider = get_provider("openrouter")
+    assert provider.base_url == "https://openrouter.ai/api/v1"
+    assert provider.model == "openrouter/auto"
+    assert provider.api_key == "test-key-not-used"

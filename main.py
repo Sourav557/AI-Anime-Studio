@@ -88,6 +88,9 @@ VISION_MODEL_CHOICES = {
     "gemini": ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-pro"],
     "omniroute": ["auto/vision", "auto/best-vision", "auto/claude-sonnet",
                   "auto/gemini", "auto/gpt"],
+    "openrouter": ["openrouter/auto", "openai/gpt-4o-mini",
+                   "google/gemini-2.5-flash-lite",
+                   "anthropic/claude-sonnet-4.5"],
     "ollama": ["qwen2.5vl:7b", "llama3.2-vision:11b", "llava:latest", "gemma3:12b"],
     "mock": ["mock"],
 }
@@ -256,6 +259,8 @@ class MainWindow(QMainWindow):
             "model", DEFAULT_MODELS.get(self.project.settings.get("llm", "mock"), "mock"))
         if self.project.settings.get("llm") == "omniroute":
             self.project.settings.setdefault("api_base_url", "http://localhost:20128/v1")
+        if self.project.settings.get("llm") == "openrouter":
+            self.project.settings.setdefault("api_base_url", "https://openrouter.ai/api/v1")
         self.project_path = config["path"]
         self._undo_stack.clear()
         self._redo_stack.clear()
@@ -871,8 +876,8 @@ class MainWindow(QMainWindow):
         ac_layout.addWidget(QLabel("LLM provider"))
         self.combo_llm = QComboBox()
         self.combo_llm.addItems(
-            ["mock", "anthropic", "openai", "deepseek", "gemini",
-             "omniroute", "ollama"])
+            ["mock", "anthropic", "openai", "openrouter", "deepseek",
+             "gemini", "omniroute", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
         ac_layout.addWidget(self.combo_llm)
         ac_layout.addWidget(QLabel("Vision model ID"))
@@ -898,7 +903,8 @@ class MainWindow(QMainWindow):
         ac_layout.addWidget(self.input_base_url)
         key_hint = QLabel(
             "Keys are read from ANTHROPIC_API_KEY, OPENAI_API_KEY, "
-            "DEEPSEEK_API_KEY, GEMINI_API_KEY, or OMNIROUTE_API_KEY. "
+            "OPENROUTER_API_KEY, DEEPSEEK_API_KEY, GEMINI_API_KEY, or "
+            "OMNIROUTE_API_KEY. "
             "Keys are never stored in the project.")
         key_hint.setObjectName("muted")
         key_hint.setWordWrap(True)
@@ -2244,6 +2250,9 @@ class MainWindow(QMainWindow):
         if provider == "omniroute" and hasattr(self, "input_base_url"):
             if not self.input_base_url.text().strip():
                 self.input_base_url.setText("http://localhost:20128/v1")
+        if provider == "openrouter" and hasattr(self, "input_base_url"):
+            if not self.input_base_url.text().strip():
+                self.input_base_url.setText("https://openrouter.ai/api/v1")
 
     def save_settings(self):
         before_settings = copy.deepcopy(self.project.settings)

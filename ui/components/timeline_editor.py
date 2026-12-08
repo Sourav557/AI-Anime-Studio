@@ -11922,6 +11922,28 @@ setInterval(loadComments, 4000);
             write_sidecar(self.project, path, self.project_path)
         except Exception:
             pass
+        try:
+            from core.agent.qc import inspect_export
+            expected = None if self._sequence_jobs else float(
+                self.timeline.duration)
+            report = inspect_export(
+                path, expected_duration=expected,
+                expected_width=int(self.project.settings.get("width", 0) or 0) or None,
+                expected_height=int(self.project.settings.get("height", 0) or 0) or None)
+            with open(path + ".qc.json", "w", encoding="utf-8") as handle:
+                handle.write(__import__("json").dumps(
+                    report.as_dict(), ensure_ascii=False, indent=2))
+            if not report.ok:
+                self.lbl_status_msg.setText("Export finished with QC issues")
+                QMessageBox.warning(
+                    self, "Export QC",
+                    "Export completed, but QC found issues. See:\n"
+                    + path + ".qc.json")
+            else:
+                self.lbl_status_msg.setText("Export QC passed")
+        except Exception as exc:
+            self.lbl_status_msg.setText(
+                f"Export finished; QC could not run: {exc}")
         self._render_worker = None
         self._batch_retry_index = 0
         if self._sequence_jobs:

@@ -348,10 +348,38 @@ def polish_timeline(timeline: Timeline, project=None) -> Timeline:
     add_captions(working, project)
     add_panel_motion(working)
     set_cut_style(working)
+    align_caption_timing(working)
     from core.agent.quality import normalize_timeline
     normalize_timeline(working, project)
     working._sort()
     return working
+
+
+def align_caption_timing(timeline: Timeline) -> int:
+    """Pull the first caption to the title edge and smooth tiny gaps."""
+    captions = sorted(
+        (clip for clip in timeline.clips if clip.role == "caption"),
+        key=lambda clip: (clip.start, clip.id))
+    titles = [clip for clip in captions
+              if str(clip.name).lower() == "title"
+              or (clip.effects or {}).get("title_style")]
+    if not titles or len(captions) <= len(titles):
+        return 0
+    title_end = max(clip.end for clip in titles)
+    body = [clip for clip in captions if clip not in titles]
+    changed = 0
+    first = body[0]
+    if first.start > title_end + 0.15:
+        first.start = title_end + 0.03
+        if len(body) > 1:
+            first.duration = max(0.3, body[1].start - first.start - 0.03)
+        changed += 1
+    for previous, current in zip(body, body[1:]):
+        gap = current.start - previous.end
+        if 0.0 < gap <= 1.5:
+            previous.duration += max(0.0, gap - 0.02)
+            changed += 1
+    return changed
 
 
 def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:

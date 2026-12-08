@@ -1,6 +1,6 @@
 # Visual Direction, Candidate Ranking, Evaluation and Export QC
 
-Build: `AssembleCore152`
+Build: `AssembleCore154`
 
 ## Local visual direction
 

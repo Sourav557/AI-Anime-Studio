@@ -1,7 +1,7 @@
 # Multi-Project Edit Test
 
 Date: 2026-12-08
-Build: `AssembleCore153`
+Build: `AssembleCore154`
 Agent: native offline director
 Provider comparison: DeepSeek `deepseek-chat`
 
@@ -83,12 +83,13 @@ DeepSeek fresh vs learned, same prompt:
 
 | Project | Fresh changes | Learned changes | Fresh issues | Learned issues |
 |---|---:|---:|---:|---:|
-| original_comic | 20 | 17 | 0 | 0 |
-| full_chapter | 8 | 6 | 0 | 0 |
-| pilot | 11 | 8 | 0 | 0 |
+| original_comic | 17 | 17 | 0 | 0 |
+| full_chapter | 11 | 9 | 0 | 0 |
+| pilot | 32 | 31 | 0 | 0 |
 
-The learned arm was consistently more conservative, but **not demonstrably
-better**. Fewer changes can mean cleaner editing or under-editing.
+The learned arm was slightly more conservative in two projects and identical in
+one, but **not demonstrably better**. Fewer changes can mean cleaner editing or
+under-editing.
 
 ```text
 A learned project rejected wipes twice and accepted trims twice.

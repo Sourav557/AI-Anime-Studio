@@ -61,3 +61,11 @@ def test_skill_brief_covers_core_craft():
     brief = skill_brief().lower()
     for term in ("hook", "j-cut", "l-cut", "180-degree", "captions"):
         assert term in brief
+
+
+def test_auto_edit_is_idempotent():
+    first = auto_edit(_timeline(), _project())
+    second = auto_edit(first, _project())
+    assert len(second.clips) == len(first.clips)
+    assert abs(second.duration - first.duration) < 0.001
+    assert sum(1 for clip in second.clips if clip.name == "Cold open") == 1

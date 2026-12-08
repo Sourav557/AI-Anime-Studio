@@ -1,0 +1,248 @@
+{
+  "projects": [
+    {
+      "name": "original",
+      "before": {
+        "duration": 32.176,
+        "clips": 12,
+        "captions": 0
+      },
+      "after": {
+        "duration": 29.25,
+        "clips": 27,
+        "captions": 14,
+        "quality": 10.0
+      },
+      "second_pass": {
+        "duration": 29.25,
+        "clips": 27,
+        "captions": 14
+      },
+      "qc": {
+        "path": "E:\\Anime AI Studio Data\\auto_edit_test\\original.mp4",
+        "ok": true,
+        "duration": 28.48,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 28.48
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 28.48
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -17.1,
+          "max_volume_db": -1.5
+        },
+        "issues": []
+      },
+      "frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.251,
+          "contrast": 0.67,
+          "saturation": 0.522,
+          "face_ratio": 0.0679,
+          "faces": 3,
+          "edge_density": 0.167,
+          "visual_interest": 0.46
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.278,
+          "contrast": 0.662,
+          "saturation": 0.409,
+          "face_ratio": 0.0668,
+          "faces": 2,
+          "edge_density": 0.213,
+          "visual_interest": 0.452
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.313,
+          "contrast": 0.581,
+          "saturation": 0.449,
+          "face_ratio": 0.049,
+          "faces": 2,
+          "edge_density": 0.14,
+          "visual_interest": 0.391
+        }
+      ]
+    },
+    {
+      "name": "full_chapter",
+      "before": {
+        "duration": 123.54800000000003,
+        "clips": 64,
+        "captions": 0
+      },
+      "after": {
+        "duration": 124.00200000000001,
+        "clips": 126,
+        "captions": 61,
+        "quality": 10.0
+      },
+      "second_pass": {
+        "duration": 124.00200000000001,
+        "clips": 126,
+        "captions": 61
+      },
+      "qc": {
+        "path": "E:\\Anime AI Studio Data\\auto_edit_test\\full_chapter.mp4",
+        "ok": true,
+        "duration": 43.64,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 43.64
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 43.64
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -16.8,
+          "max_volume_db": -1.5
+        },
+        "issues": []
+      },
+      "frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.672,
+          "contrast": 0.709,
+          "saturation": 0.154,
+          "face_ratio": 0.8552,
+          "faces": 2,
+          "edge_density": 0.484,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.719,
+          "contrast": 0.687,
+          "saturation": 0.323,
+          "face_ratio": 0.0999,
+          "faces": 2,
+          "edge_density": 0.267,
+          "visual_interest": 0.598
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.636,
+          "contrast": 1.0,
+          "saturation": 0.151,
+          "face_ratio": 0.5948,
+          "faces": 3,
+          "edge_density": 0.783,
+          "visual_interest": 1.0
+        }
+      ]
+    },
+    {
+      "name": "pilot",
+      "before": {
+        "duration": 191.26099999999997,
+        "clips": 100,
+        "captions": 0
+      },
+      "after": {
+        "duration": 191.38299999999995,
+        "clips": 201,
+        "captions": 100,
+        "quality": 10.0
+      },
+      "second_pass": {
+        "duration": 191.38299999999995,
+        "clips": 201,
+        "captions": 100
+      },
+      "qc": {
+        "path": "E:\\Anime AI Studio Data\\auto_edit_test\\pilot.mp4",
+        "ok": true,
+        "duration": 43.64,
+        "video": {
+          "codec": "h264",
+          "width": 540,
+          "height": 960,
+          "fps": "25/1",
+          "duration": 43.64
+        },
+        "audio": {
+          "codec": "aac",
+          "sample_rate": 48000,
+          "channels": 2,
+          "duration": 43.64
+        },
+        "metrics": {
+          "av_drift_seconds": 0.0,
+          "mean_volume_db": -17.0,
+          "max_volume_db": -1.4
+        },
+        "issues": []
+      },
+      "frames": [
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.672,
+          "contrast": 0.709,
+          "saturation": 0.154,
+          "face_ratio": 0.8552,
+          "faces": 2,
+          "edge_density": 0.484,
+          "visual_interest": 1.0
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.722,
+          "contrast": 0.663,
+          "saturation": 0.322,
+          "face_ratio": 0.0912,
+          "faces": 2,
+          "edge_density": 0.243,
+          "visual_interest": 0.57
+        },
+        {
+          "clip_id": 0,
+          "start": 0.0,
+          "duration": 0.0,
+          "brightness": 0.629,
+          "contrast": 1.0,
+          "saturation": 0.16,
+          "face_ratio": 0.6109,
+          "faces": 3,
+          "edge_density": 0.807,
+          "visual_interest": 1.0
+        }
+      ]
+    }
+  ],
+  "limit": 45.0
+}

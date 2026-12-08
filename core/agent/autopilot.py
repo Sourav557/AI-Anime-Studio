@@ -55,7 +55,8 @@ def close_gaps(timeline: Timeline) -> int:
 
 def attach_narration(timeline: Timeline) -> int:
     """Pair narration to picture, trim tails and add a short J-cut lead."""
-    videos = _video_clips(timeline)
+    videos = [clip for clip in _video_clips(timeline)
+              if clip.name != "Cold open"]
     voices = _voice_clips(timeline)
     if not videos or not voices:
         return 0
@@ -86,7 +87,8 @@ def attach_narration(timeline: Timeline) -> int:
 
 def shape_pacing(timeline: Timeline) -> int:
     """Short hook, breathing middle, slightly longer final beat."""
-    videos = _video_clips(timeline)
+    videos = [clip for clip in _video_clips(timeline)
+              if clip.name != "Cold open"]
     changed = 0
     for index, clip in enumerate(videos):
         if index == 0:
@@ -121,6 +123,8 @@ def _visual_energy(path: str) -> float:
 
 def add_cold_open(timeline: Timeline) -> bool:
     """Open on the strongest of the first three visuals, then enter the story."""
+    if any(clip.name == "Cold open" for clip in timeline.clips):
+        return False
     videos = _video_clips(timeline)
     if len(videos) < 2:
         return False
@@ -317,6 +321,8 @@ def auto_edit(timeline: Timeline, project=None, title: str = "") -> Timeline:
         project.settings.setdefault("duck_music", True)
         add_music_bed(working, project)
         add_sfx_cues(working, project)
+    from core.agent.quality import normalize_timeline
+    normalize_timeline(working, project)
     working._sort()
     return working
 

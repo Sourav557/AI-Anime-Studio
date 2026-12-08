@@ -1,7 +1,7 @@
 # Auto Edit Test Report
 
 Date: 2026-12-08
-Build: `AssembleCore166`
+Build: `AssembleCore168`
 Feature: Assemble -> Auto Edit
 
 ## What Auto Edit does
@@ -214,3 +214,50 @@ no cold open in AI path
 ```
 
 Screenshot: `docs/screenshots/ui_audit/manual_ai_auto_v166.png`
+
+
+## v168 professional finishing layer
+
+Local asset packs:
+
+```text
+assets/broll   12 cinematic clips incl. vertical variants
+assets/music   3 music beds
+assets/sfx     impacts, whooshes, cinematic hits
+```
+
+Auto Edit finishing now adds:
+
+```text
+B-roll overlays at wider cuts
+one ducked music bed
+restrained SFX hits
+Ken Burns pan/zoom/rotation on panels
+gentle colour grade
+face-aware still reframe
+```
+
+Measured result on full_chapter:
+
+```text
+clips: 103
+B-roll: 6
+music: 1
+SFX: 3
+dialogue narration gaps: 0
+quality: 8.0/10 structural
+45s render QC: pass
+```
+
+Screenshot: `docs/screenshots/ui_audit/manual_pro_auto_v168.png`
+
+Remaining professional gaps:
+
+```text
+asset selection is tag/orientation based, not semantic
+no active-speaker diarization
+no word-level filler removal
+no noise reduction / speech restoration
+no human/audience evaluation
+no L4 unsupervised delivery
+```

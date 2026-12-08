@@ -1,7 +1,7 @@
 # Multi-Project Edit Test
 
 Date: 2026-12-08
-Build: `AssembleCore154`
+Build: `AssembleCore158`
 Agent: native offline director
 Provider comparison: DeepSeek `deepseek-chat`
 
@@ -130,3 +130,21 @@ acceptance/multi_project_report.json
 acceptance/multi_project.log
 acceptance/native_director_report.json
 ```
+
+
+## Target-duration proof
+
+The native director now deletes low-story beats with ripple and linked audio.
+
+```text
+pilot_3min
+  source: 191.26s
+  edit:   35 beat deletions
+  result: 59.04s
+  export: 59.08s
+  QC:     pass
+  frames: faces present at 2s, 30s and 55s
+```
+
+This is destructive by design for an explicit duration target. The hook and
+payoff are protected; low-importance beats are removed until the target fits.

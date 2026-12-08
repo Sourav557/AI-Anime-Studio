@@ -38,7 +38,9 @@ same request may produce different plans.
 
 ```text
 The tool set is finite: 31 timeline operations, no arbitrary VFX or graphics.
-Visual critic is optional and off by default; many plans are made without frames.
+Native now uses frame metrics and face candidates for conservative decisions.
+Visual critic is optional and off by default; native uses local frame metrics,
+not semantic story vision.
 Story understanding is only as good as the source analysis and provider.
 The agent does not watch the final exported file unless a critic pass is run;
 Autopilot now performs up to two bounded refinement rounds.

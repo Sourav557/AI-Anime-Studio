@@ -1208,6 +1208,7 @@ class AgentWorker(QThread):
                 style=self.style, constraints=self.constraints,
                 autopilot=self.autopilot,
                 max_rounds=2 if self.autopilot else 1,
+                max_candidates=2 if self.autopilot else 1,
                 vision_provider=provider if self.vision else None,
                 enable_vision=self.vision,
                 project_path=self.project_path,
@@ -1542,6 +1543,12 @@ class AgentDialog(QDialog):
         library = SkillLibrary.load(self.view.project_path)
         touched = library.record(
             getattr(self._result, "tools", []), accepted)
+        from core.agent.profile import SeriesProfile
+        profile = SeriesProfile.load(self.view.project_path)
+        profile.record(
+            accepted, style=getattr(self._result, "style", {}),
+            tools=getattr(self._result, "tools", []),
+            contributor="local")
         self._append(
             f"Learning saved: {'accepted' if accepted else 'rejected'}; "
             f"{len(touched)} skill(s) updated.")

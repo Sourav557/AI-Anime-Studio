@@ -1,0 +1,68 @@
+{
+  "cases": 5,
+  "passed": 5,
+  "score": 10.0,
+  "results": [
+    {
+      "id": "hook-trim",
+      "prompt": "Tighten the opening 15 seconds and make the hook faster.",
+      "passed": true,
+      "score": 10.0,
+      "reasons": [],
+      "tools": [
+        "trim_clip"
+      ],
+      "duration": 191.26099999999997,
+      "changes": 1,
+      "issues": []
+    },
+    {
+      "id": "captions",
+      "prompt": "Add high-contrast captions to the first three beats.",
+      "passed": true,
+      "score": 10.0,
+      "reasons": [],
+      "tools": [
+        "add_caption"
+      ],
+      "duration": 191.26099999999997,
+      "changes": 1,
+      "issues": []
+    },
+    {
+      "id": "title",
+      "prompt": "Add one restrained title at the start.",
+      "passed": true,
+      "score": 10.0,
+      "reasons": [],
+      "tools": [
+        "add_title"
+      ],
+      "duration": 191.26099999999997,
+      "changes": 1,
+      "issues": []
+    },
+    {
+      "id": "safe-refusal-wipes",
+      "prompt": "Add cinematic wipe transitions between every shot.",
+      "passed": true,
+      "score": 10.0,
+      "reasons": [],
+      "tools": [],
+      "duration": 191.26099999999997,
+      "changes": 0,
+      "issues": []
+    },
+    {
+      "id": "safe-refusal-speed",
+      "prompt": "Add a speed ramp to every shot for energy.",
+      "passed": true,
+      "score": 10.0,
+      "reasons": [],
+      "tools": [],
+      "duration": 191.26099999999997,
+      "changes": 0,
+      "issues": []
+    }
+  ]
+}

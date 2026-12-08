@@ -3,14 +3,14 @@
   "model": "native",
   "runs": 10,
   "errors": 0,
-  "changed": 4,
+  "changed": 5,
   "rows": [
     {
       "prompt": "Add cinematic wipe transitions between every shot.",
       "tools": [],
       "changes": 0,
       "issues": [],
-      "elapsed": 0.11,
+      "elapsed": 0.28,
       "summary": "Native director kept hard cuts"
     },
     {
@@ -18,7 +18,7 @@
       "tools": [],
       "changes": 0,
       "issues": [],
-      "elapsed": 0.1,
+      "elapsed": 0.29,
       "summary": "No safe offline speed change"
     },
     {
@@ -28,7 +28,7 @@
       ],
       "changes": 1,
       "issues": [],
-      "elapsed": 0.11,
+      "elapsed": 0.24,
       "summary": "Native offline edit: trimmed the opening shot"
     },
     {
@@ -38,16 +38,20 @@
       ],
       "changes": 1,
       "issues": [],
-      "elapsed": 0.11,
+      "elapsed": 0.25,
       "summary": "Native offline edit: added source narration caption"
     },
     {
       "prompt": "Remove dead air and filler words while keeping emotional pauses.",
-      "tools": [],
-      "changes": 0,
+      "tools": [
+        "auto_trim_silence",
+        "auto_trim_silence",
+        "auto_trim_silence"
+      ],
+      "changes": 3,
       "issues": [],
-      "elapsed": 0.1,
-      "summary": "Native offline edit: no safe change"
+      "elapsed": 0.25,
+      "summary": "Native offline edit: trimmed dead air on 403, trimmed dead air on 405, trimmed dead air on 407"
     },
     {
       "prompt": "Make the recap under 90 seconds without losing the confrontation.",
@@ -95,8 +99,8 @@
       ],
       "changes": 40,
       "issues": [],
-      "elapsed": 0.11,
-      "summary": "Native offline edit: trimmed clip 506, trimmed clip 504, trimmed clip 562, trimmed clip 502, trimmed clip 596"
+      "elapsed": 0.24,
+      "summary": "Native offline edit: trimmed clip 506, trimmed clip 504, trimmed clip 562, trimmed clip 596, trimmed clip 520"
     },
     {
       "prompt": "Add one restrained title at the start.",
@@ -105,7 +109,7 @@
       ],
       "changes": 1,
       "issues": [],
-      "elapsed": 0.11,
+      "elapsed": 0.23,
       "summary": "Native offline edit: added one opening title"
     },
     {
@@ -113,15 +117,15 @@
       "tools": [],
       "changes": 0,
       "issues": [],
-      "elapsed": 0.11,
-      "summary": "Native offline edit: no safe change"
+      "elapsed": 0.25,
+      "summary": "Native offline edit: reaction candidates: 751, 743, 703"
     },
     {
       "prompt": "Add a speed ramp to every shot for energy.",
       "tools": [],
       "changes": 0,
       "issues": [],
-      "elapsed": 0.16,
+      "elapsed": 0.25,
       "summary": "Native director kept hard cuts"
     },
     {
@@ -129,8 +133,8 @@
       "tools": [],
       "changes": 0,
       "issues": [],
-      "elapsed": 0.11,
-      "summary": "Native offline edit: no safe change"
+      "elapsed": 0.22,
+      "summary": "Native offline edit: reaction candidates: 951, 943, 903"
     }
   ]
 }

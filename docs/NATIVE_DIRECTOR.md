@@ -13,6 +13,7 @@ network:     none
 ## What it does
 
 ```text
+samples local frame metrics
 reads the timeline context
 trims a long opening when hook weight is high
 shortens the longest shots to hit an explicit "under N seconds" target
@@ -52,7 +53,7 @@ Report: `acceptance/native_director_report.json`
 ## Limits
 
 ```text
-cannot identify a reaction shot visually
+identifies face-forward reaction candidates but not emotion or story meaning
 cannot transcribe filler words offline without a Whisper model
 cannot choose music beats without an audio/music clip
 does not invent B-roll or VFX

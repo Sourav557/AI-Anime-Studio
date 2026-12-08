@@ -62,6 +62,13 @@ class NativeEditorProvider(LLMProvider):
         steps: List[Dict[str, Any]] = []
         notes: List[str] = []
         style = context.get("style") or {}
+        visual = context.get("visual") or {}
+        frame_signals = {
+            int(item.get("clip_id")): item
+            for item in visual.get("frames", [])
+            if isinstance(item, dict) and item.get("clip_id") is not None
+        }
+        reactions = visual.get("reaction_candidates", [])
         fast = str(style.get("pace", "")).lower() in ("fast", "quick")
         hook_weight = _weight(context, "hook")
         rhythm_weight = _weight(context, "rhythm")
@@ -96,7 +103,10 @@ class NativeEditorProvider(LLMProvider):
                 word in text for word in HOOK_WORDS)):
             first = clips[0]
             duration = float(first.get("duration", 0.0))
-            if duration > 2.8:
+            first_visual = frame_signals.get(int(first.get("clip_id", 0)), {})
+            if duration > 2.8 and (
+                    float(first_visual.get("face_ratio", 0.0)) < 0.02
+                    or any(word in text for word in HOOK_WORDS)):
                 end = round(float(first.get("start", 0.0)) + min(
                     duration * 0.72, max(2.2, duration - 0.8)), 3)
                 steps.append({
@@ -111,8 +121,12 @@ class NativeEditorProvider(LLMProvider):
         if target is not None and clips:
             total = sum(float(clip.get("duration", 0.0)) for clip in clips)
             excess = total - target
-            for clip in sorted(clips, key=lambda item: -float(
-                    item.get("duration", 0.0))):
+            for clip in sorted(
+                    clips, key=lambda item: (
+                        float(frame_signals.get(
+                            int(item.get("clip_id", 0)), {}).get(
+                                "visual_interest", 0.0)),
+                        -float(item.get("duration", 0.0)))):
                 if excess <= 0.2:
                     break
                 duration = float(clip.get("duration", 0.0))
@@ -169,6 +183,22 @@ class NativeEditorProvider(LLMProvider):
                 })
                 notes.append("added one opening title")
 
+        # Dead-air removal is safe on WAV narration and bounded to three clips.
+        if any(word in text for word in ("dead air", "silence", "filler")):
+            from pathlib import Path as _Path
+            for clip in audio[:3]:
+                source = str(clip.get("source_path", ""))
+                if not source.lower().endswith(".wav"):
+                    continue
+                if not _Path(source).is_file():
+                    continue
+                steps.append({
+                    "tool": "auto_trim_silence",
+                    "args": {"clip_id": clip["clip_id"],
+                             "threshold_db": -40.0, "min_seconds": 0.25},
+                })
+                notes.append(f"trimmed dead air on {clip['clip_id']}")
+
         # Audio bus hygiene, no volume guessing.
         for clip in audio:
             if not clip.get("audio_bus"):
@@ -193,6 +223,10 @@ class NativeEditorProvider(LLMProvider):
                 })
                 notes.append("tightened the longest shot")
 
+        if reactions and not steps:
+            ids = ", ".join(str(item.get("clip_id"))
+                            for item in reactions[:3])
+            notes.append(f"reaction candidates: {ids}")
         if len(steps) > 40:
             notes.append("capped at the 40-step agent limit")
             steps = steps[:40]

@@ -13,6 +13,7 @@ from core.agent.continuity import check_continuity
 from core.agent.critic import CriticResult, critique_frames
 from core.agent.learning import LearningStore
 from core.agent.memory import SeriesMemory
+from core.agent.profile import SeriesProfile
 from core.agent.planner import (
     PLANNER_SYSTEM, PlanError, build_context, build_prompt, parse_plan,
 )
@@ -42,10 +43,13 @@ class AgentResult:
     overlay_safety: Dict[str, Any] | None = None
     run_id: str = ""
     rounds: int = 1
+    candidates: int = 1
     learning_path: str = ""
     tools: List[str] = field(default_factory=list)
     skill_ids: List[str] = field(default_factory=list)
     learning_context: Dict[str, Any] | None = None
+    style: Dict[str, Any] = field(default_factory=dict)
+    series_profile: Dict[str, Any] | None = None
 
 
 class RecapAgent:
@@ -80,13 +84,15 @@ class RecapAgent:
             proxy_size=(360, 640), proxy_renderer=None,
             project_path: str | None = None,
             critic_min_score: float = 6.0, frame_critic=None,
-            max_rounds: int = 1) -> AgentResult:
+            max_rounds: int = 1, max_candidates: int = 1) -> AgentResult:
         style = dict(style or {})
         memory = SeriesMemory.load(project_path, project)
         skill_library = (SkillLibrary.load(project_path) if project_path
                          else SkillLibrary("", {"version": 1, "skills": {},
                                                 "custom": []}))
         learning = (LearningStore.load(project_path) if project_path else None)
+        series_profile = (
+            SeriesProfile.load(project_path) if project_path else None)
         merged_constraints = dict(constraints or {})
         blocked = list(merged_constraints.get("forbidden_terms", []))
         for term in memory.blocked_terms():
@@ -105,7 +111,16 @@ class RecapAgent:
             coverage=coverage, blueprint=blueprint, rhythm=rhythm,
             series_memory=memory.context(), continuity=continuity)
         context["skills"] = skill_library.context()
-        context["learning"] = learning.context() if learning else {}
+        learning_context = learning.context() if learning else {}
+        context["learning"] = (
+            series_profile.merge_context(learning_context)
+            if series_profile else learning_context)
+        if hasattr(self.provider, "plan_edit"):
+            from core.agent.visual_direction import visual_context
+            try:
+                context["visual"] = visual_context(timeline)
+            except Exception as exc:
+                context["visual"] = {"error": str(exc), "frames": []}
         session = self.session or AgentSession(project_path)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
@@ -121,18 +136,39 @@ class RecapAgent:
         session.write("rhythm.json", rhythm)
         session.write("context.json", context)
         session.write("skills.json", skill_library.context())
+        if context.get("visual"):
+            session.write("visual.json", context["visual"])
         session.write("learning_context.json", context["learning"])
+        if series_profile:
+            session.write("series_profile.json", series_profile.context())
         raw = ""
-        try:
-            raw = self._plan(user_prompt, context)
-            plan = parse_plan(raw)
-        except (PlanError, ValueError) as exc:
+        plans = []
+        failures = []
+        for _ in range(max(1, min(3, int(max_candidates or 1)))):
+            try:
+                candidate_raw = self._plan(user_prompt, context)
+                plans.append(parse_plan(candidate_raw))
+                raw = candidate_raw
+            except (PlanError, ValueError) as exc:
+                failures.append(str(exc))
+        if not plans:
             return AgentResult(
                 plan={}, timeline=timeline, issues=[{
                     "severity": "error", "code": "plan",
-                    "message": str(exc)}],
-                message=f"Planning failed: {exc}",
+                    "message": failures[-1] if failures else "Planning failed."}],
+                message="Planning failed: " + (
+                    failures[-1] if failures else "unknown error"),
                 session_dir=session.root, raw=raw)
+        if len(plans) > 1:
+            from core.agent.ranking import rank_plans
+            plan, scores = rank_plans(
+                plans, timeline, user_prompt, project, context.get("visual"))
+            session.write("candidates.json", {
+                "chosen": plan.get("summary", ""),
+                "scores": [score.as_dict() for score in scores],
+            })
+        else:
+            plan = plans[0]
         session.write("plan.json", plan)
         patch = apply_patch(
             timeline, plan.get("steps", []), continue_on_error=True)
@@ -366,9 +402,13 @@ class RecapAgent:
             blueprint=blueprint, rhythm=rhythm,
             series_memory=memory.context(), continuity=continuity,
             overlay_safety=overlay_safety,
-            run_id=run_id, rounds=rounds_done, learning_path=learning_path,
+            run_id=run_id, rounds=rounds_done,
+            candidates=max(1, min(3, int(max_candidates or 1))),
+            learning_path=learning_path,
             tools=tools, skill_ids=skill_ids,
-            learning_context=context["learning"])
+            learning_context=context["learning"], style=dict(style),
+            series_profile=(series_profile.context()
+                            if series_profile else None))
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,

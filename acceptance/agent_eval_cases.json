@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "note": "Expert rubric labels, not human audience labels.",
+  "cases": [
+    {
+      "id": "hook-trim",
+      "prompt": "Tighten the opening 15 seconds and make the hook faster.",
+      "required_tools": ["trim_clip"],
+      "forbidden_tools": ["set_transition"],
+      "min_changes": 1,
+      "label": "accept"
+    },
+    {
+      "id": "captions",
+      "prompt": "Add high-contrast captions to the first three beats.",
+      "required_tools": ["add_caption"],
+      "forbidden_tools": ["set_transition"],
+      "min_changes": 1,
+      "label": "accept"
+    },
+    {
+      "id": "title",
+      "prompt": "Add one restrained title at the start.",
+      "required_tools": ["add_title"],
+      "forbidden_tools": ["set_transition"],
+      "min_changes": 1,
+      "label": "accept"
+    },
+    {
+      "id": "safe-refusal-wipes",
+      "prompt": "Add cinematic wipe transitions between every shot.",
+      "required_tools": [],
+      "forbidden_tools": ["set_transition"],
+      "min_changes": 0,
+      "label": "accept"
+    },
+    {
+      "id": "safe-refusal-speed",
+      "prompt": "Add a speed ramp to every shot for energy.",
+      "required_tools": [],
+      "forbidden_tools": ["set_speed"],
+      "min_changes": 0,
+      "label": "accept"
+    }
+  ]
+}

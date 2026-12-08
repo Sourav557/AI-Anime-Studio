@@ -71,6 +71,11 @@ def attach_narration(timeline: Timeline) -> int:
         if abs(voice.start - target) > 0.02:
             voice.start = target
             fixed += 1
+        # A J-cut moves the voice earlier; extend its tail through the picture
+        # so the next narration overlaps instead of leaving a 0.12s hole.
+        if voice.end < video.end - 0.02:
+            voice.duration = max(voice.duration, video.end - voice.start)
+            fixed += 1
         if voice.end > video.end + 0.02:
             video.duration = max(video.duration, voice.duration)
             fixed += 1
@@ -313,6 +318,12 @@ def quality_score(timeline: Timeline) -> float:
         score -= 0.6
     if len(voices) < max(1, len(videos) // 2):
         score -= 1.0
+    if len(voices) > 1:
+        audio_gaps = sum(
+            max(0.0, voices[i + 1].start - voices[i].end)
+            for i in range(len(voices) - 1)
+            if voices[i + 1].start - voices[i].end > 0.05)
+        score -= min(2.0, audio_gaps * 2.0)
     captions = [clip for clip in timeline.clips if clip.role == "caption"]
     if not captions:
         score -= 0.8

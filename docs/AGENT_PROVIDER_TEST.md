@@ -10,6 +10,7 @@ base URL:      https://openrouter.ai/api/v1
 default model: openrouter/auto
 key sources:   OPENROUTER_API_KEY
                ~/.openrouter/api_key
+               Settings -> Provider keys -> OpenRouter API key
 headers:       HTTP-Referer: https://animeaistudio.local
                X-Title: Anime AI Studio
 ```
@@ -34,7 +35,9 @@ real generation:         not run; no valid key in this environment
 
 ## Real test blocked
 
-No `OPENROUTER_API_KEY` and no `~/.openrouter/api_key` exist here. An OmniRoute
+No `OPENROUTER_API_KEY` and no `~/.openrouter/api_key` exist here. A key can
+now also be entered in Settings -> Provider keys; the agent passes it directly
+to the provider without requiring an environment variable. An OmniRoute
 key file exists, but it is not an OpenRouter credential and was not reused.
 
 To run the real 20-request A/B:

@@ -1207,6 +1207,7 @@ class AgentWorker(QThread):
                 self.prompt, self.project, self.timeline,
                 style=self.style, constraints=self.constraints,
                 autopilot=self.autopilot,
+                max_rounds=2 if self.autopilot else 1,
                 vision_provider=provider if self.vision else None,
                 enable_vision=self.vision,
                 project_path=self.project_path,

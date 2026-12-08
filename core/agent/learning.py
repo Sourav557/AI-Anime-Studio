@@ -10,6 +10,7 @@ import json
 import os
 import time
 import uuid
+from collections import Counter
 from typing import Any, Dict, Iterable, List
 
 from core.agent.statefile import locked_state, write_json_atomic
@@ -206,12 +207,31 @@ class LearningStore:
                 "changes": changes[:6] if isinstance(changes, list) else [],
             }
 
+        note_counts = Counter(
+            str(run.get("note", "")).strip().lower()
+            for run in rejected if str(run.get("note", "")).strip())
+        caution_tools: Dict[str, set] = {}
+        for run in rejected:
+            note = str(run.get("note", "")).strip().lower()
+            if not note:
+                continue
+            tools = run.get("tools")
+            if not isinstance(tools, list):
+                continue
+            caution_tools.setdefault(note, set()).update(
+                str(tool) for tool in tools)
+        cautions = [
+            {"note": note, "count": count,
+             "tools": sorted(caution_tools.get(note, set()))}
+            for note, count in note_counts.most_common(8) if count >= 2
+        ]
         return {
             "decisions": len(decided),
             "acceptance_rate": (round(acceptance_rate, 3)
                                 if acceptance_rate is not None else None),
             "preferred_tools": preferred_tools,
             "preferred_style": preferred_style,
+            "cautions": cautions,
             "successful_edits": [lesson(run) for run in accepted[-limit:]],
             "avoid_edits": [lesson(run) for run in rejected[-limit:]],
         }

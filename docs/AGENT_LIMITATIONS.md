@@ -24,7 +24,8 @@ same request may produce different plans.
 1. It is outcome learning, not neural fine-tuning.
 2. Credit assignment is tool-level, not shot-level.
 3. A plan using trim + transition credits both when only trim was liked.
-4. Repeated rejection notes are stored as examples, not converted into rules.
+4. Repeated rejection notes become bounded cautions after two occurrences;
+   arbitrary notes are still not converted into custom rules.
 5. Custom rules must be taught explicitly in the trainer or CLI.
 6. Learning is per project; it does not transfer to another series.
 7. Only the last 500 runs are retained.
@@ -39,7 +40,8 @@ same request may produce different plans.
 The tool set is finite: 31 timeline operations, no arbitrary VFX or graphics.
 Visual critic is optional and off by default; many plans are made without frames.
 Story understanding is only as good as the source analysis and provider.
-The agent does not watch the final exported file unless a critic pass is run.
+The agent does not watch the final exported file unless a critic pass is run;
+Autopilot now performs up to two bounded refinement rounds.
 No automatic loudness/QC loop on the exported MP4 yet.
 No real-time collaboration or multi-editor taste profile.
 No guarantee of JSON; invalid output gets one retry and then fails.

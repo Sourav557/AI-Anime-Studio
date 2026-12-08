@@ -15,6 +15,7 @@ request
   -> weighted skill brief + accepted/rejected examples
   -> JSON edit plan over typed timeline tools
   -> deterministic patch + verifier + optional visual critic
+  -> bounded refinement round (Autopilot: up to 2 rounds)
   -> editor clicks Apply or Discard
   -> outcome is stored and skill weights move
   -> the next plan receives different guidance
@@ -65,7 +66,8 @@ accepted / rejected counts
 
 When an edit is accepted, every skill whose tools appear in the plan gains
 weight. When it is rejected, those skills lose weight. The planner receives
-the highest-weighted skills and the latest accepted/rejected examples.
+the highest-weighted skills, the latest accepted/rejected examples, and
+repeated rejection notes promoted to cautions after they occur twice.
 
 ## Using it in the app
 

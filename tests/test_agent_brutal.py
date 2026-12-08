@@ -354,3 +354,45 @@ def test_every_timeline_tool_is_covered_by_a_skill():
     assert not missing, f"tools without a skill: {sorted(missing)}"
     unknown = covered - set(TOOL_NAMES)
     assert not unknown, f"skills reference unknown tools: {sorted(unknown)}"
+
+
+def test_repeated_rejection_creates_caution(tmp_path):
+    store = LearningStore(str(tmp_path / "learning.json"))
+    for _ in range(2):
+        run_id = store.begin_run("wipe", "plan", tools=["set_transition"])
+        store.record_feedback(run_id, False, "Too Many Wipes")
+    context = store.context()
+    assert context["cautions"]
+    assert context["cautions"][0]["note"] == "too many wipes"
+    assert context["cautions"][0]["count"] == 2
+    assert context["cautions"][0]["tools"] == ["set_transition"]
+
+
+def test_bounded_iterative_refinement(tmp_path):
+    class SequenceProvider(FakeProvider):
+        def __init__(self, payloads):
+            super().__init__(payloads[0])
+            self.payloads = list(payloads)
+
+        def generate_text(self, prompt, system_prompt=None):
+            self.prompts.append(prompt)
+            return self.payloads.pop(0) if self.payloads else '{"summary":"done","message":"done","steps":[]}'
+
+    timeline = _timeline()
+    first = json.dumps({
+        "summary": "trim", "message": "trim",
+        "steps": [{"tool": "trim_clip",
+                   "args": {"clip_id": timeline.clips[0].id,
+                            "start": 0, "end": 4}}]})
+    second = json.dumps({"summary": "done", "message": "done", "steps": []})
+    provider = SequenceProvider([first, second])
+    project = Project(name="rounds")
+    result = RecapAgent(provider, AgentSession(
+        None, root=str(tmp_path / "round_session"))).run(
+        "trim once", project, timeline,
+        max_rounds=2,
+        constraints={"target_duration": 4, "duration_tolerance": 1})
+    assert result.rounds == 2
+    assert len(provider.prompts) == 2
+    assert len(result.changes) == 1
+    assert (tmp_path / "round_session" / "round_2.json").exists()

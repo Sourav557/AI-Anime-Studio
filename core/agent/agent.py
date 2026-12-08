@@ -40,6 +40,7 @@ class AgentResult:
     continuity: Dict[str, Any] | None = None
     overlay_safety: Dict[str, Any] | None = None
     run_id: str = ""
+    rounds: int = 1
     learning_path: str = ""
     tools: List[str] = field(default_factory=list)
     skill_ids: List[str] = field(default_factory=list)
@@ -74,7 +75,8 @@ class RecapAgent:
             vision_provider=None, enable_vision: bool = False,
             proxy_size=(360, 640), proxy_renderer=None,
             project_path: str | None = None,
-            critic_min_score: float = 6.0, frame_critic=None) -> AgentResult:
+            critic_min_score: float = 6.0, frame_critic=None,
+            max_rounds: int = 1) -> AgentResult:
         style = dict(style or {})
         memory = SeriesMemory.load(project_path, project)
         skill_library = (SkillLibrary.load(project_path) if project_path
@@ -284,7 +286,57 @@ class RecapAgent:
                         bundle.cleanup()
                     except Exception:
                         pass
-        tools = [str(step.get("tool")) for step in plan.get("steps", [])]
+        plan_tools = [str(step.get("tool")) for step in plan.get("steps", [])]
+        rounds_done = 1
+        max_rounds = max(1, min(3, int(max_rounds or 1)))
+        while (rounds_done < max_rounds
+               and not any(issue.get("severity") == "error"
+                           for issue in issues)):
+            rounds_done += 1
+            refinement_prompt = (
+                f"Original request: {user_prompt}\n"
+                f"Current cut: {working.duration:.2f}s with "
+                f"{len(working.clips)} clips.\n"
+                "Review the current timeline and improve it in one deliberate "
+                "pass. Preserve what is already working. Avoid every pattern "
+                "in learned preferences, respect the constraints, and return "
+                "only steps that make a measurable improvement. If no edit is "
+                "needed, return an empty steps list."
+            )
+            round_context = build_context(
+                project, working, style, ledger.as_dict(),
+                coverage=coverage, blueprint=blueprint, rhythm=rhythm,
+                series_memory=memory.context(), continuity=continuity)
+            round_context["skills"] = skill_library.context()
+            round_context["learning"] = (
+                learning.context() if learning else {})
+            try:
+                raw = self._plan(refinement_prompt, round_context)
+                refinement = parse_plan(raw)
+            except (PlanError, ValueError) as exc:
+                issues.append({
+                    "severity": "warning", "code": "round",
+                    "message": f"Refinement round {rounds_done} skipped: {exc}",
+                })
+                break
+            if not refinement.get("steps"):
+                session.write(f"round_{rounds_done}.json", refinement)
+                break
+            refined = apply_patch(working, refinement.get("steps", []))
+            if refined.errors:
+                issues.extend({
+                    "severity": "error", "code": "patch",
+                    "message": error} for error in refined.errors)
+                break
+            working = refined.timeline
+            changes.extend(refined.changes)
+            plan_tools.extend(
+                str(step.get("tool"))
+                for step in refinement.get("steps", []))
+            issues = list(ledger.verify(working))
+            session.write(f"round_{rounds_done}.json", refinement)
+
+        tools = plan_tools
         skill_ids = skill_library.skill_ids_for_tools(tools)
         run_id = ""
         learning_path = ""
@@ -306,13 +358,13 @@ class RecapAgent:
             blueprint=blueprint, rhythm=rhythm,
             series_memory=memory.context(), continuity=continuity,
             overlay_safety=overlay_safety,
-            run_id=run_id, learning_path=learning_path,
+            run_id=run_id, rounds=rounds_done, learning_path=learning_path,
             tools=tools, skill_ids=skill_ids,
             learning_context=context["learning"])
         session.write("result.json", {
             "summary": result.summary, "message": result.message,
             "changes": result.changes, "issues": result.issues,
-            "critic": result.critic,
+            "critic": result.critic, "rounds": result.rounds,
         })
         return result
 

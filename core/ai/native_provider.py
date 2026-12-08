@@ -1,0 +1,215 @@
+"""Native offline edit director.
+
+This is deliberately not an LLM. It is our own deterministic planner over the
+same typed timeline tools used by the AI agent. It provides an offline fallback,
+a reproducible baseline for A/B tests, and a place to apply learned weights
+without a provider.
+"""
+from __future__ import annotations
+
+import json
+import re
+from typing import Any, Dict, List
+
+from core.ai.base import LLMProvider
+
+
+CAPTION_WORDS = ("caption", "subtitle")
+TITLE_WORDS = ("title", "card")
+HOOK_WORDS = ("hook", "opening", "tighten", "faster", "pace")
+SLOW_WORDS = ("slow", "longer", "hold")
+REFUSE_WORDS = ("wipe", "speed ramp", "flash", "shake")
+
+
+def _target_seconds(prompt: str) -> float | None:
+    match = re.search(
+        r"(?:under|below|less than|shorter than)\s+(\d+(?:\.\d+)?)\s*"
+        r"(?:s|sec|secs|second|seconds)", prompt.lower())
+    if not match:
+        return None
+    try:
+        return max(5.0, float(match.group(1)))
+    except ValueError:
+        return None
+
+
+def _weight(context: Dict[str, Any], skill_id: str) -> float:
+    for item in (context.get("skills") or {}).get("top", []):
+        if item.get("id") == skill_id:
+            try:
+                return float(item.get("weight", 1.0))
+            except (TypeError, ValueError):
+                return 1.0
+    return 1.0
+
+
+class NativeEditorProvider(LLMProvider):
+    """Deterministic local director with no network or key requirement."""
+
+    name = "native"
+
+    def __init__(self):
+        self.last_plan: Dict[str, Any] = {}
+
+    def plan_edit(self, prompt: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        text = (prompt or "").lower()
+        clips = [clip for clip in context.get("clips", [])
+                 if clip.get("track") == 0 and clip.get("role") == "video"]
+        captions = [clip for clip in context.get("clips", [])
+                    if clip.get("role") == "caption"]
+        audio = [clip for clip in context.get("clips", [])
+                 if clip.get("role") == "audio"]
+        steps: List[Dict[str, Any]] = []
+        notes: List[str] = []
+        style = context.get("style") or {}
+        fast = str(style.get("pace", "")).lower() in ("fast", "quick")
+        hook_weight = _weight(context, "hook")
+        rhythm_weight = _weight(context, "rhythm")
+
+        if any(word in text for word in REFUSE_WORDS):
+            plan = {
+                "summary": "Native director kept hard cuts",
+                "message": (
+                    "This request would add wipes, speed ramps or unstable "
+                    "effects. The offline director preserves sync and hard cuts; "
+                    "use an AI provider to override this deliberately."),
+                "steps": [],
+            }
+            self.last_plan = plan
+            return plan
+
+        if any(word in text for word in SLOW_WORDS) and not any(
+                word in text for word in ("tighten", "shorter", "faster")):
+            plan = {
+                "summary": "No safe offline speed change",
+                "message": (
+                    "Slowing picture without changing linked narration would "
+                    "desync dialogue. The native director leaves timing intact."),
+                "steps": [],
+            }
+            self.last_plan = plan
+            return plan
+
+        # Hook: trim the first picture shot if it is long and the editor has
+        # learned to value a fast hook.
+        if clips and (hook_weight > 1.05 or any(
+                word in text for word in HOOK_WORDS)):
+            first = clips[0]
+            duration = float(first.get("duration", 0.0))
+            if duration > 2.8:
+                end = round(float(first.get("start", 0.0)) + min(
+                    duration * 0.72, max(2.2, duration - 0.8)), 3)
+                steps.append({
+                    "tool": "trim_clip",
+                    "args": {"clip_id": first["clip_id"], "end": end},
+                })
+                notes.append("trimmed the opening shot")
+
+        # Target duration: remove time from the longest shots first, never
+        # below a two-second minimum.
+        target = _target_seconds(text)
+        if target is not None and clips:
+            total = sum(float(clip.get("duration", 0.0)) for clip in clips)
+            excess = total - target
+            for clip in sorted(clips, key=lambda item: -float(
+                    item.get("duration", 0.0))):
+                if excess <= 0.2:
+                    break
+                duration = float(clip.get("duration", 0.0))
+                if duration <= 2.1:
+                    continue
+                cut = min(duration - 2.0, excess)
+                if cut <= 0.05:
+                    continue
+                end = round(float(clip.get("start", 0.0))
+                            + duration - cut, 3)
+                steps.append({
+                    "tool": "trim_clip",
+                    "args": {"clip_id": clip["clip_id"], "end": end},
+                })
+                excess -= cut
+                notes.append(f"trimmed clip {clip['clip_id']}")
+
+        # Captions: add narration from source segments if requested and no
+        # caption already covers that time.
+        if any(word in text for word in CAPTION_WORDS):
+            occupied = [(float(clip.get("start", 0.0)),
+                         float(clip.get("start", 0.0))
+                         + float(clip.get("duration", 0.0)))
+                        for clip in captions]
+            for segment in (context.get("segments") or [])[:4]:
+                narration = str(segment.get("narration", "")).strip()
+                if not narration:
+                    continue
+                start = float(segment.get("start", 0.0))
+                end = float(segment.get("end", start + 2.0))
+                if any(start < b and end > a for a, b in occupied):
+                    continue
+                duration = min(3.0, max(0.8, end - start))
+                steps.append({
+                    "tool": "add_caption",
+                    "args": {"start": round(start + 0.1, 3),
+                             "duration": round(duration, 3),
+                             "text": narration[:120]},
+                })
+                occupied.append((start, start + duration))
+                notes.append("added source narration caption")
+                if len(notes) > 8:
+                    break
+
+        # One restrained title, if explicitly requested and absent.
+        if any(word in text for word in TITLE_WORDS) and not any(
+                word in text for word in CAPTION_WORDS):
+            if not any((clip.get("text") or "").strip() for clip in captions):
+                name = str((context.get("project") or {}).get("name", "Recap"))
+                steps.append({
+                    "tool": "add_title",
+                    "args": {"start": 0.0, "duration": 2.4,
+                             "text": name[:80], "preset": "minimal_top"},
+                })
+                notes.append("added one opening title")
+
+        # Audio bus hygiene, no volume guessing.
+        for clip in audio:
+            if not clip.get("audio_bus"):
+                steps.append({
+                    "tool": "set_bus",
+                    "args": {"clip_id": clip["clip_id"], "bus": "dialogue"},
+                })
+                notes.append(f"routed audio clip {clip['clip_id']}")
+
+        # A conservative default when the request is otherwise ambiguous:
+        # shorten the longest overlong shot if rhythm weight is high.
+        if not steps and clips and rhythm_weight > 1.05:
+            longest = max(clips, key=lambda item: float(
+                item.get("duration", 0.0)))
+            duration = float(longest.get("duration", 0.0))
+            if duration > 5.0:
+                end = round(float(longest.get("start", 0.0))
+                            + duration - min(1.0, duration * 0.15), 3)
+                steps.append({
+                    "tool": "trim_clip",
+                    "args": {"clip_id": longest["clip_id"], "end": end},
+                })
+                notes.append("tightened the longest shot")
+
+        plan = {
+            "summary": "Native offline edit: " + (
+                ", ".join(notes[:5]) if notes else "no safe change"),
+            "message": (
+                "Native director applied deterministic, sync-safe edits. "
+                if steps else
+                "Native director found no safe offline change for this request."),
+            "steps": steps,
+        }
+        self.last_plan = plan
+        return plan
+
+    def generate_text(self, prompt: str, system_prompt=None) -> str:
+        raise RuntimeError(
+            "Native offline director is only available in Assemble/Agent. "
+            "Choose a real AI provider for script, voice or analysis.")
+
+    def generate_with_images(self, prompt: str, image_paths,
+                             system_prompt=None) -> str:
+        return self.generate_text(prompt, system_prompt)

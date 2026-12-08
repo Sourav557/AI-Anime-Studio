@@ -71,6 +71,16 @@ def build_context(project, timeline, style: Dict[str, Any],
         "rhythm": rhythm or {},
         "series_memory": series_memory or {},
         "continuity": continuity or {},
+        "segments": [
+            {
+                "start": round(float(getattr(
+                    getattr(segment, "visual", None), "start", 0.0) or 0.0), 3),
+                "end": round(float(getattr(
+                    getattr(segment, "visual", None), "end", 0.0) or 0.0), 3),
+                "narration": str(getattr(segment, "narration", "") or "")[:300],
+            }
+            for segment in (getattr(project, "segments", []) or [])[:80]
+        ],
     }
 
 

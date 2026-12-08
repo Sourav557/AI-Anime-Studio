@@ -34,6 +34,7 @@ RESOLUTIONS = [
 
 PROVIDERS = [
     ("mock", "Mock provider (no key)"),
+    ("native", "Native offline director (Assemble only)"),
     ("anthropic", "Anthropic"),
     ("openai", "OpenAI"),
     ("openrouter", "OpenRouter"),

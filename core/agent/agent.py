@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import json
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
@@ -53,6 +54,9 @@ class RecapAgent:
         self.session = session
 
     def _plan(self, prompt: str, context: Dict[str, Any]) -> str:
+        if hasattr(self.provider, "plan_edit"):
+            return json.dumps(
+                self.provider.plan_edit(prompt, context), ensure_ascii=False)
         raw = self.provider.generate_text(
             build_prompt(prompt, context), system_prompt=PLANNER_SYSTEM)
         try:

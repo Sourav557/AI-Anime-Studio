@@ -109,6 +109,7 @@ DEFAULT_MODELS = {
     "openai": "gpt-4o",
     "omniroute": "auto/vision",
     "openrouter": "openrouter/auto",
+    "native": "native",
     "deepseek": "deepseek-chat",
     "gemini": "gemini-3.8-flash",
     "ollama": "qwen2.5vl:7b",
@@ -140,6 +141,9 @@ def get_provider(
             api_key=api_key, model=model or DEFAULT_MODELS["omniroute"],
             base_url=base_url or "http://localhost:20128/v1",
         )
+    elif name == "native":
+        from core.ai.native_provider import NativeEditorProvider
+        return NativeEditorProvider()
     elif name == "openrouter":
         return OpenAIProvider(
             api_key=api_key, model=model or DEFAULT_MODELS["openrouter"],

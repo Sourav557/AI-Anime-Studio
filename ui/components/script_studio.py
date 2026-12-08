@@ -387,6 +387,8 @@ class ScriptStudioView(QWidget):
             vision = f"{model or 'auto/vision'} (OmniRoute)"
         elif provider == "ollama":
             vision = f"{model or 'qwen2.5vl:7b'} (Ollama)"
+        elif provider == "native":
+            vision = "Native offline director (no key)"
         elif provider == "mock":
             vision = "Mock provider (test only)"
         else:

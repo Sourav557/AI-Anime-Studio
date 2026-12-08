@@ -88,6 +88,7 @@ VISION_MODEL_CHOICES = {
     "gemini": ["gemini-3.8-flash", "gemini-flash-latest", "gemini-2.5-pro"],
     "omniroute": ["auto/vision", "auto/best-vision", "auto/claude-sonnet",
                   "auto/gemini", "auto/gpt"],
+    "native": ["native"],
     "openrouter": ["openrouter/auto", "openai/gpt-4o-mini",
                    "google/gemini-2.5-flash-lite",
                    "anthropic/claude-sonnet-4.5"],
@@ -876,7 +877,7 @@ class MainWindow(QMainWindow):
         ac_layout.addWidget(QLabel("LLM provider"))
         self.combo_llm = QComboBox()
         self.combo_llm.addItems(
-            ["mock", "anthropic", "openai", "openrouter", "deepseek",
+            ["mock", "native", "anthropic", "openai", "openrouter", "deepseek",
              "gemini", "omniroute", "ollama"])
         self.combo_llm.setCurrentText(self.project.settings.get("llm", "mock"))
         ac_layout.addWidget(self.combo_llm)
@@ -891,8 +892,9 @@ class MainWindow(QMainWindow):
         self.combo_llm.currentTextChanged.connect(self._sync_model_choices)
         ac_layout.addWidget(self.combo_model)
         model_hint = QLabel(
-            "Use a vision-capable model. Ollama examples: qwen2.5vl:7b, "
-            "llama3.2-vision:11b.")
+            "Native = offline deterministic director for Assemble only, no key. "
+            "Use a vision-capable model for AI planning: Ollama examples "
+            "qwen2.5vl:7b, llama3.2-vision:11b.")
         model_hint.setObjectName("muted")
         model_hint.setWordWrap(True)
         ac_layout.addWidget(model_hint)

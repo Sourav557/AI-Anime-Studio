@@ -59,3 +59,13 @@ def test_openrouter_configures_endpoint_and_model(monkeypatch):
     assert provider.base_url == "https://openrouter.ai/api/v1"
     assert provider.model == "openrouter/auto"
     assert provider.api_key == "test-key-not-used"
+
+
+def test_openrouter_accepts_explicit_key(monkeypatch):
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    from core.ai.script import get_provider
+    provider = get_provider("openrouter", api_key="explicit-key",
+                            model="openai/gpt-4o-mini")
+    assert provider.api_key == "explicit-key"
+    assert provider.model == "openai/gpt-4o-mini"
+    assert provider.base_url == "https://openrouter.ai/api/v1"

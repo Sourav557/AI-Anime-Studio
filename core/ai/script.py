@@ -120,6 +120,7 @@ def get_provider(
     provider_name: str,
     model: Optional[str] = None,
     base_url: Optional[str] = None,
+    api_key: Optional[str] = None,
 ) -> LLMProvider:
     from core.ai.anthropic_provider import AnthropicProvider
     from core.ai.ollama_provider import OllamaProvider
@@ -128,28 +129,31 @@ def get_provider(
     if name == "mock":
         return MockLLMProvider()
     elif name == "anthropic":
-        return AnthropicProvider(model=model or DEFAULT_MODELS["anthropic"])
+        return AnthropicProvider(
+            api_key=api_key, model=model or DEFAULT_MODELS["anthropic"])
     elif name == "openai":
-        return OpenAIProvider(model=model or DEFAULT_MODELS["openai"], base_url=base_url)
+        return OpenAIProvider(
+            api_key=api_key, model=model or DEFAULT_MODELS["openai"],
+            base_url=base_url)
     elif name in ("omniroute", "openai-compatible", "openai_compatible"):
         return OpenAIProvider(
-            model=model or DEFAULT_MODELS["omniroute"],
+            api_key=api_key, model=model or DEFAULT_MODELS["omniroute"],
             base_url=base_url or "http://localhost:20128/v1",
         )
     elif name == "openrouter":
         return OpenAIProvider(
-            model=model or DEFAULT_MODELS["openrouter"],
+            api_key=api_key, model=model or DEFAULT_MODELS["openrouter"],
             base_url=base_url or "https://openrouter.ai/api/v1",
         )
     elif name == "deepseek":
         from core.ai.deepseek_provider import DeepSeekProvider
         return DeepSeekProvider(
-            model=model or DEFAULT_MODELS["deepseek"],
+            api_key=api_key, model=model or DEFAULT_MODELS["deepseek"],
             base_url=base_url)
     elif name == "gemini":
         from core.ai.gemini_provider import GeminiProvider
         return GeminiProvider(
-            model=model or DEFAULT_MODELS["gemini"],
+            api_key=api_key, model=model or DEFAULT_MODELS["gemini"],
             base_url=base_url)
     elif name == "ollama":
         return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])

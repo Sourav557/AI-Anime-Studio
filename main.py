@@ -1009,6 +1009,11 @@ class MainWindow(QMainWindow):
         self.input_openai = QLineEdit(self.project.settings.get("openai_key", ""))
         self.input_openai.setEchoMode(QLineEdit.Password)
         kc_layout.addWidget(self.input_openai)
+        kc_layout.addWidget(QLabel("OpenRouter API key"))
+        self.input_openrouter = QLineEdit(
+            self.project.settings.get("openrouter_key", ""))
+        self.input_openrouter.setEchoMode(QLineEdit.Password)
+        kc_layout.addWidget(self.input_openrouter)
         btn_test_keys = QPushButton("Test keys")
         btn_test_keys.setObjectName("ghostBtn")
         btn_test_keys.clicked.connect(self.test_api_keys)
@@ -2305,6 +2310,7 @@ class MainWindow(QMainWindow):
         self.project.settings["azure_speech_region"] = self.input_azure_region.text().strip()
         self.project.settings["elevenlabs_key"] = self.input_eleven.text()
         self.project.settings["openai_key"] = self.input_openai.text()
+        self.project.settings["openrouter_key"] = self.input_openrouter.text()
         try:
             persist_project_secrets(self.project.settings, self.project_path)
         except SecretStoreError as exc:

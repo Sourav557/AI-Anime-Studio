@@ -1191,10 +1191,17 @@ class AgentWorker(QThread):
             from core.agent.heuristic import critique_heuristic
             from core.agent.session import AgentSession
             from core.ai.script import get_provider
+            provider_name = str(self.settings.get("llm", "mock"))
+            key = None
+            if provider_name == "openrouter":
+                key = self.settings.get("openrouter_key")
+            elif provider_name == "openai":
+                key = self.settings.get("openai_key")
             provider = get_provider(
-                str(self.settings.get("llm", "mock")),
+                provider_name,
                 model=self.settings.get("model"),
-                base_url=self.settings.get("api_base_url"))
+                base_url=self.settings.get("api_base_url"),
+                api_key=key or None)
             session = AgentSession(self.project_path)
             result = RecapAgent(provider, session).run(
                 self.prompt, self.project, self.timeline,

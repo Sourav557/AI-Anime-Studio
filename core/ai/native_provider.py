@@ -212,6 +212,8 @@ class NativeEditorProvider(LLMProvider):
             story = context.get("story_graph") or {}
             candidates = top_beats(story, 4) or (
                 context.get("segments") or [])[:4]
+            if any(word in text for word in ("across", "all", "every")):
+                candidates = (context.get("segments") or [])[:12]
             for segment in candidates:
                 narration = str(segment.get("narration", "")).strip()
                 if not narration:
@@ -233,8 +235,7 @@ class NativeEditorProvider(LLMProvider):
                     break
 
         # One restrained title, if explicitly requested and absent.
-        if any(word in text for word in TITLE_WORDS) and not any(
-                word in text for word in CAPTION_WORDS):
+        if any(word in text for word in TITLE_WORDS):
             if not any(str(clip.get("name", "")).lower() == "title"
                        for clip in captions):
                 name = str((context.get("project") or {}).get("name", "Recap"))

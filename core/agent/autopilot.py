@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import copy
 import os
+import re
+import textwrap
 from dataclasses import dataclass, field
 from typing import List, Optional
 
@@ -205,9 +207,15 @@ def add_captions(timeline: Timeline, project=None) -> int:
             text = (segments[index].narration or "").strip()
         if not text:
             continue
-        words = text.split()
-        chunks = [" ".join(words[i:i + 6])
-                  for i in range(0, len(words), 6)] or [text]
+        chunks = []
+        for sentence in re.split(r"(?<=[.!?])\s+", text):
+            wrapped = textwrap.wrap(
+                sentence, width=42, break_long_words=False,
+                break_on_hyphens=False)
+            if wrapped:
+                chunks.extend(wrapped)
+        if not chunks:
+            chunks = [text[:42]]
         span = max(0.8, video.duration / len(chunks))
         for number, chunk in enumerate(chunks):
             start = max(video.start + number * span,
@@ -286,6 +294,7 @@ def add_sfx_cues(timeline: Timeline, project) -> int:
 
 
 def quality_score(timeline: Timeline) -> float:
+    """Structural editorial score, not an audience score."""
     videos = _video_clips(timeline)
     voices = _voice_clips(timeline)
     if not videos:
@@ -294,17 +303,33 @@ def quality_score(timeline: Timeline) -> float:
         max(0.0, videos[i + 1].start - videos[i].end)
         for i in range(len(videos) - 1))
     total = max(0.1, timeline.duration)
-    score = 10.0
-    score -= min(3.0, (gaps / total) * 30)
+    score = 8.5
+    score -= min(2.5, (gaps / total) * 30)
     if len(videos) > 1 and videos[0].duration > 2.6:
-        score -= 0.8
+        score -= 0.6
     if len(voices) < max(1, len(videos) // 2):
-        score -= 1.5
+        score -= 1.0
     captions = [clip for clip in timeline.clips if clip.role == "caption"]
     if not captions:
-        score -= 1.0
+        score -= 0.8
+    else:
+        sorted_caps = sorted(captions, key=lambda clip: clip.start)
+        overlaps = sum(
+            1 for a, b in zip(sorted_caps, sorted_caps[1:])
+            if b.start < a.end - 0.001)
+        score -= min(1.5, overlaps * 0.5)
+        average_chars = sum(len(clip.text or "") for clip in captions) / len(captions)
+        if average_chars > 42:
+            score -= 0.4
+        density = len(captions) / total
+        if density > 0.8:
+            score -= 0.3
+    sources = [clip.source_path for clip in videos if clip.source_path]
+    if len(sources) != len(set(sources)) and not any(
+            clip.name == "Cold open" for clip in videos):
+        score -= 0.3
     transitions = sum(1 for clip in videos if clip.transition is not None)
-    score += min(0.8, transitions * 0.08)
+    score += min(0.5, transitions * 0.05)
     return round(max(0.0, min(10.0, score)), 1)
 
 

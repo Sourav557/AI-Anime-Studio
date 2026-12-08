@@ -1168,6 +1168,47 @@ class AssembleHelpDialog(QDialog):
                 is_header or query not in item.text().lower()))
 
 
+class AutoEditWorker(QThread):
+    """Background AI Auto Edit: story agent then assembly polish."""
+    progress = Signal(str)
+    done = Signal(object, str)
+    failed = Signal(str)
+
+    def __init__(self, project, timeline, project_path, parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.timeline = copy.deepcopy(timeline)
+        self.project_path = project_path
+
+    def run(self):
+        try:
+            from core.agent.agent import RecapAgent
+            from core.agent.session import AgentSession
+            from core.agent.autopilot import polish_timeline
+            from core.ai.native_provider import NativeEditorProvider
+            self.progress.emit("AI Auto Edit: planning story pass...")
+            result = RecapAgent(
+                NativeEditorProvider(),
+                AgentSession(self.project_path)).run(
+                    "Professional first pass: open on the strongest hook, "
+                    "preserve reaction shots, tighten weak pacing, add clear "
+                    "captions across the sequence, and add one restrained "
+                    "opening title.",
+                    self.project, self.timeline,
+                    project_path=self.project_path,
+                    max_rounds=1, max_candidates=1)
+            if (not result.changes or any(
+                    issue.get("severity") == "error"
+                    for issue in result.issues)):
+                self.done.emit(None, result.summary or "no agent changes")
+                return
+            self.progress.emit("AI Auto Edit: assembly polish...")
+            polished = polish_timeline(result.timeline, self.project)
+            self.done.emit(polished, result.summary)
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+
+
 class AgentWorker(QThread):
     done = Signal(object)
     failed = Signal(str)
@@ -11346,53 +11387,53 @@ class TimelineEditorView(QWidget):
         self._load_timeline_thumbnails()
 
     def run_auto_edit(self):
-        """Auto Edit button: run the in-house AI director."""
+        """Start the AI Auto Edit worker without blocking the editor."""
         if not self.timeline.clips:
             self.lbl_status_msg.setText("Add clips before Auto Edit.")
             return
-        before = copy.deepcopy(self.timeline.clips)
-        from core.agent.agent import RecapAgent
-        from core.agent.autopilot import (
-            auto_edit as classic_edit, polish_timeline, quality_score)
-        from core.agent.session import AgentSession
-        from core.ai.native_provider import NativeEditorProvider
-        prompt = (
-            "Professional first pass: open on the strongest hook, preserve "
-            "reaction shots, tighten weak pacing, add clear captions for the "
-            "first three story beats, and add one restrained opening title.")
-        result = None
-        try:
-            result = RecapAgent(
-                NativeEditorProvider(),
-                AgentSession(self.project_path)).run(
-                    prompt, self.project, self.timeline,
-                    project_path=self.project_path,
-                    max_rounds=1, max_candidates=1)
-        except Exception as exc:
+        worker = getattr(self, "_auto_edit_worker", None)
+        if worker is not None and worker.isRunning():
+            return
+        self._auto_edit_before = copy.deepcopy(self.timeline.clips)
+        worker = AutoEditWorker(
+            self.project, self.timeline, self.project_path, self)
+        worker.progress.connect(self.lbl_status_msg.setText)
+        worker.done.connect(self._auto_edit_done)
+        worker.failed.connect(self._auto_edit_failed)
+        self._auto_edit_worker = worker
+        if hasattr(self, "btn_auto_edit"):
+            self.btn_auto_edit.setEnabled(False)
+        self.lbl_status_msg.setText("AI Auto Edit: starting...")
+        worker.start()
+
+    def _auto_edit_done(self, polished, summary):
+        self._auto_edit_worker = None
+        if hasattr(self, "btn_auto_edit"):
+            self.btn_auto_edit.setEnabled(True)
+        if polished is None:
+            self.run_classic_auto_edit()
             self.lbl_status_msg.setText(
-                f"AI Auto Edit failed ({exc}); using classic edit")
-        if (result is not None and result.changes
-                and not any(issue.get("severity") == "error"
-                            for issue in result.issues)):
-            polished = polish_timeline(result.timeline, self.project)
-            updated_clips = polished.clips
-            mode = "AI Auto Edit"
-            summary = (result.summary
-                       + "; assembly polish: narration, captions, motion, cuts")
-        else:
-            updated = classic_edit(self.timeline, self.project)
-            updated_clips = updated.clips
-            mode = "Classic Auto Edit"
-            summary = "deterministic assembly fallback"
+                "AI Auto Edit made no safe change; used Classic Auto Edit")
+            return
         self.undo_stack.do(
-            ReplaceTimeline(before, updated_clips, mode),
+            ReplaceTimeline(
+                self._auto_edit_before, polished.clips, "AI Auto Edit"),
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
         self.refresh_preview()
+        from core.agent.autopilot import quality_score
         self.lbl_status_msg.setText(
-            f"{mode} {quality_score(self.timeline):.1f}/10: {summary}")
+            f"AI Auto Edit {quality_score(self.timeline):.1f}/10: {summary}")
+
+    def _auto_edit_failed(self, message):
+        self._auto_edit_worker = None
+        if hasattr(self, "btn_auto_edit"):
+            self.btn_auto_edit.setEnabled(True)
+        self.run_classic_auto_edit()
+        self.lbl_status_msg.setText(
+            f"AI Auto Edit failed ({message}); used Classic Auto Edit")
 
     def run_classic_auto_edit(self):
         if not self.timeline.clips:

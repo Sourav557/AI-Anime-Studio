@@ -43,10 +43,14 @@ def test_native_director_is_deterministic_and_valid():
     assert any(step["tool"] == "add_caption" for step in first["steps"])
 
 
-def test_native_director_refuses_sync_damaging_request():
-    plan = NativeEditorProvider().plan_edit("add wipes to every shot", _context())
-    assert plan["steps"] == []
-    assert "hard cuts" in plan["message"].lower()
+def test_native_director_bounds_creative_request():
+    plan = NativeEditorProvider().plan_edit(
+        "add wipes to every shot", _context())
+    transitions = [step for step in plan["steps"]
+                   if step["tool"] == "set_transition"]
+    assert 1 <= len(transitions) <= 4
+    assert all(step["args"]["duration"] <= 0.35 for step in transitions)
+    assert "wipe" in plan["summary"].lower() or "transition" in plan["summary"].lower()
 
 
 def test_native_agent_runs_offline(tmp_path):

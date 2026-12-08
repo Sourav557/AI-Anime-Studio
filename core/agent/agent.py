@@ -123,6 +123,12 @@ class RecapAgent:
                 context["visual"] = visual_context(timeline)
             except Exception as exc:
                 context["visual"] = {"error": str(exc), "frames": []}
+            try:
+                from core.agent.story_graph import build_story_graph
+                context["story_graph"] = build_story_graph(
+                    project, timeline, context["visual"])
+            except Exception as exc:
+                context["story_graph"] = {"error": str(exc), "beats": []}
         session = self.session or AgentSession(project_path)
         session.write("brief.json", {
             "prompt": user_prompt, "style": style,
@@ -140,6 +146,8 @@ class RecapAgent:
         session.write("skills.json", skill_library.context())
         if context.get("visual"):
             session.write("visual.json", context["visual"])
+        if context.get("story_graph"):
+            session.write("story_graph.json", context["story_graph"])
         session.write("learning_context.json", context["learning"])
         if series_profile:
             session.write("series_profile.json", series_profile.context())

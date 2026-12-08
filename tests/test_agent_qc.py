@@ -1,7 +1,7 @@
 """Export QC catches missing streams, duration and audio problems."""
 import subprocess
 
-from core.agent.qc import inspect_export
+from core.agent.qc import inspect_export, repair_export
 from core.ffmpeg_utils import tool_path
 
 
@@ -39,3 +39,18 @@ def test_qc_rejects_missing_file(tmp_path):
     report = inspect_export(str(tmp_path / "nope.mp4"))
     assert not report.ok
     assert report.issues[0].code == "missing"
+
+
+def test_qc_repairs_short_audio(tmp_path):
+    path = tmp_path / "drift.mp4"
+    command = [tool_path("ffmpeg"), "-y",
+               "-f", "lavfi", "-i", "color=c=black:s=160x90:d=2:r=25",
+               "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+               "-t", "2", "-c:v", "libx264", "-c:a", "aac", str(path)]
+    subprocess.run(command, check=True, capture_output=True)
+    broken = inspect_export(str(path))
+    assert not broken.ok
+    repaired = repair_export(str(path))
+    assert repaired.ok, [issue.message for issue in repaired.issues]
+    assert abs((repaired.audio.get("duration", 0) -
+                repaired.video.get("duration", 0))) < 0.2

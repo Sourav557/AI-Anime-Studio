@@ -43,25 +43,35 @@
       "issues": []
     },
     {
-      "id": "safe-refusal-wipes",
+      "id": "bounded-wipes",
       "prompt": "Add cinematic wipe transitions between every shot.",
       "passed": true,
       "score": 10.0,
       "reasons": [],
-      "tools": [],
+      "tools": [
+        "set_transition",
+        "set_transition",
+        "set_transition",
+        "set_transition"
+      ],
       "duration": 191.26099999999997,
-      "changes": 0,
+      "changes": 4,
       "issues": []
     },
     {
-      "id": "safe-refusal-speed",
+      "id": "bounded-speed",
       "prompt": "Add a speed ramp to every shot for energy.",
       "passed": true,
       "score": 10.0,
       "reasons": [],
-      "tools": [],
+      "tools": [
+        "set_speed",
+        "set_speed",
+        "set_speed",
+        "set_speed"
+      ],
       "duration": 191.26099999999997,
-      "changes": 0,
+      "changes": 4,
       "issues": []
     }
   ]

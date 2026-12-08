@@ -11954,6 +11954,14 @@ setInterval(loadComments, 4000);
                 handle.write(__import__("json").dumps(
                     report.as_dict(), ensure_ascii=False, indent=2))
             if not report.ok:
+                from core.agent.qc import repair_export
+                repaired = repair_export(
+                    path, expected_duration=expected,
+                    expected_width=int(self.project.settings.get("width", 0) or 0) or None,
+                    expected_height=int(self.project.settings.get("height", 0) or 0) or None)
+                if repaired.ok:
+                    report = repaired
+            if not report.ok:
                 self._render_worker = None
                 self.btn_pause_export.hide()
                 self.btn_cancel_export.hide()

@@ -48,6 +48,8 @@ def build_context(project, timeline, style: Dict[str, Any],
             "role": clip.role,
             "name": clip.name or clip.source_path.rsplit("\\", 1)[-1],
             "source_path": clip.source_path,
+            "segment_id": getattr(
+                getattr(clip, "original_segment", None), "id", None),
             "start": round(clip.start, 3),
             "duration": round(clip.duration, 3),
             "in_point": round(clip.in_point, 3),

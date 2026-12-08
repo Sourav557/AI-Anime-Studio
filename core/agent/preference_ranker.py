@@ -87,6 +87,34 @@ class PreferenceRanker:
             "no_change": 1.0 if not score.get("changes") else 0.0,
         }
 
+    def bootstrap_from_runs(self, runs: Iterable[Dict[str, Any]],
+                            rate: float = 0.04) -> int:
+        """Initialize the ranker from historical agent outcomes."""
+        used = 0
+        for run in runs:
+            if run.get("accepted") is None:
+                continue
+            issues = run.get("issues")
+            errors = sum(1 for issue in (issues or [])
+                         if isinstance(issue, dict)
+                         and issue.get("severity") == "error")
+            changes = len(run.get("changes") or [])
+            features = {
+                "errors": errors, "duration_error": 0.0,
+                "dropped_face": 0.0, "changes": changes,
+                "no_change": 1.0 if changes == 0 else 0.0,
+            }
+            label = 1.0 if run.get("accepted") else 0.0
+            prediction = 1.0 / (1.0 + math.exp(-self.predict(features)))
+            error = label - prediction
+            for key in FEATURES:
+                self.weights[key] = round(
+                    self.weights[key] + rate * error * features[key], 4)
+            used += 1
+        if used:
+            self.save()
+        return used
+
     def learn(self, candidates: Iterable[Dict[str, Any]], chosen: int,
               accepted: bool, rate: float = 0.08) -> None:
         rows = list(candidates)

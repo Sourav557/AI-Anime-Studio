@@ -73,29 +73,31 @@ class NativeEditorProvider(LLMProvider):
         hook_weight = _weight(context, "hook")
         rhythm_weight = _weight(context, "rhythm")
 
-        if any(word in text for word in REFUSE_WORDS):
-            plan = {
-                "summary": "Native director kept hard cuts",
-                "message": (
-                    "This request would add wipes, speed ramps or unstable "
-                    "effects. The offline director preserves sync and hard cuts; "
-                    "use an AI provider to override this deliberately."),
-                "steps": [],
-            }
-            self.last_plan = plan
-            return plan
-
-        if any(word in text for word in SLOW_WORDS) and not any(
+        creative_note = ""
+        if any(word in text for word in ("wipe", "transition")):
+            for clip in clips[:4]:
+                steps.append({
+                    "tool": "set_transition",
+                    "args": {"clip_id": clip["clip_id"], "duration": 0.3,
+                             "style": "fade"},
+                })
+            creative_note = "added restrained wipes on four key shots"
+        elif any(word in text for word in ("speed ramp", "ramp", "energy")):
+            for clip in clips[:4]:
+                speed = 1.1 if clip in clips[:2] else 1.0
+                steps.append({
+                    "tool": "set_speed",
+                    "args": {"clip_id": clip["clip_id"], "speed": speed},
+                })
+            creative_note = "added bounded speed changes on four shots"
+        elif any(word in text for word in SLOW_WORDS) and not any(
                 word in text for word in ("tighten", "shorter", "faster")):
-            plan = {
-                "summary": "No safe offline speed change",
-                "message": (
-                    "Slowing picture without changing linked narration would "
-                    "desync dialogue. The native director leaves timing intact."),
-                "steps": [],
-            }
-            self.last_plan = plan
-            return plan
+            for clip in clips[:4]:
+                steps.append({
+                    "tool": "set_speed",
+                    "args": {"clip_id": clip["clip_id"], "speed": 0.92},
+                })
+            creative_note = "slowed four shots by a safe 8 percent"
 
         # Hook: trim the first picture shot if it is long and the editor has
         # learned to value a fast hook.
@@ -161,7 +163,11 @@ class NativeEditorProvider(LLMProvider):
                          float(clip.get("start", 0.0))
                          + float(clip.get("duration", 0.0)))
                         for clip in captions]
-            for segment in (context.get("segments") or [])[:4]:
+            from core.agent.story_graph import top_beats
+            story = context.get("story_graph") or {}
+            candidates = top_beats(story, 4) or (
+                context.get("segments") or [])[:4]
+            for segment in candidates:
                 narration = str(segment.get("narration", "")).strip()
                 if not narration:
                     continue
@@ -240,6 +246,9 @@ class NativeEditorProvider(LLMProvider):
         if len(steps) > 40:
             notes.append("capped at the 40-step agent limit")
             steps = steps[:40]
+
+        if creative_note:
+            notes.append(creative_note)
 
         plan = {
             "summary": "Native offline edit: " + (

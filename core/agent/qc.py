@@ -170,6 +170,40 @@ def inspect_export(path: str, expected_duration: float | None = None,
     return report
 
 
+def repair_export(path: str, expected_duration: float | None = None,
+                  expected_width: int | None = None,
+                  expected_height: int | None = None) -> QcReport:
+    """Attempt a bounded remux repair: pad/trim audio to picture duration."""
+    first = inspect_export(path, expected_duration, expected_width,
+                           expected_height, require_audio=True)
+    if first.ok:
+        return first
+    if not os.path.isfile(path):
+        return first
+    video_duration = float(first.video.get("duration", 0.0) or 0.0)
+    if video_duration <= 0 or not first.audio:
+        return first
+    temporary = path + ".repair.mp4"
+    command = [tool_path("ffmpeg"), "-y", "-i", path,
+               "-map", "0:v:0", "-map", "0:a:0",
+               "-c:v", "copy", "-af", "apad",
+               "-t", f"{video_duration:.3f}", "-c:a", "aac",
+               "-b:a", "192k", temporary]
+    try:
+        subprocess.run(command, capture_output=True, text=True,
+                       timeout=180, check=True)
+        os.replace(temporary, path)
+    except (OSError, subprocess.SubprocessError):
+        try:
+            if os.path.exists(temporary):
+                os.remove(temporary)
+        except OSError:
+            pass
+        return first
+    return inspect_export(path, expected_duration, expected_width,
+                          expected_height, require_audio=True)
+
+
 def _main() -> int:
     import argparse
     parser = argparse.ArgumentParser(description="QC an exported video.")

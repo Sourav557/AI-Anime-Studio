@@ -1,14 +1,14 @@
 # Agent Stress and Learning Report
 
 Date: 2026-12-08
-Build: `E:\Anime AI Studio Builds\AssembleCore143`
+Build: `E:\Anime AI Studio Builds\AssembleCore146`
 
 ## Verdict
 
 The agent stands up as a real, inspectable learning system:
 
 ```text
-83 agent tests passed
+88 agent tests passed
 546 full-project tests passed, 7 warnings
 thread stress:      90/90 runs preserved under 6 threads
 process stress:     20/20 runs preserved under 4 processes
@@ -54,6 +54,11 @@ and rejected edits.
 | UI Discard bridge | rejects run and penalizes skills |
 | agent with no project path | no learning state written |
 | every timeline tool | covered by at least one skill |
+| bounded refinement rounds | round 2 observed and applied |
+| repeated rejection notes | promoted to cautions after 2 occurrences |
+| OpenRouter models endpoint | 471 models; IDs verified |
+| OpenRouter missing key | clear error |
+| OpenRouter dummy key | expected HTTP 401 |
 
 ## Failures found and fixed
 
@@ -87,6 +92,16 @@ Report: `acceptance/agent_learning_benchmark.json`
 
 This demonstrates that feedback changes the next plan. It does not demonstrate
 LLM editorial judgement; no real LLM API key was present in this environment.
+
+## OpenRouter
+
+```text
+provider:      openrouter
+base:          https://openrouter.ai/api/v1
+default:       openrouter/auto
+key:           OPENROUTER_API_KEY, ~/.openrouter/api_key, or Settings
+real quality:  not tested; no valid key in this environment
+```
 
 ## What stands out
 

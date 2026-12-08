@@ -130,7 +130,10 @@ def add_cold_open(timeline: Timeline) -> bool:
     videos = _video_clips(timeline)
     if len(videos) < 2:
         return False
-    ranked = sorted(videos[:3], key=lambda clip: _visual_energy(clip.source_path),
+    # Prefer a later shot as the teaser so Classic Auto Edit does not repeat
+    # the exact opening image. Fall back to the opening three only if needed.
+    teaser_pool = videos[1:6] or videos[:3]
+    ranked = sorted(teaser_pool, key=lambda clip: _visual_energy(clip.source_path),
                     reverse=True)
     if not ranked:
         return False
@@ -191,7 +194,8 @@ def add_panel_motion(timeline: Timeline) -> int:
 
 
 def add_captions(timeline: Timeline, project=None) -> int:
-    if any(clip.name == "Auto caption" for clip in timeline.clips):
+    if any(clip.role == "caption" and (clip.text or clip.name == "Auto caption")
+           for clip in timeline.clips):
         return 0
     videos = _video_clips(timeline)
     segments = list(getattr(project, "segments", []) or [])

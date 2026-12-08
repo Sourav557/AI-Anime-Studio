@@ -58,15 +58,21 @@ def build_story_graph(project, timeline, visual: Dict[str, Any] | None = None
             text = " ".join(
                 str(getattr(dialogue, "text", "") or "")
                 for dialogue in (getattr(segment, "dialogue", []) or []))
-        visual_obj = getattr(segment, "visual", None)
-        start = float(getattr(visual_obj, "start", 0.0) or 0.0)
-        end = float(getattr(visual_obj, "end", start + 2.0) or start + 2.0)
         role, keyword = _score(text)
         clip_id = None
-        for clip in timeline.clips:
-            if getattr(clip, "original_segment", None) is segment:
-                clip_id = clip.id
-                break
+        segment_id = getattr(segment, "id", None)
+        clip = next((item for item in timeline.clips
+                     if getattr(getattr(item, "original_segment", None),
+                                "id", None) == segment_id
+                     and getattr(item, "role", "") == "video"), None)
+        if clip is not None:
+            clip_id = clip.id
+            start = float(getattr(clip, "start", 0.0) or 0.0)
+            end = float(getattr(clip, "end", start + 2.0) or start + 2.0)
+        else:
+            visual_obj = getattr(segment, "visual", None)
+            start = float(getattr(visual_obj, "start", 0.0) or 0.0)
+            end = float(getattr(visual_obj, "end", start + 2.0) or start + 2.0)
         visual_data = visual_by_clip.get(clip_id, {})
         face = float(visual_data.get("face_ratio", 0.0) or 0.0)
         interest = float(visual_data.get("visual_interest", 0.0) or 0.0)

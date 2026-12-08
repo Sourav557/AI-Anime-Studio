@@ -34,6 +34,26 @@ Do not wrap the JSON in markdown.
 """
 
 
+def _segment_context(project, timeline) -> List[Dict[str, Any]]:
+    """Map project segments to real timeline timing, not source-art timing."""
+    rows = []
+    clips = list(getattr(timeline, "clips", []) or [])
+    for segment in (getattr(project, "segments", []) or [])[:80]:
+        segment_id = getattr(segment, "id", None)
+        clip = next((item for item in clips
+                     if getattr(getattr(item, "original_segment", None),
+                                "id", None) == segment_id
+                     and getattr(item, "role", "") == "video"), None)
+        if clip is None:
+            continue
+        rows.append({
+            "start": round(float(getattr(clip, "start", 0.0)), 3),
+            "end": round(float(getattr(clip, "end", 0.0)), 3),
+            "narration": str(getattr(segment, "narration", "") or "")[:300],
+        })
+    return rows
+
+
 def build_context(project, timeline, style: Dict[str, Any],
                   ledger: Dict[str, Any], coverage: Dict[str, Any] | None = None,
                   blueprint: Dict[str, Any] | None = None,
@@ -74,16 +94,7 @@ def build_context(project, timeline, style: Dict[str, Any],
         "rhythm": rhythm or {},
         "series_memory": series_memory or {},
         "continuity": continuity or {},
-        "segments": [
-            {
-                "start": round(float(getattr(
-                    getattr(segment, "visual", None), "start", 0.0) or 0.0), 3),
-                "end": round(float(getattr(
-                    getattr(segment, "visual", None), "end", 0.0) or 0.0), 3),
-                "narration": str(getattr(segment, "narration", "") or "")[:300],
-            }
-            for segment in (getattr(project, "segments", []) or [])[:80]
-        ],
+        "segments": _segment_context(project, timeline),
     }
 
 

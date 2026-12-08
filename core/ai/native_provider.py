@@ -204,6 +204,13 @@ class NativeEditorProvider(LLMProvider):
         # Captions: add narration from source segments if requested and no
         # caption already covers that time.
         if any(word in text for word in CAPTION_WORDS):
+            title_end = max((
+                float(clip.get("start", 0.0))
+                + float(clip.get("duration", 0.0))
+                for clip in captions
+                if str(clip.get("name", "")).lower() == "title"), default=0.0)
+            if not title_end and any(word in text for word in TITLE_WORDS):
+                title_end = 2.4
             occupied = [(float(clip.get("start", 0.0)),
                          float(clip.get("start", 0.0))
                          + float(clip.get("duration", 0.0)))
@@ -213,16 +220,21 @@ class NativeEditorProvider(LLMProvider):
             candidates = top_beats(story, 4) or (
                 context.get("segments") or [])[:4]
             if any(word in text for word in ("across", "all", "every")):
-                candidates = (context.get("segments") or [])[:12]
-            for segment in candidates:
+                candidates = (context.get("segments") or [])[:30]
+            for index, segment in enumerate(candidates):
                 narration = str(segment.get("narration", "")).strip()
                 if not narration:
                     continue
-                start = float(segment.get("start", 0.0))
+                start = max(float(segment.get("start", 0.0)),
+                            title_end + 0.05 if title_end else 0.0)
                 end = float(segment.get("end", start + 2.0))
+                next_start = (
+                    float(candidates[index + 1].get("start", end))
+                    if index + 1 < len(candidates) else end)
                 if any(start < b and end > a for a, b in occupied):
                     continue
-                duration = min(3.0, max(0.8, end - start))
+                duration = min(3.0, max(0.5, end - start),
+                               max(0.5, next_start - start - 0.03))
                 steps.append({
                     "tool": "add_caption",
                     "args": {"start": round(start + 0.1, 3),
@@ -231,7 +243,7 @@ class NativeEditorProvider(LLMProvider):
                 })
                 occupied.append((start, start + duration))
                 notes.append("added source narration caption")
-                if len(notes) > 8:
+                if len(steps) >= 36:
                     break
 
         # One restrained title, if explicitly requested and absent.

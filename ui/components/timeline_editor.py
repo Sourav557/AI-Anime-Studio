@@ -41,7 +41,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
     QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton,
     QScrollArea,
-    QProgressBar, QSizePolicy, QSlider, QSpinBox, QStyle,
+    QProgressBar, QProgressDialog, QSizePolicy, QSlider, QSpinBox, QStyle,
     QStyledItemDelegate,
     QStyleOptionViewItem, QSplitter, QStackedLayout, QStackedWidget,
     QTabBar, QTableWidget, QTableWidgetItem, QTabWidget, QTextEdit,
@@ -11398,16 +11398,33 @@ class TimelineEditorView(QWidget):
         worker = AutoEditWorker(
             self.project, self.timeline, self.project_path, self)
         worker.progress.connect(self.lbl_status_msg.setText)
+        worker.progress.connect(self._auto_edit_progress_text)
         worker.done.connect(self._auto_edit_done)
         worker.failed.connect(self._auto_edit_failed)
         self._auto_edit_worker = worker
+        self._auto_edit_progress_dialog = QProgressDialog(
+            "AI Auto Edit: starting...", "", 0, 0, self)
+        self._auto_edit_progress_dialog.setWindowTitle("AI Auto Edit")
+        self._auto_edit_progress_dialog.setCancelButton(None)
+        self._auto_edit_progress_dialog.setWindowModality(Qt.NonModal)
+        self._auto_edit_progress_dialog.setMinimumDuration(0)
+        self._auto_edit_progress_dialog.show()
         if hasattr(self, "btn_auto_edit"):
             self.btn_auto_edit.setEnabled(False)
         self.lbl_status_msg.setText("AI Auto Edit: starting...")
         worker.start()
 
+    def _auto_edit_progress_text(self, message):
+        dialog = getattr(self, "_auto_edit_progress_dialog", None)
+        if dialog is not None:
+            dialog.setLabelText(message)
+
     def _auto_edit_done(self, polished, summary):
         self._auto_edit_worker = None
+        dialog = getattr(self, "_auto_edit_progress_dialog", None)
+        if dialog is not None:
+            dialog.close()
+            self._auto_edit_progress_dialog = None
         if hasattr(self, "btn_auto_edit"):
             self.btn_auto_edit.setEnabled(True)
         if polished is None:
@@ -11425,10 +11442,14 @@ class TimelineEditorView(QWidget):
         self.refresh_preview()
         from core.agent.autopilot import quality_score
         self.lbl_status_msg.setText(
-            f"AI Auto Edit {quality_score(self.timeline):.1f}/10: {summary}")
+            f"AI Auto Edit {quality_score(self.timeline):.1f}/10 structural: {summary}")
 
     def _auto_edit_failed(self, message):
         self._auto_edit_worker = None
+        dialog = getattr(self, "_auto_edit_progress_dialog", None)
+        if dialog is not None:
+            dialog.close()
+            self._auto_edit_progress_dialog = None
         if hasattr(self, "btn_auto_edit"):
             self.btn_auto_edit.setEnabled(True)
         self.run_classic_auto_edit()

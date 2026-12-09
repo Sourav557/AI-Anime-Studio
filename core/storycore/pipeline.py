@@ -57,8 +57,13 @@ def _scene_lines(memory: StoryMemory, target_seconds: float,
 def build_recap(video_path: str, target_seconds: float = 60.0,
                 out_dir: Optional[str] = None,
                 use_cache: bool = True,
-                voice: bool = True) -> StoryCoreResult:
+                voice: bool = True,
+                perceive: bool = False) -> StoryCoreResult:
     report = ingest_episode(video_path, use_cache=use_cache)
+    if perceive:
+        from core.storycore.perceive import enrich_episode
+        enrich_episode(report.cache_path, model_size="tiny",
+                       character_limit=40)
     data = json.loads(Path(report.cache_path).read_text(encoding="utf-8"))
     memory = StoryMemory.from_dict(data["memory"])
     lines = _scene_lines(memory, target_seconds)

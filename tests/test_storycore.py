@@ -68,3 +68,13 @@ def test_pipeline_builds_recap(tmp_path, monkeypatch):
     assert result.timeline.clips
     assert result.plan.lines
     assert Path(result.report_path).is_file()
+
+
+def test_transcript_assignment():
+    from core.storycore.perceive import assign_transcript
+    shots = _shots()
+    words = [{"start": 4.2, "end": 5.0, "text": "Run!"},
+             {"start": 10.2, "end": 11.0, "text": "The sword."}]
+    rows = assign_transcript(shots, words)
+    assert rows[1].action == "Run!"
+    assert rows[2].action == "The sword."

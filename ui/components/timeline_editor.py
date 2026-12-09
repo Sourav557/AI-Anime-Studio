@@ -6973,6 +6973,7 @@ class TimelineEditorView(QWidget):
         overflow = QMenu(self.btn_overflow)
         overflow.addAction("Add clip...", self.add_clip)
         overflow.addAction("Cut at playhead", self.split_clip)
+        overflow.addAction("Asset Library...", self.open_asset_library)
         overflow.addAction("AI Auto Edit", self.run_auto_edit)
         overflow.addAction("Classic Auto Edit", self.run_classic_auto_edit)
         overflow.addAction("Delete clip", self.delete_clip)
@@ -11385,6 +11386,34 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = clip.id
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
+
+    def open_asset_library(self):
+        """Open the local asset pack browser and apply the selected item."""
+        from core.assets.application import apply_asset
+        from core.assets.registry import AssetRegistry
+        from ui.components.asset_browser import AssetBrowserDialog
+        dialog = AssetBrowserDialog(AssetRegistry(), self)
+        if dialog.exec() != AssetBrowserDialog.Accepted:
+            return
+        asset, params = dialog.selected()
+        if asset is None:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        working = copy.deepcopy(self.timeline)
+        try:
+            message = apply_asset(
+                working, asset, at=float(self.canvas.playhead), params=params)
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"Asset failed: {exc}")
+            return
+        self.undo_stack.do(
+            ReplaceTimeline(before, working.clips,
+                            f"Add {asset.name}"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(message)
 
     def run_auto_edit(self):
         """Start the AI Auto Edit worker without blocking the editor."""

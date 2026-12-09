@@ -48,6 +48,8 @@ class TimelineClip:
     angle_offsets: List[float] = field(default_factory=list)
     audio_bus: str = "dialogue"
     sequence_id: str = ""
+    asset_id: str = ""
+    asset_params: Dict[str, Any] = field(default_factory=dict)
 
     @property
     def end(self) -> float:
@@ -90,7 +92,9 @@ class TimelineClip:
             duck=self.duck, duck_level=self.duck_level,
             angles=list(self.angles), angle_index=self.angle_index,
             angle_offsets=list(self.angle_offsets),
-            audio_bus=self.audio_bus, sequence_id=self.sequence_id)
+            audio_bus=self.audio_bus, sequence_id=self.sequence_id,
+            asset_id=self.asset_id,
+            asset_params=copy.deepcopy(self.asset_params))
         self.duration = at - self.start
         return right
 
@@ -120,6 +124,8 @@ class TimelineClip:
             "angles": list(self.angles), "angle_index": self.angle_index,
             "angle_offsets": list(self.angle_offsets),
             "audio_bus": self.audio_bus, "sequence_id": self.sequence_id,
+            "asset_id": self.asset_id,
+            "asset_params": copy.deepcopy(self.asset_params),
         }
 
     @classmethod
@@ -166,6 +172,8 @@ class TimelineClip:
                            data.get("angle_offsets", [])],
             audio_bus=str(data.get("audio_bus", "dialogue") or "dialogue"),
             sequence_id=str(data.get("sequence_id", "") or ""),
+            asset_id=str(data.get("asset_id", "") or ""),
+            asset_params=copy.deepcopy(data.get("asset_params") or {}),
         )
 
 

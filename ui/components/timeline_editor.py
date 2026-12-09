@@ -6068,13 +6068,23 @@ class TimelineEditorView(QWidget):
         left_scroll.horizontalScrollBar().setFixedHeight(0)
         left_scroll.setWidget(left)
         from ui.components.asset_workspace import AssetWorkspace
-        self.asset_workspace = AssetWorkspace(parent=self)
-        self.asset_workspace.assetActivated.connect(
-            self.apply_asset_from_workspace)
         left_tabs = QTabWidget()
         left_tabs.setDocumentMode(True)
         left_tabs.addTab(left_scroll, "Media")
-        left_tabs.addTab(self.asset_workspace, "Assets")
+        self.asset_panels = []
+        self.asset_workspace = None
+        for label, kind in (("Titles", "title"),
+                            ("Transitions", "transition"),
+                            ("Overlays", "overlay"),
+                            ("LUTs", "lut")):
+            panel = AssetWorkspace(parent=self)
+            panel.set_kind(kind)
+            panel.category_tabs.hide()
+            panel.assetActivated.connect(self.apply_asset_from_workspace)
+            left_tabs.addTab(panel, label)
+            self.asset_panels.append(panel)
+            if self.asset_workspace is None:
+                self.asset_workspace = panel
         left_tabs.setMinimumWidth(300)
         upper.addWidget(left_tabs)
         left_scroll.setMinimumWidth(280)

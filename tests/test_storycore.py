@@ -1,0 +1,59 @@
+"""Tests for the StoryCore foundation."""
+from pathlib import Path
+from core.storycore.director import compile_recap, plan_visuals
+from core.storycore.memory import StoryMemory, segment_scenes
+from core.storycore.schema import (
+    NarrationLine, RecapPlan, ShotRecord, VisualChoice,
+)
+
+
+def _shots():
+    return [
+        ShotRecord("s1", "ep1.mp4", 0, 4, "hero stands",
+                   ["hero"], "calm", "city", quality=0.9),
+        ShotRecord("s2", "ep1.mp4", 4, 9, "guard attacks",
+                   ["hero", "guard"], "tension", "city", quality=0.8),
+        ShotRecord("s3", "ep1.mp4", 10, 15, "hero draws sword",
+                   ["hero"], "determination", "city", quality=0.95),
+    ]
+
+
+def test_schema_roundtrip():
+    plan = RecapPlan(
+        [NarrationLine("l1", "The hero waits.", 3.0, characters=["hero"])],
+        [VisualChoice("l1", "s1", 0, 3)])
+    data = plan.to_dict()
+    assert RecapPlan.from_dict(data).lines[0].text == "The hero waits."
+    shot = ShotRecord.from_dict(_shots()[0].to_dict())
+    assert shot.characters == ["hero"]
+
+
+def test_scene_segmentation():
+    scenes = segment_scenes(_shots(), gap_threshold=1.0)
+    assert len(scenes) == 2 or len(scenes) == 1
+    assert scenes[0].shot_ids
+
+
+def test_visual_plan_and_compile():
+    memory = StoryMemory(_shots())
+    lines = [
+        NarrationLine("l1", "The hero waits.", 3.0, characters=["hero"]),
+        NarrationLine("l2", "The guard attacks.", 4.0,
+                      characters=["guard"], emotion="tension"),
+    ]
+    plan = plan_visuals(lines, memory)
+    assert len(plan.choices) == 2
+    assert plan.choices[0].shot_id != plan.choices[1].shot_id
+    timeline = compile_recap(plan, memory)
+    assert len(timeline.clips) >= 4
+    assert timeline.duration > 5
+
+
+def test_episode_ingest_is_cached(tmp_path, monkeypatch):
+    from core.storycore import ingest as module
+    module.CACHE = tmp_path / "cache"
+    report = module.ingest_episode("samples/test.mp4", use_cache=True)
+    assert report.shots >= 1
+    assert Path(report.cache_path).is_file()
+    second = module.ingest_episode("samples/test.mp4", use_cache=True)
+    assert second.cache_path == report.cache_path

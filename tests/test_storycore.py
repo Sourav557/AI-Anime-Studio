@@ -64,7 +64,7 @@ def test_pipeline_builds_recap(tmp_path, monkeypatch):
     from core.storycore.pipeline import build_recap
     ingest_module.CACHE = tmp_path / "cache"
     result = build_recap("samples/test.mp4", target_seconds=10,
-                         out_dir=str(tmp_path / "out"), use_cache=True)
+                         out_dir=str(tmp_path / "out"), use_cache=True, voice=False)
     assert result.timeline.clips
     assert result.plan.lines
     assert Path(result.report_path).is_file()

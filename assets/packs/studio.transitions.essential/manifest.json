@@ -25,7 +25,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_fade.png",
-      "preview": "previews/transition_essential_fade.gif"
+      "preview": "previews/transition_essential_fade.gif",
+      "preview_video": "previews/transition_essential_fade.mp4"
     },
     {
       "id": "transition.essential.wipeleft",
@@ -46,7 +47,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_wipeleft.png",
-      "preview": "previews/transition_essential_wipeleft.gif"
+      "preview": "previews/transition_essential_wipeleft.gif",
+      "preview_video": "previews/transition_essential_wipeleft.mp4"
     },
     {
       "id": "transition.essential.slideup",
@@ -67,7 +69,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_slideup.png",
-      "preview": "previews/transition_essential_slideup.gif"
+      "preview": "previews/transition_essential_slideup.gif",
+      "preview_video": "previews/transition_essential_slideup.mp4"
     },
     {
       "id": "transition.essential.circle",
@@ -88,7 +91,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_circle.png",
-      "preview": "previews/transition_essential_circle.gif"
+      "preview": "previews/transition_essential_circle.gif",
+      "preview_video": "previews/transition_essential_circle.mp4"
     },
     {
       "id": "transition.essential.dissolve",
@@ -109,7 +113,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_dissolve.png",
-      "preview": "previews/transition_essential_dissolve.gif"
+      "preview": "previews/transition_essential_dissolve.gif",
+      "preview_video": "previews/transition_essential_dissolve.mp4"
     },
     {
       "id": "transition.essential.smooth",
@@ -130,7 +135,8 @@
         }
       ],
       "thumbnail": "thumbnails/transition_essential_smooth.png",
-      "preview": "previews/transition_essential_smooth.gif"
+      "preview": "previews/transition_essential_smooth.gif",
+      "preview_video": "previews/transition_essential_smooth.mp4"
     }
   ]
 }

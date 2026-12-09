@@ -24,7 +24,8 @@
         }
       ],
       "thumbnail": "thumbnails/overlay_essential_vignette.png",
-      "preview": "previews/overlay_essential_vignette.gif"
+      "preview": "previews/overlay_essential_vignette.gif",
+      "preview_video": "previews/overlay_essential_vignette.mp4"
     },
     {
       "id": "overlay.essential.grain",
@@ -45,7 +46,8 @@
         }
       ],
       "thumbnail": "thumbnails/overlay_essential_grain.png",
-      "preview": "previews/overlay_essential_grain.gif"
+      "preview": "previews/overlay_essential_grain.gif",
+      "preview_video": "previews/overlay_essential_grain.mp4"
     },
     {
       "id": "overlay.essential.light_leak",
@@ -66,7 +68,8 @@
         }
       ],
       "thumbnail": "thumbnails/overlay_essential_light_leak.png",
-      "preview": "previews/overlay_essential_light_leak.gif"
+      "preview": "previews/overlay_essential_light_leak.gif",
+      "preview_video": "previews/overlay_essential_light_leak.mp4"
     },
     {
       "id": "overlay.essential.speed_lines",
@@ -87,7 +90,8 @@
         }
       ],
       "thumbnail": "thumbnails/overlay_essential_speed_lines.png",
-      "preview": "previews/overlay_essential_speed_lines.gif"
+      "preview": "previews/overlay_essential_speed_lines.gif",
+      "preview_video": "previews/overlay_essential_speed_lines.mp4"
     }
   ]
 }

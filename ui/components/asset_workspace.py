@@ -6,9 +6,11 @@ from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import (
     QAbstractListModel, QEvent, QModelIndex, QMimeData, QPoint, QRect,
-    QSize, Qt, Signal,
+    QSize, Qt, QUrl, Signal,
 )
 from PySide6.QtGui import QColor, QCursor, QDrag, QMovie, QPainter, QPen, QPixmap
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
     QAbstractItemView, QLabel, QLineEdit, QListView, QStyle,
     QStyledItemDelegate, QTabBar, QVBoxLayout, QWidget,
@@ -177,12 +179,23 @@ class AssetWorkspace(QWidget):
         self.view.setMouseTracking(True)
         self.view.entered.connect(self._show_preview)
         self.view.viewport().installEventFilter(self)
-        self._preview = QLabel(None, Qt.ToolTip)
+        self._preview = QWidget(None, Qt.ToolTip)
         self._preview.setAttribute(Qt.WA_ShowWithoutActivating)
         self._preview.setStyleSheet(
-            "QLabel { background:#0b0b0f; border:1px solid #4c3fb3;"
-            " padding:4px; color:#e8e8f0; }")
-        self._preview.resize(260, 150)
+            "QWidget { background:#0b0b0f; border:1px solid #4c3fb3; }")
+        self._preview.resize(320, 190)
+        preview_layout = QVBoxLayout(self._preview)
+        preview_layout.setContentsMargins(2, 2, 2, 2)
+        self._video_widget = QVideoWidget()
+        preview_layout.addWidget(self._video_widget)
+        self._video = QMediaPlayer(self)
+        self._audio = QAudioOutput(self)
+        self._audio.setVolume(0.0)
+        self._video.setAudioOutput(self._audio)
+        self._video.setVideoOutput(self._video_widget)
+        self._gif_label = QLabel()
+        self._gif_label.hide()
+        preview_layout.addWidget(self._gif_label)
         self.view.setStyleSheet(
             "QLineEdit, QComboBox { background:#181824; color:#f0f0f8;"
             " border:1px solid #2d2d42; border-radius:6px; padding:5px; }"
@@ -217,22 +230,30 @@ class AssetWorkspace(QWidget):
         return super().eventFilter(watched, event)
 
     def _hide_preview(self) -> None:
-        movie = self._preview.movie()
-        if movie is not None:
-            movie.stop()
-            self._preview.setMovie(None)
+        self._video.stop()
+        self._video.setSource(QUrl())
+        self._gif_label.hide()
         self._preview.hide()
 
     def _show_preview(self, index) -> None:
         asset = index.data(Qt.UserRole) if index.isValid() else None
-        path = asset.file("preview") if asset is not None else ""
-        if not path or not __import__("os").path.exists(path):
+        video_path = asset.file("preview_video") if asset is not None else ""
+        gif_path = asset.file("preview") if asset is not None else ""
+        if video_path and __import__("os").path.exists(video_path):
+            self._gif_label.hide()
+            self._video_widget.show()
+            self._video.setSource(QUrl.fromLocalFile(video_path))
+            self._video.play()
+        elif gif_path and __import__("os").path.exists(gif_path):
+            self._video_widget.hide()
+            movie = QMovie(gif_path)
+            movie.setScaledSize(QSize(300, 170))
+            self._gif_label.setMovie(movie)
+            movie.start()
+            self._gif_label.show()
+        else:
             self._hide_preview()
             return
-        movie = QMovie(path)
-        movie.setScaledSize(QSize(250, 140))
-        self._preview.setMovie(movie)
-        movie.start()
         self._preview.move(QCursor.pos() + QPoint(18, 18))
         self._preview.show()
 

@@ -46,7 +46,8 @@
         "position": "center"
       },
       "thumbnail": "thumbnails/title_essential_slam.png",
-      "preview": "previews/title_essential_slam.gif"
+      "preview": "previews/title_essential_slam.gif",
+      "preview_video": "previews/title_essential_slam.mp4"
     },
     {
       "id": "title.essential.lower",
@@ -88,7 +89,8 @@
         "position": "bottom"
       },
       "thumbnail": "thumbnails/title_essential_lower.png",
-      "preview": "previews/title_essential_lower.gif"
+      "preview": "previews/title_essential_lower.gif",
+      "preview_video": "previews/title_essential_lower.mp4"
     },
     {
       "id": "title.essential.chapter",
@@ -130,7 +132,8 @@
         "position": "center"
       },
       "thumbnail": "thumbnails/title_essential_chapter.png",
-      "preview": "previews/title_essential_chapter.gif"
+      "preview": "previews/title_essential_chapter.gif",
+      "preview_video": "previews/title_essential_chapter.mp4"
     },
     {
       "id": "title.essential.quote",
@@ -172,7 +175,8 @@
         "position": "center"
       },
       "thumbnail": "thumbnails/title_essential_quote.png",
-      "preview": "previews/title_essential_quote.gif"
+      "preview": "previews/title_essential_quote.gif",
+      "preview_video": "previews/title_essential_quote.mp4"
     },
     {
       "id": "title.essential.impact",
@@ -214,7 +218,8 @@
         "position": "top"
       },
       "thumbnail": "thumbnails/title_essential_impact.png",
-      "preview": "previews/title_essential_impact.gif"
+      "preview": "previews/title_essential_impact.gif",
+      "preview_video": "previews/title_essential_impact.mp4"
     },
     {
       "id": "title.essential.fade",
@@ -256,7 +261,8 @@
         "position": "center"
       },
       "thumbnail": "thumbnails/title_essential_fade.png",
-      "preview": "previews/title_essential_fade.gif"
+      "preview": "previews/title_essential_fade.gif",
+      "preview_video": "previews/title_essential_fade.mp4"
     }
   ]
 }

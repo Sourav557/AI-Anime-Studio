@@ -16,7 +16,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_warm.png",
-      "preview": "previews/lut_essential_warm.gif"
+      "preview": "previews/lut_essential_warm.gif",
+      "preview_video": "previews/lut_essential_warm.mp4"
     },
     {
       "id": "lut.essential.cool",
@@ -28,7 +29,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_cool.png",
-      "preview": "previews/lut_essential_cool.gif"
+      "preview": "previews/lut_essential_cool.gif",
+      "preview_video": "previews/lut_essential_cool.mp4"
     },
     {
       "id": "lut.essential.cinematic",
@@ -40,7 +42,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_cinematic.png",
-      "preview": "previews/lut_essential_cinematic.gif"
+      "preview": "previews/lut_essential_cinematic.gif",
+      "preview_video": "previews/lut_essential_cinematic.mp4"
     },
     {
       "id": "lut.essential.teal_orange",
@@ -52,7 +55,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_teal_orange.png",
-      "preview": "previews/lut_essential_teal_orange.gif"
+      "preview": "previews/lut_essential_teal_orange.gif",
+      "preview_video": "previews/lut_essential_teal_orange.mp4"
     },
     {
       "id": "lut.essential.mono",
@@ -64,7 +68,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_mono.png",
-      "preview": "previews/lut_essential_mono.gif"
+      "preview": "previews/lut_essential_mono.gif",
+      "preview_video": "previews/lut_essential_mono.mp4"
     },
     {
       "id": "lut.essential.faded",
@@ -76,7 +81,8 @@
       "render": {},
       "params": [],
       "thumbnail": "thumbnails/lut_essential_faded.png",
-      "preview": "previews/lut_essential_faded.gif"
+      "preview": "previews/lut_essential_faded.gif",
+      "preview_video": "previews/lut_essential_faded.mp4"
     }
   ]
 }

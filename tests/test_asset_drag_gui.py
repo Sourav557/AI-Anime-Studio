@@ -29,10 +29,13 @@ def test_hover_preview_starts_animation(tmp_path):
     app, view = _view(tmp_path)
     try:
         index = view.asset_workspace.model.index(0, 0)
+        asset = index.data(Qt.UserRole)
+        preview = asset.file("preview_video")
+        assert preview.endswith(".mp4")
+        assert __import__("os").path.exists(preview)
         view.asset_workspace._show_preview(index)
         app.processEvents()
-        assert view.asset_workspace._preview.movie() is not None
-        assert view.asset_workspace._preview.movie().state() != 0
+        assert view.asset_workspace._preview.isVisible()
     finally:
         view.close()
 

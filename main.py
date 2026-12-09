@@ -2141,21 +2141,22 @@ class MainWindow(QMainWindow):
         if page is None:
             self.statusbar.showMessage("Assemble page is not available.")
             return
-        canvas = page.canvas
+        viewport_widget = page.timeline_scroll.viewport()
         times = []
         for _ in range(30):
             timer = QElapsedTimer()
             timer.start()
-            canvas.grab(QRect(0, 0, 1000, 300))
+            viewport_widget.grab()
             QApplication.processEvents()
             times.append(timer.elapsed())
         assets = (page.asset_workspace.model.rowCount()
                   if getattr(page, "asset_workspace", None) is not None else 0)
         report = {
-            "startup_seconds": round(time.perf_counter() - started, 3),
+            "benchmark_seconds": round(time.perf_counter() - started, 3),
             "timeline_paint_ms_avg": round(sum(times) / len(times), 2),
             "timeline_paint_ms_max": max(times),
             "timeline_paint_samples": len(times),
+            "surface": "timeline_scroll.viewport",
             "asset_rows": assets,
             "project": self.project.name if self.project else "",
             "clips": len(page.timeline.clips),

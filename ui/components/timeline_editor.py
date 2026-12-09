@@ -4730,6 +4730,7 @@ class TimelineCanvas(QWidget):
         self._wave_pending = set()
         self._wave_worker = None
         self._media_cache = MediaCache()
+        self._still_cache = {}
         self.thumbnails = {}
         self.snap_guide = None
         self.thumb_labels = {}
@@ -4891,6 +4892,7 @@ class TimelineCanvas(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
+        painter.setClipRect(event.rect())
         c = TOKENS["color"][self.theme_name]
         painter.fillRect(self.rect(), QColor(c["bg_base"]))
         painter.setPen(QColor(c["border"]))
@@ -4916,8 +4918,8 @@ class TimelineCanvas(QWidget):
                 track_codes.append(f"O{track - 2}")
             y = self._track_top(track)
             height = self.track_heights[track]
-            painter.fillRect(0, y, self.width(), height,
-                             QColor(c["bg_elevated"]))
+            painter.fillRect(event.rect().left(), y, event.rect().width(),
+                             height, QColor(c["bg_elevated"]))
             painter.fillRect(0, y, LEFT_GUTTER, height, QColor("#101018"))
             painter.fillRect(0, y, 3, height, QColor(color))
             painter.drawPixmap(
@@ -4963,7 +4965,10 @@ class TimelineCanvas(QWidget):
         # ruler
         painter.setPen(QColor(c["text_secondary"]))
         max_seconds = max(30, int(self.timeline.duration) + 10)
-        for second in range(0, max_seconds + 1):
+        first_second = max(0, int((event.rect().left() - LEFT_GUTTER)
+                                  / self.pps) - 1)
+        last_second = int((event.rect().right() - LEFT_GUTTER) / self.pps) + 2
+        for second in range(first_second, min(max_seconds, last_second) + 1):
             x = LEFT_GUTTER + second * self.pps
             if x > self.width():
                 break
@@ -5014,7 +5019,10 @@ class TimelineCanvas(QWidget):
                 self._paint_waveform(painter, clip, rect)
             text_left = rect.left() + 8
             if clip.role != "audio" and clip.media_type == "image":
-                thumb = QPixmap(clip.source_path)
+                thumb = self._still_cache.get(clip.source_path)
+                if thumb is None:
+                    thumb = QPixmap(clip.source_path)
+                    self._still_cache[clip.source_path] = thumb
                 if not thumb.isNull():
                     self._paint_filmstrip(painter, thumb, rect)
                     text_left = rect.left() + 46

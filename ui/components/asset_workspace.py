@@ -36,8 +36,8 @@ class AssetWorkspace(QWidget):
         self.list.setResizeMode(QListWidget.Adjust)
         self.list.setMovement(QListWidget.Static)
         self.list.setSpacing(6)
-        self.list.setIconSize(QSize(150, 84))
-        self.list.setGridSize(QSize(174, 122))
+        self.list.setIconSize(QSize(112, 64))
+        self.list.setGridSize(QSize(130, 92))
         self.list.setUniformItemSizes(True)
         self.list.setWordWrap(True)
         self.setStyleSheet(
@@ -52,20 +52,20 @@ class AssetWorkspace(QWidget):
         self.refresh()
 
     def _icon(self, asset) -> QPixmap:
-        pixmap = QPixmap(150, 84)
+        pixmap = QPixmap(112, 64)
         pixmap.fill(QColor("#181824"))
         painter = QPainter(pixmap)
         colors = {"title": "#7c5cff", "transition": "#22d3ee",
                   "overlay": "#f59e0b", "lut": "#34d399"}
         accent = QColor(colors.get(asset.type, "#555566"))
-        painter.fillRect(0, 0, 150, 6, accent)
+        painter.fillRect(0, 0, 112, 5, accent)
         painter.setPen(accent)
-        painter.drawText(10, 24, asset.type.upper())
+        painter.drawText(7, 17, asset.type.upper())
         painter.setPen(QColor("#e8e8f0"))
-        painter.drawText(10, 46, asset.name[:20])
+        painter.drawText(7, 34, asset.name[:15])
         painter.setPen(QColor("#8b8b9e"))
-        painter.drawText(10, 65, asset.category[:24])
-        painter.drawText(10, 80, f"{asset.duration:.1f}s")
+        painter.drawText(7, 49, asset.category[:18])
+        painter.drawText(7, 61, f"{asset.duration:.1f}s")
         painter.end()
         return pixmap
 
@@ -78,7 +78,7 @@ class AssetWorkspace(QWidget):
         for asset in rows[:200]:
             item = QListWidgetItem(self._icon(asset), "")
             item.setData(Qt.UserRole, asset.id)
-            item.setSizeHint(QSize(166, 100))
+            item.setSizeHint(QSize(126, 84))
             self.list.addItem(item)
             self._assets[asset.id] = asset
 

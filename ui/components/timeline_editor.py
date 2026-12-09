@@ -6221,6 +6221,7 @@ class TimelineEditorView(QWidget):
 
         right = QFrame()
         right.setObjectName("assemblePanel")
+        self.inspector_panel = right
         right_outer = QVBoxLayout(right)
         right_outer.setContentsMargins(0, 0, 0, 0)
         inspector_body = QWidget()
@@ -6800,7 +6801,7 @@ class TimelineEditorView(QWidget):
         right_outer.addWidget(inspector_scroll)
         upper.addWidget(right)
         right.setMinimumWidth(320)
-        right.setMaximumWidth(380)
+        right.setMaximumWidth(0)
         self.inspector_panel = right
         self.upper_splitter = upper
         upper.setSizes([300, 900, 320])
@@ -8306,6 +8307,10 @@ class TimelineEditorView(QWidget):
             callback()
 
     def _refresh_inspector(self):
+        if hasattr(self, "inspector_panel"):
+            visible = self.selected_id is not None
+            self.inspector_panel.setMaximumWidth(380 if visible else 0)
+            self.inspector_panel.setVisible(visible)
         if hasattr(self, "lbl_sequence_status"):
             fps = int(self.project.settings.get("fps", 30) or 30) \
                 if self.project else 30

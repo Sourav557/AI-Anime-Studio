@@ -92,11 +92,11 @@ from ui.components.native_preview import NativePreviewSurface
 from core import telemetry
 from ui.theme.tokens import TOKENS
 
-LEFT_GUTTER = 136
-RULER_H = 26
-TRACK_H = 48
+LEFT_GUTTER = 112
+RULER_H = 24
+TRACK_H = 42
 TRACK_GAP = 2
-PPS = 52.0
+PPS = 48.0
 
 
 class EffectsDialog(QDialog):
@@ -4740,7 +4740,7 @@ class TimelineCanvas(QWidget):
         self._multi_origins = {}
         self._transition_drag = None
         self._scrubbing = False
-        self.setMinimumHeight(210)
+        self.setMinimumHeight(168)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
 
@@ -6035,9 +6035,19 @@ class TimelineEditorView(QWidget):
         left_scroll.horizontalScrollBar().setVisible(False)
         left_scroll.horizontalScrollBar().setFixedHeight(0)
         left_scroll.setWidget(left)
-        upper.addWidget(left_scroll)
+        from ui.components.asset_workspace import AssetWorkspace
+        self.asset_workspace = AssetWorkspace(parent=self)
+        self.asset_workspace.assetActivated.connect(
+            self.apply_asset_from_workspace)
+        left_tabs = QTabWidget()
+        left_tabs.setDocumentMode(True)
+        left_tabs.addTab(left_scroll, "Media")
+        left_tabs.addTab(self.asset_workspace, "Assets")
+        left_tabs.setMinimumWidth(300)
+        upper.addWidget(left_tabs)
         left_scroll.setMinimumWidth(280)
         self.library_panel = left
+        self.left_tabs = left_tabs
 
         center = QFrame()
         center.setObjectName("assemblePanel")
@@ -6206,7 +6216,7 @@ class TimelineEditorView(QWidget):
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
-        center.setMinimumWidth(460)
+        center.setMinimumWidth(420)
         self.monitor_panel = center
 
         right = QFrame()
@@ -6478,9 +6488,9 @@ class TimelineEditorView(QWidget):
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")
         self.inspector_tabs.addTab(mixer_page, "Audio")
         self.inspector_tabs.addTab(ai_page, "AI")
-        edit_page.setMinimumHeight(430)
-        motion_page.setMinimumHeight(430)
-        self.inspector_tabs.setMinimumHeight(470)
+        edit_page.setMinimumHeight(280)
+        motion_page.setMinimumHeight(280)
+        self.inspector_tabs.setMinimumHeight(300)
 
         self.transform_container = QWidget()
         self.transform_container.setMinimumHeight(290)
@@ -11386,6 +11396,26 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = clip.id
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
+
+    def apply_asset_from_workspace(self, asset):
+        """Apply a persistent-asset-tab item at the playhead."""
+        from core.assets.application import apply_asset
+        before = copy.deepcopy(self.timeline.clips)
+        working = copy.deepcopy(self.timeline)
+        try:
+            message = apply_asset(
+                working, asset, at=float(self.canvas.playhead))
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"Asset failed: {exc}")
+            return
+        self.undo_stack.do(
+            ReplaceTimeline(before, working.clips,
+                            f"Add {asset.name}"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(message)
 
     def open_asset_library(self):
         """Open the local asset pack browser and apply the selected item."""

@@ -1297,6 +1297,9 @@ class MainWindow(QMainWindow):
         names = {0: "Media & Import", 1: "Script Studio", 2: "Shorts", 3: "Thumbnails",
                  4: "SEO & Export", 5: "Diagnostics", 6: "Settings", 7: "Voice Studio", 8: "Assemble"}
         self.stack.setCurrentIndex(index)
+        # The Edit workspace needs the width; the pipeline remains on the
+        # workflow pages and can still be toggled from the top bar.
+        self._set_pipeline_visible(index != 8)
         try:
             page = self.stack.widget(index)
             if page is not None:

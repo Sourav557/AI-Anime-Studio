@@ -156,6 +156,20 @@ class TopBar(QWidget):
         label.setObjectName("tinyLabel")
         return label
 
+    def set_compact(self, compact: bool) -> None:
+        """Compact editor chrome: drop branding, shrink search and height."""
+        self.setFixedHeight(52 if compact else 64)
+        for widget in (getattr(self, "logo", None),
+                       getattr(self, "brand_name", None),
+                       getattr(self, "brand_sub", None),
+                       getattr(self, "btn_home", None)):
+            if widget is not None:
+                widget.setVisible(not compact)
+        self.name_edit.setFixedWidth(220 if compact else 280)
+        self.btn_search.setMinimumWidth(170 if compact else 240)
+        self.btn_search.setText("  Search" if compact else "  Search commands")
+        self.mode_combo.setMinimumWidth(90 if compact else 118)
+
     def set_project_name(self, name: str):
         display = "Untitled project" if name in ("", "unnamed") else name
         if self.name_edit.text() != display:

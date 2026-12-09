@@ -10220,6 +10220,16 @@ class TimelineEditorView(QWidget):
             show = bool(requested and self.btn_inspector.isChecked()
                         and not dock_open)
             self.inspector_panel.setVisible(show)
+            if hasattr(self, "upper_splitter"):
+                sizes = self.upper_splitter.sizes()
+                total = sum(sizes) or self.upper_splitter.width()
+                asset = max(360, sizes[0] if sizes else 380)
+                if show:
+                    self.upper_splitter.setSizes([
+                        asset, max(420, total - asset - 320), 320])
+                else:
+                    self.upper_splitter.setSizes([
+                        asset, max(420, total - asset), 0])
             for name in ("btn_inspector", "btn_inspector_compact"):
                 button = getattr(self, name, None)
                 if button is not None and button.isChecked() != show:

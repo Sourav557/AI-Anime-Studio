@@ -1311,6 +1311,7 @@ class MainWindow(QMainWindow):
         self.stage_rail.set_current(index)
         if hasattr(self, "top_bar"):
             self.top_bar.set_editor_actions_visible(index == 8)
+            self.top_bar.set_compact(index == 8)
         if hasattr(self, "statusbar"):
             self.statusbar.clearMessage()
         if index != 0 and getattr(self, "_asset_focus_active", False):

@@ -27,8 +27,6 @@ def plan_visuals(lines: Iterable[NarrationLine], memory: StoryMemory,
         target = max(0.4, float(line.target_seconds))
         span = min(shot.duration, target)
         speed = 1.0
-        if span < target:
-            speed = max(0.75, span / target)
         choice = VisualChoice(
             line.id, shot.id, shot.start,
             min(shot.end, shot.start + span), speed)

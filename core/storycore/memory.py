@@ -84,8 +84,9 @@ def segment_scenes(shots: Iterable[ShotRecord], gap_threshold: float = 3.0,
             gap = shot.start - previous.end
             overlap = set(shot.characters) & set(previous.characters)
             too_long = shot.end - current[0].start > max_seconds
-            if gap > gap_threshold or (not overlap and gap > 1.0
-                                       and shot.location != previous.location):
+            if (gap > gap_threshold or too_long
+                    or (not overlap and gap > 1.0
+                        and shot.location != previous.location)):
                 flush()
         current.append(shot)
     flush()

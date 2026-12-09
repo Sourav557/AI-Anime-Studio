@@ -42,34 +42,29 @@ def _hash_file(path: Path) -> str:
     return digest.hexdigest()[:24]
 
 
-def _frame_metrics(video: str, start: float, end: float) -> Dict[str, float]:
+def _metrics_from_capture(capture, start: float,
+                          end: float) -> Dict[str, float]:
     try:
         import cv2
     except ImportError:
         return {"motion": 0.0, "brightness": 0.0, "quality": 0.5}
-    capture = cv2.VideoCapture(video)
-    if not capture.isOpened():
+    capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, start) * 1000)
+    ok, first = capture.read()
+    if not ok:
         return {"motion": 0.0, "brightness": 0.0, "quality": 0.5}
-    try:
-        capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, start) * 1000)
-        ok, first = capture.read()
-        if not ok:
-            return {"motion": 0.0, "brightness": 0.0, "quality": 0.5}
-        capture.set(cv2.CAP_PROP_POS_MSEC,
-                    max(0.0, (start + end) / 2.0) * 1000)
-        ok, second = capture.read()
-        gray = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
-        brightness = float(gray.mean()) / 255.0
-        sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
-        motion = 0.0
-        if ok:
-            other = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY)
-            motion = float(abs(other.astype("float32")
-                               - gray.astype("float32")).mean()) / 255.0
-        return {"motion": motion, "brightness": brightness,
-                "quality": min(1.0, sharp / 500.0)}
-    finally:
-        capture.release()
+    capture.set(cv2.CAP_PROP_POS_MSEC,
+                max(0.0, (start + end) / 2.0) * 1000)
+    ok, second = capture.read()
+    gray = cv2.cvtColor(first, cv2.COLOR_BGR2GRAY)
+    brightness = float(gray.mean()) / 255.0
+    sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+    motion = 0.0
+    if ok:
+        other = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY)
+        motion = float(abs(other.astype("float32")
+                           - gray.astype("float32")).mean()) / 255.0
+    return {"motion": motion, "brightness": brightness,
+            "quality": min(1.0, sharp / 500.0)}
 
 
 def ingest_episode(video_path: str, use_cache: bool = True) -> IngestReport:
@@ -95,12 +90,22 @@ def ingest_episode(video_path: str, use_cache: bool = True) -> IngestReport:
             "start": 0.0, "end": max(1.0, duration)})()]
         errors.append("shot detector returned no boundaries")
     shots = []
+    try:
+        import cv2
+        capture = cv2.VideoCapture(str(source))
+    except ImportError:
+        capture = None
     for index, boundary in enumerate(boundaries):
         start, end = float(boundary.start), float(boundary.end)
-        metrics = _frame_metrics(str(source), start, end)
+        metrics = (_metrics_from_capture(capture, start, end)
+                   if capture is not None and capture.isOpened()
+                   else {"motion": 0.0, "brightness": 0.0,
+                         "quality": 0.5})
         shots.append(ShotRecord(
             f"shot_{index:05d}", str(source), start, end,
             motion=metrics["motion"], quality=metrics["quality"]))
+    if capture is not None:
+        capture.release()
     scenes = segment_scenes(shots)
     memory = StoryMemory(shots, scenes)
     payload = {

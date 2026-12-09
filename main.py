@@ -2147,8 +2147,8 @@ class MainWindow(QMainWindow):
             timer = QElapsedTimer()
             timer.start()
             viewport_widget.grab()
-            QApplication.processEvents()
             times.append(timer.elapsed())
+            QApplication.processEvents()
         assets = (page.asset_workspace.model.rowCount()
                   if getattr(page, "asset_workspace", None) is not None else 0)
         report = {

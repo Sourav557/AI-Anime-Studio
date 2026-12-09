@@ -57,3 +57,14 @@ def test_episode_ingest_is_cached(tmp_path, monkeypatch):
     assert Path(report.cache_path).is_file()
     second = module.ingest_episode("samples/test.mp4", use_cache=True)
     assert second.cache_path == report.cache_path
+
+
+def test_pipeline_builds_recap(tmp_path, monkeypatch):
+    from core.storycore import ingest as ingest_module
+    from core.storycore.pipeline import build_recap
+    ingest_module.CACHE = tmp_path / "cache"
+    result = build_recap("samples/test.mp4", target_seconds=10,
+                         out_dir=str(tmp_path / "out"), use_cache=True)
+    assert result.timeline.clips
+    assert result.plan.lines
+    assert Path(result.report_path).is_file()

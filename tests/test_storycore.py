@@ -78,3 +78,21 @@ def test_transcript_assignment():
     rows = assign_transcript(shots, words)
     assert rows[1].action == "Run!"
     assert rows[2].action == "The sword."
+
+
+def test_llm_script_director_with_mock():
+    from core.storycore.script import write_script
+    memory = StoryMemory(_shots())
+    memory.scenes = []
+    from core.storycore.memory import segment_scenes
+    memory.scenes = segment_scenes(memory.shots)
+    import json
+    class Fake:
+        def generate_text(self, prompt, system_prompt=None):
+            return json.dumps({"lines": [{
+                "id": "l1", "text": "The hero waits.",
+                "target_seconds": 3, "characters": ["hero"],
+                "intent": "setup"}]})
+    lines = write_script(memory, 10, provider=Fake())
+    assert lines[0].text == "The hero waits."
+    assert lines[0].characters == ["hero"]

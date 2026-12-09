@@ -17,6 +17,7 @@ from core.storycore.ingest import ingest_episode
 from core.storycore.memory import StoryMemory
 from core.storycore.narration import attach_narration, synthesize_lines
 from core.storycore.schema import NarrationLine, RecapPlan
+from core.storycore.script import write_script
 from core.project import Project
 
 
@@ -58,7 +59,8 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
                 out_dir: Optional[str] = None,
                 use_cache: bool = True,
                 voice: bool = True,
-                perceive: bool = False) -> StoryCoreResult:
+                perceive: bool = False,
+                provider=None) -> StoryCoreResult:
     report = ingest_episode(video_path, use_cache=use_cache)
     if perceive:
         from core.storycore.perceive import enrich_episode
@@ -66,7 +68,8 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
                        character_limit=40)
     data = json.loads(Path(report.cache_path).read_text(encoding="utf-8"))
     memory = StoryMemory.from_dict(data["memory"])
-    lines = _scene_lines(memory, target_seconds)
+    lines = (write_script(memory, target_seconds, provider=provider)
+             if provider is not None else _scene_lines(memory, target_seconds))
     if not lines:
         raise RuntimeError("StoryCore found no usable shots to recap.")
     narration = []

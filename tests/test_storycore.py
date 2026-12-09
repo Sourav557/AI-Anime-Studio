@@ -96,3 +96,17 @@ def test_llm_script_director_with_mock():
     lines = write_script(memory, 10, provider=Fake())
     assert lines[0].text == "The hero waits."
     assert lines[0].characters == ["hero"]
+
+
+def test_cast_inference_and_mix_policy():
+    from core.storycore.cast import infer_cast
+    from core.storycore.audio import mix_policy
+    memory = StoryMemory(_shots())
+    from core.storycore.memory import segment_scenes
+    memory.scenes = segment_scenes(memory.shots)
+    class Fake:
+        def generate_text(self, prompt, system_prompt=None):
+            return '{"names":["Hero"]}'
+    bank = infer_cast(memory, provider=Fake())
+    assert bank[0].name == "Hero"
+    assert mix_policy().dialogue_db == -60.0

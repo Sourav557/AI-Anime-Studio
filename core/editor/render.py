@@ -399,8 +399,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
                   "-i", source_path]
     else:
-        inputs = ["-ss", f"{source_start:.3f}", "-t",
-                  f"{source_duration:.3f}", "-i", source_path]
+        inputs = ["-i", source_path, "-ss", f"{source_start:.3f}",
+                  "-t", f"{source_duration:.3f}"]
     transform = _static_transform(clip, width, height)
     motion = ""
     if clip.scale_keyframes:
@@ -446,15 +446,16 @@ def _render_normalized_clip(clip, index: int, settings: dict,
             f"[0:v]{foreground}[fg];"
             f"[0:v]{background}[bg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat,"
-            f"setsar=1{motion},format="
-            f"{settings.get('pix_fmt', 'yuv420p')}{effects}[v]")
+            f"setsar=1{motion},tpad=stop_mode=clone:stop_duration=5,"
+            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}[v]")
         args = inputs + [
             "-filter_complex", graph, "-map", "[v]", "-an",
             *_video_encode(settings), "-t", f"{clip.duration:.3f}",
             "-y", output]
     else:
         video_filter = (
-            f"{foreground}{motion},format={settings.get('pix_fmt', 'yuv420p')}{effects}")
+            f"{foreground}{motion},tpad=stop_mode=clone:stop_duration=5,"
+            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}")
         args = inputs + [
             "-vf", video_filter, "-an", *_video_encode(settings),
             "-t", f"{clip.duration:.3f}", "-y", output]

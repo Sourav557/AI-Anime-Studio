@@ -24,7 +24,8 @@
           "default": 0.35
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_fade.png"
+      "thumbnail": "thumbnails/transition_essential_fade.png",
+      "preview": "previews/transition_essential_fade.gif"
     },
     {
       "id": "transition.essential.wipeleft",
@@ -44,7 +45,8 @@
           "default": 0.3
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_wipeleft.png"
+      "thumbnail": "thumbnails/transition_essential_wipeleft.png",
+      "preview": "previews/transition_essential_wipeleft.gif"
     },
     {
       "id": "transition.essential.slideup",
@@ -64,7 +66,8 @@
           "default": 0.3
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_slideup.png"
+      "thumbnail": "thumbnails/transition_essential_slideup.png",
+      "preview": "previews/transition_essential_slideup.gif"
     },
     {
       "id": "transition.essential.circle",
@@ -84,7 +87,8 @@
           "default": 0.4
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_circle.png"
+      "thumbnail": "thumbnails/transition_essential_circle.png",
+      "preview": "previews/transition_essential_circle.gif"
     },
     {
       "id": "transition.essential.dissolve",
@@ -104,7 +108,8 @@
           "default": 0.35
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_dissolve.png"
+      "thumbnail": "thumbnails/transition_essential_dissolve.png",
+      "preview": "previews/transition_essential_dissolve.gif"
     },
     {
       "id": "transition.essential.smooth",
@@ -124,7 +129,8 @@
           "default": 0.3
         }
       ],
-      "thumbnail": "thumbnails/transition_essential_smooth.png"
+      "thumbnail": "thumbnails/transition_essential_smooth.png",
+      "preview": "previews/transition_essential_smooth.gif"
     }
   ]
 }

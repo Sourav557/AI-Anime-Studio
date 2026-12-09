@@ -23,7 +23,8 @@
           "default": 0.85
         }
       ],
-      "thumbnail": "thumbnails/overlay_essential_vignette.png"
+      "thumbnail": "thumbnails/overlay_essential_vignette.png",
+      "preview": "previews/overlay_essential_vignette.gif"
     },
     {
       "id": "overlay.essential.grain",
@@ -43,7 +44,8 @@
           "default": 0.55
         }
       ],
-      "thumbnail": "thumbnails/overlay_essential_grain.png"
+      "thumbnail": "thumbnails/overlay_essential_grain.png",
+      "preview": "previews/overlay_essential_grain.gif"
     },
     {
       "id": "overlay.essential.light_leak",
@@ -63,7 +65,8 @@
           "default": 0.7
         }
       ],
-      "thumbnail": "thumbnails/overlay_essential_light_leak.png"
+      "thumbnail": "thumbnails/overlay_essential_light_leak.png",
+      "preview": "previews/overlay_essential_light_leak.gif"
     },
     {
       "id": "overlay.essential.speed_lines",
@@ -83,7 +86,8 @@
           "default": 0.6
         }
       ],
-      "thumbnail": "thumbnails/overlay_essential_speed_lines.png"
+      "thumbnail": "thumbnails/overlay_essential_speed_lines.png",
+      "preview": "previews/overlay_essential_speed_lines.gif"
     }
   ]
 }

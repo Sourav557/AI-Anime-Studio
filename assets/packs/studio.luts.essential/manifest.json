@@ -15,7 +15,8 @@
       "entry": "assets/warm.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_warm.png"
+      "thumbnail": "thumbnails/lut_essential_warm.png",
+      "preview": "previews/lut_essential_warm.gif"
     },
     {
       "id": "lut.essential.cool",
@@ -26,7 +27,8 @@
       "entry": "assets/cool.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_cool.png"
+      "thumbnail": "thumbnails/lut_essential_cool.png",
+      "preview": "previews/lut_essential_cool.gif"
     },
     {
       "id": "lut.essential.cinematic",
@@ -37,7 +39,8 @@
       "entry": "assets/cinematic.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_cinematic.png"
+      "thumbnail": "thumbnails/lut_essential_cinematic.png",
+      "preview": "previews/lut_essential_cinematic.gif"
     },
     {
       "id": "lut.essential.teal_orange",
@@ -48,7 +51,8 @@
       "entry": "assets/teal_orange.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_teal_orange.png"
+      "thumbnail": "thumbnails/lut_essential_teal_orange.png",
+      "preview": "previews/lut_essential_teal_orange.gif"
     },
     {
       "id": "lut.essential.mono",
@@ -59,7 +63,8 @@
       "entry": "assets/mono.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_mono.png"
+      "thumbnail": "thumbnails/lut_essential_mono.png",
+      "preview": "previews/lut_essential_mono.gif"
     },
     {
       "id": "lut.essential.faded",
@@ -70,7 +75,8 @@
       "entry": "assets/faded.cube",
       "render": {},
       "params": [],
-      "thumbnail": "thumbnails/lut_essential_faded.png"
+      "thumbnail": "thumbnails/lut_essential_faded.png",
+      "preview": "previews/lut_essential_faded.gif"
     }
   ]
 }

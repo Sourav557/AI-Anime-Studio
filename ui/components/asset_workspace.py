@@ -5,12 +5,12 @@ import json
 from typing import Any, Dict, List, Optional
 
 from PySide6.QtCore import (
-    QAbstractListModel, QModelIndex, QMimeData, QPoint, QRect, QSize, Qt,
-    Signal,
+    QAbstractListModel, QEvent, QModelIndex, QMimeData, QPoint, QRect,
+    QSize, Qt, Signal,
 )
-from PySide6.QtGui import QColor, QDrag, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QCursor, QDrag, QMovie, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QLineEdit, QListView, QStyle,
+    QAbstractItemView, QLabel, QLineEdit, QListView, QStyle,
     QStyledItemDelegate, QTabBar, QVBoxLayout, QWidget,
 )
 
@@ -174,6 +174,15 @@ class AssetWorkspace(QWidget):
         self.view.setDragDropMode(QAbstractItemView.DragOnly)
         self.view.setSelectionMode(QAbstractItemView.SingleSelection)
         self.view.doubleClicked.connect(self._activate)
+        self.view.setMouseTracking(True)
+        self.view.entered.connect(self._show_preview)
+        self.view.viewport().installEventFilter(self)
+        self._preview = QLabel(None, Qt.ToolTip)
+        self._preview.setAttribute(Qt.WA_ShowWithoutActivating)
+        self._preview.setStyleSheet(
+            "QLabel { background:#0b0b0f; border:1px solid #4c3fb3;"
+            " padding:4px; color:#e8e8f0; }")
+        self._preview.resize(260, 150)
         self.view.setStyleSheet(
             "QLineEdit, QComboBox { background:#181824; color:#f0f0f8;"
             " border:1px solid #2d2d42; border-radius:6px; padding:5px; }"
@@ -201,6 +210,31 @@ class AssetWorkspace(QWidget):
             self.category_tabs.setCurrentIndex(kinds.index(kind))
             self.category_tabs.blockSignals(False)
         self.refresh()
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.Leave, QEvent.Hide):
+            self._hide_preview()
+        return super().eventFilter(watched, event)
+
+    def _hide_preview(self) -> None:
+        movie = self._preview.movie()
+        if movie is not None:
+            movie.stop()
+            self._preview.setMovie(None)
+        self._preview.hide()
+
+    def _show_preview(self, index) -> None:
+        asset = index.data(Qt.UserRole) if index.isValid() else None
+        path = asset.file("preview") if asset is not None else ""
+        if not path or not __import__("os").path.exists(path):
+            self._hide_preview()
+            return
+        movie = QMovie(path)
+        movie.setScaledSize(QSize(250, 140))
+        self._preview.setMovie(movie)
+        movie.start()
+        self._preview.move(QCursor.pos() + QPoint(18, 18))
+        self._preview.show()
 
     def _activate(self, index) -> None:
         asset = index.data(Qt.UserRole)

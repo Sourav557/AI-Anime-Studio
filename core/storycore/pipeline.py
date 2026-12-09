@@ -15,7 +15,9 @@ from core.editor.model import Timeline
 from core.storycore.director import compile_recap, plan_visuals
 from core.storycore.ingest import ingest_episode
 from core.storycore.memory import StoryMemory
+from core.storycore.narration import attach_narration, synthesize_lines
 from core.storycore.schema import NarrationLine, RecapPlan
+from core.project import Project
 
 
 @dataclass
@@ -54,16 +56,27 @@ def _scene_lines(memory: StoryMemory, target_seconds: float,
 
 def build_recap(video_path: str, target_seconds: float = 60.0,
                 out_dir: Optional[str] = None,
-                use_cache: bool = True) -> StoryCoreResult:
+                use_cache: bool = True,
+                voice: bool = True) -> StoryCoreResult:
     report = ingest_episode(video_path, use_cache=use_cache)
     data = json.loads(Path(report.cache_path).read_text(encoding="utf-8"))
     memory = StoryMemory.from_dict(data["memory"])
     lines = _scene_lines(memory, target_seconds)
     if not lines:
         raise RuntimeError("StoryCore found no usable shots to recap.")
-    plan = plan_visuals(lines, memory)
+    narration = []
+    if voice:
+        project = Project(name=Path(video_path).stem)
+        narration = synthesize_lines(
+            lines, project, str(Path(out_dir or
+                "E:/Anime AI Studio Data/storycore_output") / "narration"))
+        plan = plan_visuals(lines, memory)
+    else:
+        plan = plan_visuals(lines, memory)
     plan.title = Path(video_path).stem
     timeline = compile_recap(plan, memory)
+    if narration:
+        attach_narration(timeline, plan, narration)
     out = Path(out_dir or "E:/Anime AI Studio Data/storycore_output")
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / (Path(video_path).stem + ".storycore.json")
@@ -73,6 +86,7 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
         "plan": plan.to_dict(),
         "memory": memory.to_dict(),
         "timeline": timeline.to_dict(),
+        "narration": narration,
         "ingest": report.__dict__,
     }, indent=2), encoding="utf-8")
     return StoryCoreResult(

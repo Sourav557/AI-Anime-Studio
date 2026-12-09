@@ -14,13 +14,20 @@ def assign_transcript(shots: Iterable[ShotRecord], words: Iterable[dict],
     shot_rows = sorted(shots, key=lambda item: item.start)
     word_rows = sorted(words, key=lambda item: float(item.get("start", 0)))
     for shot in shot_rows:
+        shot.action = ""
         text = [str(word.get("text", "")).strip()
                 for word in word_rows
                 if float(word.get("end", 0)) > shot.start
                 and float(word.get("start", 0)) < shot.end]
-        if text:
-            shot.action = " ".join(text)[:500]
+        cleaned = []
+        for token in text:
+            if cleaned and token.lower() == cleaned[-1].lower():
+                continue
+            cleaned.append(token)
+        if cleaned:
+            shot.action = " ".join(cleaned)[:500]
     for scene in scenes:
+        scene.summary = ""
         text = [shot.action for shot in shot_rows
                 if scene.start <= shot.start <= scene.end and shot.action]
         if text:
@@ -98,7 +105,9 @@ def enrich_episode(cache_path: str, transcribe: bool = True,
     words = []
     if transcribe:
         from core.transcribe import transcribe_video
-        words = transcribe_video(data["source"], model_size=model_size)
+        words = transcribe_video(
+            data["source"], model_size=model_size,
+            language="en", beam_size=5, vad_filter=True)
         shots = assign_transcript(shots, words, scenes)
     characters = build_character_bank(shots[:character_limit])
     memory["shots"] = [shot.to_dict() for shot in shots]

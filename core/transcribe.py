@@ -59,7 +59,10 @@ def transcribe_video(
     model_size: str = "small",
     device: str = "cpu",
     compute_type: str = "int8",
-    on_progress: Optional[Callable[[float], None]] = None
+    on_progress: Optional[Callable[[float], None]] = None,
+    language: Optional[str] = None,
+    beam_size: int = 1,
+    vad_filter: bool = False,
 ) -> List[Dict[str, Any]]:
     """Transcribe video using faster-whisper and return word-level timestamps."""
     info = probe(video_path)
@@ -80,7 +83,10 @@ def transcribe_video(
         if on_progress:
             on_progress(50.0)
 
-        segments_gen, _ = model.transcribe(wav_path, word_timestamps=True, beam_size=1)
+        segments_gen, _ = model.transcribe(
+            wav_path, word_timestamps=True, beam_size=beam_size,
+            language=language, vad_filter=vad_filter,
+            condition_on_previous_text=False)
 
         dialogues = []
         for segment in segments_gen:

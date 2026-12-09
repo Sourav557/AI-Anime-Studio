@@ -6800,11 +6800,11 @@ class TimelineEditorView(QWidget):
         inspector_scroll.setWidget(inspector_body)
         right_outer.addWidget(inspector_scroll)
         upper.addWidget(right)
-        right.setMinimumWidth(320)
-        right.setMaximumWidth(0)
+        right.setMinimumWidth(300)
+        right.setMaximumWidth(380)
         self.inspector_panel = right
         self.upper_splitter = upper
-        upper.setSizes([300, 900, 320])
+        upper.setSizes([380, 760, 320])
         upper.splitterMoved.connect(self._save_splitter_sizes)
         upper.setStretchFactor(0, 0)
         upper.setStretchFactor(1, 1)
@@ -7093,7 +7093,7 @@ class TimelineEditorView(QWidget):
             lambda _value: self.canvas._sync_thumbnail_labels())
         tl.addWidget(scroll, 1)
         self.timeline_frame = timeline_panel
-        layout.addWidget(timeline_panel, 2)
+        layout.addWidget(timeline_panel, 3)
 
         footer = QHBoxLayout()
         self.lbl_status_msg = QLabel("Ready")
@@ -8307,10 +8307,6 @@ class TimelineEditorView(QWidget):
             callback()
 
     def _refresh_inspector(self):
-        if hasattr(self, "inspector_panel"):
-            visible = self.selected_id is not None
-            self.inspector_panel.setMaximumWidth(380 if visible else 0)
-            self.inspector_panel.setVisible(visible)
         if hasattr(self, "lbl_sequence_status"):
             fps = int(self.project.settings.get("fps", 30) or 30) \
                 if self.project else 30
@@ -9158,7 +9154,7 @@ class TimelineEditorView(QWidget):
             self.library_panel.show()
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([270, 900, 300])
+            self.upper_splitter.setSizes([360, 760, 300])
         self.lbl_status_msg.setText(f"{name} workspace")
 
     def toggle_focus_monitor(self, checked):
@@ -9173,7 +9169,7 @@ class TimelineEditorView(QWidget):
             self.library_panel.show()
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([270, 900, 300])
+            self.upper_splitter.setSizes([360, 760, 300])
             self.btn_focus.setText("Focus")
 
     def _format(self, seconds):

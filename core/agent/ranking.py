@@ -77,9 +77,9 @@ def score_plan(plan: Dict[str, Any], timeline, project=None,
                 score -= min(2.0, lost * 2.0)
                 reasons.append("dropped face-bearing clips")
     changes = len(patch.changes)
-    if changes == 0 and desired is not None:
-        score -= 1.0
-        reasons.append("no changes for a target request")
+    if changes == 0:
+        score -= 0.5
+        reasons.append("no editorial change")
     return PlanScore(
         plan=plan, score=round(max(0.0, score), 3), errors=errors,
         duration=round(duration, 2), changes=changes, wanted=desired,

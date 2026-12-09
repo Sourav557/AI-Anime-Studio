@@ -110,6 +110,39 @@ def choose_broll(aspect: str, mood: str = "dark",
     return preferred[0] if preferred else None
 
 
+def _text_tokens(text: str) -> set:
+    return {token.strip(".,!?;:\"'()[]").lower()
+            for token in str(text).split() if len(token) > 2}
+
+
+def choose_broll_for_text(text: str, aspect: str = "vertical",
+                          exclude: Optional[Iterable[str]] = None
+                          ) -> Optional[Asset]:
+    """Keyword/asset-tag match. This is not a vision model."""
+    tokens = _text_tokens(text)
+    keywords = {
+        "night": ("night", "mystery", "door", "rain"),
+        "rain": ("rain", "car", "night"),
+        "city": ("urban", "oasis", "business"),
+        "sea": ("sea", "beach", "surf", "ocean"),
+        "road": ("car", "walk", "street"),
+        "calm": ("quiet", "oasis", "sea"),
+        "danger": ("night", "door", "smoking"),
+    }
+    wanted = set()
+    for token, tags in keywords.items():
+        if token in tokens:
+            wanted.update(tags)
+    excluded = set(exclude or [])
+    rows = [item for item in scan_broll() if item.path not in excluded]
+    preferred = [item for item in rows if item.orientation == aspect] or rows
+    if not preferred:
+        return None
+    preferred.sort(key=lambda item: (
+        -len(wanted & _text_tokens(item.tags)), item.path))
+    return preferred[0]
+
+
 def choose_music(mood: str = "calm") -> Optional[Asset]:
     rows = scan_music()
     rows.sort(key=lambda item: (
@@ -136,7 +169,8 @@ def _add_track1(timeline: Timeline, asset: Asset, start: float,
 
 
 def professional_finish(timeline: Timeline, project=None,
-                        broll_every: int = 4) -> dict:
+                        broll_every: int = 4,
+                        max_reframes: int = 6) -> dict:
     """Add local B-roll, music, SFX, grade and face reframe.
 
     This is a finishing layer, not a replacement for the story edit.
@@ -214,7 +248,7 @@ def professional_finish(timeline: Timeline, project=None,
                 "saturation": float(clip.effects.get("saturation", 0.0)) + 0.04,
             })
             report["graded"] += 1
-            if clip.scale_keyframes:
+            if report["reframed"] >= max_reframes:
                 continue
             try:
                 from core.agent.media_analysis import detect_faces
@@ -222,11 +256,8 @@ def professional_finish(timeline: Timeline, project=None,
             except Exception:
                 faces = []
             if faces:
-                x, y, width_box, height_box = max(
-                    faces, key=lambda box: box[2] * box[3])
-                clip.scale = 1.08
-                clip.position_x = -(x + width_box / 2 - 540)
-                clip.position_y = -(y + height_box / 2 - 960)
-                report["reframed"] += 1
+                from core.agent.active_speaker import apply_active_speaker
+                if apply_active_speaker(clip, clip.duration):
+                    report["reframed"] += 1
     timeline._sort()
     return report

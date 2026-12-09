@@ -4896,8 +4896,12 @@ class TimelineCanvas(QWidget):
 
         track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
         track_icons = ("film", "layers", "music", "captions")
-        track_names = ["Video", "Overlay", "Audio", "Captions"]
+        track_names = ["Video", "Layer", "Audio", "Text"]
         track_codes = ["V1", "O1", "A1", "C1"]
+        original_font = painter.font()
+        header_font = painter.font()
+        header_font.setPixelSize(10)
+        painter.setFont(header_font)
         for track in range(len(self.track_heights)):
             if self.track_heights[track] <= 0:
                 continue
@@ -4906,7 +4910,7 @@ class TimelineCanvas(QWidget):
             if track >= 4:
                 color = "#38bdf8"
                 icon_name = "layers"
-                track_names.append(f"Overlay {track - 2}")
+                track_names.append(f"Layer {track - 2}")
                 track_codes.append(f"O{track - 2}")
             y = self._track_top(track)
             height = self.track_heights[track]
@@ -4942,6 +4946,7 @@ class TimelineCanvas(QWidget):
                     icon_pixmap(name, "#ffffff" if active
                                 else c["text_secondary"], 12))
 
+        painter.setFont(original_font)
         if not self.timeline.clips:
             painter.setPen(QColor(c["text_secondary"]))
             font = painter.font()
@@ -7013,6 +7018,7 @@ class TimelineEditorView(QWidget):
         overflow.addAction("AI Auto Edit", self.run_auto_edit)
         overflow.addAction("Classic Auto Edit", self.run_classic_auto_edit)
         overflow.addAction("Delete clip", self.delete_clip)
+        overflow.addAction("Add overlay track", self.add_overlay_track)
         overflow.addAction("Fit sequence", self.fit_timeline)
         overflow.addAction("Zoom in", lambda: self.zoom.setValue(
             self.zoom.value() + 15))

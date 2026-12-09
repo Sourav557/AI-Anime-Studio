@@ -1,0 +1,256 @@
+{
+  "schema_version": 1,
+  "id": "studio.titles.essential",
+  "name": "Essential Titles",
+  "version": "1.0.0",
+  "license": "CC-BY-4.0",
+  "author": "Anime AI Studio",
+  "items": [
+    {
+      "id": "title.essential.slam",
+      "type": "title",
+      "name": "Slam Title",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/slam.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#FFFFFF"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 84
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#FFFFFF",
+        "font_size": 84,
+        "position": "center"
+      },
+      "thumbnail": "thumbnails/title_essential_slam.png"
+    },
+    {
+      "id": "title.essential.lower",
+      "type": "title",
+      "name": "Lower Third",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/lower.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#E8E8F0"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 46
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#E8E8F0",
+        "font_size": 46,
+        "position": "bottom"
+      },
+      "thumbnail": "thumbnails/title_essential_lower.png"
+    },
+    {
+      "id": "title.essential.chapter",
+      "type": "title",
+      "name": "Chapter Card",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/chapter.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#F4D58D"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 64
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#F4D58D",
+        "font_size": 64,
+        "position": "center"
+      },
+      "thumbnail": "thumbnails/title_essential_chapter.png"
+    },
+    {
+      "id": "title.essential.quote",
+      "type": "title",
+      "name": "Quote Card",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/quote.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#C9B6FF"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 50
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#C9B6FF",
+        "font_size": 50,
+        "position": "center"
+      },
+      "thumbnail": "thumbnails/title_essential_quote.png"
+    },
+    {
+      "id": "title.essential.impact",
+      "type": "title",
+      "name": "Impact Title",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/impact.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#FF6B6B"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 96
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#FF6B6B",
+        "font_size": 96,
+        "position": "top"
+      },
+      "thumbnail": "thumbnails/title_essential_impact.png"
+    },
+    {
+      "id": "title.essential.fade",
+      "type": "title",
+      "name": "Elegant Fade",
+      "category": "Titles / Essential",
+      "duration": 3.0,
+      "entry": "templates/fade.json",
+      "params": [
+        {
+          "key": "text",
+          "type": "string",
+          "default": "TITLE"
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "default": "#FFFFFF"
+        },
+        {
+          "key": "font_size",
+          "type": "number",
+          "default": 52
+        },
+        {
+          "key": "position",
+          "type": "enum",
+          "values": [
+            "top",
+            "center",
+            "bottom"
+          ]
+        }
+      ],
+      "render": {
+        "text": "TITLE",
+        "color": "#FFFFFF",
+        "font_size": 52,
+        "position": "center"
+      },
+      "thumbnail": "thumbnails/title_essential_fade.png"
+    }
+  ]
+}

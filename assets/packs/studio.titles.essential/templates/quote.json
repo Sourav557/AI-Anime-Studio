@@ -1,0 +1,30 @@
+{
+  "style": "quote",
+  "name": "Quote Card",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#C9B6FF"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 50
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

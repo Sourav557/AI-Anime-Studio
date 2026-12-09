@@ -8,7 +8,7 @@ from PySide6.QtCore import (
     QAbstractListModel, QModelIndex, QMimeData, QPoint, QRect, QSize, Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QDrag, QPainter, QPen
+from PySide6.QtGui import QColor, QDrag, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView, QComboBox, QLineEdit, QListView, QStyle,
     QStyledItemDelegate, QVBoxLayout, QWidget,
@@ -67,8 +67,22 @@ class AssetModel(QAbstractListModel):
 
 
 class AssetDelegate(QStyledItemDelegate):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._pixmaps = {}
+
     def sizeHint(self, option, index) -> QSize:
-        return QSize(126, 84)
+        return QSize(126, 100)
+
+    def _thumbnail(self, asset):
+        path = asset.file("thumbnail")
+        if not path or not __import__("os").path.exists(path):
+            return None
+        pixmap = self._pixmaps.get(path)
+        if pixmap is None:
+            pixmap = QPixmap(path)
+            self._pixmaps[path] = pixmap
+        return pixmap
 
     def paint(self, painter: QPainter, option, index) -> None:
         asset = index.data(Qt.UserRole)
@@ -84,19 +98,42 @@ class AssetDelegate(QStyledItemDelegate):
         accent = QColor(TYPE_COLORS.get(asset.type, "#555566"))
         painter.fillRect(rect.left() + 1, rect.top() + 1,
                          rect.width() - 2, 4, accent)
-        painter.setPen(accent)
-        painter.setFont(option.font)
-        painter.drawText(rect.left() + 7, rect.top() + 18,
-                         asset.type.upper())
-        painter.setPen(QColor("#e8e8f0"))
-        painter.drawText(rect.left() + 7, rect.top() + 35,
-                         asset.name[:18])
-        painter.setPen(QColor("#8b8b9e"))
-        painter.drawText(rect.left() + 7, rect.top() + 51,
-                         asset.category[:20])
-        painter.drawText(rect.left() + 7, rect.top() + 68,
-                         f"{asset.duration:.1f}s")
+        image = self._thumbnail(asset)
+        if image is not None:
+            target = QRect(rect.left() + 4, rect.top() + 7,
+                           rect.width() - 8, 62)
+            painter.drawPixmap(target, image)
+            painter.setPen(QColor("#e8e8f0"))
+            painter.setFont(option.font)
+            painter.drawText(rect.left() + 6, rect.top() + 82,
+                             asset.name[:18])
+            painter.setPen(QColor("#8b8b9e"))
+            painter.drawText(rect.left() + 6, rect.top() + 95,
+                             f"{asset.type}  {asset.duration:.1f}s")
+        else:
+            painter.setPen(accent)
+            painter.setFont(option.font)
+            painter.drawText(rect.left() + 7, rect.top() + 20,
+                             asset.type.upper())
+            painter.setPen(QColor("#e8e8f0"))
+            painter.drawText(rect.left() + 7, rect.top() + 40,
+                             asset.name[:18])
         painter.restore()
+
+
+class AssetView(QListView):
+    def startDrag(self, actions):
+        index = self.currentIndex()
+        if not index.isValid():
+            return
+        asset = index.data(Qt.UserRole)
+        drag = QDrag(self)
+        drag.setMimeData(self.model().mimeData([index]))
+        path = asset.file("thumbnail") if asset else ""
+        if path and __import__("os").path.exists(path):
+            drag.setPixmap(QPixmap(path).scaled(
+                126, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        drag.exec(Qt.CopyAction)
 
 
 class AssetWorkspace(QWidget):
@@ -120,7 +157,7 @@ class AssetWorkspace(QWidget):
             self.kind.addItem(kind.title(), kind)
         self.kind.currentIndexChanged.connect(self.refresh)
         layout.addWidget(self.kind)
-        self.view = QListView()
+        self.view = AssetView()
         self.view.setModel(self.model)
         self.view.setItemDelegate(AssetDelegate(self.view))
         self.view.setViewMode(QListView.IconMode)
@@ -128,7 +165,7 @@ class AssetWorkspace(QWidget):
         self.view.setMovement(QListView.Static)
         self.view.setUniformItemSizes(True)
         self.view.setSpacing(4)
-        self.view.setGridSize(QSize(130, 92))
+        self.view.setGridSize(QSize(132, 108))
         self.view.setDragEnabled(True)
         self.view.setDragDropMode(QAbstractItemView.DragOnly)
         self.view.setSelectionMode(QAbstractItemView.SingleSelection)

@@ -1,0 +1,30 @@
+{
+  "style": "fade",
+  "name": "Elegant Fade",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 52
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

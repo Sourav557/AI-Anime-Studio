@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "id": "studio.transitions.essential",
+  "name": "Essential Transitions",
+  "version": "1.0.0",
+  "license": "CC-BY-4.0",
+  "author": "Anime AI Studio",
+  "items": [
+    {
+      "id": "transition.essential.fade",
+      "type": "transition",
+      "name": "Fade",
+      "category": "Transitions / Essential",
+      "duration": 0.35,
+      "entry": "templates/fade.json",
+      "render": {
+        "style": "fade",
+        "xfade": "fade"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.35
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_fade.png"
+    },
+    {
+      "id": "transition.essential.wipeleft",
+      "type": "transition",
+      "name": "Wipe Left",
+      "category": "Transitions / Essential",
+      "duration": 0.3,
+      "entry": "templates/wipeleft.json",
+      "render": {
+        "style": "wipeleft",
+        "xfade": "wipeleft"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.3
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_wipeleft.png"
+    },
+    {
+      "id": "transition.essential.slideup",
+      "type": "transition",
+      "name": "Slide Up",
+      "category": "Transitions / Essential",
+      "duration": 0.3,
+      "entry": "templates/slideup.json",
+      "render": {
+        "style": "slideup",
+        "xfade": "slideup"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.3
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_slideup.png"
+    },
+    {
+      "id": "transition.essential.circle",
+      "type": "transition",
+      "name": "Circle Open",
+      "category": "Transitions / Essential",
+      "duration": 0.4,
+      "entry": "templates/circle.json",
+      "render": {
+        "style": "circleopen",
+        "xfade": "circleopen"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.4
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_circle.png"
+    },
+    {
+      "id": "transition.essential.dissolve",
+      "type": "transition",
+      "name": "Dissolve",
+      "category": "Transitions / Essential",
+      "duration": 0.35,
+      "entry": "templates/dissolve.json",
+      "render": {
+        "style": "dissolve",
+        "xfade": "dissolve"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.35
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_dissolve.png"
+    },
+    {
+      "id": "transition.essential.smooth",
+      "type": "transition",
+      "name": "Smooth Left",
+      "category": "Transitions / Essential",
+      "duration": 0.3,
+      "entry": "templates/smooth.json",
+      "render": {
+        "style": "smoothleft",
+        "xfade": "smoothleft"
+      },
+      "params": [
+        {
+          "key": "duration",
+          "type": "number",
+          "default": 0.3
+        }
+      ],
+      "thumbnail": "thumbnails/transition_essential_smooth.png"
+    }
+  ]
+}

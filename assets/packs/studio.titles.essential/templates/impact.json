@@ -1,0 +1,30 @@
+{
+  "style": "impact",
+  "name": "Impact Title",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#FF6B6B"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 96
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

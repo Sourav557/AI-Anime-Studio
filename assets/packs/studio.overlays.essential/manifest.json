@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "id": "studio.overlays.essential",
+  "name": "Essential Overlays",
+  "version": "1.0.0",
+  "license": "CC-BY-4.0",
+  "author": "Anime AI Studio",
+  "items": [
+    {
+      "id": "overlay.essential.vignette",
+      "type": "overlay",
+      "name": "Vignette",
+      "category": "Overlays / Light",
+      "duration": 4.0,
+      "entry": "assets/vignette.png",
+      "render": {
+        "opacity": 0.85
+      },
+      "params": [
+        {
+          "key": "opacity",
+          "type": "number",
+          "default": 0.85
+        }
+      ],
+      "thumbnail": "thumbnails/overlay_essential_vignette.png"
+    },
+    {
+      "id": "overlay.essential.grain",
+      "type": "overlay",
+      "name": "Film Grain",
+      "category": "Overlays / Texture",
+      "duration": 5.0,
+      "entry": "assets/grain.png",
+      "render": {
+        "opacity": 0.55,
+        "blend_mode": "softlight"
+      },
+      "params": [
+        {
+          "key": "opacity",
+          "type": "number",
+          "default": 0.55
+        }
+      ],
+      "thumbnail": "thumbnails/overlay_essential_grain.png"
+    },
+    {
+      "id": "overlay.essential.light_leak",
+      "type": "overlay",
+      "name": "Warm Light Leak",
+      "category": "Overlays / Light",
+      "duration": 4.0,
+      "entry": "assets/light_leak.png",
+      "render": {
+        "opacity": 0.7,
+        "blend_mode": "screen"
+      },
+      "params": [
+        {
+          "key": "opacity",
+          "type": "number",
+          "default": 0.7
+        }
+      ],
+      "thumbnail": "thumbnails/overlay_essential_light_leak.png"
+    },
+    {
+      "id": "overlay.essential.speed_lines",
+      "type": "overlay",
+      "name": "Speed Lines",
+      "category": "Overlays / Manga",
+      "duration": 2.0,
+      "entry": "assets/speed_lines.png",
+      "render": {
+        "opacity": 0.6,
+        "blend_mode": "screen"
+      },
+      "params": [
+        {
+          "key": "opacity",
+          "type": "number",
+          "default": 0.6
+        }
+      ],
+      "thumbnail": "thumbnails/overlay_essential_speed_lines.png"
+    }
+  ]
+}

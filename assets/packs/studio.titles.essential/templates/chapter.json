@@ -1,0 +1,30 @@
+{
+  "style": "chapter",
+  "name": "Chapter Card",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#F4D58D"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 64
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

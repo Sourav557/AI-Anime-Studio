@@ -1,0 +1,30 @@
+{
+  "style": "slam",
+  "name": "Slam Title",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#FFFFFF"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 84
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

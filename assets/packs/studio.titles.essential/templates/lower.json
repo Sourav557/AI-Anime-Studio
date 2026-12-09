@@ -1,0 +1,30 @@
+{
+  "style": "lower",
+  "name": "Lower Third",
+  "params": [
+    {
+      "key": "text",
+      "type": "string",
+      "default": "TITLE"
+    },
+    {
+      "key": "color",
+      "type": "color",
+      "default": "#E8E8F0"
+    },
+    {
+      "key": "font_size",
+      "type": "number",
+      "default": 46
+    },
+    {
+      "key": "position",
+      "type": "enum",
+      "values": [
+        "top",
+        "center",
+        "bottom"
+      ]
+    }
+  ]
+}

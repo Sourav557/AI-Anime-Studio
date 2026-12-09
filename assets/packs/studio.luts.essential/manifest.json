@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "id": "studio.luts.essential",
+  "name": "Essential LUTs",
+  "version": "1.0.0",
+  "license": "CC-BY-4.0",
+  "author": "Anime AI Studio",
+  "items": [
+    {
+      "id": "lut.essential.warm",
+      "type": "lut",
+      "name": "Warm",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/warm.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_warm.png"
+    },
+    {
+      "id": "lut.essential.cool",
+      "type": "lut",
+      "name": "Cool",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/cool.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_cool.png"
+    },
+    {
+      "id": "lut.essential.cinematic",
+      "type": "lut",
+      "name": "Cinematic",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/cinematic.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_cinematic.png"
+    },
+    {
+      "id": "lut.essential.teal_orange",
+      "type": "lut",
+      "name": "Teal Orange",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/teal_orange.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_teal_orange.png"
+    },
+    {
+      "id": "lut.essential.mono",
+      "type": "lut",
+      "name": "Mono",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/mono.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_mono.png"
+    },
+    {
+      "id": "lut.essential.faded",
+      "type": "lut",
+      "name": "Faded",
+      "category": "LUTs / Cinematic",
+      "duration": 0.0,
+      "entry": "assets/faded.cube",
+      "render": {},
+      "params": [],
+      "thumbnail": "thumbnails/lut_essential_faded.png"
+    }
+  ]
+}

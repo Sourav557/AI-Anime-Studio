@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout,
+    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
     QPushButton, QSplitter, QVBoxLayout, QWidget,
 )
@@ -26,6 +26,25 @@ class AssetBrowserDialog(QDialog):
         self.params: Dict[str, Any] = {}
         self.setWindowTitle("Asset Library")
         self.resize(920, 560)
+        self.setStyleSheet("""
+            QDialog { background:#0f0f18; color:#e8e8f0; }
+            QLabel { color:#c8c8d8; }
+            QLineEdit, QComboBox, QDoubleSpinBox {
+                background:#181824; color:#f0f0f8;
+                border:1px solid #2d2d42; border-radius:6px; padding:6px;
+            }
+            QListWidget {
+                background:#12121d; color:#e8e8f0;
+                border:1px solid #2d2d42; border-radius:6px;
+            }
+            QListWidget::item { padding:6px; }
+            QListWidget::item:selected { background:#4c3fb3; color:white; }
+            QPushButton {
+                background:#242438; color:#f0f0f8;
+                border:1px solid #3a3a55; border-radius:6px; padding:7px 14px;
+            }
+            QPushButton:hover { background:#35355a; }
+        """)
         self._build()
         self.refresh()
 
@@ -43,6 +62,9 @@ class AssetBrowserDialog(QDialog):
             self.kind.addItem(kind.title(), kind)
         self.kind.currentIndexChanged.connect(self.refresh)
         top.addWidget(self.kind)
+        import_button = QPushButton("Import pack...")
+        import_button.clicked.connect(self._import_pack)
+        top.addWidget(import_button)
         root.addLayout(top)
 
         splitter = QSplitter()
@@ -63,13 +85,16 @@ class AssetBrowserDialog(QDialog):
         self.thumb.setMinimumHeight(160)
         form.addWidget(self.thumb)
         form.addWidget(QLabel("Preview / parameters"))
+        form.addWidget(QLabel("Text"))
         self.text = QLineEdit()
         self.text.setPlaceholderText("Title text")
         form.addWidget(self.text)
+        form.addWidget(QLabel("Duration"))
         self.duration = QDoubleSpinBox()
         self.duration.setRange(0.1, 120.0)
         self.duration.setSuffix(" s")
         form.addWidget(self.duration)
+        form.addWidget(QLabel("Opacity"))
         self.opacity = QDoubleSpinBox()
         self.opacity.setRange(0.0, 1.0)
         self.opacity.setSingleStep(0.05)
@@ -83,6 +108,20 @@ class AssetBrowserDialog(QDialog):
         buttons.accepted.connect(self._accept)
         buttons.rejected.connect(self.reject)
         root.addWidget(buttons)
+
+    def _import_pack(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Import asset pack", "", "Asset packs (*.zip)")
+        if not path:
+            return
+        try:
+            from core.assets.installer import install_pack
+            pack_id = install_pack(path, str(self.registry.root))
+            self.registry.refresh()
+            self.refresh()
+            self.preview.setText(f"Installed pack: {pack_id}")
+        except Exception as exc:
+            self.preview.setText(f"Import failed: {exc}")
 
     def refresh(self) -> None:
         current = self.asset.id if self.asset else ""

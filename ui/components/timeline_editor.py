@@ -4737,6 +4737,7 @@ class TimelineCanvas(QWidget):
         self._rename_edit = None
         self._rename_clip = None
         self.track_heights = [TRACK_H] * 4
+        self.hide_empty_tracks = True
         self._resize_track = None
         self._multi_origins = {}
         self._transition_drag = None
@@ -4772,7 +4773,8 @@ class TimelineCanvas(QWidget):
             for index in range(count)]
         present = {clip.track for clip in timeline.clips}
         for index in range(count):
-            if index in (1, 3) and index not in present:
+            if (self.hide_empty_tracks and index in (1, 3)
+                    and index not in present):
                 self.track_heights[index] = 0
             elif self.track_heights[index] <= 0:
                 self.track_heights[index] = TRACK_H
@@ -7019,6 +7021,8 @@ class TimelineEditorView(QWidget):
         overflow.addAction("Classic Auto Edit", self.run_classic_auto_edit)
         overflow.addAction("Delete clip", self.delete_clip)
         overflow.addAction("Add overlay track", self.add_overlay_track)
+        overflow.addAction("Show/hide empty tracks",
+                           self._toggle_empty_tracks)
         overflow.addAction("Fit sequence", self.fit_timeline)
         overflow.addAction("Zoom in", lambda: self.zoom.setValue(
             self.zoom.value() + 15))
@@ -7087,6 +7091,7 @@ class TimelineEditorView(QWidget):
         self.canvas.mediaDropped.connect(self.on_media_dropped)
         self.canvas.assetDropped.connect(self.on_asset_dropped)
         self.canvas.trackStateChanged.connect(self.on_track_state)
+        self.canvas.trackHeightsChanged.connect(self._fit_timeline_frame)
         for shortcut, slot in (
             ("Space", self.toggle_playback),
             ("J", self.transport_back),
@@ -8494,6 +8499,14 @@ class TimelineEditorView(QWidget):
 
     def on_selected(self, clip):
         self.selected_id = clip.id if clip else None
+        self._inspector_was_visible = clip is not None
+        for name in ("btn_inspector", "btn_inspector_compact"):
+            button = getattr(self, name, None)
+            if button is not None:
+                button.blockSignals(True)
+                button.setChecked(clip is not None)
+                button.blockSignals(False)
+        self._apply_responsive_layout()
         self._refresh_inspector()
 
     def apply_bus_gain(self, key, value):
@@ -9203,6 +9216,22 @@ class TimelineEditorView(QWidget):
             self.timeline_frame.show()
             self.upper_splitter.setSizes([360, 760, 300])
             self.btn_focus.setText("Focus")
+
+    def _toggle_empty_tracks(self):
+        self.canvas.hide_empty_tracks = not self.canvas.hide_empty_tracks
+        self.canvas.set_timeline(self.timeline)
+        self._fit_timeline_frame()
+        self.lbl_status_msg.setText(
+            "Empty tracks " + ("hidden" if self.canvas.hide_empty_tracks
+                               else "shown"))
+
+    def _fit_timeline_frame(self):
+        if not hasattr(self, "timeline_frame"):
+            return
+        visible = sum(height for height in self.canvas.track_heights
+                      if height > 0)
+        self.timeline_frame.setMaximumHeight(
+            max(230, min(430, 150 + visible)))
 
     def _format(self, seconds):
         fps = max(1, int(self.project.settings.get("fps", 30) or 30)
@@ -10186,7 +10215,8 @@ class TimelineEditorView(QWidget):
         if hasattr(self, "inspector_panel"):
             dock_open = (self._agent_dock is not None
                          and self._agent_dock.isVisible())
-            requested = getattr(self, "_inspector_was_visible", True)
+            requested = (getattr(self, "_inspector_was_visible", True)
+                         and self.selected_id is not None)
             show = bool(requested and self.btn_inspector.isChecked()
                         and not dock_open)
             self.inspector_panel.setVisible(show)
@@ -10231,6 +10261,7 @@ class TimelineEditorView(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         QTimer.singleShot(0, self._apply_responsive_layout)
+        QTimer.singleShot(0, self._fit_timeline_frame)
 
     def open_help(self):
         AssembleHelpDialog(self).exec()

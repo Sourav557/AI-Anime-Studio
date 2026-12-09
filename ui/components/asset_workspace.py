@@ -10,8 +10,8 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QDrag, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QLineEdit, QListView, QStyle,
-    QStyledItemDelegate, QVBoxLayout, QWidget,
+    QAbstractItemView, QLineEdit, QListView, QStyle,
+    QStyledItemDelegate, QTabBar, QVBoxLayout, QWidget,
 )
 
 from core.assets.registry import AssetRegistry
@@ -146,17 +146,21 @@ class AssetWorkspace(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(6)
+        self._type = ""
+        self.category_tabs = QTabBar()
+        self.category_tabs.setExpanding(False)
+        self.category_tabs.setDrawBase(False)
+        for label, kind in (("All", ""), ("Titles", "title"),
+                            ("Transitions", "transition"),
+                            ("Overlays", "overlay"), ("LUTs", "lut")):
+            self.category_tabs.addTab(label)
+        self.category_tabs.currentChanged.connect(self._category_changed)
+        layout.addWidget(self.category_tabs)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search asset packs...")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         layout.addWidget(self.search)
-        self.kind = QComboBox()
-        self.kind.addItem("All assets", "")
-        for kind in ("title", "transition", "overlay", "lut"):
-            self.kind.addItem(kind.title(), kind)
-        self.kind.currentIndexChanged.connect(self.refresh)
-        layout.addWidget(self.kind)
         self.view = AssetView()
         self.view.setModel(self.model)
         self.view.setItemDelegate(AssetDelegate(self.view))
@@ -180,9 +184,23 @@ class AssetWorkspace(QWidget):
 
     def refresh(self) -> None:
         rows = self.registry.assets(
-            asset_type=self.kind.currentData() or "",
+            asset_type=self._type,
             query=self.search.text().strip())
         self.model.set_assets(rows[:200])
+
+    def _category_changed(self, index: int) -> None:
+        kinds = ("", "title", "transition", "overlay", "lut")
+        self._type = kinds[index] if 0 <= index < len(kinds) else ""
+        self.refresh()
+
+    def set_kind(self, kind: str) -> None:
+        kinds = ("", "title", "transition", "overlay", "lut")
+        self._type = kind
+        if kind in kinds:
+            self.category_tabs.blockSignals(True)
+            self.category_tabs.setCurrentIndex(kinds.index(kind))
+            self.category_tabs.blockSignals(False)
+        self.refresh()
 
     def _activate(self, index) -> None:
         asset = index.data(Qt.UserRole)

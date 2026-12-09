@@ -753,6 +753,9 @@ class MainWindow(QMainWindow):
         btn_run_diag.setObjectName("primaryBtn")
         btn_run_diag.clicked.connect(self.populate_diagnostics)
         diag_header.add_action(btn_run_diag)
+        btn_perf = QPushButton("Run performance benchmark")
+        btn_perf.clicked.connect(self.run_performance_benchmark)
+        diag_header.add_action(btn_perf)
         d_layout.addWidget(diag_header)
         self.diag_box = QTextEdit()
         self.diag_box.setReadOnly(True)
@@ -2125,6 +2128,47 @@ class MainWindow(QMainWindow):
                 "then retry Write narration.")
         QMessageBox.critical(
             self, "Error", f"Pipeline failed:\n{message}{hint}")
+
+    def run_performance_benchmark(self):
+        """Measure the installed UI and save a reproducible JSON report."""
+        import json
+        import time
+        from PySide6.QtCore import QElapsedTimer, QRect
+        started = time.perf_counter()
+        self.switch_tab(8)
+        self._ensure_timeline_page()
+        page = getattr(self, "page_timeline", None)
+        if page is None:
+            self.statusbar.showMessage("Assemble page is not available.")
+            return
+        canvas = page.canvas
+        times = []
+        for _ in range(30):
+            timer = QElapsedTimer()
+            timer.start()
+            canvas.grab(QRect(0, 0, 1000, 300))
+            QApplication.processEvents()
+            times.append(timer.elapsed())
+        assets = (page.asset_workspace.model.rowCount()
+                  if getattr(page, "asset_workspace", None) is not None else 0)
+        report = {
+            "startup_seconds": round(time.perf_counter() - started, 3),
+            "timeline_paint_ms_avg": round(sum(times) / len(times), 2),
+            "timeline_paint_ms_max": max(times),
+            "timeline_paint_samples": len(times),
+            "asset_rows": assets,
+            "project": self.project.name if self.project else "",
+            "clips": len(page.timeline.clips),
+        }
+        out = Path("E:/Anime AI Studio Data") / "performance_report.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        self.populate_diagnostics()
+        self.diag_box.append("\nUI PERFORMANCE\n" + json.dumps(report, indent=2))
+        QMessageBox.information(
+            self, "Performance benchmark",
+            f"Paint avg {report['timeline_paint_ms_avg']} ms, "
+            f"max {report['timeline_paint_ms_max']} ms.\nSaved: {out}")
 
     def populate_diagnostics(self):
         from core.preflight import run_preflight_checks

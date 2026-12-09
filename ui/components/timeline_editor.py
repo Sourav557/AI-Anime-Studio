@@ -4706,6 +4706,7 @@ class TimelineCanvas(QWidget):
     playheadMoved = Signal(float)
     editFinished = Signal(object, object, str)
     mediaDropped = Signal(str, float, int)
+    assetDropped = Signal(str, float, int)
     trackStateChanged = Signal()
     actionRequested = Signal(str)
     statusMessage = Signal(str)
@@ -4769,6 +4770,12 @@ class TimelineCanvas(QWidget):
                 index, self.track_heights[index]
                 if index < len(self.track_heights) else TRACK_H))
             for index in range(count)]
+        present = {clip.track for clip in timeline.clips}
+        for index in range(count):
+            if index in (1, 3) and index not in present:
+                self.track_heights[index] = 0
+            elif self.track_heights[index] <= 0:
+                self.track_heights[index] = TRACK_H
         self.setMinimumWidth(
             int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
         self.setMinimumHeight(
@@ -4892,6 +4899,8 @@ class TimelineCanvas(QWidget):
         track_names = ["Video", "Overlay", "Audio", "Captions"]
         track_codes = ["V1", "O1", "A1", "C1"]
         for track in range(len(self.track_heights)):
+            if self.track_heights[track] <= 0:
+                continue
             color = track_colors[min(track, len(track_colors) - 1)]
             icon_name = track_icons[min(track, len(track_icons) - 1)]
             if track >= 4:
@@ -5343,12 +5352,28 @@ class TimelineCanvas(QWidget):
         return seconds
 
     def dragEnterEvent(self, event):
-        if event.mimeData().hasUrls() or event.mimeData().hasText():
+        if (event.mimeData().hasFormat("application/x-anime-ai-asset")
+                or event.mimeData().hasUrls()
+                or event.mimeData().hasText()):
             event.acceptProposedAction()
         else:
             event.ignore()
 
     def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-anime-ai-asset"):
+            try:
+                import json
+                payload = json.loads(bytes(event.mimeData().data(
+                    "application/x-anime-ai-asset")).decode("utf-8"))
+                start = self._snap(max(
+                    0.0, (event.position().x() - LEFT_GUTTER) / self.pps))
+                self.assetDropped.emit(
+                    str(payload.get("id", "")), start,
+                    self._track_at(event.position().y()))
+                event.acceptProposedAction()
+            except Exception:
+                event.ignore()
+            return
         path = ""
         if event.mimeData().hasUrls():
             path = event.mimeData().urls()[0].toLocalFile()
@@ -7054,6 +7079,7 @@ class TimelineEditorView(QWidget):
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)
         self.canvas.mediaDropped.connect(self.on_media_dropped)
+        self.canvas.assetDropped.connect(self.on_asset_dropped)
         self.canvas.trackStateChanged.connect(self.on_track_state)
         for shortcut, slot in (
             ("Space", self.toggle_playback),
@@ -9858,6 +9884,30 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
         self.refresh_preview()
+
+    def on_asset_dropped(self, asset_id, start, track):
+        """Apply a dragged pack asset at the drop position."""
+        from core.assets.application import apply_asset
+        from core.assets.registry import AssetRegistry
+        asset = AssetRegistry().get(str(asset_id))
+        if asset is None:
+            self.lbl_status_msg.setText(f"Unknown asset: {asset_id}")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        working = copy.deepcopy(self.timeline)
+        try:
+            message = apply_asset(working, asset, at=float(start))
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"Asset failed: {exc}")
+            return
+        self.undo_stack.do(
+            ReplaceTimeline(before, working.clips,
+                            f"Drop {asset.name}"), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(message)
 
     def on_media_dropped(self, path, start, track):
         self.add_media_to_timeline(path, start, track)

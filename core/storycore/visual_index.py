@@ -9,7 +9,8 @@ from core.storycore.schema import ShotRecord
 
 def select_visual_shots(memory: StoryMemory, count: int = 60) -> List[ShotRecord]:
     """Pick temporally even, evidence-rich shots without duplicates."""
-    shots = [shot for shot in memory.shots if shot.duration > 0.2]
+    shots = [shot for shot in memory.shots
+             if shot.duration > 0.2 and shot.brightness >= 0.18]
     if not shots or count <= 0:
         return []
     count = min(count, len(shots))

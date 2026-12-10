@@ -40,6 +40,7 @@ class TimelineClip:
     rotation: float = 0.0
     opacity: float = 1.0
     speed: float = 1.0
+    source_duration: Optional[float] = None
     blend_mode: str = "normal"
     duck: bool = False
     duck_level: float = 0.35
@@ -88,7 +89,8 @@ class TimelineClip:
             rotation_keyframes=copy.deepcopy(self.rotation_keyframes),
             position_x=self.position_x, position_y=self.position_y,
             scale=self.scale, rotation=self.rotation, opacity=self.opacity,
-            speed=self.speed, blend_mode=self.blend_mode,
+            speed=self.speed, source_duration=self.source_duration,
+            blend_mode=self.blend_mode,
             duck=self.duck, duck_level=self.duck_level,
             angles=list(self.angles), angle_index=self.angle_index,
             angle_offsets=list(self.angle_offsets),
@@ -119,6 +121,7 @@ class TimelineClip:
             "position_x": self.position_x, "position_y": self.position_y,
             "scale": self.scale, "rotation": self.rotation,
             "opacity": self.opacity, "speed": self.speed,
+            "source_duration": self.source_duration,
             "blend_mode": self.blend_mode,
             "duck": self.duck, "duck_level": self.duck_level,
             "angles": list(self.angles), "angle_index": self.angle_index,
@@ -162,6 +165,8 @@ class TimelineClip:
             rotation=float(data.get("rotation", 0.0) or 0.0),
             opacity=float(data.get("opacity", 1.0) or 1.0),
             speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
+            source_duration=(float(data["source_duration"])
+                             if data.get("source_duration") is not None else None),
             blend_mode=str(data.get("blend_mode", "normal")),
             duck=bool(data.get("duck", False)),
             duck_level=max(0.0, min(1.0, float(

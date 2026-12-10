@@ -392,7 +392,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         Segment(id=index, analysis_data={"effects": clip.effects}),
         clip.duration)
     speed = max(0.25, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
-    source_duration = clip.duration * speed
+    source_duration = float(getattr(clip, "source_duration", None)
+                            or (clip.duration * speed))
     source_path, angle_offset = _active_angle(clip)
     source_start = max(0.0, clip.in_point + angle_offset)
     if clip.media_type == "image":

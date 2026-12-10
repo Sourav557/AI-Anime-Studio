@@ -49,16 +49,18 @@ def compile_recap(plan: RecapPlan, memory: StoryMemory) -> Timeline:
         shot = by_id.get(choice.shot_id)
         if shot is None:
             continue
-        duration = max(0.1, choice.duration)
+        line = next((item for item in plan.lines
+                     if item.id == choice.line_id), None)
+        target = max(0.1, line.target_seconds if line else choice.duration)
+        duration = max(choice.duration, target)
         timeline.add(TimelineClip(
             shot.source, cursor, duration, in_point=choice.in_point,
             track=0, name=f"scene {shot.scene_id or ''}",
-            media_type="video", role="video", speed=choice.speed))
-        line = next((item for item in plan.lines
-                     if item.id == choice.line_id), None)
+            media_type="video", role="video", speed=choice.speed,
+            source_duration=choice.duration))
         if line is not None:
             timeline.add(TimelineClip(
-                "", cursor, duration, track=3, media_type="caption",
+                "", cursor, target, track=3, media_type="caption",
                 role="caption", name="Narration", text=line.text))
         cursor += duration
     timeline._sort()

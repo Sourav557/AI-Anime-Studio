@@ -103,6 +103,7 @@ def ingest_episode(video_path: str, use_cache: bool = True) -> IngestReport:
                          "quality": 0.5})
         shots.append(ShotRecord(
             f"shot_{index:05d}", str(source), start, end,
+            brightness=metrics["brightness"],
             motion=metrics["motion"], quality=metrics["quality"]))
     if capture is not None:
         capture.release()

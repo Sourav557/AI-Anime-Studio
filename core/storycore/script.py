@@ -91,7 +91,8 @@ def _fallback(memory: StoryMemory, target_seconds: float,
 
 
 def _ensure_unique_shots(lines, memory):
-    described = [shot.id for shot in memory.shots if shot.visual]
+    described = [shot.id for shot in memory.shots
+                 if shot.visual and shot.brightness >= 0.18]
     used = set()
     for line in lines:
         if line.shot_id not in described or line.shot_id in used:

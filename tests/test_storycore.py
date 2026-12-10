@@ -127,3 +127,13 @@ def test_visual_attachment_and_unique_refs():
              NarrationLine("b", "two", 2, shot_id="s1")]
     _ensure_unique_shots(lines, memory)
     assert lines[0].shot_id != lines[1].shot_id
+
+
+def test_visual_shot_selection():
+    from core.storycore.visual_index import select_visual_shots
+    memory = StoryMemory(_shots())
+    from core.storycore.memory import segment_scenes
+    memory.scenes = segment_scenes(memory.shots)
+    picks = select_visual_shots(memory, count=2)
+    assert picks and len(picks) <= 2
+    assert len({shot.id for shot in picks}) == len(picks)

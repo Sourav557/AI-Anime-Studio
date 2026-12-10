@@ -17,7 +17,7 @@ from core.storycore.ingest import ingest_episode
 from core.storycore.memory import StoryMemory
 from core.storycore.narration import attach_narration, synthesize_lines
 from core.storycore.schema import NarrationLine, RecapPlan
-from core.storycore.script import write_script
+from core.storycore.script import fit_word_budget, write_script
 from core.project import Project
 
 
@@ -71,6 +71,7 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
     memory = StoryMemory.from_dict(data["memory"])
     lines = (write_script(memory, target_seconds, provider=provider)
              if provider is not None else _scene_lines(memory, target_seconds))
+    lines = fit_word_budget(lines, target_seconds)
     if not lines:
         raise RuntimeError("StoryCore found no usable shots to recap.")
     narration = []

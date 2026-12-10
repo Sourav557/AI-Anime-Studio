@@ -101,3 +101,19 @@ def _ensure_unique_shots(lines, memory):
         if line.shot_id:
             used.add(line.shot_id)
     return lines
+
+
+def fit_word_budget(lines, target_seconds: float,
+                    words_per_second: float = 2.5):
+    """Trim narration proportionally to a speech budget before TTS."""
+    budget = max(8, int(target_seconds * words_per_second))
+    total = sum(len(line.text.split()) for line in lines)
+    if total <= budget:
+        return lines
+    ratio = budget / max(1, total)
+    for line in lines:
+        words = line.text.split()
+        keep = max(3, int(round(len(words) * ratio)))
+        line.text = " ".join(words[:keep]).rstrip(" ,;:") + "."
+        line.target_seconds = max(0.8, target_seconds / max(1, len(lines)))
+    return lines

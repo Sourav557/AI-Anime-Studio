@@ -73,3 +73,21 @@ def describe_shots(shots, limit: int = 5, out_path: str = "") -> List[dict]:
             Path(out_path).write_text(json.dumps(rows, indent=2),
                                       encoding="utf-8")
     return rows
+
+
+def attach_visuals(memory, bulk_rows, qwen_rows=()) -> int:
+    """Attach cached VLM descriptions to shots and their story beats."""
+    by_id = {shot.id: shot for shot in memory.shots}
+    count = 0
+    for row in list(bulk_rows) + list(qwen_rows):
+        shot = by_id.get(str(row.get("shot_id", "")))
+        if shot is None:
+            continue
+        shot.visual = str(row.get("description", "")).strip()
+        count += 1
+    for scene in memory.scenes:
+        visuals = [by_id[sid].visual for sid in scene.shot_ids
+                   if sid in by_id and by_id[sid].visual]
+        if visuals:
+            scene.visual = " ".join(visuals)[:1200]
+    return count

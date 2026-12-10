@@ -15,6 +15,7 @@ class ShotRecord:
     characters: List[str] = field(default_factory=list)
     emotion: str = ""
     location: str = ""
+    visual: str = ""
     motion: float = 0.0
     quality: float = 1.0
     spoiler: float = 0.0
@@ -31,6 +32,7 @@ class ShotRecord:
             "start": round(self.start, 3), "end": round(self.end, 3),
             "action": self.action, "characters": list(self.characters),
             "emotion": self.emotion, "location": self.location,
+            "visual": self.visual,
             "motion": round(self.motion, 3), "quality": round(self.quality, 3),
             "spoiler": round(self.spoiler, 3), "scene_id": self.scene_id,
             "embedding": list(self.embedding),
@@ -44,6 +46,7 @@ class ShotRecord:
             str(data.get("action", "")),
             [str(item) for item in data.get("characters", [])],
             str(data.get("emotion", "")), str(data.get("location", "")),
+            str(data.get("visual", "")),
             float(data.get("motion", 0.0)),
             float(data.get("quality", 1.0)),
             float(data.get("spoiler", 0.0)),
@@ -58,6 +61,7 @@ class SceneRecord:
     end: float
     summary: str = ""
     beat: str = ""
+    visual: str = ""
     characters: List[str] = field(default_factory=list)
     shot_ids: List[str] = field(default_factory=list)
     importance: float = 0.5
@@ -66,7 +70,8 @@ class SceneRecord:
         return {
             "id": self.id, "start": round(self.start, 3),
             "end": round(self.end, 3), "summary": self.summary,
-            "beat": self.beat, "characters": list(self.characters),
+            "beat": self.beat, "visual": self.visual,
+            "characters": list(self.characters),
             "shot_ids": list(self.shot_ids),
             "importance": round(self.importance, 3),
         }
@@ -76,7 +81,7 @@ class SceneRecord:
         return cls(
             str(data["id"]), float(data.get("start", 0.0)),
             float(data.get("end", 0.0)), str(data.get("summary", "")),
-            str(data.get("beat", "")),
+            str(data.get("beat", "")), str(data.get("visual", "")),
             [str(item) for item in data.get("characters", [])],
             [str(item) for item in data.get("shot_ids", [])],
             float(data.get("importance", 0.5)))
@@ -118,6 +123,7 @@ class NarrationLine:
     characters: List[str] = field(default_factory=list)
     intent: str = "action"
     beat: str = ""
+    shot_id: str = ""
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -125,7 +131,7 @@ class NarrationLine:
             "target_seconds": round(self.target_seconds, 3),
             "voice": self.voice, "emotion": self.emotion,
             "characters": list(self.characters), "intent": self.intent,
-            "beat": self.beat,
+            "beat": self.beat, "shot_id": self.shot_id,
         }
 
     @classmethod
@@ -135,7 +141,8 @@ class NarrationLine:
             float(data.get("target_seconds", 1.0)),
             str(data.get("voice", "")), str(data.get("emotion", "")),
             [str(item) for item in data.get("characters", [])],
-            str(data.get("intent", "action")), str(data.get("beat", "")))
+            str(data.get("intent", "action")), str(data.get("beat", "")),
+            str(data.get("shot_id", "")))
 
 
 @dataclass

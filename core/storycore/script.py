@@ -35,13 +35,18 @@ def write_script(memory: StoryMemory, target_seconds: float,
         "summary": scene.summary,
         "characters": scene.characters,
         "importance": scene.importance,
+        "visual": scene.visual,
+        "shots": [{"shot_id": shot.id, "visual": shot.visual}
+                  for shot in memory.shots
+                  if scene.start <= shot.start <= scene.end and shot.visual],
     } for scene in scenes]
     prompt = (
         f"Target recap length: {target_seconds:.1f} seconds. "
         f"Scene evidence:\n{json.dumps(evidence, ensure_ascii=False)}\n"
         "Return a hook-first script with one line per scene. Keep each line "
         "short enough for its share of the target duration. Use only the "
-        "evidence. JSON only.")
+        "evidence. Every line must include a shot_id from the provided shots. "
+        "JSON only.")
     if provider is not None:
         try:
             raw = provider.generate_text(prompt, system_prompt=SYSTEM)
@@ -61,10 +66,11 @@ def write_script(memory: StoryMemory, target_seconds: float,
                     characters=[str(item) for item in row.get("characters", [])],
                     intent=str(row.get("intent", "action")),
                     beat=str(row.get("beat", "")),
+                    shot_id=str(row.get("shot_id", "")),
                 )
                 lines.append(line)
             if lines:
-                return lines
+                return _ensure_unique_shots(lines, memory)
         except Exception:
             pass
     return _fallback(memory, target_seconds, max_lines)
@@ -82,3 +88,15 @@ def _fallback(memory: StoryMemory, target_seconds: float,
             f"line_{index + 1:03d}", text[:240], per_line,
             characters=list(scene.characters), beat=scene.beat))
     return rows
+
+
+def _ensure_unique_shots(lines, memory):
+    described = [shot.id for shot in memory.shots if shot.visual]
+    used = set()
+    for line in lines:
+        if line.shot_id not in described or line.shot_id in used:
+            line.shot_id = next(
+                (sid for sid in described if sid not in used), "")
+        if line.shot_id:
+            used.add(line.shot_id)
+    return lines

@@ -15,7 +15,9 @@ def plan_visuals(lines: Iterable[NarrationLine], memory: StoryMemory,
     plan = RecapPlan()
     recent: List[str] = []
     for index, line in enumerate(lines):
-        candidates = memory.shots_for(line.characters, line.emotion)
+        preferred = [shot for shot in memory.shots
+                     if shot.id == line.shot_id and shot.visual]
+        candidates = preferred or memory.shots_for(line.characters, line.emotion)
         candidates = [shot for shot in candidates
                       if shot.id not in recent]
         if not candidates:

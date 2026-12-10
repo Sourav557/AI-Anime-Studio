@@ -110,3 +110,20 @@ def test_cast_inference_and_mix_policy():
     bank = infer_cast(memory, provider=Fake())
     assert bank[0].name == "Hero"
     assert mix_policy().dialogue_db == -60.0
+
+
+def test_visual_attachment_and_unique_refs():
+    from core.storycore.vision import attach_visuals
+    from core.storycore.script import _ensure_unique_shots
+    from core.storycore.schema import NarrationLine
+    memory = StoryMemory(_shots())
+    from core.storycore.memory import segment_scenes
+    memory.scenes = segment_scenes(memory.shots)
+    rows = [{"shot_id": "s1", "description": "hero waits"},
+            {"shot_id": "s2", "description": "guard attacks"}]
+    assert attach_visuals(memory, rows) == 2
+    assert memory.shots[0].visual == "hero waits"
+    lines = [NarrationLine("a", "one", 2, shot_id="s1"),
+             NarrationLine("b", "two", 2, shot_id="s1")]
+    _ensure_unique_shots(lines, memory)
+    assert lines[0].shot_id != lines[1].shot_id

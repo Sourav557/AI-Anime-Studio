@@ -137,3 +137,37 @@ def test_visual_shot_selection():
     picks = select_visual_shots(memory, count=2)
     assert picks and len(picks) <= 2
     assert len({shot.id for shot in picks}) == len(picks)
+
+
+def test_feedback_ranker(tmp_path):
+    from core.storycore.feedback import FeedbackStore
+    store = FeedbackStore(str(tmp_path / "feedback.jsonl"))
+    store.record("l1", "s3", 1)
+    store.record("l1", "s1", -1)
+    assert store.bias()["s3"] == 1.0
+    shots = _shots()
+    assert store.rank(shots)[0].id == "s3"
+
+
+def test_named_face_identity_matching():
+    from core.storycore.identity import FaceSample, assign_names
+    from core.storycore.schema import CharacterRecord
+    cast = [CharacterRecord("c1", "Hero", appearance=[1.0, 0.0]),
+            CharacterRecord("c2", "Villain", appearance=[0.0, 1.0])]
+    names = assign_names([FaceSample("s1", [0.95, 0.05])], cast)
+    assert names["s1"] == "Hero"
+
+
+def test_evaluation_report(tmp_path):
+    from core.storycore.evaluate import write_evaluation
+    memory = StoryMemory(_shots())
+    from core.storycore.memory import segment_scenes
+    memory.scenes = segment_scenes(memory.shots)
+    from core.storycore.schema import NarrationLine
+    from core.storycore.director import plan_visuals
+    memory.shots[0].visual = "hero waits"
+    lines = [NarrationLine("l1", "The hero waits.", 2, shot_id="s1")]
+    plan = plan_visuals(lines, memory)
+    report = write_evaluation(str(tmp_path / "eval.json"), plan, memory, 10)
+    assert report["coverage"] >= 0
+    assert report["human_rubric"]

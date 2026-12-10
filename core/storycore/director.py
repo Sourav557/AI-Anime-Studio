@@ -11,7 +11,7 @@ from core.storycore.schema import (
 
 
 def plan_visuals(lines: Iterable[NarrationLine], memory: StoryMemory,
-                 max_reuse_window: int = 3) -> RecapPlan:
+                 max_reuse_window: int = 3, feedback=None) -> RecapPlan:
     plan = RecapPlan()
     recent: List[str] = []
     for index, line in enumerate(lines):
@@ -23,6 +23,8 @@ def plan_visuals(lines: Iterable[NarrationLine], memory: StoryMemory,
         if not candidates:
             candidates = memory.shots_for(line.characters, line.emotion) \
                 or memory.shots
+        if feedback is not None:
+            candidates = feedback.rank(candidates)
         if not candidates:
             continue
         shot = candidates[0]

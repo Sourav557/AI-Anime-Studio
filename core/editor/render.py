@@ -399,7 +399,10 @@ def _render_normalized_clip(clip, index: int, settings: dict,
         inputs = ["-loop", "1", "-t", f"{clip.duration:.3f}",
                   "-i", source_path]
     else:
-        inputs = ["-i", source_path, "-ss", f"{source_start:.3f}",
+        lead = min(2.0, max(0.0, source_start))
+        input_start = max(0.0, source_start - lead)
+        inputs = ["-ss", f"{input_start:.3f}", "-i", source_path,
+                  "-ss", f"{source_start - input_start:.3f}",
                   "-t", f"{source_duration:.3f}"]
     transform = _static_transform(clip, width, height)
     motion = ""

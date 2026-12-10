@@ -6,7 +6,9 @@ import json
 from pathlib import Path
 from typing import Dict, List
 
-MODEL_ID = "HuggingFaceTB/SmolVLM-256M-Instruct"
+import os
+MODEL_ID = os.environ.get(
+    "STORYCORE_VLM_MODEL", "HuggingFaceTB/SmolVLM-500M-Instruct")
 CACHE = Path("E:/Anime AI Studio Data/storycore_vision_cache")
 
 

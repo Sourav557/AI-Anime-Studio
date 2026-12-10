@@ -47,11 +47,13 @@ def _metrics_from_capture(capture, start: float,
     try:
         import cv2
     except ImportError:
-        return {"motion": 0.0, "brightness": 0.0, "quality": 0.5}
+        return {"motion": 0.0, "brightness": 0.0, "sharpness": 0.0,
+                "quality": 0.5}
     capture.set(cv2.CAP_PROP_POS_MSEC, max(0.0, start) * 1000)
     ok, first = capture.read()
     if not ok:
-        return {"motion": 0.0, "brightness": 0.0, "quality": 0.5}
+        return {"motion": 0.0, "brightness": 0.0, "sharpness": 0.0,
+                "quality": 0.5}
     capture.set(cv2.CAP_PROP_POS_MSEC,
                 max(0.0, (start + end) / 2.0) * 1000)
     ok, second = capture.read()
@@ -63,8 +65,9 @@ def _metrics_from_capture(capture, start: float,
         other = cv2.cvtColor(second, cv2.COLOR_BGR2GRAY)
         motion = float(abs(other.astype("float32")
                            - gray.astype("float32")).mean()) / 255.0
+    sharpness = min(1.0, sharp / 500.0)
     return {"motion": motion, "brightness": brightness,
-            "quality": min(1.0, sharp / 500.0)}
+            "sharpness": sharpness, "quality": sharpness}
 
 
 def ingest_episode(video_path: str, use_cache: bool = True) -> IngestReport:
@@ -104,6 +107,7 @@ def ingest_episode(video_path: str, use_cache: bool = True) -> IngestReport:
         shots.append(ShotRecord(
             f"shot_{index:05d}", str(source), start, end,
             brightness=metrics["brightness"],
+            sharpness=metrics["sharpness"],
             motion=metrics["motion"], quality=metrics["quality"]))
     if capture is not None:
         capture.release()

@@ -17,6 +17,7 @@ class ShotRecord:
     location: str = ""
     visual: str = ""
     brightness: float = 0.5
+    sharpness: float = 0.5
     motion: float = 0.0
     quality: float = 1.0
     spoiler: float = 0.0
@@ -35,6 +36,7 @@ class ShotRecord:
             "emotion": self.emotion, "location": self.location,
             "visual": self.visual,
             "brightness": round(self.brightness, 3),
+            "sharpness": round(self.sharpness, 3),
             "motion": round(self.motion, 3), "quality": round(self.quality, 3),
             "spoiler": round(self.spoiler, 3), "scene_id": self.scene_id,
             "embedding": list(self.embedding),
@@ -50,6 +52,7 @@ class ShotRecord:
             str(data.get("emotion", "")), str(data.get("location", "")),
             str(data.get("visual", "")),
             float(data.get("brightness", 0.5)),
+            float(data.get("sharpness", 0.5)),
             float(data.get("motion", 0.0)),
             float(data.get("quality", 1.0)),
             float(data.get("spoiler", 0.0)),

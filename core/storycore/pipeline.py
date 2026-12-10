@@ -60,7 +60,8 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
                 use_cache: bool = True,
                 voice: bool = True,
                 perceive: bool = False,
-                provider=None) -> StoryCoreResult:
+                provider=None,
+                use_bed: bool = False) -> StoryCoreResult:
     report = ingest_episode(video_path, use_cache=use_cache)
     if perceive:
         from core.storycore.perceive import enrich_episode
@@ -85,6 +86,12 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
     timeline = compile_recap(plan, memory)
     if narration:
         attach_narration(timeline, plan, narration)
+    bed = ""
+    if use_bed:
+        from core.storycore.audio import attach_bed
+        bed = attach_bed(timeline, video_path,
+                         str(Path(out_dir or
+                             "E:/Anime AI Studio Data/storycore_output") / "audio"))
     out = Path(out_dir or "E:/Anime AI Studio Data/storycore_output")
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / (Path(video_path).stem + ".storycore.json")
@@ -95,6 +102,7 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
         "memory": memory.to_dict(),
         "timeline": timeline.to_dict(),
         "narration": narration,
+        "bed": bed,
         "ingest": report.__dict__,
     }, indent=2), encoding="utf-8")
     return StoryCoreResult(

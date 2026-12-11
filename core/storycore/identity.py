@@ -1,10 +1,11 @@
-from pathlib import Path
 """Named face identity matching boundary.
 
 An embedding backend (InsightFace/ArcFace) supplies vectors; this module does
 the matching, thresholding and series-bible naming.
 """
 from __future__ import annotations
+
+from pathlib import Path
 
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional

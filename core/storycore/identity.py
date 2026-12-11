@@ -39,3 +39,39 @@ def assign_names(faces: Iterable[FaceSample],
                 best_name, best_score = character.name, score
         result[face.shot_id] = best_name if best_score >= threshold else ""
     return result
+
+
+def cluster_faces(faces, threshold: float = 0.45):
+    """Greedy cosine clustering of ArcFace embeddings."""
+    clusters = []
+    for face in faces:
+        best, score = None, 0.0
+        for cluster in clusters:
+            sim = _cosine(face.embedding, cluster[0].embedding)
+            if sim > score:
+                best, score = cluster, sim
+        if best is not None and score >= threshold:
+            best.append(face)
+        else:
+            clusters.append([face])
+    return clusters
+
+
+def label_clusters(clusters, memory, cast, threshold: float = 0.45):
+    """Label face clusters from scene text and cast names (heuristic)."""
+    names = {character.id: character.name for character in cast}
+    by_shot = {shot.id: shot for shot in memory.shots}
+    result = {}
+    for index, cluster in enumerate(clusters):
+        votes = {}
+        for face in cluster:
+            shot = by_shot.get(face.shot_id)
+            if shot is None:
+                continue
+            for char_id in shot.characters:
+                name = names.get(char_id, char_id)
+                votes[name] = votes.get(name, 0) + 1
+        label = max(votes, key=votes.get) if votes else f"Character {index + 1}"
+        for face in cluster:
+            result[face.shot_id] = label
+    return result

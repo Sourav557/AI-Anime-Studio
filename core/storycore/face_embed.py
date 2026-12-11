@@ -15,6 +15,16 @@ class ArcFaceEmbedder:
             providers=["CPUExecutionProvider"])
         self.app.prepare(ctx_id=-1, det_size=(640, 640))
 
+    def embed_frame(self, image) -> List[Dict]:
+        rows = []
+        for face in self.app.get(image):
+            rows.append({
+                "bbox": [float(value) for value in face.bbox],
+                "score": float(face.det_score),
+                "embedding": [float(value) for value in face.embedding],
+            })
+        return rows
+
     def embed(self, image_path: str) -> List[Dict]:
         import cv2
         image = cv2.imread(image_path)

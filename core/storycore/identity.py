@@ -75,3 +75,29 @@ def label_clusters(clusters, memory, cast, threshold: float = 0.45):
         for face in cluster:
             result[face.shot_id] = label
     return result
+
+
+class CharacterLabelBank:
+    """Persistent named centroids for cross-episode identity matching."""
+    def __init__(self, path: str):
+        self.path = Path(path)
+        self.rows = {}
+        if self.path.is_file():
+            import json
+            self.rows = json.loads(self.path.read_text(encoding="utf-8"))
+
+    def add(self, name: str, embedding: List[float]) -> None:
+        self.rows[name] = list(embedding)
+
+    def save(self) -> None:
+        import json
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps(self.rows), encoding="utf-8")
+
+    def match(self, embedding: List[float], threshold: float = 0.5) -> str:
+        best, score = "", 0.0
+        for name, centroid in self.rows.items():
+            value = _cosine(embedding, centroid)
+            if value > score:
+                best, score = name, value
+        return best if score >= threshold else ""

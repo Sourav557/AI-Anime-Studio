@@ -1576,6 +1576,9 @@ class MainWindow(QMainWindow):
             self.save_project_file()
         elif key == "file.save_as":
             self.save_project_as()
+        elif key == "gen.storycore":
+            from ui.components.storycore_panel import StoryCoreDialog
+            StoryCoreDialog(self).exec()
         elif key == "file.exit":
             self.close()
         elif key == "edit.undo":

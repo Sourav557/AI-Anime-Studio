@@ -110,6 +110,7 @@ class EditorMenuBar(QMenuBar):
         self._action(generate_menu, "gen.seo", "Generate SEO Metadata")
         generate_menu.addSeparator()
         self._action(generate_menu, "gen.full", "Run Full Pipeline", "F5")
+        self._action(generate_menu, "gen.storycore", "StoryCore Recap…")
 
         export_menu = self.addMenu("Export")
         self._action(export_menu, "export.video", "Render Long Video", "Ctrl+R")

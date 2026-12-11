@@ -1,3 +1,4 @@
+from pathlib import Path
 """Named face identity matching boundary.
 
 An embedding backend (InsightFace/ArcFace) supplies vectors; this module does

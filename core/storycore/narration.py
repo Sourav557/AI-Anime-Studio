@@ -44,7 +44,7 @@ def attach_narration(timeline, plan, records) -> int:
     by_line = {row["line_id"]: row for row in records}
     cursor = 0.0
     added = 0
-    for line, choice in zip(plan.lines, plan.choices):
+    for line in plan.lines:
         row = by_line.get(line.id)
         if row:
             timeline.add(TimelineClip(
@@ -52,6 +52,6 @@ def attach_narration(timeline, plan, records) -> int:
                 media_type="audio", role="audio", name="Narration",
                 audio_bus="dialogue"))
             added += 1
-        cursor += choice.duration
+        cursor += max(float(line.target_seconds), 0.1)
     timeline._sort()
     return added

@@ -7,12 +7,8 @@ import time
 
 
 def library_path() -> str:
-    appdata = os.environ.get("APPDATA")
-    if appdata:
-        return os.path.join(
-            appdata, "Anime AI Studio", "export_presets.json")
-    return os.path.join(
-        os.path.expanduser("~"), ".anime_ai_studio", "export_presets.json")
+    from core.paths import data_dir
+    return os.path.join(data_dir(), "export_presets.json")
 
 
 def sync_path(folder: str) -> str:

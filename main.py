@@ -146,6 +146,8 @@ class MainWindow(QMainWindow):
         self._pipeline_visible = True
         self._asset_focus_active = False
         self._script_focus_active = False
+        QShortcut(QKeySequence("Ctrl+Shift+R"), self,
+                  activated=self.start_full_recap)
 
         self.project_path = os.path.abspath("project.json")
         self.project = Project()
@@ -357,6 +359,40 @@ class MainWindow(QMainWindow):
                         self.statusbar.showMessage(
                             f"{voice.get('name')}...")
 
+    def cancel_pipeline_task(self):
+        if self.worker and self.worker.isRunning():
+            self.worker.terminate()
+            self.worker.wait(3000)
+            self.statusbar.showMessage("Task cancelled.")
+        else:
+            self.statusbar.showMessage("No task is running.")
+
+    def open_recap_output(self):
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        folder = Path("E:/Anime AI Studio Data/storycore_pipeline")
+        folder.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+    def start_full_batch(self):
+        from PySide6.QtWidgets import QFileDialog
+        folder = QFileDialog.getExistingDirectory(self, "Select video folder")
+        if folder:
+            self.start_pipeline("recap_batch", folder, stage_idx=1)
+
+    def start_full_recap(self):
+        source = next((item for item in (self.project.source_files or [])
+                       if str(item).lower().endswith(
+                           (".mp4", ".mkv", ".webm", ".mov"))), "")
+        if source:
+            self.start_pipeline("recap_full", source, stage_idx=1)
+            return
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Select episode", "", "Video (*.mp4 *.mkv *.webm *.mov)")
+        if path:
+            self.start_pipeline("recap_full", path, stage_idx=1)
+
     def on_home_help(self):
         QMessageBox.information(
             self,
@@ -564,6 +600,22 @@ class MainWindow(QMainWindow):
         script_header = PageHeader(
             "Script Studio",
             "Analyze the source, build a story brief, then review narration and timing.")
+        full_btn = QPushButton("Full-length continuous recap")
+        full_btn.setObjectName("secondaryBtn")
+        full_btn.clicked.connect(self.start_full_recap)
+        script_header.add_action(full_btn)
+        batch_btn = QPushButton("Batch full recaps")
+        batch_btn.setObjectName("secondaryBtn")
+        batch_btn.clicked.connect(self.start_full_batch)
+        script_header.add_action(batch_btn)
+        output_btn = QPushButton("Open recap folder")
+        output_btn.setObjectName("secondaryBtn")
+        output_btn.clicked.connect(self.open_recap_output)
+        script_header.add_action(output_btn)
+        cancel_btn = QPushButton("Cancel task")
+        cancel_btn.setObjectName("dangerBtn")
+        cancel_btn.clicked.connect(self.cancel_pipeline_task)
+        script_header.add_action(cancel_btn)
         s_layout.addWidget(script_header)
         self.script_view = None
         self._script_layout = s_layout
@@ -2548,6 +2600,53 @@ if __name__ == "__main__":
     smoke_project = os.environ.get("ANIME_SMOKE_PROJECT", "")
     if smoke_project:
         _run_installed_smoke(app, window, smoke_project)
+
+    pipeline_video = os.environ.get("ANIME_PIPELINE_RECAP", "")
+    if pipeline_video:
+        def _run_pipeline_recap():
+            try:
+                from core.pipeline.runner import run_task
+                from core.project import Project
+                project = Project(name="installed_recap")
+                project.source_files = [pipeline_video]
+                out = run_task(project, "recap_full", pipeline_video,
+                               "installed_recap.json",
+                               lambda value: print("PROGRESS", value, flush=True))
+                print("PIPELINE_RECAP " + out, flush=True)
+            except Exception:
+                import traceback
+                Path("E:/Anime AI Studio Data/storycore_pipeline").mkdir(
+                    parents=True, exist_ok=True)
+                Path("E:/Anime AI Studio Data/storycore_pipeline/error.log"
+                     ).write_text(traceback.format_exc(), encoding="utf-8")
+                print("PIPELINE_ERROR", flush=True)
+            finally:
+                app.quit()
+        QTimer.singleShot(1500, _run_pipeline_recap)
+
+    continuous_video = os.environ.get("ANIME_STORYCORE_CONTINUOUS", "")
+    if continuous_video:
+        def _run_continuous():
+            try:
+                from core.ai.script import get_provider
+                from core.storycore.continuous import run_continuous
+                provider = get_provider(
+                    "deepseek",
+                    api_key=os.environ.get("DEEPSEEK_API_KEY", ""))
+                result = run_continuous(
+                    continuous_video, provider,
+                    "E:/Anime AI Studio Data/storycore_installed")
+                print("STORYCORE_CONTINUOUS " + str(result), flush=True)
+            except Exception as exc:
+                import traceback
+                Path("E:/Anime AI Studio Data/storycore_installed").mkdir(
+                    parents=True, exist_ok=True)
+                Path("E:/Anime AI Studio Data/storycore_installed/error.log"
+                     ).write_text(traceback.format_exc(), encoding="utf-8")
+                print("STORYCORE_ERROR " + str(exc), flush=True)
+            finally:
+                app.quit()
+        QTimer.singleShot(1500, _run_continuous)
 
     sys.exit(app.exec())
 

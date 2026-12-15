@@ -41,7 +41,8 @@ def detect_faces(image_path: str) -> List[Tuple[int, int, int, int]]:
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         boxes = cascade.detectMultiScale(
             gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40))
-        return [tuple(int(value) for value in box) for box in boxes]
+        if len(boxes):
+            return [tuple(int(value) for value in box) for box in boxes]
     # Fallback for stripped OpenCV builds: largest skin-tone region.
     blue, green, red = cv2.split(image)
     mask = ((red > 95) & (green > 40) & (blue > 20)

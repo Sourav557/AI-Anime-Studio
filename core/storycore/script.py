@@ -106,15 +106,46 @@ def _ensure_unique_shots(lines, memory):
 
 def fit_word_budget(lines, target_seconds: float,
                     words_per_second: float = 2.5):
-    """Trim narration proportionally to a speech budget before TTS."""
+    """Sentence-aware trim so narration never ends mid-clause."""
+    import re
     budget = max(8, int(target_seconds * words_per_second))
     total = sum(len(line.text.split()) for line in lines)
     if total <= budget:
         return lines
+    originals = [line.text for line in lines]
     ratio = budget / max(1, total)
     for line in lines:
-        words = line.text.split()
-        keep = max(3, int(round(len(words) * ratio)))
-        line.text = " ".join(words[:keep]).rstrip(" ,;:") + "."
+        allowed = max(4, int(round(len(line.text.split()) * ratio)))
+        sentences = [part.strip() for part in re.split(
+            r"(?<=[.!?])\s+", line.text) if part.strip()]
+        chosen, count = [], 0
+        for sentence in sentences:
+            size = len(sentence.split())
+            if count + size <= allowed:
+                chosen.append(sentence)
+                count += size
+            elif count < allowed * 0.8:
+                chosen.append(sentence)
+                count += size
+                break
+            elif not chosen:
+                words = sentence.split()[:allowed]
+                while words and words[-1].lower().strip(",;:") in {
+                        "and", "but", "while", "as", "that", "which",
+                        "when", "if", "to", "of", "the", "a", "an", "he",
+                        "she", "they", "his", "her"}:
+                    words.pop()
+                chosen.append(" ".join(words).rstrip(" ,;:") + ".")
+                break
+            else:
+                break
+        line.text = " ".join(chosen) or line.text[:200]
+        if line.text and line.text[-1] not in ".!?":
+            line.text += "."
         line.target_seconds = max(0.8, target_seconds / max(1, len(lines)))
+    kept = sum(len(line.text.split()) for line in lines)
+    if kept < budget * 0.8 and total <= budget * 1.15:
+        for line, original in zip(lines, originals):
+            line.text = original
+            line.target_seconds = max(0.8, target_seconds / max(1, len(lines)))
     return lines

@@ -66,6 +66,7 @@ def apply_director_pass(project) -> Dict[str, Any]:
     """Move the best hook segment first and record delivery defaults."""
     settings = project.settings
     settings.setdefault("normalize_loudness", True)
+    settings.setdefault("auto_duck", True)
     if not settings.get("director_pass", False):
         report = {"applied": False, "reason": "director_pass disabled"}
         settings["director_report"] = report

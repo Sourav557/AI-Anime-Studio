@@ -26,14 +26,20 @@ def synthesize_lines(lines: Sequence[NarrationLine], project: Project,
     rows = []
 
     async def run():
-        for line in lines:
-            path = directory / f"{line.id}.mp3"
-            duration = await engine.synthesize(
-                line.text, str(path), voice=voice, rate=rate,
-                pitch=pitch, style=style)
-            line.target_seconds = max(0.5, float(duration))
-            rows.append({"line_id": line.id, "path": str(path),
-                         "duration": line.target_seconds})
+        import asyncio
+        sem = asyncio.Semaphore(4)
+        async def one(index, line):
+            async with sem:
+                path = directory / f"{line.id}.mp3"
+                duration = await engine.synthesize(
+                    line.text, str(path), voice=voice, rate=rate,
+                    pitch=pitch, style=style)
+                line.target_seconds = max(0.5, float(duration))
+                return index, {"line_id": line.id, "path": str(path),
+                               "duration": line.target_seconds}
+        results = await asyncio.gather(
+            *(one(i, line) for i, line in enumerate(lines)))
+        rows.extend(row for _, row in sorted(results))
 
     asyncio.run(run())
     return rows

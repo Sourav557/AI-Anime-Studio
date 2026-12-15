@@ -11,35 +11,50 @@ from core.storycore.schema import (
 
 
 def plan_visuals(lines: Iterable[NarrationLine], memory: StoryMemory,
-                 max_reuse_window: int = 3, feedback=None) -> RecapPlan:
+                 max_reuse_window: int = 3, feedback=None,
+                 skip_intro: float = 75.0,
+                 skip_outro: float = 90.0) -> RecapPlan:
+    """Monotonic scene-aware planning; never cycles early shots."""
+    lines = list(lines)
     plan = RecapPlan()
-    recent: List[str] = []
+    if not lines or not memory.shots:
+        return plan
+    duration = max(shot.end for shot in memory.shots)
+    content_start = min(duration, skip_intro)
+    content_end = max(content_start + 1.0, duration - skip_outro)
+    used = set()
     for index, line in enumerate(lines):
+        position = content_start + ((index + 0.5) / len(lines)) * (
+            content_end - content_start)
         preferred = [shot for shot in memory.shots
-                     if shot.id == line.shot_id and shot.visual]
-        candidates = preferred or memory.shots_for(line.characters, line.emotion)
-        candidates = [shot for shot in candidates
-                      if shot.id not in recent]
-        if not candidates:
-            candidates = memory.shots_for(line.characters, line.emotion) \
-                or memory.shots
-        if feedback is not None:
-            candidates = feedback.rank(candidates)
-        if not candidates:
-            continue
-        shot = candidates[0]
+                     if shot.id == line.shot_id and shot.id not in used]
+        scene = memory.scene_at(position)
+        pool = [shot for shot in memory.shots
+                if shot.id not in used and content_start <= shot.start <= content_end]
+        if scene is not None:
+            in_scene = [shot for shot in pool if shot.id in scene.shot_ids]
+            if in_scene:
+                pool = in_scene
+        if not pool:
+            pool = [shot for shot in memory.shots if shot.id not in used]
+        if preferred:
+            shot = preferred[0]
+        else:
+            if feedback is not None:
+                pool = feedback.rank(pool)
+            wanted = {name.lower() for name in line.characters}
+            shot = min(pool, key=lambda item: (
+                -len(wanted & {n.lower() for n in item.characters}),
+                abs(item.start - position),
+                -item.quality))
         target = max(0.4, float(line.target_seconds))
-        span = min(shot.duration, target)
-        speed = 1.0
-        choice = VisualChoice(
-            line.id, shot.id, shot.start,
-            min(shot.end, shot.start + span), speed)
+        span = min(shot.duration, max(target, 1.0))
+        choice = VisualChoice(line.id, shot.id, shot.start,
+                              min(shot.end, shot.start + span), 1.0)
         plan.lines.append(line)
         plan.choices.append(choice)
-        recent.append(shot.id)
-        recent = recent[-max_reuse_window:]
+        used.add(shot.id)
     return plan
-
 
 def compile_recap(plan: RecapPlan, memory: StoryMemory) -> Timeline:
     by_id = {shot.id: shot for shot in memory.shots}

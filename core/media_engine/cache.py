@@ -19,8 +19,8 @@ from core.ffmpeg_utils import probe, tool_path
 
 
 def default_cache_root() -> str:
-    base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-    return os.path.join(base, "AnimeAIStudioData", "media_cache")
+    from core.paths import data_dir
+    return os.path.join(data_dir(), "media_cache")
 
 
 class MediaCache:

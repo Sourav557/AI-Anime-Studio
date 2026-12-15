@@ -3,11 +3,25 @@
   "name": "comic_recap",
   "source_type": "comic",
   "source_files": [
-    "samples/comic_pages/"
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/01.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/09.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/12.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+    "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg"
   ],
   "settings": {
     "language": "en",
-    "voice": "en-US-ChristopherNeural",
+    "voice": "en-US-AndrewNeural",
     "llm": "omniroute",
     "model": "antigravity/gemini-3-flash",
     "api_base_url": "http://localhost:20128/v1",
@@ -26,7 +40,16 @@
     "comic_captions": true,
     "comic_title_card": true,
     "comic_ambient_bed": true,
-    "series_title": "A Man's Man — Chapter 141"
+    "series_title": "A Man's Man — Chapter 141",
+    "script_approved": false,
+    "tts_provider": "edge",
+    "voice_profile": {
+      "voice": "en-US-AndrewNeural",
+      "provider": "edge",
+      "rate": "-4%",
+      "pitch": "+0Hz",
+      "style": "documentary"
+    }
   },
   "cast": [],
   "story_so_far": "Previously, the hero arrived at the arena.",
@@ -35,54 +58,3135 @@
       "id": 1,
       "visual": {
         "type": "image",
-        "file": "samples/panels\\page_1_panel_1.jpg",
+        "file": "samples\\panels\\src01_Chapter 54 [en]_01_p001\\01_panel_1.jpg",
         "start": 0.0,
-        "end": 5.112,
+        "end": 5.0,
         "crop": null
       },
       "dialogue": [],
-      "analysis": "Webtoon panel action.",
-      "narration": "The hero steps forward into the unknown arena, ready for intense battle.",
+      "analysis": "",
+      "narration": "",
       "word_budget": 15,
       "audio": {
-        "file": "samples/audio\\segment_1.wav",
-        "duration": 5.112
+        "file": null,
+        "duration": null
       },
       "characters": [],
       "hook_score": null,
       "user_edited": false,
-      "source_label": "",
+      "source_label": "01.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/01.jpg",
       "analysis_data": {},
       "analysis_confidence": null,
-      "panel_confidence": null,
-      "panel_bbox": null,
+      "panel_confidence": 0.5,
+      "panel_bbox": [
+        0,
+        0,
+        1200,
+        800
+      ],
       "ocr_text": ""
     },
     {
       "id": 2,
       "visual": {
         "type": "image",
-        "file": "samples/panels\\page_1_panel_2.jpg",
+        "file": "samples\\panels\\src02_Chapter 54 [en]_02_p001\\02_panel_1.jpg",
         "start": 0.0,
-        "end": 5.112,
+        "end": 5.0,
         "crop": null
       },
       "dialogue": [],
-      "analysis": "Webtoon panel action.",
-      "narration": "The hero steps forward into the unknown arena, ready for intense battle.",
+      "analysis": "",
+      "narration": "",
       "word_budget": 15,
       "audio": {
-        "file": "samples/audio\\segment_2.wav",
-        "duration": 5.112
+        "file": null,
+        "duration": null
       },
       "characters": [],
       "hook_score": null,
       "user_edited": false,
-      "source_label": "",
+      "source_label": "02.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
       "analysis_data": {},
       "analysis_confidence": null,
-      "panel_confidence": null,
-      "panel_bbox": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        483,
+        800,
+        3305
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 3,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src02_Chapter 54 [en]_02_p001\\02_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "02.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        1679,
+        800,
+        2260
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 4,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src02_Chapter 54 [en]_02_p001\\02_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "02.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        135,
+        800,
+        1398
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 5,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src02_Chapter 54 [en]_02_p001\\02_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "02.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9012,
+        800,
+        1264
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 6,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src02_Chapter 54 [en]_02_p001\\02_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "02.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/02.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10928,
+        800,
+        2785
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 7,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        237,
+        800,
+        1961
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 8,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        2576,
+        800,
+        2165
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 9,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5017,
+        800,
+        1354
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 10,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6832,
+        800,
+        1893
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 11,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9214,
+        800,
+        1491
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 12,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src03_Chapter 54 [en]_03_p001\\03_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "03.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/03.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        11024,
+        800,
+        1816
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 13,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6,
+        800,
+        1321
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 14,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        1750,
+        800,
+        3522
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 15,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5704,
+        800,
+        1206
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 16,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        7263,
+        800,
+        2811
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 17,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10545,
+        800,
+        507
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 18,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        11640,
+        800,
+        1702
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 19,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src04_Chapter 54 [en]_04_p001\\04_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "04.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/04.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        13629,
+        800,
+        1122
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 20,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9,
+        800,
+        2682
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 21,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        3058,
+        800,
+        2102
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 22,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5444,
+        800,
+        1232
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 23,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        7031,
+        800,
+        1669
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 24,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9264,
+        800,
+        2042
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 25,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        11624,
+        800,
+        849
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 26,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src05_Chapter 54 [en]_05_p001\\05_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "05.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/05.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        12947,
+        800,
+        1473
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 27,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9,
+        800,
+        826
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 28,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        1176,
+        800,
+        2921
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 29,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4528,
+        800,
+        1352
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 30,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6515,
+        800,
+        2717
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 31,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9589,
+        800,
+        899
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 32,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10891,
+        800,
+        2136
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 33,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src06_Chapter 54 [en]_06_p001\\06_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "06.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/06.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        13403,
+        800,
+        1406
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 34,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        197,
+        800,
+        1132
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 35,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        1776,
+        800,
+        2264
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 36,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4405,
+        800,
+        912
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 37,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5611,
+        800,
+        2370
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 38,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8273,
+        800,
+        1301
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 39,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src07_Chapter 54 [en]_07_p001\\07_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "07.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/07.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9901,
+        800,
+        1785
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 40,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src08_Chapter 54 [en]_08_p001\\08_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "08.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4,
+        800,
+        2892
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 41,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src08_Chapter 54 [en]_08_p001\\08_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "08.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        3310,
+        800,
+        3093
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 42,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src08_Chapter 54 [en]_08_p001\\08_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "08.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6950,
+        800,
+        767
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 43,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src08_Chapter 54 [en]_08_p001\\08_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "08.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8062,
+        800,
+        1655
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 44,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src08_Chapter 54 [en]_08_p001\\08_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "08.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/08.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10159,
+        800,
+        882
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 45,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src09_Chapter 54 [en]_09_p001\\09_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "09.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/09.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        82,
+        800,
+        5878
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 46,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src09_Chapter 54 [en]_09_p001\\09_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "09.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/09.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6225,
+        800,
+        1635
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 47,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src09_Chapter 54 [en]_09_p001\\09_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "09.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/09.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8404,
+        800,
+        2060
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 48,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src09_Chapter 54 [en]_09_p001\\09_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "09.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/09.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10798,
+        800,
+        1962
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 49,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.7391741871833801,
+      "panel_bbox": [
+        21,
+        8,
+        762,
+        1272
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 50,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.33271124958992004,
+      "panel_bbox": [
+        450,
+        1121,
+        333,
+        429
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 51,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8057531714439392,
+      "panel_bbox": [
+        4,
+        1121,
+        768,
+        1264
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 52,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.6654343008995056,
+      "panel_bbox": [
+        0,
+        2249,
+        780,
+        1271
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 53,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8456645607948303,
+      "panel_bbox": [
+        3,
+        3362,
+        783,
+        702
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 54,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.5831986665725708,
+      "panel_bbox": [
+        3,
+        4689,
+        797,
+        1064
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 55,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8769529461860657,
+      "panel_bbox": [
+        0,
+        5615,
+        789,
+        853
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 56,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_8.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.6246511340141296,
+      "panel_bbox": [
+        32,
+        7158,
+        751,
+        836
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 57,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_9.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.819045901298523,
+      "panel_bbox": [
+        23,
+        8047,
+        747,
+        1284
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 58,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_10.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.7239521145820618,
+      "panel_bbox": [
+        24,
+        7841,
+        470,
+        520
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 59,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_11.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.5670145750045776,
+      "panel_bbox": [
+        0,
+        9739,
+        777,
+        500
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 60,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_12.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.9280667304992676,
+      "panel_bbox": [
+        0,
+        10088,
+        793,
+        969
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 61,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_13.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.7916365265846252,
+      "panel_bbox": [
+        2,
+        11525,
+        791,
+        913
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 62,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_14.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.833858072757721,
+      "panel_bbox": [
+        20,
+        12986,
+        771,
+        611
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 63,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src10_Chapter 54 [en]_10_p001\\10_panel_15.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "10.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/10.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8470311760902405,
+      "panel_bbox": [
+        0,
+        13466,
+        789,
+        1236
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 64,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8338928818702698,
+      "panel_bbox": [
+        5,
+        13,
+        788,
+        1255
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 65,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.920279860496521,
+      "panel_bbox": [
+        9,
+        1120,
+        785,
+        1502
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 66,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8317557573318481,
+      "panel_bbox": [
+        36,
+        3122,
+        764,
+        1494
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 67,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8916193246841431,
+      "panel_bbox": [
+        0,
+        4480,
+        800,
+        515
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 68,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8392848372459412,
+      "panel_bbox": [
+        31,
+        6737,
+        747,
+        1222
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 69,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.4611676335334778,
+      "panel_bbox": [
+        85,
+        5966,
+        689,
+        1365
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 70,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.3276706039905548,
+      "panel_bbox": [
+        0,
+        8955,
+        762,
+        164
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 71,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_8.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8246888518333435,
+      "panel_bbox": [
+        12,
+        7939,
+        770,
+        2946
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 72,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_9.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.7187216877937317,
+      "panel_bbox": [
+        1,
+        10888,
+        796,
+        468
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 73,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src11_Chapter 54 [en]_11_p001\\11_panel_10.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "11.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/11.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.8977900147438049,
+      "panel_bbox": [
+        0,
+        11200,
+        789,
+        1170
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 74,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src12_Chapter 54 [en]_12_p001\\12_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "12.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/12.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        152,
+        800,
+        4719
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 75,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src12_Chapter 54 [en]_12_p001\\12_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "12.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/12.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5376,
+        800,
+        1766
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 76,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src12_Chapter 54 [en]_12_p001\\12_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "12.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/12.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        7605,
+        800,
+        2111
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 77,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src12_Chapter 54 [en]_12_p001\\12_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "12.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/12.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10002,
+        800,
+        1778
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 78,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        104,
+        800,
+        3930
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 79,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4264,
+        800,
+        1165
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 80,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        5784,
+        800,
+        2314
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 81,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8592,
+        800,
+        1110
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 82,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9827,
+        800,
+        2258
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 83,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src13_Chapter 54 [en]_13_p001\\13_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "13.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/13.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        12189,
+        800,
+        1430
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 84,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        3,
+        800,
+        1044
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 85,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        1477,
+        800,
+        2453
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 86,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4380,
+        800,
+        1814
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 87,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        6555,
+        800,
+        1962
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 88,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8824,
+        800,
+        999
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 89,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_6.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10564,
+        800,
+        1261
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 90,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src14_Chapter 54 [en]_14_p001\\14_panel_7.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "14.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/14.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        12472,
+        800,
+        1975
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 91,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src15_Chapter 54 [en]_15_p001\\15_panel_1.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "15.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        10,
+        800,
+        3363
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 92,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src15_Chapter 54 [en]_15_p001\\15_panel_2.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "15.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        3838,
+        800,
+        500
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 93,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src15_Chapter 54 [en]_15_p001\\15_panel_3.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "15.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        4969,
+        800,
+        3045
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 94,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src15_Chapter 54 [en]_15_p001\\15_panel_4.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "15.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        8480,
+        800,
+        440
+      ],
+      "ocr_text": ""
+    },
+    {
+      "id": 95,
+      "visual": {
+        "type": "image",
+        "file": "samples\\panels\\src15_Chapter 54 [en]_15_p001\\15_panel_5.jpg",
+        "start": 0.0,
+        "end": 5.0,
+        "crop": null
+      },
+      "dialogue": [],
+      "analysis": "",
+      "narration": "",
+      "word_budget": 15,
+      "audio": {
+        "file": null,
+        "duration": null
+      },
+      "characters": [],
+      "hook_score": null,
+      "user_edited": false,
+      "source_label": "15.jpg",
+      "source_path": "E:/manga/comics/A Dragonslayer's Peerless Regression/Chapter 54 [en]/15.jpg",
+      "analysis_data": {},
+      "analysis_confidence": null,
+      "panel_confidence": 0.55,
+      "panel_bbox": [
+        0,
+        9172,
+        800,
+        507
+      ],
       "ocr_text": ""
     }
   ],

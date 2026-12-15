@@ -171,3 +171,20 @@ def test_evaluation_report(tmp_path):
     report = write_evaluation(str(tmp_path / "eval.json"), plan, memory, 10)
     assert report["coverage"] >= 0
     assert report["human_rubric"]
+
+
+def test_narration_quality_gate():
+    from core.storycore.factuality import check_line
+    assert "too_short" in check_line("Short.", "evidence")
+    assert any(i.startswith("meta:") for i in check_line(
+        "The timeline jumps ahead and there is no summary here.", "x"))
+
+
+def test_caption_chunks_are_readable():
+    from core.storycore.continuous import caption_chunks
+    text = ("This is a long narration sentence that must be split. "
+            "It contains several clauses and details for the viewer. "
+            "The caption should not cover the whole screen.")
+    chunks = caption_chunks(text, 90)
+    assert len(chunks) >= 2
+    assert all(len(chunk) <= 90 for chunk in chunks)

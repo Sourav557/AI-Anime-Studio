@@ -14,10 +14,8 @@ _LOCK = threading.Lock()
 
 
 def telemetry_dir() -> Path:
-    roaming = os.environ.get("APPDATA")
-    if roaming:
-        return Path(roaming) / "Anime AI Studio" / "diagnostics"
-    return Path.home() / ".anime_ai_studio"
+    from core.paths import data_dir
+    return Path(data_dir()) / "diagnostics"
 
 
 def telemetry_path() -> Path:

@@ -80,8 +80,8 @@ class AudioOutput:
     def _log(self, message: str) -> None:
         try:
             import tempfile, time
-            base = os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()
-            folder = os.path.join(base, "AnimeAIStudioData")
+            from core.paths import data_dir
+            folder = data_dir()
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, "playback.log"),
                       "a", encoding="utf-8") as handle:

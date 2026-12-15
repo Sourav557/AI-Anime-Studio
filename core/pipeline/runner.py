@@ -40,6 +40,54 @@ def run_task(project: Project, task_type: str,
         if progress:
             progress(value)
 
+    if task_type == "recap_batch":
+        from core.storycore.continuous import run_continuous
+        from pathlib import Path as _Path
+        folder = _Path(str(extra_arg or ""))
+        videos = sorted(path for path in folder.iterdir()
+                        if path.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")) if folder.is_dir() else []
+        if not videos:
+            raise ValueError("No videos found in batch folder.")
+        import os
+        key = os.environ.get("DEEPSEEK_API_KEY", "")
+        if key:
+            from core.ai.script import get_provider
+            provider = get_provider("deepseek", api_key=key)
+        else:
+            provider = _provider(project)
+        ok, failed = [], []
+        for index, video in enumerate(videos):
+            prog(5 + 90 * index / len(videos))
+            try:
+                result = run_continuous(
+                    str(video), provider,
+                    f"E:/Anime AI Studio Data/storycore_batch/{video.stem}")
+                ok.append(result.get("video", ""))
+            except Exception as exc:
+                failed.append(f"{video.name}: {exc}")
+        prog(100.0)
+        return (f"Batch complete: {len(ok)} ok, {len(failed)} failed. "
+                + ("; ".join(failed[:3])))
+
+    if task_type == "recap_full":
+        from core.storycore.continuous import run_continuous
+        source = str(extra_arg or (project.source_files[0] if project.source_files else ""))
+        if not source:
+            raise ValueError("Full recap requires a source video.")
+        prog(5.0)
+        import os
+        key = os.environ.get("DEEPSEEK_API_KEY", "")
+        if key:
+            from core.ai.script import get_provider
+            provider = get_provider("deepseek", api_key=key)
+        else:
+            provider = _provider(project)
+        result = run_continuous(source, provider,
+                                extra_arg if isinstance(extra_arg, dict) else
+                                "E:/Anime AI Studio Data/storycore_pipeline")
+        prog(100.0)
+        return f"Continuous recap: {result.get('video', '')}"
+
     if task_type == "long":
         if not project.segments:
             ingest_project_sources(project, prog)

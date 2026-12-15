@@ -26,6 +26,19 @@ venv\Scripts\pip install -r requirements.txt
 venv\Scripts\python main.py
 ```
 
+## Download the installed app (Windows)
+
+The ready-to-run installed build is published on the
+[Releases page](https://github.com/Sourav557/AI-Anime-Studio/releases/latest).
+
+1. Download `AnimeAIStudioFull-1.1.0-windows-x64.zip`.
+2. Extract it to a folder such as `C:\Anime AI Studio`.
+3. Run `Launch Anime AI Studio.cmd`.
+
+The app stores its data under `%LOCALAPPDATA%\AnimeAIStudioData` by default; set
+`ANIME_DATA_DIR` to use another folder. API keys are not included — provide them
+through environment variables or the app settings.
+
 Release build:
 
 ```powershell

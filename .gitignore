@@ -26,3 +26,24 @@ benchmarks/media/
 logs/training/
 
 .venv-clean/
+
+# Local-only data, generated outputs and machine-specific files
+.python311/
+datasets/
+outputs/
+acceptance/
+engine/build_zig/
+engine/build_zig2/
+logs/
+runtime/mpv/libmpv-2.dll
+Untitled Project.json
+Untitled Project.json.preE
+comic_project_assemble.kdenlive
+anime_ai_studio.lock
+/audio_settings_test.mp4
+/ef_dora.wav
+/ff_siwis.wav
+/hindi_test.wav
+/jf_alpha.wav
+/sample_en_US_ChristopherNeural.mp3
+/zf_xiaobei.wav

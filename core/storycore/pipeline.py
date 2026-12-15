@@ -61,7 +61,8 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
                 voice: bool = True,
                 perceive: bool = False,
                 provider=None,
-                use_bed: bool = False) -> StoryCoreResult:
+                use_bed: bool = False,
+                speech_rate: str = "-4%") -> StoryCoreResult:
     report = ingest_episode(video_path, use_cache=use_cache)
     if perceive:
         from core.storycore.perceive import enrich_episode
@@ -77,6 +78,7 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
     narration = []
     if voice:
         project = Project(name=Path(video_path).stem)
+        project.settings["tts_rate"] = speech_rate
         narration = synthesize_lines(
             lines, project, str(Path(out_dir or
                 "E:/Anime AI Studio Data/storycore_output") / "narration"))

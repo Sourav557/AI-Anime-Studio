@@ -42,7 +42,8 @@ SKILLS: Tuple[EditingSkill, ...] = (
         "story", "Story",
         "STORY: every cut advances goal, obstacle, consequence or revelation. "
         "Cut exposition, keep reactions, end beats on forward motion.",
-        ("delete_clip", "move_clip", "trim_clip", "select_cutaway")),
+        ("delete_clip", "delete_beat", "move_clip", "trim_clip",
+         "select_cutaway")),
     EditingSkill(
         "rhythm", "Rhythm",
         "RHYTHM: vary shot length; use short bursts for escalation and longer "

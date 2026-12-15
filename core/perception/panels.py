@@ -41,7 +41,7 @@ class OpenCVGutterDetector:
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         img = cv2.imread(image_path)
         if img is None:
-            raise ValueError(f"Failed to read image {image_path}")
+            raise ValueError(f"Could not read image (corrupt or unsupported format): {image_path}")
         height, width, _ = img.shape
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         row_means = gray.mean(axis=1)
@@ -162,7 +162,7 @@ class YOLOXOnnxDetector:
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
-            raise ValueError(f"Failed to read image {image_path}")
+            raise ValueError(f"Could not read image (corrupt or unsupported format): {image_path}")
         height, width = image.shape[:2]
         is_tall_strip = width > 0 and height / width > self.tile_aspect_ratio
         if (self.tile_height <= 0 or height <= self.tile_height * 1.2
@@ -283,12 +283,15 @@ class WebtoonStripDetector:
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
-            raise ValueError(f"Failed to read image {image_path}")
+            raise ValueError(f"Could not read image (corrupt or unsupported format): {image_path}")
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         height, width = gray.shape
         bg = self._background(gray)
         if bg > 200:
-            content = gray < self.white_threshold
+            # Off-white gutters (low-contrast scans) sit below the nominal
+            # white point; require content clearly darker than the gutter.
+            threshold = self.white_threshold if bg >= 250 else max(60, int(bg) - 10)
+            content = gray < threshold
             bands = self._runs(
                 content.mean(axis=1) > self.content_ratio, self.min_gap)
         else:
@@ -334,9 +337,21 @@ class PagePanelSplitter:
         self.min_width = min_width
         self.content_ratio = content_ratio
 
-    def _row_boxes(self, gray, min_height: int) -> List[PanelBox]:
+    def _effective_threshold(self, gray) -> int:
+        """Adapt to off-white/low-contrast scans: gutters are the border tone."""
+        border = np.concatenate(
+            [gray[:4, :].ravel(), gray[-4:, :].ravel(),
+             gray[:, :4].ravel(), gray[:, -4:].ravel()])
+        bg = float(np.median(border)) if border.size else 255.0
+        if bg >= self.white_threshold:
+            return self.white_threshold
+        # Gutter tone is below the nominal white point; content must be
+        # clearly darker than the gutter to count.
+        return max(60, int(bg) - 10)
+
+    def _row_boxes(self, gray, min_height: int, threshold: int = None) -> List[PanelBox]:
         height, width = gray.shape
-        content = gray < self.white_threshold
+        content = gray < (threshold or self.white_threshold)
         bands = WebtoonStripDetector._runs(
             content.mean(axis=1) > self.content_ratio, self.min_gap)
         boxes: List[PanelBox] = []
@@ -353,9 +368,9 @@ class PagePanelSplitter:
                     boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
         return boxes
 
-    def _gutter_boxes(self, gray, min_height: int) -> List[PanelBox]:
+    def _gutter_boxes(self, gray, min_height: int, threshold: int = None) -> List[PanelBox]:
         height, width = gray.shape
-        white = gray >= self.white_threshold
+        white = gray >= (threshold or self.white_threshold)
         bands = WebtoonStripDetector._runs(
             ~(white.mean(axis=1) >= 0.97), self.min_gap)
         boxes: List[PanelBox] = []
@@ -372,10 +387,11 @@ class PagePanelSplitter:
                     boxes.append(PanelBox(left, top, right - left, bottom - top, 0.45))
         return boxes
 
-    def _contour_boxes(self, gray, min_height: int) -> List[PanelBox]:
+    def _contour_boxes(self, gray, min_height: int, threshold: int = None) -> List[PanelBox]:
         height, width = gray.shape
         mask = cv2.threshold(
-            gray, self.white_threshold, 255, cv2.THRESH_BINARY_INV)[1]
+            gray, threshold or self.white_threshold, 255,
+            cv2.THRESH_BINARY_INV)[1]
         mask = cv2.morphologyEx(
             mask, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
         contours, _ = cv2.findContours(
@@ -394,12 +410,13 @@ class PagePanelSplitter:
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
-            raise ValueError(f"Failed to read image {image_path}")
+            raise ValueError(f"Could not read image (corrupt or unsupported format): {image_path}")
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+        threshold = self._effective_threshold(gray)
         candidates = [
-            self._row_boxes(gray, min_height),
-            self._gutter_boxes(gray, min_height),
-            self._contour_boxes(gray, min_height),
+            self._row_boxes(gray, min_height, threshold),
+            self._gutter_boxes(gray, min_height, threshold),
+            self._contour_boxes(gray, min_height, threshold),
         ]
         return max(candidates, key=len)
 
@@ -434,6 +451,21 @@ def fuse_panel_candidates(
         if any(_iou(box, kept) > 0.5 or _containment(box, kept) > 0.8 for kept in result):
             continue
         result.append(box)
+    # Drop a container box (e.g. a full-width row band from the gutter
+    # detector) when two or more split panels inside it cover most of it:
+    # keeping both duplicates every panel in that row.
+    containers = []
+    for box in result:
+        children = [
+            other for other in result
+            if other is not box
+            and _containment(other, box) > 0.8
+            and other.width * other.height < 0.9 * box.width * box.height
+        ]
+        covered = sum(c.width * c.height for c in children)
+        if len(children) >= 2 and covered > 0.5 * box.width * box.height:
+            containers.append(box)
+    result = [box for box in result if box not in containers]
     # Drop small boxes contained inside a larger panel (usually bubbles/text).
     result.sort(key=lambda item: item.width * item.height, reverse=True)
     kept: List[PanelBox] = []
@@ -511,7 +543,22 @@ def order_panel_boxes(
                 row.append(box)
             else:
                 rest.append(box)
+        # Within a row, panels in the same column (x nearly equal, e.g. a
+        # stacked right column beside a tall left panel) read top-to-bottom,
+        # not by tiny x differences.
         row.sort(key=lambda box: box.x, reverse=right_to_left)
+        if row:
+            widths = sorted(box.width for box in row)
+            tolerance = max(30, int(0.25 * widths[len(widths) // 2]))
+            grouped: List[PanelBox] = []
+            column: List[PanelBox] = []
+            for box in row:
+                if column and abs(box.x - column[0].x) > tolerance:
+                    grouped.extend(sorted(column, key=lambda b: b.y))
+                    column = []
+                column.append(box)
+            grouped.extend(sorted(column, key=lambda b: b.y))
+            row = grouped
         ordered.extend(row)
         remaining = rest
     return ordered
@@ -531,6 +578,8 @@ class HybridPanelDetector:
         drop_text_boxes: bool = True,
         right_to_left: bool = False,
         associate_text: bool = True,
+        use_strip: bool = True,
+        max_detect_dim: int = 2200,
     ):
         self.base = base
         self.strip = strip or WebtoonStripDetector()
@@ -541,15 +590,23 @@ class HybridPanelDetector:
         self.drop_text_boxes = drop_text_boxes
         self.right_to_left = right_to_left
         self.associate_text = associate_text
+        self.use_strip = use_strip
+        self.max_detect_dim = max_detect_dim
 
     def detect(self, image_path: str, min_height: int = 100) -> List[PanelBox]:
         image = cv2.imread(image_path)
         if image is None:
-            raise ValueError(f"Failed to read image {image_path}")
+            raise ValueError(
+                f"Could not read image (corrupt or unsupported format): {image_path}")
         height, width = image.shape[:2]
+        # Detect on a downscaled copy for very large pages/scans: gutter
+        # geometry survives, and a 4000x5600 page drops from seconds of
+        # full-res morphology to a fraction of that. Boxes are scaled back.
+        if self.max_detect_dim and max(height, width) > self.max_detect_dim:
+            return self._detect_downscaled(image, image_path, min_height)
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         boxes: List[PanelBox]
-        if width > 0 and height / width > self.aspect_ratio:
+        if self.use_strip and width > 0 and height / width > self.aspect_ratio:
             strip_boxes = self.strip.detect(image_path, min_height=min_height)
             boxes = strip_boxes if len(strip_boxes) >= self.min_strip_boxes \
                 else self.base.detect(image_path, min_height=min_height)
@@ -565,6 +622,43 @@ class HybridPanelDetector:
             boxes, width, height, gray=gray, image=image,
             drop_text_boxes=self.drop_text_boxes)
         return order_panel_boxes(boxes, right_to_left=self.right_to_left)
+
+
+    def _detect_downscaled(self, image, image_path: str,
+                           min_height: int) -> List[PanelBox]:
+        import tempfile
+        height, width = image.shape[:2]
+        scale = self.max_detect_dim / max(height, width)
+        small = cv2.resize(
+            image, (max(1, int(width * scale)), max(1, int(height * scale))),
+            interpolation=cv2.INTER_AREA)
+        fd, tmp_path = tempfile.mkstemp(suffix=".png", prefix="panel_detect_")
+        os.close(fd)
+        try:
+            if not cv2.imwrite(tmp_path, small):
+                raise RuntimeError("Could not write temporary detection image")
+            # Same detector with downscaling disabled to avoid recursion.
+            clone = HybridPanelDetector(
+                self.base, strip=self.strip, page=self.page,
+                aspect_ratio=self.aspect_ratio,
+                min_strip_boxes=self.min_strip_boxes,
+                page_splitter=self.page_splitter,
+                drop_text_boxes=self.drop_text_boxes,
+                right_to_left=self.right_to_left,
+                associate_text=self.associate_text,
+                use_strip=self.use_strip, max_detect_dim=0)
+            boxes = clone.detect(
+                tmp_path, min_height=max(20, int(min_height * scale)))
+        finally:
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        inv = 1.0 / scale
+        return [PanelBox(
+            int(box.x * inv), int(box.y * inv),
+            int(box.width * inv), int(box.height * inv), box.confidence)
+            for box in boxes]
 
 
 def looks_like_text_box(
@@ -664,18 +758,33 @@ class CalibratedPanelDetector:
 def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
     settings = settings or {}
     backend = str(settings.get("panel_backend", "opencv")).lower()
+    right_to_left = str(
+        settings.get("panel_reading_order", "auto")).lower() \
+        in ("rtl", "manga", "right-to-left")
     if backend in ("", "opencv", "gutter"):
-        detector: PanelDetector = OpenCVGutterDetector()
+        # Default production path: page splitter + webtoon strip + text
+        # association + cleaning + reading order around the gutter detector.
+        # The bare gutter detector only finds horizontal white bands, so
+        # side-by-side panels merged into one row and dark webtoons failed.
+        detector: PanelDetector = HybridPanelDetector(
+            OpenCVGutterDetector(),
+            page_splitter=bool(settings.get("panel_page_splitter", True)),
+            drop_text_boxes=bool(settings.get("panel_drop_text_boxes", True)),
+            right_to_left=right_to_left,
+            associate_text=bool(settings.get("panel_associate_text", True)),
+        )
     elif backend == "unet":
         model_path = settings.get("panel_model_path")
         if not model_path or not os.path.exists(model_path):
             raise ValueError("panel_backend=unet requires panel_model_path")
         from core.perception.unet import UNetOnnxDetector
-        detector = UNetOnnxDetector(
-            model_path,
-            input_size=int(settings.get("panel_input_size", 160)),
-            threshold=float(settings.get("panel_score_threshold", 0.5)),
-        )
+        detector = HybridPanelDetector(
+            UNetOnnxDetector(
+                model_path,
+                input_size=int(settings.get("panel_input_size", 160)),
+                threshold=float(settings.get("panel_score_threshold", 0.5)),
+            ),
+            page_splitter=False, use_strip=False, right_to_left=right_to_left)
     elif backend in ("yolox", "sam2", "learned", "command"):
         model_path = settings.get("panel_model_path")
         command = settings.get("panel_command")
@@ -695,13 +804,14 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
                     aspect_ratio=float(settings.get("panel_webtoon_aspect_ratio", 3.0)),
                     page_splitter=bool(settings.get("panel_page_splitter", True)),
                     drop_text_boxes=bool(settings.get("panel_drop_text_boxes", True)),
-                    right_to_left=str(
-                        settings.get("panel_reading_order", "auto")).lower()
-                    in ("rtl", "manga", "right-to-left"),
+                    right_to_left=right_to_left,
                     associate_text=bool(settings.get("panel_associate_text", True)),
                 )
         elif command:
-            detector = CommandPanelDetector(command)
+            detector = HybridPanelDetector(
+                CommandPanelDetector(command),
+                page_splitter=False, use_strip=False,
+                right_to_left=right_to_left)
         else:
             raise ValueError(
                 f"panel_backend={backend} requires settings['panel_model_path'] "
@@ -718,14 +828,15 @@ def get_panel_detector(settings: Optional[dict] = None) -> PanelDetector:
 def crop_panels(image_path: str, output_dir: str, boxes: List[PanelBox]) -> List[str]:
     img = cv2.imread(image_path)
     if img is None:
-        raise ValueError(f"Failed to read image {image_path}")
+        raise ValueError(f"Could not read image (corrupt or unsupported format): {image_path}")
     os.makedirs(output_dir, exist_ok=True)
     base = os.path.splitext(os.path.basename(image_path))[0]
     paths = []
     for index, box in enumerate(boxes, start=1):
         crop = img[box.y:box.y + box.height, box.x:box.x + box.width]
         out_path = os.path.join(output_dir, f"{base}_panel_{index}.jpg")
-        cv2.imwrite(out_path, crop)
+        if not cv2.imwrite(out_path, crop):
+            raise RuntimeError(f"Could not write panel crop: {out_path}")
         paths.append(out_path)
     return paths
 

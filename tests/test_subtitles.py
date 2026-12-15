@@ -23,7 +23,8 @@ def test_project_to_srt_skips_empty():
     text = project_to_srt(_project())
     assert "First line." in text
     assert "Second line." in text
-    assert "00:00:01,250 --> 00:00:04,500" in text
+    assert "00:00:00,000 --> 00:00:03,250" in text
+    assert "00:00:05,250 --> 00:00:06,450" in text
     assert text.count("-->") == 2
 
 

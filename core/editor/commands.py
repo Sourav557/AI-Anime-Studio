@@ -287,7 +287,7 @@ class ReplaceVoice(Command):
 class ApplyPlan(Command):
     plan: object
     project: object
-    step_ids: List[str] = field(default_factory=list)
+    step_ids: object = None  # None = all steps; [] = user selected none
     label = "Apply agent plan"
     before: dict = field(default_factory=dict)
     before_fx: dict = field(default_factory=dict)
@@ -308,6 +308,8 @@ class ApplyPlan(Command):
             clip.id: copy.deepcopy(dict(clip.effects))
             for clip in timeline.clips
         }
+        if self.step_ids is not None and len(self.step_ids) == 0:
+            return  # user unchecked every step: apply nothing
         apply_plan(self.project, self.plan,
                    self.step_ids if self.step_ids else None)
         by_id = {str(segment.id): segment

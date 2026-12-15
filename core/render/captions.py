@@ -23,7 +23,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         h = int(seconds // 3600)
         m = int((seconds % 3600) // 60)
         s = int(seconds % 60)
-        cs = int(int((seconds - int(seconds)) * 100))
+        cs = int(round((seconds - int(seconds)) * 100)) % 100
         return f"{h:d}:{m:02d}:{s:02d}.{cs:02d}"
 
     # Group words into chunks of ~4-6 words per subtitle line
@@ -34,7 +34,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             continue
         start_t = format_time(chunk[0]["start"])
         end_t = format_time(chunk[-1]["end"])
-        text = " ".join([w["text"] for w in chunk])
+        text = " ".join([w["text"] for w in chunk]).replace("{", "(").replace("}", ")").replace("\n", " ")
         event = f"Dialogue: 0,{start_t},{end_t},Default,,0,0,0,,{text}"
         events.append(event)
 

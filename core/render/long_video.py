@@ -9,6 +9,16 @@ from core.project import Project, Segment
 logger = logging.getLogger(__name__)
 
 
+def _render_tmp(name: str) -> str:
+    """Temp render files under the app data dir, never CWD-relative
+    samples/ (which broke renders from a fresh working directory and
+    collided across projects)."""
+    from core.paths import data_dir
+    folder = os.path.join(data_dir(), "render_tmp")
+    os.makedirs(folder, exist_ok=True)
+    return os.path.join(folder, name)
+
+
 def _effect_filters(segment: Segment, duration: float) -> str:
     """Build eq/fade filters from editor clip effects."""
     data = getattr(segment, "analysis_data", None) or {}
@@ -87,7 +97,7 @@ def render_long_video(
     total_segs = len(project.segments)
 
     for idx, seg in enumerate(project.segments):
-        seg_out = f"samples/audio/seg_render_{seg.id}.mp4"
+        seg_out = _render_tmp(f"seg_render_{seg.id}.mp4")
         temp_segment_files.append(seg_out)
 
         clip_path = seg.visual.file
@@ -170,7 +180,7 @@ def render_long_video(
         if on_progress:
             on_progress(((idx + 1) / total_segs) * 80.0)
 
-    list_file_path = "samples/audio/concat_list.txt"
+    list_file_path = _render_tmp("concat_list.txt")
     with open(list_file_path, "w", encoding="utf-8") as f:
         for sf in temp_segment_files:
             abs_sf = os.path.abspath(sf).replace("\\", "/")
@@ -209,7 +219,7 @@ def _filter_path(path: str) -> str:
 
 def _ambient_bed() -> str:
     """Create a quiet original ambience bed when the project has no licensed BGM."""
-    path = "samples/audio/comic_ambient.wav"
+    path = _render_tmp("comic_ambient.wav")
     if os.path.exists(path):
         return path
     os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -244,10 +254,10 @@ def _render_comic_title(project: Project, width: int, height: int, fps: int) -> 
     box = draw.textbbox((0, 0), subtitle, font=small)
     draw.text(((width - (box[2] - box[0])) / 2, height * 0.52), subtitle,
               fill=(160, 170, 190), font=small)
-    path = "samples/audio/comic_title.png"
+    path = _render_tmp("comic_title.png")
     os.makedirs(os.path.dirname(path), exist_ok=True)
     image.save(path)
-    out = "samples/audio/comic_title.mp4"
+    out = _render_tmp("comic_title.mp4")
     run_ffmpeg([
         "-loop", "1", "-i", path,
         "-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo",
@@ -277,7 +287,7 @@ def render_comic_video(
     show_captions = bool(project.settings.get("comic_captions", True))
 
     for idx, seg in enumerate(project.segments):
-        seg_out = f"samples/audio/comic_seg_{seg.id}.mp4"
+        seg_out = _render_tmp(f"comic_seg_{seg.id}.mp4")
         temp_segment_files.append(seg_out)
 
         image_path = seg.visual.file
@@ -295,7 +305,7 @@ def render_comic_video(
         panel_h = max(2, int(work_h * 0.82))
         has_audio = audio_file and os.path.exists(audio_file)
         if not has_audio:
-            audio_file = f"samples/audio/silent_{seg.id}.wav"
+            audio_file = _render_tmp(f"silent_{seg.id}.wav")
             run_ffmpeg([
                 "-f", "lavfi", "-i",
                 f"anullsrc=r=48000:cl=stereo:duration={duration}", audio_file])
@@ -303,7 +313,7 @@ def render_comic_video(
         caption_filter = ""
         if show_captions and seg.narration.strip():
             from core.render.captions import generate_comic_captions
-            ass_path = f"samples/audio/comic_caption_{seg.id}.ass"
+            ass_path = _render_tmp(f"comic_caption_{seg.id}.ass")
             generate_comic_captions(
                 seg.narration, duration, ass_path, width, height)
             caption_filter = f",ass=filename='{_filter_path(ass_path)}'"
@@ -347,7 +357,7 @@ def render_comic_video(
         if on_progress:
             on_progress(((idx + 1) / total_segs) * 80.0)
 
-    list_file_path = "samples/audio/comic_concat_list.txt"
+    list_file_path = _render_tmp("comic_concat_list.txt")
     with open(list_file_path, "w", encoding="utf-8") as f:
         for sf in temp_segment_files:
             abs_sf = os.path.abspath(sf).replace("\\", "/")

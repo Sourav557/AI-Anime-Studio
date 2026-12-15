@@ -123,20 +123,20 @@ def get_provider(
     base_url: Optional[str] = None,
     api_key: Optional[str] = None,
 ) -> LLMProvider:
-    from core.ai.anthropic_provider import AnthropicProvider
-    from core.ai.ollama_provider import OllamaProvider
-    from core.ai.openai_provider import OpenAIProvider
-    name = provider_name.lower()
+    name = str(provider_name or "ollama").lower()
     if name == "mock":
         return MockLLMProvider()
     elif name == "anthropic":
+        from core.ai.anthropic_provider import AnthropicProvider
         return AnthropicProvider(
             api_key=api_key, model=model or DEFAULT_MODELS["anthropic"])
     elif name == "openai":
+        from core.ai.openai_provider import OpenAIProvider
         return OpenAIProvider(
             api_key=api_key, model=model or DEFAULT_MODELS["openai"],
             base_url=base_url)
     elif name in ("omniroute", "openai-compatible", "openai_compatible"):
+        from core.ai.openai_provider import OpenAIProvider
         return OpenAIProvider(
             api_key=api_key, model=model or DEFAULT_MODELS["omniroute"],
             base_url=base_url or "http://localhost:20128/v1",
@@ -145,6 +145,7 @@ def get_provider(
         from core.ai.native_provider import NativeEditorProvider
         return NativeEditorProvider()
     elif name == "openrouter":
+        from core.ai.openai_provider import OpenAIProvider
         return OpenAIProvider(
             api_key=api_key, model=model or DEFAULT_MODELS["openrouter"],
             base_url=base_url or "https://openrouter.ai/api/v1",
@@ -160,12 +161,28 @@ def get_provider(
             api_key=api_key, model=model or DEFAULT_MODELS["gemini"],
             base_url=base_url)
     elif name == "ollama":
+        from core.ai.ollama_provider import OllamaProvider
         return OllamaProvider(model=model or DEFAULT_MODELS["ollama"])
     else:
         raise ValueError(f"Unknown LLM provider: {provider_name}")
 
+def prompt_path(filename: str) -> str:
+    """Resolve prompts/ relative to the app root, not the CWD, so the
+    frozen app works when launched from any folder."""
+    roots = [
+        os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__)))),
+        os.getcwd(),
+    ]
+    for root in roots:
+        candidate = os.path.join(root, "prompts", filename)
+        if os.path.exists(candidate):
+            return candidate
+    return os.path.join(roots[0], "prompts", filename)
+
+
 def load_prompt_template(filename: str) -> str:
-    path = os.path.join("prompts", filename)
+    path = prompt_path(filename)
     if not os.path.exists(path):
         raise FileNotFoundError(f"Prompt template not found: {path}")
     with open(path, "r", encoding="utf-8") as f:

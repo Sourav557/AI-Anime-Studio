@@ -1,6 +1,7 @@
 """Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
+from core.paths import data_dir
 import time
 import logging
 # Use Qt's native Windows media backend in the frozen build. The bundled
@@ -26,6 +27,7 @@ import asyncio
 import zipfile
 import json
 import tempfile
+import threading
 from pathlib import Path
 from PySide6.QtCore import (
     QLockFile, Qt, Signal, QThread, QTimer, QUrl,
@@ -116,12 +118,18 @@ class WorkerThread(QThread):
         self.task_type = task_type
         self.extra_arg = extra_arg
         self.project_path = project_path
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        """Request cooperative cancellation; never hard-terminate first."""
+        self.cancel_event.set()
 
     def run(self):
         try:
             message = run_task(
                 self.project, self.task_type, self.extra_arg,
-                self.project_path, self.progress.emit)
+                self.project_path, self.progress.emit,
+                cancel_event=self.cancel_event)
             self.finished.emit(message)
         except Exception as exc:
             self.error.emit(exc)
@@ -361,16 +369,23 @@ class MainWindow(QMainWindow):
 
     def cancel_pipeline_task(self):
         if self.worker and self.worker.isRunning():
-            self.worker.terminate()
-            self.worker.wait(3000)
-            self.statusbar.showMessage("Task cancelled.")
+            self.worker.cancel()
+            if self.worker.wait(3000):
+                self.statusbar.showMessage("Task cancelled.")
+            else:
+                # Last resort only: some third-party calls cannot observe
+                # the cooperative event promptly.
+                self.worker.terminate()
+                self.worker.wait(1000)
+                self.statusbar.showMessage(
+                    "Task cancellation requested; worker had to be stopped.")
         else:
             self.statusbar.showMessage("No task is running.")
 
     def open_recap_output(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
-        folder = Path("E:/Anime AI Studio Data/storycore_pipeline")
+        folder = Path(os.path.join(data_dir(), "storycore_pipeline"))
         folder.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
@@ -2216,7 +2231,7 @@ class MainWindow(QMainWindow):
             "project": self.project.name if self.project else "",
             "clips": len(page.timeline.clips),
         }
-        out = Path("E:/Anime AI Studio Data") / "performance_report.json"
+        out = Path(data_dir()) / "performance_report.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=2), encoding="utf-8")
         self.populate_diagnostics()
@@ -2452,8 +2467,10 @@ class MainWindow(QMainWindow):
             if choice != QMessageBox.Yes:
                 event.ignore()
                 return
-            self.worker.terminate()
-            self.worker.wait(2000)
+            self.worker.cancel()
+            if not self.worker.wait(3000):
+                self.worker.terminate()
+                self.worker.wait(1000)
         if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.shutdown()
         event.accept()
@@ -2615,9 +2632,9 @@ if __name__ == "__main__":
                 print("PIPELINE_RECAP " + out, flush=True)
             except Exception:
                 import traceback
-                Path("E:/Anime AI Studio Data/storycore_pipeline").mkdir(
+                Path(os.path.join(data_dir(), "storycore_pipeline")).mkdir(
                     parents=True, exist_ok=True)
-                Path("E:/Anime AI Studio Data/storycore_pipeline/error.log"
+                Path(os.path.join(data_dir(), "storycore_pipeline/error.log")
                      ).write_text(traceback.format_exc(), encoding="utf-8")
                 print("PIPELINE_ERROR", flush=True)
             finally:
@@ -2631,17 +2648,16 @@ if __name__ == "__main__":
                 from core.ai.script import get_provider
                 from core.storycore.continuous import run_continuous
                 provider = get_provider(
-                    "deepseek",
-                    api_key=os.environ.get("DEEPSEEK_API_KEY", ""))
+                    os.environ.get("ANIME_LLM_PROVIDER", "ollama"))
                 result = run_continuous(
                     continuous_video, provider,
-                    "E:/Anime AI Studio Data/storycore_installed")
+                    os.path.join(data_dir(), "storycore_installed"))
                 print("STORYCORE_CONTINUOUS " + str(result), flush=True)
             except Exception as exc:
                 import traceback
-                Path("E:/Anime AI Studio Data/storycore_installed").mkdir(
+                Path(os.path.join(data_dir(), "storycore_installed")).mkdir(
                     parents=True, exist_ok=True)
-                Path("E:/Anime AI Studio Data/storycore_installed/error.log"
+                Path(os.path.join(data_dir(), "storycore_installed/error.log")
                      ).write_text(traceback.format_exc(), encoding="utf-8")
                 print("STORYCORE_ERROR " + str(exc), flush=True)
             finally:

@@ -1232,12 +1232,21 @@ class AgentWorker(QThread):
             from core.agent.heuristic import critique_heuristic
             from core.agent.session import AgentSession
             from core.ai.script import get_provider
-            provider_name = str(self.settings.get("llm", "mock"))
-            key = None
-            if provider_name == "openrouter":
-                key = self.settings.get("openrouter_key")
-            elif provider_name == "openai":
-                key = self.settings.get("openai_key")
+            provider_name = str(self.settings.get("llm") or "ollama")
+            key_names = {
+                "anthropic": ("anthropic_key", "anthropic_api_key"),
+                "openai": ("openai_key", "openai_api_key"),
+                "openrouter": ("openrouter_key", "openrouter_api_key"),
+                "deepseek": ("deepseek_key", "deepseek_api_key"),
+                "gemini": ("gemini_key", "gemini_api_key", "google_api_key"),
+                "omniroute": ("omniroute_api_key", "omniroute_key"),
+            }
+            key = next(
+                (self.settings.get(name)
+                 for name in key_names.get(provider_name, ())
+                 if self.settings.get(name)),
+                None,
+            )
             provider = get_provider(
                 provider_name,
                 model=self.settings.get("model"),
@@ -1394,7 +1403,7 @@ class AgentDialog(QDialog):
         prompt = self.input.toPlainText().strip()
         if not prompt:
             return
-        provider = str(self.view.project.settings.get("llm", "mock"))
+        provider = str(self.view.project.settings.get("llm", "ollama"))
         if provider == "mock":
             QMessageBox.information(
                 self, "Recap Copilot",
@@ -1441,6 +1450,9 @@ class AgentDialog(QDialog):
     def _done(self, result):
         self._result = result
         self._applied = False
+        # Every new plan needs its own diff review; a confirmation for a
+        # previous plan must never carry over.
+        self._review_confirmed = False
         self._append("Agent: " + (result.message or result.summary or "Plan ready"))
         if result.summary:
             self._append("\nPlan: " + result.summary)
@@ -1529,6 +1541,15 @@ class AgentDialog(QDialog):
 
     def apply_result(self):
         if self._result is None or self._applied:
+            return
+        errors = [issue for issue in (self._result.issues or [])
+                  if isinstance(issue, dict)
+                  and issue.get("severity") == "error"]
+        if errors:
+            QMessageBox.warning(
+                self, "Recap Copilot",
+                "This plan has errors and cannot be applied:\n"
+                + "\n".join(str(e.get("message", e)) for e in errors[:5]))
             return
         if not bool(self.mode.currentData()) and not getattr(
                 self, "_review_confirmed", False):
@@ -4631,7 +4652,9 @@ class ProgramMonitor(QLabel):
         super().__init__(text, parent)
         self._frame = None
         self._background = None
-        self._background_size = QSize()
+        self._background_key = None
+        self._foreground = None
+        self._foreground_key = None
         self._surface = QColor("#05050A")
         self.setAlignment(Qt.AlignCenter)
 
@@ -4642,41 +4665,51 @@ class ProgramMonitor(QLabel):
     def setText(self, text):
         self._frame = None
         self._background = None
+        self._background_key = None
+        self._foreground = None
+        self._foreground_key = None
         super().setText(text)
 
     def set_frame(self, pixmap):
+        # Keep cached background/foreground: paintEvent keys them by the
+        # frame's cacheKey + widget size, so a new frame recomputes cheaply
+        # and repaints of the same frame are pure pixmap blits.
         self._frame = pixmap if pixmap and not pixmap.isNull() else None
-        self._background = None
-        self._background_size = QSize()
         self.update()
 
     def _blurred_cover(self):
-        if self._frame is None:
+        """Blurred backdrop, cached per frame+size.
+
+        Previously this PNG-encoded the full-size frame, ran a PIL
+        GaussianBlur, PNG-encoded again and decoded — on every frame,
+        because set_frame() cleared the cache. Playback could not hold
+        30 fps. Now the blur is faked with a tiny downscale/upscale
+        (visually equivalent for a dimmed backdrop) and cached, so a
+        repaint is a blit and a new frame costs two small scales.
+        """
+        if self._frame is None or self.width() <= 0 or self.height() <= 0:
             return None
-        if (self._background is not None
-                and self._background_size == self.size()):
+        key = (self._frame.cacheKey(), self.width(), self.height())
+        if self._background is not None and self._background_key == key:
             return self._background
-        cover = self._frame.scaled(
+        tiny = self._frame.scaled(
+            96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self._background = tiny.scaled(
             self.size(), Qt.KeepAspectRatioByExpanding,
             Qt.SmoothTransformation)
-        try:
-            from io import BytesIO
-
-            from PIL import Image, ImageFilter
-
-            buffer = QBuffer()
-            buffer.open(QBuffer.WriteOnly)
-            cover.save(buffer, "PNG")
-            image = Image.open(BytesIO(bytes(buffer.data()))).convert("RGB")
-            image = image.filter(ImageFilter.GaussianBlur(24))
-            data = BytesIO()
-            image.save(data, format="PNG")
-            self._background = QPixmap.fromImage(
-                QImage.fromData(data.getvalue(), "PNG"))
-        except Exception:
-            self._background = cover
-        self._background_size = QSize(self.size())
+        self._background_key = key
         return self._background
+
+    def _fitted_foreground(self):
+        if self._frame is None or self.width() <= 0 or self.height() <= 0:
+            return None
+        key = (self._frame.cacheKey(), self.width(), self.height())
+        if self._foreground is not None and self._foreground_key == key:
+            return self._foreground
+        self._foreground = self._frame.scaled(
+            self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self._foreground_key = key
+        return self._foreground
 
     def paintEvent(self, event):
         if self._frame is None:
@@ -4692,12 +4725,12 @@ class ProgramMonitor(QLabel):
             y = (self.height() - background.height()) // 2
             painter.drawPixmap(x, y, background)
         painter.fillRect(self.rect(), QColor(0, 0, 0, 45))
-        foreground = self._frame.scaled(
-            self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        painter.drawPixmap(
-            (self.width() - foreground.width()) // 2,
-            (self.height() - foreground.height()) // 2,
-            foreground)
+        foreground = self._fitted_foreground()
+        if foreground is not None:
+            painter.drawPixmap(
+                (self.width() - foreground.width()) // 2,
+                (self.height() - foreground.height()) // 2,
+                foreground)
         painter.end()
 
 
@@ -5648,6 +5681,8 @@ class TimelineEditorView(QWidget):
         self._stream_disabled = False
         self._overlay_images = {}
         self._peak_cache = {}
+        self._peak_pending = set()
+        self._peak_lock = threading.Lock()
         self._meter_values = {}
         self._preview_timeline_cache = None
         self._preset_sync_mtime = None
@@ -8545,35 +8580,53 @@ class TimelineEditorView(QWidget):
             self._touch()
         self.update_mixer_meters()
 
-    def _peak_at(self, clip, seconds):
-        path = clip.source_path or ""
-        if not path or not os.path.exists(path):
-            return 0.0
-        if not path.lower().endswith(".wav"):
-            bucket = int(max(0.0, seconds) * 4)
-            key = (path, bucket)
-            if key in self._peak_cache:
-                return self._peak_cache[key]
-            try:
-                ffmpeg = tool_path("ffmpeg")
-                if not ffmpeg:
-                    return 0.0
+    def _compute_peak_async(self, path, bucket, seconds):
+        """Background ffmpeg peak probe; fills _peak_cache for _peak_at."""
+        level = 0.0
+        try:
+            ffmpeg = tool_path("ffmpeg")
+            if ffmpeg:
                 result = subprocess.run(
                     [ffmpeg, "-hide_banner", "-loglevel", "error",
-                     "-ss", f"{max(0.0, seconds):.3f}", "-t", "0.4",
+                     "-ss", f"{seconds:.3f}", "-t", "0.4",
                      "-i", path, "-vn", "-ac", "1", "-ar", "8000",
                      "-f", "s16le", "-"],
                     capture_output=True, timeout=3)
                 samples = array.array("h", result.stdout)
                 level = max((abs(value) for value in samples),
                             default=0) / 32768.0
-                self._peak_cache[key] = level
-                if len(self._peak_cache) > 800:
-                    for old_key in list(self._peak_cache)[:200]:
-                        self._peak_cache.pop(old_key, None)
-                return level
-            except (OSError, subprocess.SubprocessError, ValueError):
-                return 0.0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            level = 0.0
+        with self._peak_lock:
+            self._peak_cache[(path, bucket)] = level
+            self._peak_pending.discard((path, bucket))
+            if len(self._peak_cache) > 800:
+                for old_key in list(self._peak_cache)[:200]:
+                    self._peak_cache.pop(old_key, None)
+
+    def _peak_at(self, clip, seconds):
+        path = clip.source_path or ""
+        if not path or not os.path.exists(path):
+            return 0.0
+        if not path.lower().endswith(".wav"):
+            # Never spawn ffmpeg on the UI thread for a meter tick: return
+            # the cached peak (or the nearest earlier bucket) immediately
+            # and compute missing buckets on a background thread. The
+            # meter picks the value up on a later tick.
+            bucket = int(max(0.0, seconds) * 4)
+            key = (path, bucket)
+            with self._peak_lock:
+                if key in self._peak_cache:
+                    return self._peak_cache[key]
+                fallback = self._peak_cache.get((path, bucket - 1), 0.0)
+                if key in self._peak_pending:
+                    return fallback
+                self._peak_pending.add(key)
+            threading.Thread(
+                target=self._compute_peak_async,
+                args=(path, bucket, max(0.0, seconds)),
+                daemon=True, name="peak-meter").start()
+            return fallback
         bucket = int(max(0.0, seconds) * 10)
         key = (path, bucket)
         if key in self._peak_cache:

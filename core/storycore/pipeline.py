@@ -5,6 +5,8 @@ generate a bounded narration plan, select visual evidence, and compile a recap
 timeline. Transcript/VLM/TTS adapters plug into the same records.
 """
 from __future__ import annotations
+import os
+from core.paths import data_dir
 
 import json
 from dataclasses import dataclass, field
@@ -81,7 +83,7 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
         project.settings["tts_rate"] = speech_rate
         narration = synthesize_lines(
             lines, project, str(Path(out_dir or
-                "E:/Anime AI Studio Data/storycore_output") / "narration"))
+                os.path.join(data_dir(), "storycore_output")) / "narration"))
         plan = plan_visuals(lines, memory)
     else:
         plan = plan_visuals(lines, memory)
@@ -94,8 +96,8 @@ def build_recap(video_path: str, target_seconds: float = 60.0,
         from core.storycore.audio import attach_bed
         bed = attach_bed(timeline, video_path,
                          str(Path(out_dir or
-                             "E:/Anime AI Studio Data/storycore_output") / "audio"))
-    out = Path(out_dir or "E:/Anime AI Studio Data/storycore_output")
+                             os.path.join(data_dir(), "storycore_output")) / "audio"))
+    out = Path(out_dir or os.path.join(data_dir(), "storycore_output"))
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / (Path(video_path).stem + ".storycore.json")
     report_path.write_text(json.dumps({

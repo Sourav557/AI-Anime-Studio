@@ -61,7 +61,13 @@ def write_continuous_lines(memory: StoryMemory, provider,
                            skip_outro: float = 90.0,
                            words_per_second: float = 2.2
                            ) -> List[NarrationLine]:
+    if not memory.shots:
+        raise ValueError("No shots detected in episode; cannot write narration")
     duration = max(shot.end for shot in memory.shots)
+    # Scale intro/outro skips to duration: fixed 75s+90s skips made any
+    # video under ~3 minutes produce zero narration lines.
+    skip_intro = min(skip_intro, duration * 0.08)
+    skip_outro = min(skip_outro, duration * 0.08)
     end_limit = duration - skip_outro
     lines = []
     for scene in memory.scenes:
@@ -181,11 +187,26 @@ def run_continuous(video_path: str, provider, out_dir: str) -> dict:
     from core.storycore.render import render_recap
     report = ingest_episode(video_path, use_cache=True)
     stage("ingest")
+    # Transcription/character enrichment: without it scene summaries are
+    # empty and narration would be invented from no evidence.
+    from core.storycore.perceive import enrich_episode
+    enrich_episode(report.cache_path)
+    stage("enrich")
     import json
     data = json.loads(Path(report.cache_path).read_text(encoding="utf-8"))
     memory = StoryMemory.from_dict(data["memory"])
+    evidence = sum(len((scene.summary or "").split())
+                   for scene in memory.scenes)
+    if evidence < 20:
+        raise RuntimeError(
+            "No transcript evidence found for this episode (silent or "
+            "untranscribable audio). Refusing to invent a recap.")
     lines = write_continuous_lines(memory, provider)
     stage(f"script lines={len(lines)}")
+    if not lines or not any(line.text.strip() for line in lines):
+        raise RuntimeError(
+            "Narration generation produced no lines. Check the AI "
+            "provider connection and try again.")
     project = Project(name=Path(video_path).stem)
     project.settings["tts_rate"] = "+0%"
     fitted = build_continuous(video_path, memory, lines, project, out_dir,

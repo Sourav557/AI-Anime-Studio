@@ -1,5 +1,6 @@
 """UI-independent pipeline task orchestration."""
 from __future__ import annotations
+from core.paths import data_dir
 
 import asyncio
 import os
@@ -26,17 +27,42 @@ from core.thumbnails.compose import compose_thumbnails
 
 
 def _provider(project: Project):
+    name = str(project.settings.get("llm") or "ollama").lower()
+    if name == "mock" and not project.settings.get("allow_mock_provider"):
+        raise ValueError(
+            "The mock AI provider is for testing only and would produce "
+            "canned narration. Choose Ollama (local, free) or a "
+            "bring-your-own-key provider in Settings.")
+    key_names = {
+        "anthropic": ("anthropic_key", "anthropic_api_key"),
+        "openai": ("openai_key", "openai_api_key"),
+        "openrouter": ("openrouter_key", "openrouter_api_key"),
+        "deepseek": ("deepseek_key", "deepseek_api_key"),
+        "gemini": ("gemini_key", "gemini_api_key", "google_api_key"),
+        "omniroute": ("omniroute_api_key", "omniroute_key"),
+        "openai-compatible": ("openai_compatible_key",),
+        "openai_compatible": ("openai_compatible_key",),
+    }
+    api_key = next(
+        (project.settings.get(key) for key in key_names.get(name, ())
+         if project.settings.get(key)),
+        None,
+    )
     return get_provider(
-        project.settings.get("llm", "mock"),
+        name,
         model=project.settings.get("model"),
-        base_url=project.settings.get("api_base_url"))
+        base_url=project.settings.get("api_base_url"),
+        api_key=api_key)
 
 
 def run_task(project: Project, task_type: str,
              extra_arg: Any = None, project_path: str = "project.json",
-             progress: Optional[Callable[[float], None]] = None) -> str:
+             progress: Optional[Callable[[float], None]] = None,
+             cancel_event=None) -> str:
     """Run one pipeline task and return the completion message."""
     def prog(value: float) -> None:
+        if cancel_event is not None and cancel_event.is_set():
+            raise RuntimeError("Task cancelled")
         if progress:
             progress(value)
 
@@ -48,20 +74,14 @@ def run_task(project: Project, task_type: str,
                         if path.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")) if folder.is_dir() else []
         if not videos:
             raise ValueError("No videos found in batch folder.")
-        import os
-        key = os.environ.get("DEEPSEEK_API_KEY", "")
-        if key:
-            from core.ai.script import get_provider
-            provider = get_provider("deepseek", api_key=key)
-        else:
-            provider = _provider(project)
+        provider = _provider(project)
         ok, failed = [], []
         for index, video in enumerate(videos):
             prog(5 + 90 * index / len(videos))
             try:
                 result = run_continuous(
                     str(video), provider,
-                    f"E:/Anime AI Studio Data/storycore_batch/{video.stem}")
+                    os.path.join(data_dir(), "storycore_batch/" + str(video.stem)))
                 ok.append(result.get("video", ""))
             except Exception as exc:
                 failed.append(f"{video.name}: {exc}")
@@ -75,16 +95,10 @@ def run_task(project: Project, task_type: str,
         if not source:
             raise ValueError("Full recap requires a source video.")
         prog(5.0)
-        import os
-        key = os.environ.get("DEEPSEEK_API_KEY", "")
-        if key:
-            from core.ai.script import get_provider
-            provider = get_provider("deepseek", api_key=key)
-        else:
-            provider = _provider(project)
+        provider = _provider(project)
         result = run_continuous(source, provider,
                                 extra_arg if isinstance(extra_arg, dict) else
-                                "E:/Anime AI Studio Data/storycore_pipeline")
+                                os.path.join(data_dir(), "storycore_pipeline"))
         prog(100.0)
         return f"Continuous recap: {result.get('video', '')}"
 
@@ -114,7 +128,7 @@ def run_task(project: Project, task_type: str,
         ensure_timeline(project)
         prog(90.0)
         out_path = extra_arg or "out.mp4"
-        render_project_video(project, out_path)
+        render_project_video(project, out_path, on_progress=lambda v: prog(90.0 + v * 0.09), cancel_event=cancel_event)
         save_project(project, project_path)
         prog(100.0)
         return f"Long video successfully rendered to {out_path}"
@@ -226,9 +240,11 @@ def run_task(project: Project, task_type: str,
     if task_type == "render_only":
         if not project.segments:
             raise ValueError("No segments to render.")
-        prog(30.0)
         out_path = extra_arg or "out.mp4"
-        render_project_video(project, out_path)
+        render_project_video(
+            project, out_path,
+            on_progress=lambda v: prog(30.0 + v * 0.65),
+            cancel_event=cancel_event)
         save_project(project, project_path)
         prog(100.0)
         return f"Rendered {out_path}"

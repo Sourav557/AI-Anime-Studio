@@ -17,16 +17,20 @@ def format_timestamp(seconds: float) -> str:
 
 def project_to_srt(project: Project, require_narration: bool = True) -> str:
     blocks = []
-    for index, segment in enumerate(project.segments, start=1):
+    # Timestamps follow the assembled timeline order (cursor), not source
+    # time: reordered/hook-first segments otherwise produce non-monotonic
+    # SRT that players reject or mis-time.
+    cursor = 0.0
+    for segment in project.segments:
+        visual_span = max(
+            0.0, (segment.visual.end or 0.0) - (segment.visual.start or 0.0))
+        span = float(segment.audio.duration or visual_span or 2.0)
         text = (segment.narration or "").strip()
-        if require_narration and not text:
-            continue
-        start = segment.visual.start or 0.0
-        end = segment.visual.end or start + 2.0
-        if end <= start:
-            end = start + 2.0
-        blocks.append(
-            f"{len(blocks) + 1}\n{format_timestamp(start)} --> {format_timestamp(end)}\n{text}\n")
+        if text or not require_narration:
+            blocks.append(
+                f"{len(blocks) + 1}\n{format_timestamp(cursor)} --> "
+                f"{format_timestamp(cursor + span)}\n{text}\n")
+        cursor += span
     return "\n".join(blocks)
 
 

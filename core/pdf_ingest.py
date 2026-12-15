@@ -26,8 +26,21 @@ def _load_pdfium():
                 "venv\\Scripts\\python.exe -m pip install pypdfium2") from exc
 
 
-def pdf_to_images(pdf_path: str, output_root: str = "samples/pdf_pages", dpi: int = 150) -> List[str]:
-    """Render every PDF page to PNG and return the page paths in order."""
+MAX_PAGE_DIM = 2400  # cap rendered page size: detection downscales anyway,
+# and uncapped 300+ DPI renders of poster-size pages blow up RAM/disk.
+
+
+def pdf_to_images(pdf_path: str, output_root: str = None, dpi: int = 150) -> List[str]:
+    """Render every PDF page to PNG and return the page paths in order.
+
+    Pages are rendered at ``dpi`` but capped so the longest side is at most
+    MAX_PAGE_DIM px. Note: this rasterizes every page up front; text-layer
+    PDFs lose their embedded text (OCR/vision must re-read it).
+    """
+    dpi = max(72, min(300, int(dpi)))
+    if output_root is None:
+        from core.paths import data_dir
+        output_root = os.path.join(data_dir(), "pdf_pages")
     if not os.path.exists(pdf_path):
         raise FileNotFoundError(f"PDF not found: {pdf_path}")
     pdfium = _load_pdfium()
@@ -43,7 +56,15 @@ def pdf_to_images(pdf_path: str, output_root: str = "samples/pdf_pages", dpi: in
         for index in range(len(pdf)):
             page = pdf[index]
             try:
-                bitmap = page.render(scale=dpi / 72.0)
+                scale = dpi / 72.0
+                try:
+                    page_w, page_h = page.get_size()
+                    longest = max(page_w, page_h) * scale
+                    if longest > MAX_PAGE_DIM:
+                        scale *= MAX_PAGE_DIM / longest
+                except Exception:
+                    pass
+                bitmap = page.render(scale=scale)
                 image = bitmap.to_pil()
                 out_path = os.path.join(out_dir, f"page_{index + 1:03d}.png")
                 image.save(out_path, format="PNG")

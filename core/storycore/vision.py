@@ -1,5 +1,6 @@
 """Local SmolVLM shot descriptions with per-shot caching."""
 from __future__ import annotations
+from core.paths import data_dir
 
 import hashlib
 import json
@@ -9,7 +10,7 @@ from typing import Dict, List
 import os
 MODEL_ID = os.environ.get(
     "STORYCORE_VLM_MODEL", "HuggingFaceTB/SmolVLM-500M-Instruct")
-CACHE = Path("E:/Anime AI Studio Data/storycore_vision_cache")
+CACHE = Path(os.path.join(data_dir(), "storycore_vision_cache"))
 
 
 def _load():

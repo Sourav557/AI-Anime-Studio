@@ -1,14 +1,30 @@
 """Anthropic LLM provider implementation."""
 import os
 from typing import List, Optional
-import anthropic
 from core.ai.base import LLMProvider
+
+def _response_text(response) -> str:
+    parts = []
+    for block in getattr(response, "content", []) or []:
+        text = getattr(block, "text", None)
+        if text:
+            parts.append(str(text))
+        elif isinstance(block, dict) and block.get("text"):
+            parts.append(str(block["text"]))
+    return "".join(parts).strip()
+
 
 class AnthropicProvider(LLMProvider):
     def __init__(self, api_key: Optional[str] = None, model: str = "claude-sonnet-5-5"):
         self.api_key = api_key or os.environ.get("ANTHROPIC_API_KEY")
         if not self.api_key:
             raise ValueError("ANTHROPIC_API_KEY environment variable or api_key parameter is required.")
+        try:
+            import anthropic
+        except ImportError as exc:
+            raise RuntimeError(
+                "Anthropic provider requires the anthropic package: "
+                "pip install anthropic") from exc
         self.client = anthropic.Anthropic(api_key=self.api_key)
         self.model = model
 
@@ -22,7 +38,7 @@ class AnthropicProvider(LLMProvider):
             kwargs["system"] = system_prompt
 
         response = self.client.messages.create(**kwargs)
-        return response.content[0].text
+        return _response_text(response)
 
     def generate_with_images(
         self, prompt: str, image_paths: List[str], system_prompt: Optional[str] = None
@@ -63,4 +79,4 @@ class AnthropicProvider(LLMProvider):
             kwargs["system"] = system_prompt
 
         response = self.client.messages.create(**kwargs)
-        return response.content[0].text
+        return _response_text(response)

@@ -1,7 +1,6 @@
 """Edge-TTS implementation of TTSEngine."""
 import asyncio
 import os
-import edge_tts
 from core.audio.tts_base import TTSEngine
 from core.ffmpeg_utils import probe
 
@@ -16,8 +15,13 @@ class EdgeTTSEngine(TTSEngine):
         style: str = "conversational",
     ) -> float:
         if not text.strip():
-            # Create a silent short audio or empty wav
-            text = "..."
+            raise ValueError("Cannot synthesize empty narration text.")
+        try:
+            import edge_tts
+        except ImportError as exc:
+            raise RuntimeError(
+                "Edge-TTS is not installed. Install edge-tts or choose a "
+                "local Kokoro/Piper voice in Settings.") from exc
 
         last_error = None
         for attempt in range(2):
@@ -34,4 +38,4 @@ class EdgeTTSEngine(TTSEngine):
                 last_error = exc
                 if attempt == 0:
                     await asyncio.sleep(0.35)
-        raise RuntimeError(str(last_error))
+        raise RuntimeError(f"Edge-TTS failed: {last_error}") from last_error

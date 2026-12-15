@@ -56,7 +56,7 @@ class Project:
     settings: Dict[str, Any] = dataclasses.field(default_factory=lambda: {
         "language": "en",
         "voice": "en-US-AvaMultilingualNeural",
-        "llm": "anthropic"
+        "llm": "ollama"  # free/local default; BYOK cloud optional
     })
     cast: List[Dict[str, Any]] = dataclasses.field(default_factory=list)
     story_so_far: str = ""

@@ -58,7 +58,7 @@ def story_bible_text(project: Project) -> str:
 def generate_story_bible(project: Project, provider: LLMProvider) -> Dict[str, Any]:
     if not project.segments:
         raise ValueError("No segments. Ingest and analyze the source first.")
-    template = open("prompts/story_bible.txt", encoding="utf-8").read()
+    template = open(__import__("core.ai.script", fromlist=["prompt_path"]).prompt_path("story_bible.txt"), encoding="utf-8").read()
     beats = "\n".join(
         f"{index}. {seg.analysis or 'No analysis'}"
         for index, seg in enumerate(project.segments, start=1))

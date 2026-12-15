@@ -26,6 +26,28 @@ def ensure_timeline(project) -> Optional[Timeline]:
         return None
     _resolve_caption_mode(project)
     timeline = Timeline.from_project(project)
+    # Preserve user/agent-added clips (titles, overlays, extra media) from
+    # the existing sequence: pipeline stages call this after voice/ingest
+    # and previously wiped every manual Assemble edit without warning.
+    existing_store = project.settings.get("sequences")
+    active_id = str(project.settings.get("active_sequence", "") or "seq1")
+    if isinstance(existing_store, dict):
+        existing = (existing_store.get(active_id) or {}).get("timeline") or {}
+        try:
+            old = Timeline.from_dict(existing)
+        except Exception:
+            old = None
+        if old is not None:
+            pipeline_names = ("Scene ", "Narration ")
+            for clip in old.clips:
+                is_pipeline = (
+                    clip.name.startswith(pipeline_names)
+                    or clip.name == "Caption"
+                    or clip.role in ("audio", "caption"))
+                if not is_pipeline:
+                    timeline.add(clip)
+            if old.markers and not timeline.markers:
+                timeline.markers = old.markers
     sequence_id = str(project.settings.get("active_sequence", "") or "seq1")
     store = project.settings.get("sequences")
     if not isinstance(store, dict):

@@ -104,10 +104,11 @@ def ingest_comic_folder(
         raise FileNotFoundError(f"Comic folder not found: {folder_path}")
 
     image_extensions = (".png", ".jpg", ".jpeg", ".webp")
+    from core.ingest_sources import natural_key
     image_files = sorted([
         os.path.join(folder_path, f) for f in os.listdir(folder_path)
         if f.lower().endswith(image_extensions)
-    ])
+    ], key=natural_key)
 
     if not image_files:
         raise ValueError(f"No comic images found in {folder_path}")

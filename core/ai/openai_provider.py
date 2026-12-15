@@ -1,11 +1,10 @@
-﻿"""OpenAI LLM provider implementation."""
+"""OpenAI LLM provider implementation."""
 import logging
 import os
 import re
 import time
 from pathlib import Path
 from typing import List, Optional
-import openai
 from core.ai.base import LLMProvider
 from core.ai.secrets import omniroute_key_file, read_secret
 
@@ -34,12 +33,11 @@ class OpenAIProvider(LLMProvider):
         model: str = "gpt-4o",
         base_url: Optional[str] = None,
     ):
-        resolved_base = (
-            base_url
-            or os.environ.get("OPENROUTER_BASE_URL")
-            or os.environ.get("OMNIROUTE_BASE_URL")
-            or os.environ.get("OPENAI_BASE_URL")
-        )
+        # Only an explicit base_url (OpenRouter/OmniRoute/local) or
+        # OPENAI_BASE_URL may redirect the plain OpenAI provider. Inheriting
+        # OPENROUTER/OMNIROUTE env here silently sent OpenAI traffic and
+        # keys to a different service.
+        resolved_base = base_url or os.environ.get("OPENAI_BASE_URL")
         is_openrouter = bool(
             resolved_base and "openrouter.ai" in resolved_base)
         if is_openrouter:
@@ -50,15 +48,18 @@ class OpenAIProvider(LLMProvider):
                 raise ValueError(
                     "OPENROUTER_API_KEY is required for OpenRouter "
                     "(or ~/.openrouter/api_key).")
-        else:
+        elif resolved_base:
+            # Explicit OpenAI-compatible endpoint (e.g. local OmniRoute).
             key = api_key or read_secret(
-                ("OPENAI_API_KEY", "OMNIROUTE_API_KEY"),
+                ("OMNIROUTE_API_KEY", "OPENAI_API_KEY"),
                 omniroute_key_file())
+        else:
+            key = api_key or read_secret(("OPENAI_API_KEY",))
         if not key:
             if not resolved_base:
                 raise ValueError(
-                    "OPENAI_API_KEY / OMNIROUTE_API_KEY is required, "
-                    "or configure an OpenAI-compatible base URL.")
+                    "OPENAI_API_KEY is required for OpenAI, or configure "
+                    "an OpenAI-compatible base URL.")
             key = "local"
         self.api_key = key
         kwargs = {"api_key": self.api_key}
@@ -69,6 +70,13 @@ class OpenAIProvider(LLMProvider):
                 "HTTP-Referer": "https://animeaistudio.local",
                 "X-Title": "Anime AI Studio",
             }
+        try:
+            import openai
+        except ImportError as exc:
+            raise RuntimeError(
+                "OpenAI-compatible providers require the openai package: "
+                "pip install openai") from exc
+        self._openai = openai
         self.client = openai.OpenAI(**kwargs)
         self.model = model
         self.base_url = resolved_base or ""
@@ -78,7 +86,7 @@ class OpenAIProvider(LLMProvider):
         for attempt in range(5):
             try:
                 return self.client.chat.completions.create(**kwargs)
-            except openai.RateLimitError as exc:
+            except self._openai.RateLimitError as exc:
                 if attempt == 4:
                     raise
                 delay = _retry_after(exc, attempt)
@@ -86,7 +94,7 @@ class OpenAIProvider(LLMProvider):
                     "Provider rate limit hit; retrying in %.1fs (%d/4)",
                     delay, attempt + 1)
                 time.sleep(delay)
-            except openai.APIStatusError as exc:
+            except self._openai.APIStatusError as exc:
                 if getattr(exc, "status_code", None) != 429 or attempt == 4:
                     raise
                 delay = _retry_after(exc, attempt)

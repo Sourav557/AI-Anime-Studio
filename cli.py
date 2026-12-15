@@ -77,7 +77,7 @@ def main():
     parser_comic.add_argument("comic_folder", help="Path to folder containing comic/webtoon chapter images")
     parser_comic.add_argument("--out", default="comic.mp4", help="Output MP4 video path")
     parser_comic.add_argument("--project-out", default="comic_project.json", help="Project JSON output path")
-    parser_comic.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_comic.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_comic.add_argument("--model", default=None, help="LLM model name")
 
     # transcribe command
@@ -90,13 +90,13 @@ def main():
     # script command
     parser_script = subparsers.add_parser("script", help="Generate narration script using LLM")
     parser_script.add_argument("project_path", help="Path to project json file")
-    parser_script.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider")
+    parser_script.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
 
     # voice command
     parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
     parser_voice.add_argument("project_path", help="Path to project json file")
-    parser_voice.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider for shortener retry")
+    parser_voice.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider for shortener retry")
     parser_voice.add_argument("--model", default=None, help="LLM model name")
 
     # render command
@@ -120,14 +120,14 @@ def main():
     parser_shorts.add_argument("--mode", default="highlights", choices=["highlights", "series"], help="Shorts mode")
     parser_shorts.add_argument("--count", type=int, default=3, help="Number of shorts to generate")
     parser_shorts.add_argument("--out", default="shorts/", help="Output directory for shorts")
-    parser_shorts.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_shorts.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_shorts.add_argument("--model", default=None, help="LLM model name")
 
     # thumbnails command
     parser_thumbs = subparsers.add_parser("thumbnails", help="Generate eye-catching YouTube/TikTok thumbnails")
     parser_thumbs.add_argument("project_path", help="Path to project json file")
     parser_thumbs.add_argument("--out", default="thumbs/", help="Output directory for thumbnails")
-    parser_thumbs.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_thumbs.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_thumbs.add_argument("--model", default=None, help="LLM model name")
 
     # run-all command
@@ -135,7 +135,7 @@ def main():
     parser_runall.add_argument("video_path", help="Path to source video file")
     parser_runall.add_argument("--out", default="out.mp4", help="Output MP4 video path")
     parser_runall.add_argument("--project-out", default="project.json", help="Project JSON output path")
-    parser_runall.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_runall.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_runall.add_argument("--model", default=None, help="LLM model name")
     parser_runall.add_argument(
         "--captions", default="auto", choices=CAPTION_MODES,

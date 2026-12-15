@@ -1,7 +1,6 @@
 """Ollama LLM provider implementation."""
 import os
 from typing import List, Optional
-import ollama
 from core.ai.base import LLMProvider
 
 class OllamaProvider(LLMProvider):
@@ -14,8 +13,27 @@ class OllamaProvider(LLMProvider):
             messages.append({"role": "system", "content": system_prompt})
         messages.append({"role": "user", "content": prompt})
 
-        response = ollama.chat(model=self.model, messages=messages)
-        return response.get("message", {}).get("content", "")
+        return self._chat(messages)
+
+    def _chat(self, messages) -> str:
+        try:
+            import ollama
+        except ImportError as exc:
+            raise RuntimeError(
+                "Ollama provider requires the ollama package: "
+                "pip install ollama") from exc
+        try:
+            response = ollama.chat(model=self.model, messages=messages)
+        except Exception as exc:
+            raise RuntimeError(
+                f"Could not reach Ollama model '{self.model}'. Is Ollama "
+                f"running and the model pulled? Try: ollama pull "
+                f"{self.model}  (original error: {exc})") from exc
+        content = response.get("message", {}).get("content", "")
+        if not content.strip():
+            raise RuntimeError(
+                f"Ollama model '{self.model}' returned an empty response.")
+        return content
 
     def generate_with_images(
         self, prompt: str, image_paths: List[str], system_prompt: Optional[str] = None
@@ -31,5 +49,4 @@ class OllamaProvider(LLMProvider):
             "images": valid_images
         })
 
-        response = ollama.chat(model=self.model, messages=messages)
-        return response.get("message", {}).get("content", "")
+        return self._chat(messages)

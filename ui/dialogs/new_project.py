@@ -33,13 +33,15 @@ RESOLUTIONS = [
 ]
 
 PROVIDERS = [
-    ("mock", "Mock provider (no key)"),
-    ("native", "Native offline director (Assemble only)"),
-    ("anthropic", "Anthropic"),
-    ("openai", "OpenAI"),
-    ("openrouter", "OpenRouter"),
+    ("ollama", "Ollama (local, free)"),
+    ("deepseek", "DeepSeek (bring your own key)"),
+    ("openrouter", "OpenRouter (bring your own key)"),
+    ("gemini", "Gemini (bring your own key)"),
+    ("anthropic", "Anthropic (bring your own key)"),
+    ("openai", "OpenAI (bring your own key)"),
     ("omniroute", "OmniRoute (OpenAI-compatible)"),
-    ("ollama", "Ollama (local)"),
+    ("native", "Native offline director (Assemble only)"),
+    ("mock", "Mock provider (testing only)"),
 ]
 
 VOICES = [

@@ -1,5 +1,7 @@
 """StoryCore command-line entry point."""
 from __future__ import annotations
+import os
+from core.paths import data_dir
 
 import argparse
 import json
@@ -13,7 +15,7 @@ def main(argv=None) -> int:
     recap = sub.add_parser("recap", help="Build a narrated recap")
     recap.add_argument("video")
     recap.add_argument("--seconds", type=float, default=60.0)
-    recap.add_argument("--output", default="E:/Anime AI Studio Data/storycore_cli")
+    recap.add_argument("--output", default=os.path.join(data_dir(), "storycore_cli"))
     recap.add_argument("--no-voice", action="store_true")
     recap.add_argument("--bed", action="store_true")
     recap.add_argument("--perceive", action="store_true")

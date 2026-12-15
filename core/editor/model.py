@@ -105,6 +105,7 @@ class TimelineClip:
 
     def to_dict(self) -> dict:
         return {
+            "id": self.id,
             "source_path": self.source_path, "start": self.start,
             "duration": self.duration, "in_point": self.in_point,
             "track": self.track, "name": self.name,
@@ -133,7 +134,7 @@ class TimelineClip:
 
     @classmethod
     def from_dict(cls, data: dict) -> "TimelineClip":
-        return cls(
+        clip = cls(
             source_path=data.get("source_path", ""),
             start=float(data.get("start", 0.0)),
             duration=float(data.get("duration", 1.0)),
@@ -180,6 +181,14 @@ class TimelineClip:
             asset_id=str(data.get("asset_id", "") or ""),
             asset_params=copy.deepcopy(data.get("asset_params") or {}),
         )
+        # Preserve clip identity across serialization so agent diffs and
+        # undo snapshots compare the same clips, not remove+add noise.
+        if data.get("id") is not None:
+            try:
+                clip.id = int(data["id"])
+            except (TypeError, ValueError):
+                pass
+        return clip
 
 
 def caption_groups(dialogues, visual_start: float, duration: float,
@@ -193,6 +202,8 @@ def caption_groups(dialogues, visual_start: float, duration: float,
             continue
         start = max(0.0, float(dialogue.start or 0.0) - visual_start)
         end = max(start + 0.1, float(dialogue.end or start + 0.1) - visual_start)
+        if start >= duration:
+            continue  # dialogue outside this clip: no negative captions
         items.append((text, start, min(duration, end)))
     items.sort(key=lambda item: item[1])
     groups = []
@@ -419,9 +430,23 @@ class Timeline:
                     role="audio"))
             if caption_mode != "off":
                 base_safe = caption_mode == "safe_area"
-                for d_start_time, d_end_time, text in caption_groups(
-                        getattr(segment, "dialogue", []),
-                        float(visual.start or 0.0), duration):
+                groups = caption_groups(
+                    getattr(segment, "dialogue", []),
+                    float(visual.start or 0.0), duration)
+                if not groups and (segment.narration or "").strip():
+                    # Recap captions must show the narration viewers hear,
+                    # not only source dialogue (comic projects have none).
+                    words = segment.narration.split()
+                    span = float(segment.audio.duration or duration)
+                    per = max(1, len(words) // max(1, int(span // 2.5) or 1))
+                    groups = []
+                    for i in range(0, len(words), per):
+                        chunk = words[i:i + per]
+                        groups.append((
+                            span * i / len(words),
+                            span * min(len(words), i + per) / len(words),
+                            " ".join(chunk)))
+                for d_start_time, d_end_time, text in groups:
                     safe_area = base_safe
                     if (project.settings.get("caption_avoid_source", False)
                             and path and os.path.exists(path)):

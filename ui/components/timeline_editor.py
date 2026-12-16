@@ -23,7 +23,8 @@ from PySide6.QtCore import (
     QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QDrag, QFontMetrics, QIcon, QImage, QKeySequence,
+    QColor, QDesktopServices, QDrag, QFontMetrics, QIcon, QImage,
+    QKeySequence,
     QConicalGradient, QLinearGradient, QPainter, QPainterPath, QPen,
     QPixmap, QPolygon,
     QShortcut,
@@ -89,6 +90,7 @@ from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.media_engine import MediaCache
+from ui.components.inspector_panel import InspectorTabs
 from ui.components.native_preview import NativePreviewSurface
 from core import telemetry
 from ui.theme.tokens import PAINT, TOKENS, TRACK_COLORS, get_tokens
@@ -3832,10 +3834,68 @@ class PresetLibraryDialog(QDialog):
 class MediaCardDelegate(QStyledItemDelegate):
     """Premium asset card: thumbnail, type, duration and resolution."""
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.view_mode = "grid"
+
     def sizeHint(self, option, index):
+        if self.view_mode == "list":
+            return QSize(280, 48)
         return QSize(EDITOR.media_card_w, EDITOR.media_card_h)
 
+    def _paint_list(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
+        selected = bool(option.state & QStyle.State_Selected)
+        painter.fillRect(rect, QColor(
+            PAINT["raised"] if selected else EDITOR.panel_raised))
+        painter.setPen(QPen(QColor(
+            EDITOR.accent if selected else EDITOR.border), 1))
+        painter.drawRoundedRect(rect, 5, 5)
+        thumb_rect = QRectF(rect.left() + 5, rect.top() + 4, 58,
+                            rect.height() - 8)
+        icon = index.data(Qt.DecorationRole)
+        pixmap = None
+        if isinstance(icon, QIcon):
+            pixmap = icon.pixmap(thumb_rect.size().toSize())
+        if pixmap is None or pixmap.isNull():
+            meta = index.data(Qt.UserRole + 1) or {}
+            kind = meta.get("kind", "video")
+            name = "waveform" if kind == "audio" else (
+                "image" if kind in ("image", "images") else "film")
+            pixmap = icon_pixmap(name, EDITOR.text_muted, 22)
+        painter.drawPixmap(thumb_rect, pixmap, QRectF(pixmap.rect()))
+        meta = index.data(Qt.UserRole + 1) or {}
+        painter.setPen(QColor(EDITOR.text))
+        font = painter.font()
+        font.setPointSize(9)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        name = index.data(Qt.DisplayRole) or ""
+        painter.drawText(
+            QRectF(thumb_rect.right() + 8, rect.top() + 5,
+                   rect.width() - 150, 16),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            metrics.elidedText(name, Qt.ElideRight,
+                               int(rect.width() - 150)))
+        detail = "  ".join(str(v) for v in (
+            str(meta.get("kind", "")).title(), meta.get("resolution"),
+            self._format_duration(meta["duration"])
+            if meta.get("duration") else None) if v)
+        painter.setPen(QColor(EDITOR.text_muted))
+        font.setPointSize(8)
+        painter.setFont(font)
+        painter.drawText(
+            QRectF(thumb_rect.right() + 8, rect.top() + 23,
+                   rect.width() - 80, 14),
+            Qt.AlignLeft | Qt.AlignVCenter, detail)
+        painter.restore()
+
     def paint(self, painter, option, index):
+        if self.view_mode == "list":
+            self._paint_list(painter, option, index)
+            return
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
@@ -4007,6 +4067,26 @@ class MediaBin(QListWidget):
         self.used_paths = set()
         self.bin_filter = "all"
         self.bin_map = {}
+        self.view_mode = "grid"
+
+    def set_view_mode(self, mode: str):
+        """Grid cards or compact list rows (same items/filters)."""
+        self.view_mode = "list" if mode == "list" else "grid"
+        delegate = self.itemDelegate()
+        if isinstance(delegate, MediaCardDelegate):
+            delegate.view_mode = self.view_mode
+        if self.view_mode == "list":
+            self.setViewMode(QListWidget.ListMode)
+            self.setGridSize(QSize(0, 48))
+            hint = QSize(280, 48)
+        else:
+            self.setViewMode(QListWidget.IconMode)
+            self.setGridSize(QSize(EDITOR.media_card_w,
+                                   EDITOR.media_card_h))
+            hint = QSize(EDITOR.media_card_w, EDITOR.media_card_h)
+        for row in range(self.count()):
+            self.item(row).setSizeHint(hint)
+        self.viewport().update()
 
     @staticmethod
     def _category(path: str) -> str:
@@ -4104,7 +4184,9 @@ class MediaBin(QListWidget):
         else:
             meta["probed"] = False
         item.setData(Qt.UserRole + 1, meta)
-        item.setSizeHint(QSize(EDITOR.media_card_w, EDITOR.media_card_h))
+        item.setSizeHint(QSize(280, 48) if self.view_mode == "list"
+                         else QSize(EDITOR.media_card_w,
+                                    EDITOR.media_card_h))
         item.setToolTip(
             f"{os.path.basename(path)}\n{kind.title()}"
             + (f"\n{meta['resolution']}" if meta["resolution"] else "")
@@ -4747,6 +4829,7 @@ class TimelineCanvas(QWidget):
     editFinished = Signal(object, object, str)
     mediaDropped = Signal(str, float, int)
     assetDropped = Signal(str, float, int)
+    libraryDropped = Signal(str, float, int)
     trackStateChanged = Signal()
     actionRequested = Signal(str)
     statusMessage = Signal(str)
@@ -4764,6 +4847,7 @@ class TimelineCanvas(QWidget):
         self.playhead = 0.0
         self.zoom = 1.0
         self.snap_enabled = True
+        self.clipboard_available = False
         self._drag = None
         self._drag_keyframe = None
         self._before = None
@@ -5199,7 +5283,10 @@ class TimelineCanvas(QWidget):
                 Qt.AlignLeft | Qt.AlignVCenter,
                 f"{clip.duration:.1f}s"
                 + (f"  {clip.speed:g}x" if abs(clip.speed - 1.0) > 0.01 else "")
-                + ("  CC" if clip.role == "caption" else ""))
+                + ("  CC" if clip.role == "caption" else "")
+                + ("  ADJ" if clip.role == "adjustment" else "")
+                + ("  COMPOUND" if clip.media_type == "sequence"
+                   else ""))
             handle_color = QColor(255, 255, 255, 210 if selected else 110)
             painter.fillRect(QRectF(rect.left(), rect.top(), 4, rect.height()),
                              handle_color)
@@ -5289,14 +5376,58 @@ class TimelineCanvas(QWidget):
                 lambda: self.actionRequested.emit("ripple_delete"))
             menu.addAction(
                 "Delete", lambda: self.actionRequested.emit("delete_selected"))
+            if clip.role in ("video", "audio"):
+                speed_menu = menu.addMenu("Speed")
+                for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0):
+                    action = speed_menu.addAction(f"{value:g}x")
+                    action.setCheckable(True)
+                    action.setChecked(abs(clip.speed - value) < 0.01)
+                    action.triggered.connect(
+                        lambda checked=False, v=value:
+                        self.actionRequested.emit(f"speed:{v}"))
             if clip.role == "video":
                 menu.addSeparator()
                 menu.addAction(
                     "Edit Effects",
                     lambda: self.actionRequested.emit("effects"))
                 menu.addAction(
-                    "Add Transition",
+                    "Effects Library...",
+                    lambda: self.actionRequested.emit(
+                        "open_library:effect"))
+                transition_menu = menu.addMenu("Transition")
+                for label, style in (
+                        ("Fade", "fade"), ("Wipe Left", "wipeleft"),
+                        ("Wipe Right", "wiperight"),
+                        ("Slide Left", "slideleft"),
+                        ("Circle Open", "circleopen")):
+                    transition_menu.addAction(
+                        label,
+                        lambda checked=False, st=style:
+                        self.actionRequested.emit(
+                            f"transition_style:{st}"))
+                transition_menu.addSeparator()
+                transition_menu.addAction(
+                    "Transitions Library...",
+                    lambda: self.actionRequested.emit(
+                        "open_library:transition"))
+                transition_menu.addAction(
+                    "Transition Duration...",
                     lambda: self.actionRequested.emit("transition"))
+            menu.addSeparator()
+            menu.addAction(
+                "Add Adjustment Layer",
+                lambda: self.actionRequested.emit("add_adjustment"))
+            if clip.media_type == "sequence" and clip.sequence_id:
+                menu.addAction(
+                    "Expand Compound Clip",
+                    lambda: self.actionRequested.emit("compound_expand"))
+                menu.addAction(
+                    "Open Compound Clip",
+                    lambda: self.actionRequested.emit("compound_open"))
+            else:
+                menu.addAction(
+                    "Create Compound Clip",
+                    lambda: self.actionRequested.emit("compound_create"))
         else:
             if point.x() < LEFT_GUTTER and point.y() > RULER_H:
                 track = self._track_at(point.y())
@@ -5341,9 +5472,18 @@ class TimelineCanvas(QWidget):
                     menu.addAction(
                         f"Delete Marker ------{marker.get('name', 'Marker')}-----",
                         lambda: self.actionRequested.emit("delete_marker"))
-                menu.addSeparator()
                 menu.addAction(
+                    "Add Adjustment Layer Here",
+                    lambda: self.actionRequested.emit("add_adjustment"))
+                menu.addSeparator()
+                paste = menu.addAction(
                     "Paste", lambda: self.actionRequested.emit("paste"))
+                paste.setEnabled(bool(self.clipboard_available))
+                if not self.clipboard_available:
+                    paste.setToolTip("Copy a clip first")
+                menu.addAction(
+                    "Zoom to Fit",
+                    lambda: self.actionRequested.emit("zoom_fit"))
         menu.exec(event.globalPos())
 
     def _marker_at(self, point):
@@ -5538,7 +5678,9 @@ class TimelineCanvas(QWidget):
         return seconds
 
     def dragEnterEvent(self, event):
-        if (event.mimeData().hasFormat("application/x-anime-ai-asset")
+        if (event.mimeData().hasFormat("application/x-anime-ai-library")
+                or event.mimeData().hasFormat(
+                    "application/x-anime-ai-asset")
                 or event.mimeData().hasUrls()
                 or event.mimeData().hasText()):
             event.acceptProposedAction()
@@ -5546,6 +5688,19 @@ class TimelineCanvas(QWidget):
             event.ignore()
 
     def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-anime-ai-library"):
+            try:
+                payload = bytes(event.mimeData().data(
+                    "application/x-anime-ai-library")).decode("utf-8")
+                start = self._snap(max(
+                    0.0, (event.position().x() - LEFT_GUTTER) / self.pps))
+                self.libraryDropped.emit(
+                    payload, start,
+                    self._track_at(event.position().y()))
+                event.acceptProposedAction()
+            except Exception:
+                event.ignore()
+            return
         if event.mimeData().hasFormat("application/x-anime-ai-asset"):
             try:
                 import json
@@ -5937,7 +6092,9 @@ class TimelineEditorView(QWidget):
         self._autosave_count = 0
         self._autosave_failures = 0
         self._autosave_timer = QTimer(self)
-        self._autosave_timer.setInterval(1000)
+        self._autosave_timer.setInterval(max(1, int(
+            self.project.settings.get("autosave_interval_s", 1) or 1))
+            * 1000)
         self._autosave_timer.timeout.connect(self.autosave)
         self._autosave_timer.start()
         self.timer = QTimer(self)
@@ -6207,7 +6364,22 @@ class TimelineEditorView(QWidget):
             self.library_tabs.addTab(label)
         self.library_tabs.setExpanding(False)
         self.library_tabs.setDrawBase(False)
-        ll.addWidget(self.library_tabs)
+        media_view_row = QHBoxLayout()
+        media_view_row.addWidget(self.library_tabs)
+        media_view_row.addStretch()
+        self.btn_media_grid = QPushButton("Grid")
+        self.btn_media_list = QPushButton("List")
+        for button, mode in ((self.btn_media_grid, "grid"),
+                             (self.btn_media_list, "list")):
+            button.setCheckable(True)
+            button.setAccessibleName(f"Media {mode} view")
+            button.setToolTip(f"Show media as {mode}")
+            button.clicked.connect(
+                lambda _checked=False, m=mode:
+                self._set_media_view_mode(m))
+            media_view_row.addWidget(button)
+        self.btn_media_grid.setChecked(True)
+        ll.addLayout(media_view_row)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.setAccessibleName("Media library")
@@ -6318,12 +6490,34 @@ class TimelineEditorView(QWidget):
         from ui.components.asset_workspace import AssetWorkspace
         left_tabs = QTabWidget()
         left_tabs.setDocumentMode(True)
+        left_tabs.setAccessibleName("Library workspaces")
+        left_tabs.tabBar().setUsesScrollButtons(True)
+        left_tabs.tabBar().setStyleSheet(
+            "QTabBar::tab { padding:6px 6px; font-size:11px; }")
         left_tabs.addTab(left_scroll, "Media")
+        # M1 library workspaces: shared rail/search/card grammar over
+        # native presets (transitions/titles/captions/effects/audio).
+        self.library_panels = {}
+        for label, kind, hint in (
+                ("Transitions", "transition",
+                 "Drag onto a clip boundary, or Apply to the selected "
+                 "or playhead boundary."),
+                ("Titles", "title",
+                 "Drag to the timeline, or Apply at the playhead."),
+                ("Captions", "caption",
+                 "Apply a caption style to the whole project. "
+                 "Export-real via ASS."),
+                ("Effects", "effect",
+                 "Drag onto a clip, or Apply to the selected clip."),
+                ("Audio", "audio",
+                 "Bundled CC0 SFX and music. Drag or Apply at the "
+                 "playhead; music ducks under narration.")):
+            panel = self._build_library_panel(label, kind, hint)
+            left_tabs.addTab(panel, label)
+            self.library_panels[kind] = panel
         self.asset_panels = []
         self.asset_workspace = None
-        for label, kind in (("Titles", "title"),
-                            ("Transitions", "transition"),
-                            ("Overlays", "overlay"),
+        for label, kind in (("Overlays", "overlay"),
                             ("LUTs", "lut")):
             panel = AssetWorkspace(parent=self)
             panel.set_kind(kind)
@@ -6333,7 +6527,7 @@ class TimelineEditorView(QWidget):
             self.asset_panels.append(panel)
             if self.asset_workspace is None:
                 self.asset_workspace = panel
-        left_tabs.setMinimumWidth(300)
+        left_tabs.setMinimumWidth(500)
         upper.addWidget(left_tabs)
         left_scroll.setMinimumWidth(280)
         self.library_panel = left
@@ -6412,6 +6606,15 @@ class TimelineEditorView(QWidget):
         self.preview.setAutoFillBackground(True)
         self.native_preview = NativePreviewSurface(self.preview)
         self.native_preview.hide()
+        self._compare_before = False
+        self.compare_badge = QLabel("BEFORE", self.preview)
+        self.compare_badge.setGeometry(10, 10, 72, 22)
+        self.compare_badge.setAlignment(Qt.AlignCenter)
+        self.compare_badge.setStyleSheet(
+            "background:" + PAINT["amber"] + "; color:"
+            + PAINT["ink"] + "; font-size:11px; font-weight:700;"
+            " border-radius:4px;")
+        self.compare_badge.hide()
         self.preview.installEventFilter(self)
         self.mpv_preview = MpvPreview(self.preview)
         self.mpv_preview.setGeometry(self.preview.rect())
@@ -6535,8 +6738,17 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setMaximumWidth(292)
         rl.addWidget(self.lbl_inspector_details)
 
-        self.inspector_tabs = QTabWidget()
+        # M2: Video / Color / Speed / Audio first; legacy Clip /
+        # Effects / Motion / Mixer / AI pages follow in the same tab
+        # widget so no existing control is lost.
+        self.inspector_tabs = InspectorTabs()
+        self.inspector_tabs.on_edit = self.on_inspector_edit
+        self.inspector_tabs.compare_changed.connect(
+            self.on_compare_changed)
         self.inspector_tabs.setObjectName("inspectorTabs")
+        self.inspector_tabs.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.inspector_tabs.setMinimumWidth(0)
         self.inspector_tabs.setAccessibleName("Inspector tabs")
         self.inspector_tabs.setStyleSheet(
             "QTabWidget::pane { border:none; background:transparent; }" +
@@ -6777,7 +6989,7 @@ class TimelineEditorView(QWidget):
         self.inspector_tabs.addTab(edit_page, "Clip")
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")
-        self.inspector_tabs.addTab(mixer_page, "Audio")
+        self.inspector_tabs.addTab(mixer_page, "Mixer")
         self.inspector_tabs.addTab(ai_page, "AI")
         edit_page.setMinimumHeight(280)
         motion_page.setMinimumHeight(280)
@@ -7094,7 +7306,7 @@ class TimelineEditorView(QWidget):
         right.setMaximumWidth(380)
         self.inspector_panel = right
         self.upper_splitter = upper
-        upper.setSizes([380, 760, 320])
+        upper.setSizes([508, 660, 320])
         upper.splitterMoved.connect(self._save_splitter_sizes)
         upper.setStretchFactor(0, 0)
         upper.setStretchFactor(1, 1)
@@ -7187,6 +7399,12 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Ripple Delete", self.ripple_delete)
         more_menu.addSeparator()
         more_menu.addAction("Nest Sequence...", self.insert_nested_sequence)
+        more_menu.addAction("Add Adjustment Layer",
+                            self.add_adjustment_layer)
+        more_menu.addAction("Create Compound Clip",
+                            self.create_compound_clip)
+        more_menu.addAction("Expand Compound Clip",
+                            self.expand_compound_clip)
         more_menu.addAction("Sequence Settings...", self.open_sequence_settings)
         more_menu.addAction("Add Overlay Track", self.add_overlay_track)
         more_menu.addSeparator()
@@ -7339,12 +7557,17 @@ class TimelineEditorView(QWidget):
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
+        self.canvas.snap_enabled = bool(
+            self.project.settings.get("snap_enabled", True))
+        if hasattr(self, "btn_snap"):
+            self.btn_snap.setChecked(self.canvas.snap_enabled)
         self.canvas.setAccessibleName("Timeline")
         self.canvas.selected.connect(self.on_selected)
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)
         self.canvas.mediaDropped.connect(self.on_media_dropped)
         self.canvas.assetDropped.connect(self.on_asset_dropped)
+        self.canvas.libraryDropped.connect(self.on_library_dropped)
         self.canvas.trackStateChanged.connect(self.on_track_state)
         self.canvas.trackHeightsChanged.connect(self._fit_timeline_frame)
         for shortcut, slot in (
@@ -8276,15 +8499,16 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Relink media", "No missing media in this timeline.")
             return
-        folder = QFileDialog.getExistingDirectory(
-            self, "Choose folder containing missing media")
-        if not folder:
+        from ui.dialogs.shell_dialogs import RelinkDialog
+        dialog = RelinkDialog(missing, theme=self.theme_name, parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            self.lbl_status_msg.setText(
+                f"{len(missing)} media file(s) kept offline")
             return
-        mapping = build_mapping(missing, folder)
+        mapping = dialog.mapping()
         if not mapping:
-            QMessageBox.warning(
-                self, "Relink media",
-                "No matching filenames were found in that folder.")
+            self.lbl_status_msg.setText(
+                f"{len(missing)} media file(s) still offline")
             return
         before = copy.deepcopy(self.timeline.clips)
         changed = apply_mapping(self.timeline, mapping)
@@ -8593,7 +8817,21 @@ class TimelineEditorView(QWidget):
             _, source, direction = action.split(":")
             self.move_track(int(source), int(direction))
             return
+        if action.startswith("speed:"):
+            self.set_clip_speed(float(action.split(":", 1)[1]))
+            return
+        if action.startswith("transition_style:"):
+            self.apply_transition_preset(action.split(":", 1)[1])
+            return
+        if action.startswith("open_library:"):
+            self.show_library(action.split(":", 1)[1])
+            return
         actions = {
+            "add_adjustment": self.add_adjustment_layer,
+            "compound_create": self.create_compound_clip,
+            "compound_expand": self.expand_compound_clip,
+            "compound_open": self.open_nested_sequence,
+            "zoom_fit": self.fit_timeline,
             "add_marker": self.add_marker,
             "delete_marker": self.delete_marker,
             "split": self.split_clip,
@@ -8662,10 +8900,13 @@ class TimelineEditorView(QWidget):
                 f"Duration {self._format(self.timeline.duration)} | "
                 f"{len(self.timeline.clips)} clips\n\n"
                 "Select a clip to edit effects, transitions and keyframes.")
+            self.inspector_tabs.set_playhead(self.canvas.playhead)
+            self.inspector_tabs.set_clip(None)
             return
         self.btn_inspector_effects.setVisible(clip.role == "video")
         self.btn_inspector_transition.setVisible(clip.role == "video")
-        self.adjust_container.setVisible(clip.role == "video")
+        self.adjust_container.setVisible(
+            clip.role in ("video", "adjustment"))
         self.btn_color_balance.setVisible(clip.role == "video")
         self.btn_color_wheels.setVisible(clip.role == "video")
         self.btn_lut.setVisible(clip.role == "video")
@@ -8695,7 +8936,8 @@ class TimelineEditorView(QWidget):
             if clip.role != "video" and (
                     self.inspector_tabs.currentIndex()
                     == self.motion_tab_index):
-                self.inspector_tabs.setCurrentIndex(0)
+                self.inspector_tabs.setCurrentIndex(
+                    3 if clip.role == "audio" else 4)
         if clip.role == "video":
             self.speed_spin.blockSignals(True)
             self.speed_spin.setValue(clip.speed)
@@ -8736,7 +8978,7 @@ class TimelineEditorView(QWidget):
             self.duck_depth.setValue(clip.duck_level)
             self.duck_check.blockSignals(False)
             self.duck_depth.blockSignals(False)
-        if clip.role == "video":
+        if clip.role in ("video", "adjustment"):
             values = {
                 "brightness": int(round(
                     float(clip.effects.get("brightness", 0.0)) * 100)),
@@ -8756,7 +8998,9 @@ class TimelineEditorView(QWidget):
                 label.setText(str(values[name]))
                 slider.setEnabled(True)
         role = {"video": "Video", "caption": "Caption",
-                "audio": "Audio"}.get(clip.role, clip.role.title())
+                "audio": "Audio",
+                "adjustment": "Adjustment"}.get(
+                    clip.role, clip.role.title())
         self.lbl_inspector_name.setText(clip.name or role)
         keys = (len(clip.volume_keyframes) + len(clip.opacity_keyframes)
                 + len(clip.position_keyframes) + len(clip.scale_keyframes))
@@ -8764,6 +9008,32 @@ class TimelineEditorView(QWidget):
             f"{role} | Track {clip.track}\n"
             f"Start {self._format(clip.start)} | Duration {clip.duration:.2f}s\n"
             f"Keyframes: {keys}")
+        self.inspector_tabs.set_playhead(self.canvas.playhead)
+        self.inspector_tabs.set_clip(clip)
+
+    def on_inspector_edit(self, label, mutator):
+        """Undoable inspector edit (M2 tabs) on the selected clip."""
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        mutator(clip)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, label), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+
+    def on_compare_changed(self, before):
+        """Before/after: bypass preview grade + show BEFORE badge."""
+        self._compare_before = bool(before)
+        if hasattr(self, "compare_badge"):
+            self.compare_badge.setVisible(bool(before))
+            self.compare_badge.raise_()
+        self.refresh_preview()
 
     def on_selected(self, clip):
         self.selected_id = clip.id if clip else None
@@ -8933,6 +9203,8 @@ class TimelineEditorView(QWidget):
 
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
+        if hasattr(self, "inspector_tabs"):
+            self.inspector_tabs.set_playhead(seconds)
         duration = float(self.timeline.duration or 0.0)
         if duration > 0 and not self.scrub.isSliderDown():
             self.scrub.blockSignals(True)
@@ -9473,6 +9745,171 @@ class TimelineEditorView(QWidget):
         self.zoom.setValue(max(5, min(800, int(available / (span * PPS) * 100))))
         self._scroll_to_time(start, align="left")
 
+    # ------------------------------------------------ M3 shell actions
+    def show_library(self, kind):
+        """Open a library workspace tab by kind (Tools menu)."""
+        labels = {"transition": "Transitions", "title": "Titles",
+                  "caption": "Captions", "effect": "Effects",
+                  "audio": "Audio", "media": "Media"}
+        label = labels.get(kind, kind)
+        if hasattr(self, "workspace_tabs"):
+            self.workspace_tabs.setCurrentIndex(0)
+        if hasattr(self, "left_tabs"):
+            self.left_tabs.show()
+            for index in range(self.left_tabs.count()):
+                if self.left_tabs.tabText(index) == label:
+                    self.left_tabs.setCurrentIndex(index)
+                    break
+        self.lbl_status_msg.setText(f"{label} library")
+
+    def show_inspector_tab(self, name):
+        """Open an inspector tab by name (Tools > Color / Speed)."""
+        if hasattr(self, "btn_inspector"):
+            self.btn_inspector.setChecked(True)
+            self.toggle_inspector(True)
+        for index in range(self.inspector_tabs.count()):
+            if self.inspector_tabs.tabText(index) == name:
+                self.inspector_tabs.setCurrentIndex(index)
+                break
+        self.lbl_status_msg.setText(f"Inspector: {name}")
+
+    def add_adjustment_layer(self, start=None, duration=None):
+        """Adjustment layer over the selected clip or at the playhead."""
+        from core.editor.shell import make_adjustment_clip
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if start is None:
+            start = clip.start if clip is not None else self.canvas.playhead
+        if duration is None:
+            duration = clip.duration if clip is not None else 5.0
+        layer = make_adjustment_clip(start, duration, track=1)
+        # Find a free overlay track for this range.
+        track = 1
+        while self.timeline.overlap_for(layer, start, track) is not None:
+            track += 1
+            if track in (2, 3):
+                track += 1
+            if track > 8:
+                self.lbl_status_msg.setText(
+                    "No free overlay track for an adjustment layer")
+                return None
+        layer.track = track
+        if track >= len(self.canvas.track_heights):
+            self.add_overlay_track()
+        self.undo_stack.do(AddClip(layer), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = layer.id
+        self.canvas.selected_id = layer.id
+        self.canvas.selected_ids = {layer.id}
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            "Adjustment layer added - grade it in Inspector > Color")
+        return layer
+
+    def create_compound_clip(self):
+        """Group selected clips into one compound (nested sequence) clip."""
+        from core.editor.shell import make_compound
+        ids = set(getattr(self.canvas, "selected_ids", set()) or set())
+        if self.selected_id:
+            ids.add(self.selected_id)
+        clips = [c for c in self.timeline.clips if c.id in ids]
+        if not clips:
+            self.lbl_status_msg.setText(
+                "Select clips first, then Create Compound Clip")
+            return None
+        if not any(c.role in ("video", "adjustment") for c in clips):
+            self.lbl_status_msg.setText(
+                "A compound clip needs at least one picture clip")
+            return None
+        while f"seq{self._sequence_counter}" in self.sequence_store:
+            self._sequence_counter += 1
+        sequence_id = f"seq{self._sequence_counter}"
+        self._sequence_counter += 1
+        name = f"Compound {sequence_id[3:]}"
+        child_data, compound = make_compound(clips, name, sequence_id)
+        self.sequence_store[sequence_id] = {
+            "name": name, "timeline": child_data,
+            "settings": dict(
+                self.sequence_store.get(
+                    self.active_sequence_id, {}).get("settings", {}))}
+        before = copy.deepcopy(self.timeline.clips)
+        remaining = [c for c in self.timeline.clips if c.id not in ids]
+        self.timeline.clips = remaining + [compound]
+        self.timeline._sort()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Create compound clip"),
+            self.timeline)
+        self._store_active_sequence()
+        self._refresh_sequence_tabs()
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = compound.id
+        self.canvas.selected_id = compound.id
+        self.canvas.selected_ids = {compound.id}
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"{name}: {len(clips)} clips grouped. "
+            "Right-click > Expand Compound Clip to undo the grouping.")
+        return compound
+
+    def expand_compound_clip(self):
+        from core.editor.shell import expand_compound
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if (clip is None or clip.media_type != "sequence"
+                or clip.sequence_id not in self.sequence_store):
+            self.lbl_status_msg.setText(
+                "Select a compound clip first")
+            return None
+        child_data = self.sequence_store[clip.sequence_id].get(
+            "timeline", {})
+        expanded = expand_compound(clip, child_data)
+        before = copy.deepcopy(self.timeline.clips)
+        self.timeline.clips = [
+            c for c in self.timeline.clips if c.id != clip.id] + expanded
+        self.timeline._sort()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Expand compound clip"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        ids = {c.id for c in expanded}
+        self.canvas.selected_ids = ids
+        self.selected_id = next(iter(ids), None)
+        self.canvas.selected_id = self.selected_id
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"Expanded into {len(expanded)} clips")
+        return expanded
+
+    def set_clip_speed(self, speed):
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if clip is None or clip.role not in ("video", "audio"):
+            self.lbl_status_msg.setText("Select a clip to change speed")
+            return
+        if hasattr(self, "speed_spin"):
+            self.speed_spin.setValue(float(speed))
+        if clip.role == "video":
+            self.apply_speed()
+        else:
+            before = copy.deepcopy(self.timeline.clips)
+            source_duration = clip.duration * clip.speed
+            clip.speed = max(0.25, min(4.0, float(speed)))
+            clip.duration = max(0.1, source_duration / clip.speed)
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(
+                ReplaceTimeline(before, after, "Change clip speed"),
+                self.timeline)
+            self._touch()
+            self.canvas.set_timeline(self.timeline)
+
     def _zoom_to_cursor(self, factor, cursor_x):
         """Zoom keeping the time under the cursor fixed on screen."""
         scroll = getattr(self, "timeline_scroll", None)
@@ -9552,6 +9989,8 @@ class TimelineEditorView(QWidget):
         self._workspace = name
         if self.project is not None:
             self.project.settings["assemble_workspace"] = name
+        if hasattr(self, "left_tabs"):
+            self.left_tabs.setVisible(name == "Edit")
         if name == "Color":
             self.library_panel.hide()
             self.inspector_panel.show()
@@ -9575,22 +10014,27 @@ class TimelineEditorView(QWidget):
             self.library_panel.show()
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([360, 760, 300])
+            self.upper_splitter.setSizes([508, 700, 320])
         self.lbl_status_msg.setText(f"{name} workspace")
 
     def toggle_focus_monitor(self, checked):
         self._focus_mode = bool(checked)
         if checked:
             self.library_panel.hide()
+            if hasattr(self, "left_tabs"):
+                self.left_tabs.hide()
             self.inspector_panel.hide()
             self.timeline_frame.hide()
             self.upper_splitter.setSizes([0, 1400, 0])
             self.btn_focus.setText("Exit Focus")
         else:
             self.library_panel.show()
+            if hasattr(self, "left_tabs"):
+                self.left_tabs.setVisible(
+                    getattr(self, "_workspace", "Edit") == "Edit")
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([360, 760, 300])
+            self.upper_splitter.setSizes([508, 700, 320])
             self.btn_focus.setText("Focus")
 
     def _toggle_empty_tracks(self):
@@ -10055,7 +10499,15 @@ class TimelineEditorView(QWidget):
         if item is None:
             return
         path = item.data(Qt.UserRole)
+        self.media_bin.setCurrentItem(item)
         menu = QMenu(self)
+        menu.addAction(
+            "Add to Timeline at Playhead",
+            lambda: self.add_media_to_timeline(path))
+        menu.addAction(
+            "Open in Source Monitor",
+            lambda: self.open_source_monitor(path))
+        menu.addSeparator()
         assign = menu.addMenu("Move to Bin")
         for name in self._bin_names():
             assign.addAction(
@@ -10064,7 +10516,58 @@ class TimelineEditorView(QWidget):
         assign.addAction("New Bin...", lambda: self._new_bin_for(path))
         menu.addAction(
             "Remove from Bin", lambda: self.assign_media_bin(path, ""))
+        menu.addSeparator()
+        reveal = menu.addAction(
+            "Reveal in Folder", lambda: self.reveal_media(path))
+        reveal.setEnabled(bool(path and os.path.exists(path)))
+        menu.addAction(
+            "Properties...", lambda: self.media_properties(path))
+        menu.addSeparator()
+        menu.addAction(
+            "Remove from Library",
+            lambda: self.remove_media_from_library(path))
         menu.exec(self.media_bin.viewport().mapToGlobal(position))
+
+    def reveal_media(self, path):
+        folder = os.path.dirname(os.path.abspath(path))
+        if os.path.isdir(folder):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def media_properties(self, path):
+        lines = [os.path.basename(path), path]
+        try:
+            info = probe(path)
+            if info.get("width") and info.get("height"):
+                lines.append(
+                    f"Resolution: {info['width']} x {info['height']}")
+            if info.get("fps"):
+                lines.append(f"Frame rate: {info['fps']:.2f} fps")
+            if info.get("duration"):
+                lines.append(f"Duration: {info['duration']:.1f}s")
+            lines.append(
+                "Audio: yes" if info.get("has_audio") else "Audio: no")
+        except Exception:
+            lines.append("Could not probe this file.")
+        if os.path.exists(path):
+            lines.append(
+                f"Size: {os.path.getsize(path) / 1048576:.1f} MB")
+        else:
+            lines.append("File is offline (missing).")
+        QMessageBox.information(
+            self, "Media Properties", "\n".join(lines))
+
+    def remove_media_from_library(self, path):
+        """Remove from the bin only; the file on disk is untouched."""
+        for index in range(self.media_bin.count()):
+            if self.media_bin.item(index).data(Qt.UserRole) == path:
+                self.media_bin.takeItem(index)
+                break
+        if path in self.media_bin.bin_map:
+            self.assign_media_bin(path, "")
+        self._update_media_empty()
+        self.lbl_status_msg.setText(
+            f"Removed {os.path.basename(path)} from library "
+            "(file kept on disk)")
 
     def import_media(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -10276,9 +10779,72 @@ class TimelineEditorView(QWidget):
             media_type="audio" if audio else ("image" if image else "video"),
             role="audio" if audio else "video", linked_audio=path if audio else None)
 
+    def _check_resolution_mismatch(self, path):
+        """Prompt when dropped video resolution differs from project."""
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".avi",
+                          ".m4v"):
+            return
+        if not os.path.exists(path):
+            return
+        try:
+            info = probe(path)
+        except Exception:
+            return
+        media_w = int(info.get("width") or 0)
+        media_h = int(info.get("height") or 0)
+        if not media_w or not media_h:
+            return
+        from core.editor.shell import (match_project_to_media,
+                                       mismatch_decision)
+        from core.preferences import load_preferences, save_preferences
+        prefs = load_preferences()
+        project_w = int(self.project.settings.get("width", 1920))
+        project_h = int(self.project.settings.get("height", 1080))
+        decision = mismatch_decision(
+            project_w, project_h, media_w, media_h,
+            prefs.get("mismatch_action", "ask"))
+        if decision == "none":
+            return
+        if decision == "prompt":
+            from ui.dialogs.shell_dialogs import MismatchDialog
+            dialog = MismatchDialog(
+                project_w, project_h, media_w, media_h,
+                float(info.get("fps") or 0.0),
+                theme=self.theme_name, parent=self)
+            dialog.exec()
+            decision = dialog.decision
+            if dialog.remember_choice():
+                prefs["mismatch_action"] = decision
+                try:
+                    save_preferences(prefs)
+                except OSError:
+                    pass
+        if decision == "match":
+            match_project_to_media(
+                self.project.settings, media_w, media_h,
+                float(info.get("fps") or 0.0))
+            self._apply_sequence_output({
+                "width": self.project.settings["width"],
+                "height": self.project.settings["height"],
+                "fps": self.project.settings.get("fps", 30),
+                "crossfade": self.project.settings.get(
+                    "crossfade", 0.0),
+                "quality_preset": self.project.settings.get(
+                    "quality_preset", "Standard (1080p)"),
+                "encoder": self.project.settings.get(
+                    "encoder", "libx264"),
+                "export_presets": dict(
+                    self.project.settings.get("export_presets", {}))})
+            self._store_active_sequence()
+            self.timelineApplied.emit()
+            self.lbl_status_msg.setText(
+                f"Project matched to media: {media_w} x {media_h}")
+
     def add_media_to_timeline(self, path, start=None, track=None):
         if not path:
             return
+        self._check_resolution_mismatch(path)
         if track is None:
             track = int(self.track_combo.currentData() or 0)
         clip = self._clip_from_path(
@@ -10337,6 +10903,7 @@ class TimelineEditorView(QWidget):
         if clip is None:
             return
         self._clipboard = clip.to_dict()
+        self.canvas.clipboard_available = True
 
     def paste_clip(self):
         if not self._clipboard:
@@ -11689,6 +12256,8 @@ class TimelineEditorView(QWidget):
             self.btn_redo.setEnabled(self.undo_stack.can_redo())
 
     def autosave(self):
+        if not self.project.settings.get("autosave_enabled", True):
+            return
         if self._dirty and self.project_path and self.timeline.clips:
             try:
                 self._autosave_count += 1
@@ -11870,6 +12439,271 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_id = clip.id
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
+
+    # -- M1 library workspaces -------------------------------------------
+    def _set_media_view_mode(self, mode):
+        self.media_bin.set_view_mode(mode)
+        self.btn_media_grid.setChecked(mode == "grid")
+        self.btn_media_list.setChecked(mode == "list")
+
+    def _build_library_panel(self, label, kind, hint):
+        from core.editor.library_presets import presets_for
+        from ui.components.library_panel import LibraryPanel
+        panel = LibraryPanel(label, presets_for(kind), hint=hint,
+                             parent=self, theme=self.theme_name)
+        panel.presetActivated.connect(
+            lambda preset: self.apply_library_preset(preset))
+        if kind == "transition":
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Duration"))
+            self.transition_duration_slider = QSlider(Qt.Horizontal)
+            self.transition_duration_slider.setAccessibleName(
+                "Transition duration")
+            self.transition_duration_slider.setRange(5, 200)
+            self.transition_duration_slider.setValue(40)
+            self.transition_duration_spin = QDoubleSpinBox()
+            self.transition_duration_spin.setAccessibleName(
+                "Transition duration seconds")
+            self.transition_duration_spin.setRange(0.05, 2.0)
+            self.transition_duration_spin.setSingleStep(0.05)
+            self.transition_duration_spin.setDecimals(2)
+            self.transition_duration_spin.setSuffix(" s")
+            self.transition_duration_spin.setMinimumWidth(112)
+            self.transition_duration_spin.setMinimumHeight(34)
+            self.transition_duration_spin.setValue(0.40)
+            self.transition_duration_slider.valueChanged.connect(
+                lambda value: self.transition_duration_spin.setValue(
+                    value / 100.0))
+            self.transition_duration_spin.valueChanged.connect(
+                lambda value: self.transition_duration_slider.setValue(
+                    int(round(value * 100))))
+            row.addWidget(self.transition_duration_slider, 1)
+            row.addWidget(self.transition_duration_spin)
+            panel.footer.addLayout(row)
+            panel.presetSelected.connect(
+                lambda preset: self.transition_duration_spin.setValue(
+                    max(0.05, float(preset.params.get("duration")
+                                    or 0.4))))
+            panel.set_extra_payload(lambda: {
+                "duration": self.transition_duration_spin.value()})
+        elif kind == "title":
+            self.title_text_edit = QLineEdit()
+            self.title_text_edit.setAccessibleName("Title text")
+            self.title_text_edit.setPlaceholderText("Title text")
+            panel.footer.addWidget(self.title_text_edit)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Duration"))
+            self.title_duration_spin = QDoubleSpinBox()
+            self.title_duration_spin.setAccessibleName(
+                "Title duration seconds")
+            self.title_duration_spin.setRange(0.5, 15.0)
+            self.title_duration_spin.setSingleStep(0.5)
+            self.title_duration_spin.setSuffix(" s")
+            self.title_duration_spin.setMinimumWidth(112)
+            self.title_duration_spin.setMinimumHeight(34)
+            self.title_duration_spin.setValue(3.0)
+            row.addWidget(self.title_duration_spin)
+            row.addStretch()
+            panel.footer.addLayout(row)
+
+            def _title_selected(preset):
+                self.title_text_edit.setText(
+                    str(preset.params.get("text", "")))
+                self.title_duration_spin.setValue(
+                    float(preset.params.get("duration", 3.0)))
+            panel.presetSelected.connect(_title_selected)
+            panel.set_extra_payload(lambda: {
+                "text": self.title_text_edit.text(),
+                "duration": self.title_duration_spin.value()})
+            current = panel.current_preset()
+            if current is not None:
+                _title_selected(current)
+        elif kind == "caption":
+            note = QLabel(
+                "Karaoke, pop, boxed, minimal and bold-outline are "
+                "all honored in export (ASS).")
+            note.setObjectName("assembleHint")
+            note.setWordWrap(True)
+            panel.footer.addWidget(note)
+            active = str((self.project.settings.get("caption_style")
+                          or {}).get("preset", ""))
+            if active:
+                panel.set_active(active)
+                panel.select_preset(active)
+        elif kind == "effect":
+            note = QLabel(
+                "Effects are stored on the clip and rendered with "
+                "ffmpeg filters in export.")
+            note.setObjectName("assembleHint")
+            note.setWordWrap(True)
+            panel.footer.addWidget(note)
+        elif kind == "audio":
+            row = QHBoxLayout()
+            preview_btn = QPushButton("Preview")
+            preview_btn.setAccessibleName("Preview selected audio")
+            preview_btn.setToolTip("Play the selected bundled audio")
+            preview_btn.clicked.connect(
+                lambda: self._preview_library_audio(
+                    panel.current_preset()))
+            row.addWidget(preview_btn)
+            row.addStretch()
+            panel.footer.addLayout(row)
+            panel.set_extra_payload(lambda: {})
+        return panel
+
+    def _preview_library_audio(self, preset):
+        if preset is None or not preset.params.get("path"):
+            self.lbl_status_msg.setText(
+                "Choose a bundled audio file to preview, or Apply "
+                "\"Add Your BGM File\" to pick your own.")
+            return
+        try:
+            from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+            if getattr(self, "_library_audio_player", None) is None:
+                self._library_audio_player = QMediaPlayer(self)
+                self._library_audio_output = QAudioOutput(self)
+                self._library_audio_output.setVolume(0.8)
+                self._library_audio_player.setAudioOutput(
+                    self._library_audio_output)
+            self._library_audio_player.setSource(
+                QUrl.fromLocalFile(str(preset.params["path"])))
+            self._library_audio_player.play()
+            self.lbl_status_msg.setText(f"Previewing {preset.name}")
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"Audio preview failed: {exc}")
+
+    def on_library_dropped(self, payload_json, start, track):
+        try:
+            payload = json.loads(payload_json)
+        except (TypeError, ValueError):
+            return
+        from core.editor.library_presets import find_preset
+        preset = find_preset(str(payload.get("id", "")))
+        if preset is None:
+            self.lbl_status_msg.setText(
+                f"Unknown library preset: {payload.get('id')}")
+            return
+        self.apply_library_preset(preset, at_time=float(start),
+                                  track=int(track), payload=payload)
+
+    def apply_library_preset(self, preset, at_time=None, track=None,
+                             payload=None):
+        """Apply a library card: click-apply (playhead/selection) or
+        drag-drop (at_time/track from the canvas). Undoable where the
+        timeline changes."""
+        from core.editor import library_presets as lib
+        payload = payload or {}
+        playhead = float(self.canvas.playhead)
+        if preset.kind == "transition":
+            duration = payload.get("duration")
+            if duration is None and hasattr(
+                    self, "transition_duration_spin"):
+                duration = self.transition_duration_spin.value()
+            before = copy.deepcopy(self.timeline.clips)
+            clip = lib.apply_transition(
+                self.timeline, preset, duration=duration,
+                at_time=at_time,
+                selected_id=(None if at_time is not None
+                             else self.selected_id))
+            if clip is None:
+                self.lbl_status_msg.setText(
+                    "Add at least two video clips to use a transition.")
+                return
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(ReplaceTimeline(
+                before, after, f"Transition {preset.name}"),
+                self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = (f"{preset.name} transition "
+                       f"({clip.transition:.2f}s) before {clip.name}")
+        elif preset.kind == "title":
+            text = payload.get("text")
+            if text is None and hasattr(self, "title_text_edit"):
+                text = self.title_text_edit.text()
+            duration = payload.get("duration")
+            if duration is None and hasattr(
+                    self, "title_duration_spin"):
+                duration = self.title_duration_spin.value()
+            clip = lib.create_title_clip(
+                preset, playhead if at_time is None else at_time,
+                text=text or None, duration=duration, colors=PAINT)
+            if not clip.text:
+                self.lbl_status_msg.setText("Enter title text first.")
+                return
+            self.undo_stack.do(AddClip(clip), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = f"{preset.name} added at {clip.start:.2f}s"
+        elif preset.kind == "caption":
+            lib.apply_caption_style(
+                self.project.settings, preset, colors=PAINT)
+            panel = getattr(self, "library_panels", {}).get("caption")
+            if panel is not None:
+                panel.set_active(preset.id)
+            self.timelineApplied.emit()
+            message = f"Caption style: {preset.name} (export-real)"
+        elif preset.kind == "effect":
+            clip = None
+            if at_time is not None:
+                clip = lib.clip_at(self.timeline, at_time, track)
+            if clip is None and self.selected_id:
+                candidate = self.timeline.find(self.selected_id)
+                if (candidate is not None
+                        and candidate.role == "video"
+                        and candidate.track in (0, 1)):
+                    clip = candidate
+            if clip is None:
+                clip = lib.clip_at(self.timeline, playhead)
+            if clip is None:
+                self.lbl_status_msg.setText(
+                    "Select a video clip first, then apply the effect.")
+                return
+            before = copy.deepcopy(self.timeline.clips)
+            lib.apply_effect(clip, preset)
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(ReplaceTimeline(
+                before, after, f"Effect {preset.name}"), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = f"{preset.name} applied to {clip.name}"
+        elif preset.kind == "audio":
+            path = str(preset.params.get("path") or "")
+            if not path:
+                path, _ = QFileDialog.getOpenFileName(
+                    self, "Add your BGM file", "",
+                    "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
+                if not path:
+                    self.lbl_status_msg.setText("No BGM file chosen.")
+                    return
+            if not os.path.exists(path):
+                self.lbl_status_msg.setText(
+                    f"Audio file not found: {path}")
+                return
+            try:
+                duration = float(probe(path).get("duration", 0.0) or 3.0)
+            except Exception:
+                duration = 3.0
+            clip = lib.create_audio_clip(
+                preset, playhead if at_time is None else at_time,
+                duration, path=path)
+            self.undo_stack.do(AddClip(clip), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = (f"{preset.name} added at {clip.start:.2f}s"
+                       + (" (ducked under narration)"
+                          if clip.duck else ""))
+        else:
+            return
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(message)
 
     def apply_asset_from_workspace(self, asset):
         """Apply a persistent-asset-tab item at the playhead."""
@@ -13187,8 +14021,69 @@ setInterval(loadComments, 4000);
             pixmap = QPixmap.fromImage(image)
         self.preview.set_frame(pixmap)
 
+    def _apply_preview_grade(self, image, clip):
+        """Approximate the Color tab grade in the program monitor.
+
+        Export is exact (ffmpeg); preview covers exposure/brightness/
+        contrast/saturation/temperature/tint/vignette with numpy and
+        skips hue/vibrance/LUT. Before/after compare bypasses this.
+        """
+        effects = getattr(clip, "effects", {}) or {}
+        if float(effects.get("color_enabled", 1.0) or 0.0) == 0.0 \
+                and "color_enabled" in effects:
+            return image
+        keys = ("exposure", "brightness", "contrast", "saturation",
+                "temperature", "tint", "vignette")
+        defaults = {"contrast": 1.0, "saturation": 1.0}
+        if all(abs(float(effects.get(k, defaults.get(k, 0.0)))
+                   - defaults.get(k, 0.0)) < 0.001 for k in keys):
+            return image
+        try:
+            import numpy as np
+        except Exception:
+            return image
+        rgb = image.convertToFormat(QImage.Format_RGB888)
+        width, height = rgb.width(), rgb.height()
+        buffer = np.frombuffer(rgb.bits(), dtype=np.uint8)
+        stride = rgb.bytesPerLine()
+        array = buffer.reshape(height, stride)[:, :width * 3]
+        array = array.reshape(height, width, 3).astype(np.float32) / 255.0
+        exposure = float(effects.get("exposure", 0.0) or 0.0)
+        if exposure:
+            array = array * (2.0 ** exposure)
+        brightness = float(effects.get("brightness", 0.0) or 0.0)
+        contrast = float(effects.get("contrast", 1.0))
+        array = (array - 0.5) * contrast + 0.5 + brightness
+        saturation = float(effects.get("saturation", 1.0))
+        if abs(saturation - 1.0) > 0.001:
+            grey = array.mean(axis=2, keepdims=True)
+            array = grey + (array - grey) * saturation
+        temperature = float(effects.get("temperature", 0.0) or 0.0)
+        tint = float(effects.get("tint", 0.0) or 0.0)
+        array[:, :, 0] *= 1.0 + temperature * 0.12 - tint * 0.04
+        array[:, :, 1] *= 1.0 + tint * 0.08
+        array[:, :, 2] *= 1.0 - temperature * 0.12 - tint * 0.04
+        vignette = float(effects.get("vignette", 0.0) or 0.0)
+        if vignette:
+            yy, xx = np.mgrid[0:height, 0:width]
+            dist = (((xx - width / 2) / max(1, width / 2)) ** 2
+                    + ((yy - height / 2) / max(1, height / 2)) ** 2) / 2
+            array *= (1.0 - vignette * 0.55
+                      * np.clip(dist - 0.35, 0, 1))[..., None]
+        out = np.clip(array * 255.0, 0, 255).astype(np.uint8)
+        result = QImage(out.tobytes(), width, height, width * 3,
+                        QImage.Format_RGB888)
+        return result.copy()
+
     def _compose_stream_frame(self, image, seconds, timeline=None):
         timeline = timeline or self.preview_timeline()
+        if not getattr(self, "_compare_before", False):
+            base = next(
+                (c for c in timeline.clips if c.track == 0
+                 and c.role == "video"
+                 and c.start <= seconds <= c.end), None)
+            if base is not None:
+                image = self._apply_preview_grade(image, base)
         image = self._blend_transition(image, seconds, timeline)
         overlays = [clip for clip in timeline.clips
                     if clip.role == "video" and clip.track == 1
@@ -13196,6 +14091,13 @@ setInterval(loadComments, 4000);
         captions = [clip for clip in timeline.clips
                     if clip.role == "caption"
                     and clip.start <= seconds <= clip.end]
+        adjustments = [clip for clip in timeline.clips
+                       if clip.role == "adjustment"
+                       and clip.track not in timeline.hidden_tracks
+                       and clip.start <= seconds <= clip.end]
+        if adjustments and not getattr(self, "_compare_before", False):
+            for layer in adjustments:
+                image = self._apply_preview_grade(image, layer)
         if not overlays and not captions:
             return image
         result = image.copy()

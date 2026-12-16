@@ -199,13 +199,14 @@ QScrollArea {{ border: none; background: transparent; }}
 QMenuBar {{ background-color: {panel}; border-bottom: 1px solid {border};
     padding: 0 10px; color: {muted}; font-size: {sec}px; }}
 QMenuBar::item {{ background: transparent; padding: 5px 9px; margin: 2px 1px;
-    border-radius: 5px; }}
+    border-radius: 5px; color: {muted}; }}
+QMenuBar::item:hover {{ color: {text}; }}
 QMenuBar::item:selected, QMenuBar::item:pressed {{
     background-color: {hover}; color: {text}; }}
 QMenu {{ background-color: {card}; border: 1px solid {border};
     border-radius: 8px; padding: 5px; color: {text}; font-size: {sec}px; }}
 QMenu::item {{ padding: 6px 28px 6px 26px; border-radius: 5px;
-    background: transparent; }}
+    background: transparent; color: {text}; }}
 QMenu::item:selected {{ background-color: {accent}; color: {on_accent}; }}
 QMenu::item:disabled {{ color: {faint}; }}
 QMenu::separator {{ height: 1px; background: {border}; margin: 5px 9px; }}

@@ -109,6 +109,12 @@ QScrollArea { border: none; background: transparent; }
 QScrollBar:vertical { background: transparent; width: 8px; }
 QScrollBar::handle:vertical { background: @line; border-radius: 4px; min-height: 24px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QPushButton#viewToggle { color: @muted; background: @card; border: 1px solid @line;
+    border-radius: 8px; padding: 0 10px; font-size: 12px; min-height: 37px; }
+QPushButton#viewToggle:checked { color: @text; border-color: @accent; background: @cardh; }
+QFrame#projCard { background: @card; border: 1px solid @line; border-radius: 14px; }
+QFrame#projCard:hover { background: @cardh; border-color: @accent; }
+QLabel#formatLabel { color: @muted; font-size: 11px; font-weight: 700; letter-spacing: 1.0px; }
 """
 
 
@@ -399,7 +405,7 @@ class TypeCard(ClickFrame):
     def __init__(self, key, icon_name, title, subtitle):
         super().__init__("typeCard")
         self.key, self.icon_name = key, icon_name
-        self.setFixedHeight(128)
+        self.setFixedHeight(92)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 24, 14, 12)
         lay.setSpacing(0)
@@ -538,6 +544,61 @@ class ProjectRow(ClickFrame):
             self.removeRequested.emit(self.info["path"])
 
 
+class ProjectCard(ClickFrame):
+    """Grid-view recent project card (same data/actions as ProjectRow)."""
+    openRequested = Signal(str)
+    removeRequested = Signal(str)
+
+    def __init__(self, info):
+        super().__init__("projCard")
+        self.info = info
+        self.setFixedHeight(168)
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(12, 12, 12, 12)
+        lay.setSpacing(6)
+        th = _ghost(QLabel())
+        th.setFixedHeight(72)
+        th.setAlignment(Qt.AlignCenter)
+        th.setPixmap(ProjectRow._thumb(info).scaled(
+            220, 72, Qt.KeepAspectRatioByExpanding,
+            Qt.SmoothTransformation))
+        lay.addWidget(th)
+        name = _ghost(QLabel(info["name"] or "Untitled project"))
+        name.setObjectName("projName")
+        name.setWordWrap(True)
+        lay.addWidget(name)
+        meta = []
+        if info.get("type"):
+            meta.append(str(info["type"]).title())
+        if info.get("status"):
+            meta.append(info["status"][1])
+        if info.get("exists") and info.get("edited"):
+            meta.append("Edited " + rel_time(info["edited"]))
+        sub = _ghost(QLabel(" - ".join(meta)))
+        sub.setObjectName("edited")
+        sub.setWordWrap(True)
+        lay.addWidget(sub)
+        lay.addStretch()
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._menu)
+        self.clicked.connect(lambda: self.openRequested.emit(info["path"]))
+
+    def _menu(self, pos):
+        m = QMenu(self)
+        a_open = m.addAction("Open")
+        a_open.setEnabled(self.info["exists"])
+        a_show = m.addAction("Show in folder")
+        a_rm = m.addAction("Remove from list")
+        chosen = m.exec(self.mapToGlobal(pos))
+        if chosen == a_open:
+            self.openRequested.emit(self.info["path"])
+        elif chosen == a_show:
+            QDesktopServices.openUrl(
+                QUrl.fromLocalFile(os.path.dirname(self.info["path"])))
+        elif chosen == a_rm:
+            self.removeRequested.emit(self.info["path"])
+
+
 class DropZone(QFrame):
     filesDropped = Signal(list)
     browseRequested = Signal()
@@ -626,6 +687,16 @@ class HomeView(QWidget):
         super().__init__(parent)
         self.theme = theme if theme in THEMES else "dark"
         self.selected_type = "video"
+        self.selected_aspect = "16:9"
+        self.selected_mode = "auto_recap"
+        try:
+            from core.preferences import load_preferences
+            self._recent_view = load_preferences().get(
+                "recent_view", "list")
+        except Exception:
+            self._recent_view = "list"
+        if self._recent_view not in ("list", "grid"):
+            self._recent_view = "list"
         self._rows_data = []
         self._issues = None
         self._removed_recent = set()
@@ -775,7 +846,7 @@ class HomeView(QWidget):
 
         lay = QVBoxLayout(self.left)
 
-        lay.setContentsMargins(40, 40, 44, 0)
+        lay.setContentsMargins(40, 24, 44, 0)
 
         lay.setSpacing(0)
 
@@ -817,7 +888,7 @@ class HomeView(QWidget):
 
         lay.addLayout(brand)
 
-        lay.addSpacing(32)
+        lay.addSpacing(14)
 
 
 
@@ -839,7 +910,7 @@ class HomeView(QWidget):
 
         lay.addWidget(sub)
 
-        lay.addSpacing(40)
+        lay.addSpacing(14)
 
 
 
@@ -861,7 +932,41 @@ class HomeView(QWidget):
 
         lay.addLayout(cards)
 
-        lay.addSpacing(16)
+        lay.addSpacing(12)
+
+        format_label = QLabel("FORMAT")
+
+        format_label.setObjectName("formatLabel")
+
+        lay.addWidget(format_label)
+
+        lay.addSpacing(6)
+
+        from ui.dialogs.shell_dialogs import build_aspect_row, build_mode_row
+
+        aspect_row, self.aspect_cards = build_aspect_row(
+            self.theme, self.selected_aspect, self.select_aspect,
+            compact=True)
+
+        lay.addWidget(aspect_row)
+
+        lay.addSpacing(10)
+
+        mode_label = QLabel("MODE")
+
+        mode_label.setObjectName("formatLabel")
+
+        lay.addWidget(mode_label)
+
+        lay.addSpacing(6)
+
+        mode_row, self.mode_cards = build_mode_row(
+            self.theme, self.selected_mode, self.select_mode,
+            compact=True)
+
+        lay.addWidget(mode_row)
+
+        lay.addSpacing(12)
 
 
 
@@ -904,7 +1009,7 @@ class HomeView(QWidget):
 
         self.btn_sample.setCursor(Qt.PointingHandCursor)
 
-        self.btn_sample.setFixedHeight(36)
+        self.btn_sample.setFixedHeight(32)
 
         self.btn_sample.setToolTip(
 
@@ -920,7 +1025,7 @@ class HomeView(QWidget):
 
         self.drop = DropZone()
 
-        self.drop.setFixedHeight(66)
+        self.drop.setFixedHeight(54)
 
         self.drop.filesDropped.connect(self.filesDropped)
 
@@ -989,6 +1094,36 @@ class HomeView(QWidget):
         head.addWidget(h)
 
         head.addStretch()
+
+        self.btn_recent_list = QPushButton("List")
+
+        self.btn_recent_list.setObjectName("viewToggle")
+
+        self.btn_recent_list.setCheckable(True)
+
+        self.btn_recent_list.setCursor(Qt.PointingHandCursor)
+
+        self.btn_recent_list.setToolTip("Recent projects as a list")
+
+        self.btn_recent_list.clicked.connect(
+            lambda: self.set_recent_view("list"))
+
+        head.addWidget(self.btn_recent_list)
+
+        self.btn_recent_grid = QPushButton("Grid")
+
+        self.btn_recent_grid.setObjectName("viewToggle")
+
+        self.btn_recent_grid.setCheckable(True)
+
+        self.btn_recent_grid.setCursor(Qt.PointingHandCursor)
+
+        self.btn_recent_grid.setToolTip("Recent projects as cards")
+
+        self.btn_recent_grid.clicked.connect(
+            lambda: self.set_recent_view("grid"))
+
+        head.addWidget(self.btn_recent_grid)
 
         self.search = QLineEdit()
 
@@ -1115,6 +1250,51 @@ class HomeView(QWidget):
         self.selected_type = key
         for c in self.cards:
             c.set_selected(c.key == key)
+        if key == "shorts":
+            self.select_aspect("9:16")
+            self.select_mode("shorts", sync_type=False)
+        elif self.selected_mode == "shorts":
+            self.select_mode("auto_recap", sync_type=False)
+
+    def select_aspect(self, aspect):
+        self.selected_aspect = aspect
+        cards = getattr(self, "aspect_cards", {})
+        for key, card in cards.items():
+            card.set_selected(key == aspect)
+
+    def select_mode(self, mode, sync_type=True):
+        self.selected_mode = mode
+        cards = getattr(self, "mode_cards", {})
+        for key, card in cards.items():
+            card.set_selected(key == mode)
+        if not sync_type:
+            return
+        if mode == "shorts":
+            if self.selected_type != "shorts":
+                self.select_type("shorts")
+            self.select_aspect("9:16")
+        elif self.selected_type == "shorts":
+            self.select_type("video")
+
+    def set_recent_view(self, view, persist=True):
+        self._recent_view = "grid" if view == "grid" else "list"
+        if hasattr(self, "btn_recent_grid"):
+            self.btn_recent_grid.setChecked(self._recent_view == "grid")
+            self.btn_recent_list.setChecked(self._recent_view == "list")
+        if persist:
+            try:
+                from core.preferences import (load_preferences,
+                                              save_preferences)
+                prefs = load_preferences()
+                prefs["recent_view"] = self._recent_view
+                save_preferences(prefs)
+            except Exception:
+                pass
+        self._render_rows()
+
+    @property
+    def recent_view(self):
+        return self._recent_view
 
     def set_theme(self, theme):
         self.theme = theme if theme in THEMES else "dark"
@@ -1141,6 +1321,15 @@ class HomeView(QWidget):
         for c in self.cards:
             c.retint(t["accent2"])
             c.set_selected(c.key == self.selected_type)
+        for card in getattr(self, "aspect_cards", {}).values():
+            card.retint(self.theme)
+            card.set_selected(card.aspect == self.selected_aspect)
+        for card in getattr(self, "mode_cards", {}).values():
+            card.retint(self.theme)
+            card.set_selected(card.mode == self.selected_mode)
+        if hasattr(self, "btn_recent_grid"):
+            self.btn_recent_grid.setChecked(self._recent_view == "grid")
+            self.btn_recent_list.setChecked(self._recent_view == "list")
         self.btn_new.setIcon(icon("plus", THEMES[self.theme]["onaccent"], 18))
         self.btn_open.setIcon(icon("folder", t["text"], 18))
         self.btn_theme.setIcon(icon("moon" if self.theme == "dark" else "sun", t["muted"], 14))
@@ -1179,7 +1368,10 @@ class HomeView(QWidget):
                 widget.deleteLater()
         self.search.setVisible(True)
         q = self.search.text().strip().lower()
-        shown = [d for d in self._rows_data if q in (d["name"] or "").lower()]
+        shown = [d for d in self._rows_data
+                 if not q or q in " ".join(
+                     str(d.get(key) or "")
+                     for key in ("name", "type", "path")).lower()]
         if not self._rows_data:
             art = HairlineEmptyState(self.theme)
             self.rows_layout.addWidget(art)
@@ -1187,12 +1379,27 @@ class HomeView(QWidget):
             empty.setObjectName("muted")
             empty.setAlignment(Qt.AlignCenter)
             self.rows_layout.addWidget(empty)
-        for d in shown:
-            r = ProjectRow(d)
-            r.openRequested.connect(self._open_row)
-            r.removeRequested.connect(self._remove_row)
-            r.deleteRequested.connect(self._remove_row)
-            self.rows_layout.addWidget(r)
+        if getattr(self, "_recent_view", "list") == "grid" and shown:
+            for index in range(0, len(shown), 2):
+                row_host = QWidget()
+                row = QHBoxLayout(row_host)
+                row.setContentsMargins(0, 0, 0, 0)
+                row.setSpacing(12)
+                for d in shown[index:index + 2]:
+                    card = ProjectCard(d)
+                    card.openRequested.connect(self._open_row)
+                    card.removeRequested.connect(self._remove_row)
+                    row.addWidget(card, 1)
+                if len(shown[index:index + 2]) == 1:
+                    row.addStretch(1)
+                self.rows_layout.addWidget(row_host)
+        else:
+            for d in shown:
+                r = ProjectRow(d)
+                r.openRequested.connect(self._open_row)
+                r.removeRequested.connect(self._remove_row)
+                r.deleteRequested.connect(self._remove_row)
+                self.rows_layout.addWidget(r)
         self.rows_layout.addStretch()
         QTimer.singleShot(
             0, lambda: self.scroll.verticalScrollBar().setValue(0))

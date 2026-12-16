@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from core.editor.audio_curve import volume_expression
+from core.editor.inspector import audio_chain_filters, segments_valid
 from core.editor.model import Timeline
 from core.ffmpeg_utils import probe, run_ffmpeg
 
@@ -52,10 +53,19 @@ def render_preview_audio(timeline: Timeline, start: float, end: float,
         inputs += ["-i", clip.source_path]
         label = f"a{index + 1}"
         gain = volume_expression(curve, duration, clip.volume)
+        # Inspector audio chain (fades/pan/denoise/normalize/atempo).
+        # Speed-ramp segments preview at average speed; export renders
+        # the exact segments.
+        chain = audio_chain_filters(clip, duration)
+        if segments_valid(getattr(clip, "speed_segments", []) or []):
+            from core.editor.inspector import atempo_chain
+            chain = atempo_chain(float(clip.speed or 1.0)) + chain
+        chain_text = ("," + ",".join(chain)) if chain else ""
+        consumed = duration * max(0.1, min(4.0, float(clip.speed or 1.0)))
         filters.append(
             f"[{index}:a]atrim=start={max(0.0, source_start):.3f}:"
-            f"end={max(0.0, source_start) + duration:.3f},"
-            f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
+            f"end={max(0.0, source_start) + consumed:.3f},"
+            f"asetpts=PTS-STARTPTS{chain_text},adelay={delay}|{delay},"
             f"volume='{gain}':eval=frame[{label}]")
         labels.append(label)
     if len(labels) == 1:

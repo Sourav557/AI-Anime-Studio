@@ -21,7 +21,9 @@ MIGRATED = [
     "ui/components/detection_review.py",
     "ui/components/editor_menu.py",
     "ui/components/home_view.py",
+    "ui/components/inspector_panel.py",
     "ui/components/import_panel.py",
+    "ui/components/library_panel.py",
     "ui/components/native_preview.py",
     "ui/components/page_header.py",
     "ui/components/script_studio.py",
@@ -35,6 +37,7 @@ MIGRATED = [
     "ui/dialogs/new_project.py",
     "ui/dialogs/script_import.py",
     "ui/dialogs/story_bible.py",
+    "ui/dialogs/shell_dialogs.py",
 ]
 
 

@@ -93,7 +93,7 @@ class Project:
         data = dataclasses.asdict(self)
         # Provider credentials live in the OS credential vault, never on disk.
         for key in ("azure_speech_key", "elevenlabs_key", "openai_key",
-                    "omniroute_api_key"):
+                    "omniroute_api_key", "openrouter_key"):
             data.get("settings", {}).pop(key, None)
         return data
 

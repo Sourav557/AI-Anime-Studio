@@ -51,6 +51,14 @@ class TimelineClip:
     sequence_id: str = ""
     asset_id: str = ""
     asset_params: Dict[str, Any] = field(default_factory=dict)
+    # Inspector (M2): section state, speed-ramp segments, audio params.
+    inspector: Dict[str, Any] = field(default_factory=dict)
+    speed_segments: List[Dict[str, float]] = field(default_factory=list)
+    audio_fade_in: float = 0.0
+    audio_fade_out: float = 0.0
+    pan: float = 0.0
+    denoise: bool = False
+    normalize_audio: bool = False
 
     @property
     def end(self) -> float:
@@ -59,6 +67,9 @@ class TimelineClip:
     @property
     def out_point(self) -> float:
         # Source-time span: a 2x clip consumes twice the source media.
+        # Speed-ramp clips record the exact span in source_duration.
+        if self.speed_segments and self.source_duration:
+            return self.in_point + float(self.source_duration)
         return self.in_point + self.duration * max(0.05, self.speed)
 
     def trim_start(self, new_start: float) -> None:
@@ -98,8 +109,20 @@ class TimelineClip:
             angle_offsets=list(self.angle_offsets),
             audio_bus=self.audio_bus, sequence_id=self.sequence_id,
             asset_id=self.asset_id,
-            asset_params=copy.deepcopy(self.asset_params))
+            asset_params=copy.deepcopy(self.asset_params),
+            inspector=copy.deepcopy(self.inspector),
+            speed_segments=copy.deepcopy(self.speed_segments),
+            audio_fade_in=self.audio_fade_in,
+            audio_fade_out=self.audio_fade_out, pan=self.pan,
+            denoise=self.denoise, normalize_audio=self.normalize_audio)
         self.duration = at - self.start
+        if self.speed_segments or right.speed_segments:
+            # Ramp fractions describe the whole clip; a split would
+            # mis-map them, so both halves fall back to average speed.
+            self.speed_segments = []
+            right.speed_segments = []
+            self.source_duration = None
+            right.source_duration = None
         return right
 
     def overlaps(self, other: "TimelineClip") -> bool:
@@ -132,6 +155,12 @@ class TimelineClip:
             "audio_bus": self.audio_bus, "sequence_id": self.sequence_id,
             "asset_id": self.asset_id,
             "asset_params": copy.deepcopy(self.asset_params),
+            "inspector": copy.deepcopy(self.inspector),
+            "speed_segments": copy.deepcopy(self.speed_segments),
+            "audio_fade_in": self.audio_fade_in,
+            "audio_fade_out": self.audio_fade_out,
+            "pan": self.pan, "denoise": self.denoise,
+            "normalize_audio": self.normalize_audio,
         }
 
     @classmethod
@@ -167,7 +196,7 @@ class TimelineClip:
             scale=float(data.get("scale", 1.0) or 1.0),
             rotation=float(data.get("rotation", 0.0) or 0.0),
             opacity=float(data.get("opacity", 1.0) or 1.0),
-            speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
+            speed=max(0.1, min(4.0, float(data.get("speed", 1.0) or 1.0))),
             source_duration=(float(data["source_duration"])
                              if data.get("source_duration") is not None else None),
             blend_mode=str(data.get("blend_mode", "normal")),
@@ -182,6 +211,16 @@ class TimelineClip:
             sequence_id=str(data.get("sequence_id", "") or ""),
             asset_id=str(data.get("asset_id", "") or ""),
             asset_params=copy.deepcopy(data.get("asset_params") or {}),
+            inspector=copy.deepcopy(data.get("inspector") or {}),
+            speed_segments=copy.deepcopy(
+                data.get("speed_segments") or []),
+            audio_fade_in=max(0.0, float(
+                data.get("audio_fade_in", 0.0) or 0.0)),
+            audio_fade_out=max(0.0, float(
+                data.get("audio_fade_out", 0.0) or 0.0)),
+            pan=max(-1.0, min(1.0, float(data.get("pan", 0.0) or 0.0))),
+            denoise=bool(data.get("denoise", False)),
+            normalize_audio=bool(data.get("normalize_audio", False)),
         )
         # Preserve clip identity across serialization so agent diffs and
         # undo snapshots compare the same clips, not remove+add noise.
@@ -342,6 +381,12 @@ class Timeline:
             return 3
         if clip.role == "audio" or clip.media_type == "audio":
             return 2
+        if clip.role == "adjustment":
+            # Adjustment layers grade everything below them; they live
+            # on overlay tracks only, never the base/audio/caption rows.
+            if track in (0, 2, 3):
+                return clip.track if clip.track not in (0, 2, 3) else 1
+            return track
         if track in (2, 3):
             return clip.track if clip.track not in (2, 3) else 0
         return track

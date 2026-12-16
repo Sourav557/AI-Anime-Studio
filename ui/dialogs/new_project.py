@@ -30,6 +30,7 @@ RESOLUTIONS = [
     ((1280, 720, "16:9"), "1280 × 720  ·  HD (16:9)"),
     ((3840, 2160, "16:9"), "3840 × 2160  ·  4K UHD (16:9)"),
     ((1080, 1080, "1:1"), "1080 × 1080  ·  Square (1:1)"),
+    ((1440, 1080, "4:3"), "1440 × 1080  ·  Classic (4:3)"),
 ]
 
 PROVIDERS = [
@@ -72,13 +73,21 @@ def _select_data(combo, value):
 
 class NewProjectDialog(QDialog):
     def __init__(self, parent=None, theme="dark", default_type="video",
-                 template: str | None = None):
+                 template: str | None = None, default_aspect="16:9",
+                 default_mode="auto_recap"):
         super().__init__(parent)
         self.theme_name = theme
         self.template = TEMPLATES.get(template or "")
         if self.template:
             default_type = self.template["type"]
         self.default_type = default_type if default_type in {t[0] for t in TYPES} else "video"
+        self.selected_aspect = default_aspect if default_aspect in (
+            "16:9", "9:16", "1:1", "4:3") else "16:9"
+        self.selected_mode = default_mode if default_mode in (
+            "auto_recap", "shorts", "manual") else "auto_recap"
+        if self.selected_mode == "shorts":
+            self.selected_aspect = "9:16"
+            self.default_type = "shorts"
         self._config = None
         self.setObjectName("newProjectDialog")
         self.setWindowTitle("New Project")
@@ -96,6 +105,17 @@ class NewProjectDialog(QDialog):
         super().showEvent(event)
         self.name_edit.setFocus()
         self.name_edit.selectAll()
+
+    @staticmethod
+    def _default_location():
+        try:
+            from core.preferences import load_preferences
+            folder = load_preferences().get("projects_dir") or ""
+            if folder and os.path.isdir(os.path.expanduser(folder)):
+                return os.path.expanduser(folder)
+        except Exception:
+            pass
+        return os.getcwd()
 
     # ------------------------------------------------------------------ UI
     def _build(self):
@@ -178,7 +198,7 @@ class NewProjectDialog(QDialog):
         lr = QHBoxLayout(location_row)
         lr.setContentsMargins(0, 0, 0, 0)
         lr.setSpacing(8)
-        self.location_edit = QLineEdit(os.getcwd())
+        self.location_edit = QLineEdit(self._default_location())
         self.location_edit.textChanged.connect(self._refresh_summary)
         browse = QPushButton("Browse...")
         browse.setObjectName("ghostBtn")
@@ -200,6 +220,11 @@ class NewProjectDialog(QDialog):
         self.type_combo.currentIndexChanged.connect(self._type_changed)
         self._add_field(layout, "Project type", self.type_combo)
 
+        from ui.dialogs.shell_dialogs import build_mode_row
+        mode_row, self.mode_cards = build_mode_row(
+            self.theme_name, self.selected_mode, self._select_mode)
+        self._add_field(layout, "Mode", mode_row)
+
         self.description_edit = QTextEdit()
         self.description_edit.setPlaceholderText("Optional notes about the series, episode or goal...")
         self.description_edit.setFixedHeight(74)
@@ -216,6 +241,11 @@ class NewProjectDialog(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(18, 18, 18, 18)
         layout.setSpacing(10)
+
+        from ui.dialogs.shell_dialogs import build_aspect_row
+        aspect_row, self.aspect_cards = build_aspect_row(
+            self.theme_name, self.selected_aspect, self._select_aspect)
+        self._add_field(layout, "Aspect ratio", aspect_row)
 
         self.resolution_combo = QComboBox()
         for data, label in RESOLUTIONS:
@@ -266,6 +296,14 @@ class NewProjectDialog(QDialog):
         self.provider_combo = QComboBox()
         for key, label in PROVIDERS:
             self.provider_combo.addItem(label, key)
+        try:
+            from core.preferences import load_preferences
+            _prefs = load_preferences()
+            _index = self.provider_combo.findData(_prefs.get("llm"))
+            if _index >= 0:
+                self.provider_combo.setCurrentIndex(_index)
+        except Exception:
+            pass
         self.provider_combo.currentIndexChanged.connect(self._refresh_summary)
         self._add_field(layout, "LLM provider", self.provider_combo)
 
@@ -367,6 +405,10 @@ class NewProjectDialog(QDialog):
         if index >= 0:
             self.type_combo.setCurrentIndex(index)
         _select_data(self.resolution_combo, data["resolution"])
+        self.selected_aspect = data["resolution"][2]
+        from ui.dialogs.shell_dialogs import select_card
+        select_card(getattr(self, "aspect_cards", {}),
+                    self.selected_aspect)
         index = self.fps_combo.findData(data["fps"])
         if index >= 0:
             self.fps_combo.setCurrentIndex(index)
@@ -376,14 +418,56 @@ class NewProjectDialog(QDialog):
         self.description_edit.setPlainText(data.get("description", ""))
         self.import_check.setChecked(True)
 
-    def _type_changed(self):
-        key = self.type_combo.currentData()
-        if hasattr(self, "resolution_combo"):
-            data = (1080, 1920, "9:16") if key == "shorts" else (1920, 1080, "16:9")
+    def _select_aspect(self, aspect):
+        self.selected_aspect = aspect
+        from ui.dialogs.shell_dialogs import select_card
+        select_card(getattr(self, "aspect_cards", {}), aspect)
+        preset = next(
+            (r for r in RESOLUTIONS if r[0][2] == aspect), None)
+        if preset is not None and hasattr(self, "resolution_combo"):
+            # Prefer the full-size preset for the aspect.
+            candidates = [r[0] for r in RESOLUTIONS if r[0][2] == aspect]
+            data = max(candidates, key=lambda d: d[0] * d[1])
+            if aspect == "16:9":
+                data = (1920, 1080, "16:9")
             _select_data(self.resolution_combo, data)
         self._refresh_summary()
 
+    def _select_mode(self, mode):
+        self.selected_mode = mode
+        from ui.dialogs.shell_dialogs import select_card
+        select_card(getattr(self, "mode_cards", {}), mode)
+        if mode == "shorts":
+            index = self.type_combo.findData("shorts")
+            if index >= 0 and self.type_combo.currentData() != "shorts":
+                self.type_combo.setCurrentIndex(index)
+            self._select_aspect("9:16")
+        elif self.type_combo.currentData() == "shorts":
+            index = self.type_combo.findData("video")
+            if index >= 0:
+                self.type_combo.setCurrentIndex(index)
+        self._refresh_summary()
+
+    def _type_changed(self):
+        key = self.type_combo.currentData()
+        if key == "shorts":
+            if self.selected_mode != "shorts":
+                self._select_mode("shorts")
+            else:
+                self._select_aspect("9:16")
+        elif hasattr(self, "resolution_combo"):
+            # Keep the chosen aspect; only ensure the resolution combo
+            # matches it (home may have preselected 4:3 / 1:1).
+            self._select_aspect(self.selected_aspect)
+        self._refresh_summary()
+
     def _video_changed(self):
+        if hasattr(self, "resolution_combo"):
+            data = self.resolution_combo.currentData()
+            if data and data[2] in getattr(self, "aspect_cards", {}):
+                self.selected_aspect = data[2]
+                from ui.dialogs.shell_dialogs import select_card
+                select_card(self.aspect_cards, data[2])
         self._refresh_summary()
 
     def _project_path(self):
@@ -401,7 +485,11 @@ class NewProjectDialog(QDialog):
         self.sum_name.setText(name)
         key = self.type_combo.currentData()
         type_label = next((label for k, label, _ in TYPES if k == key), "Video recap")
-        self.sum_type.setText(type_label)
+        mode_label = {"auto_recap": "Auto Recap", "shorts": "Shorts",
+                      "manual": "Manual Edit"}.get(
+                          getattr(self, "selected_mode", "auto_recap"),
+                          "Auto Recap")
+        self.sum_type.setText(f"{type_label} - {mode_label}")
 
         width, height, aspect = self.resolution_combo.currentData()
         fps = self.fps_combo.currentData()
@@ -457,6 +545,7 @@ class NewProjectDialog(QDialog):
                 "height": height,
                 "fps": self.fps_combo.currentData(),
                 "aspect_ratio": aspect,
+                "workflow_mode": self.selected_mode,
                 "caption_mode": "auto",
                 "caption_avoid_source": True,
                 "frame_fill": "blur",

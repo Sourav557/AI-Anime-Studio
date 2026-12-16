@@ -22,43 +22,126 @@ def _render_tmp(name: str) -> str:
     return os.path.join(folder, name)
 
 
-def _effect_filters(segment: Segment, duration: float) -> str:
-    """Build eq/fade filters from editor clip effects."""
+def _effect_filters(segment: Segment, duration: float,
+                    width: int = 0, height: int = 0) -> str:
+    """Build eq/fade/motion filters from editor clip effects.
+
+    Library effect presets (core.editor.library_presets) store plain
+    effect keys here: saturation/contrast/temperature (eq/colorbalance),
+    ``vignette`` (0..1), ``shake`` (amplitude scale) and ``zoom_punch``
+    (extra zoom fraction). Shake/zoom crop then scale back to the
+    canvas, so they need the output ``width``/``height``; without them
+    a size-relative scale is emitted. ``blurred_background`` is handled
+    by the frame-fill graph in core.editor.render, not this chain.
+    """
     data = getattr(segment, "analysis_data", None) or {}
     effects = data.get("effects") or {}
     filters = []
-    brightness = float(effects.get("brightness", 0.0) or 0.0)
-    contrast = float(effects.get("contrast", 1.0) or 1.0)
-    saturation = float(effects.get("saturation", 1.0) or 1.0)
-    gamma = max(0.1, float(effects.get("gamma", 1.0) or 1.0))
+    def _num(key, default):
+        value = effects.get(key, default)
+        return float(default if value is None else value)
+
+    # Inspector Color tab (M2): color_enabled=0 bypasses the whole
+    # grade (eq/colorbalance/hue/vibrance/vignette/LUT) while motion
+    # and fade effects below still apply.
+    color_on = float(effects.get("color_enabled", 1.0) or 0.0) != 0.0 \
+        if "color_enabled" in effects else True
+    brightness = _num("brightness", 0.0)
+    contrast = _num("contrast", 1.0)
+    # saturation=0 is B&W, not "unset" — do not coerce it back to 1.
+    saturation = _num("saturation", 1.0)
+    gamma = max(0.1, _num("gamma", 1.0))
     temperature = max(-1.0, min(1.0,
                               float(effects.get("temperature", 0.0) or 0.0)))
-    if (brightness or contrast != 1.0 or saturation != 1.0
-            or gamma != 1.0):
+    tint = max(-1.0, min(1.0, float(effects.get("tint", 0.0) or 0.0)))
+    exposure = max(-1.0, min(1.0,
+                             float(effects.get("exposure", 0.0) or 0.0)))
+    highlights = max(-1.0, min(1.0,
+                               float(effects.get("highlights", 0.0) or 0.0)))
+    shadows = max(-1.0, min(1.0,
+                            float(effects.get("shadows", 0.0) or 0.0)))
+    vibrance = max(-1.0, min(1.0,
+                             float(effects.get("vibrance", 0.0) or 0.0)))
+    hue_shift = max(-180.0, min(180.0,
+                                float(effects.get("hue", 0.0) or 0.0)))
+    hsl_sat = max(0.0, min(2.0, _num("hsl_saturation", 1.0)))
+    if color_on and exposure:
+        # Real exposure filter (stops), black level preserved.
+        filters.append(f"exposure=exposure={exposure:.3f}:black=0")
+    if color_on and (brightness or contrast != 1.0 or saturation != 1.0
+                     or gamma != 1.0):
         filters.append(
             f"eq=brightness={brightness:.3f}:contrast={contrast:.3f}:"
             f"saturation={saturation:.3f}:gamma={gamma:.3f}")
     warm = temperature * 0.22
+    # Tint pushes green<->magenta in midtones; highlights/shadows lift
+    # or crush their tonal band via colorbalance (simplified sliders
+    # instead of curves/wheels — same underlying filter family).
     balance = {
-        "rs": warm + float(effects.get("shadows_r", 0.0) or 0.0) * 0.25,
-        "gs": float(effects.get("shadows_g", 0.0) or 0.0) * 0.25,
-        "bs": -warm + float(effects.get("shadows_b", 0.0) or 0.0) * 0.25,
-        "rm": float(effects.get("midtones_r", 0.0) or 0.0) * 0.25,
-        "gm": float(effects.get("midtones_g", 0.0) or 0.0) * 0.25,
-        "bm": float(effects.get("midtones_b", 0.0) or 0.0) * 0.25,
-        "rh": float(effects.get("highlights_r", 0.0) or 0.0) * 0.25,
-        "gh": float(effects.get("highlights_g", 0.0) or 0.0) * 0.25,
-        "bh": float(effects.get("highlights_b", 0.0) or 0.0) * 0.25,
+        "rs": warm + shadows * 0.18
+        + float(effects.get("shadows_r", 0.0) or 0.0) * 0.25,
+        "gs": shadows * 0.18
+        + float(effects.get("shadows_g", 0.0) or 0.0) * 0.25,
+        "bs": -warm + shadows * 0.18
+        + float(effects.get("shadows_b", 0.0) or 0.0) * 0.25,
+        "rm": -tint * 0.12
+        + float(effects.get("midtones_r", 0.0) or 0.0) * 0.25,
+        "gm": tint * 0.18
+        + float(effects.get("midtones_g", 0.0) or 0.0) * 0.25,
+        "bm": -tint * 0.12
+        + float(effects.get("midtones_b", 0.0) or 0.0) * 0.25,
+        "rh": highlights * 0.18
+        + float(effects.get("highlights_r", 0.0) or 0.0) * 0.25,
+        "gh": highlights * 0.18
+        + float(effects.get("highlights_g", 0.0) or 0.0) * 0.25,
+        "bh": highlights * 0.18
+        + float(effects.get("highlights_b", 0.0) or 0.0) * 0.25,
     }
-    if any(abs(value) > 0.001 for value in balance.values()):
+    if color_on and any(abs(value) > 0.001 for value in balance.values()):
         filters.append("colorbalance=" + ":".join(
             f"{key}={max(-1.0, min(1.0, value)):.3f}"
             for key, value in balance.items()))
+    if color_on and (hue_shift or hsl_sat != 1.0):
+        # Master HSL: hue rotation + saturation scale.
+        filters.append(f"hue=h={hue_shift:.2f}:s={hsl_sat:.3f}")
+    if color_on and vibrance:
+        filters.append(f"vibrance=intensity={vibrance:.3f}")
     lut_path = str(effects.get("lut_path", "") or "")
-    if lut_path and os.path.exists(lut_path):
+    if color_on and lut_path and os.path.exists(lut_path):
         escaped = (lut_path.replace("\\", "/").replace(":", "\\:")
                    .replace("'", "\\'"))
         filters.append(f"lut3d=file='{escaped}':interp=tetrahedral")
+    vignette = max(0.0, min(1.0, float(effects.get("vignette", 0.0) or 0.0)))
+    if color_on and vignette:
+        # angle PI/5 (soft) .. PI/2.2 (strong); eval per frame is the
+        # filter default and keeps corners stable across sizes.
+        angle = 0.63 + vignette * 0.80
+        filters.append(f"vignette=angle={angle:.3f}")
+    shake = max(0.0, min(2.0, float(effects.get("shake", 0.0) or 0.0)))
+    if shake:
+        margin = max(8, int(round(24 * shake)))
+        amp_x = max(2.0, 10.0 * shake)
+        amp_y = max(2.0, 8.0 * shake)
+        half = margin // 2
+        scale_back = (f"scale={int(width)}:{int(height)}"
+                      if width and height
+                      else f"scale='iw+{margin}':'ih+{margin}'")
+        filters.append(
+            f"crop=iw-{margin}:ih-{margin}:"
+            f"x='{half}+{amp_x:.1f}*sin(2*PI*t*9)':"
+            f"y='{half}+{amp_y:.1f}*cos(2*PI*t*11)',{scale_back}")
+    zoom_punch = max(0.0, min(0.6,
+                              float(effects.get("zoom_punch", 0.0) or 0.0)))
+    if zoom_punch:
+        ramp = f"1+{zoom_punch:.3f}*min(t/0.35\\,1)"
+        scale_back = (f"scale={int(width)}:{int(height)}"
+                      if width and height
+                      else "scale='trunc(iw*(" + ramp + ")/2)*2':"
+                           "'trunc(ih*(" + ramp + ")/2)*2':eval=frame")
+        filters.append(
+            f"crop=w='trunc(iw/({ramp})/2)*2':"
+            f"h='trunc(ih/({ramp})/2)*2':x='(iw-ow)/2':y='(ih-oh)/2',"
+            f"{scale_back}")
     fade_in = max(0.0, float(effects.get("fade_in", 0.0) or 0.0))
     fade_out = max(0.0, float(effects.get("fade_out", 0.0) or 0.0))
     if fade_in:
@@ -131,7 +214,7 @@ def render_long_video(
 
         is_image = seg.visual.type == "image"
         output_duration = max(duration, audio_duration)
-        effects = _effect_filters(seg, output_duration)
+        effects = _effect_filters(seg, output_duration, width, height)
         if is_image:
             inputs = ["-loop", "1", "-t", str(output_duration), "-i", clip_path]
             if has_tts:

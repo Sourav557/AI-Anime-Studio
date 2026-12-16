@@ -43,7 +43,7 @@ from core.audio.voice_creation import (
     clone_elevenlabs_voice, design_elevenlabs_voice,
 )
 from core.ffmpeg_utils import run_ffmpeg
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, PAINT
 
 class PreviewWorker(QThread):
     ready = Signal(str, str)
@@ -123,7 +123,7 @@ class PreviewButton(QPushButton):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        accent = QColor("#7c5cff")
+        accent = QColor(PAINT["accent"])
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
 
         if self._state == "loading":
@@ -136,11 +136,11 @@ class PreviewButton(QPushButton):
             painter.setBrush(accent)
             painter.setPen(Qt.NoPen)
             painter.drawEllipse(rect)
-            painter.setBrush(QColor("#ffffff"))
+            painter.setBrush(QColor(PAINT["paper"]))
             painter.drawRoundedRect(
                 QRectF(rect.center().x() - 5, rect.center().y() - 5, 10, 10), 2, 2)
         else:
-            painter.setBrush(QColor("#7c5cff") if self._hover else QColor("#5f49d6"))
+            painter.setBrush(QColor(PAINT["accent"]) if self._hover else QColor(PAINT["accent"]))
             painter.setPen(Qt.NoPen)
             painter.drawEllipse(rect)
             triangle = QPolygonF([
@@ -148,7 +148,7 @@ class PreviewButton(QPushButton):
                 rect.center() + QPointF(-3, 6),
                 rect.center() + QPointF(7, 0),
             ])
-            painter.setBrush(QColor("#ffffff"))
+            painter.setBrush(QColor(PAINT["paper"]))
             painter.drawPolygon(triangle)
         painter.end()
 
@@ -235,7 +235,7 @@ class VoiceCard(QWidget):
         self.btn_play.setStyleSheet(f"""
             QPushButton {{
                 background-color: {c["accent"]};
-                color: #FFFFFF;
+                color: {PAINT["paper"]};
                 border: none;
                 border-radius: 20px;
                 font-size: 14px;
@@ -624,9 +624,6 @@ class VoiceStudioView(QWidget):
         self.design_badge.setObjectName("comingSoonBadge")
         self.design_badge.setWordWrap(True)
         self.design_badge.setMinimumHeight(38)
-        self.design_badge.setStyleSheet(
-            "background:#2b2110; color:#fbbf24; border:1px solid #fbbf24;"
-            " border-radius:8px; padding:8px 10px; font-weight:600;")
         d_layout.addWidget(self.design_badge)
         d_layout.addWidget(QLabel("Describe the voice (tone, age, accent, emotion):"))
         self.design_text = QTextEdit()
@@ -652,14 +649,11 @@ class VoiceStudioView(QWidget):
         self.clone_badge.setObjectName("comingSoonBadge")
         self.clone_badge.setWordWrap(True)
         self.clone_badge.setMinimumHeight(38)
-        self.clone_badge.setStyleSheet(
-            "background:#2b2110; color:#fbbf24; border:1px solid #fbbf24;"
-            " border-radius:8px; padding:8px 10px; font-weight:600;")
         cl_layout.addWidget(self.clone_badge)
         drop_zone = QLabel("Drag & Drop 5-30s reference audio clip here (.wav / .mp3)")
         drop_zone.setAlignment(Qt.AlignCenter)
         drop_zone.setFixedHeight(100)
-        drop_zone.setStyleSheet("border: 2px dashed #6E56F8; border-radius: 8px;")
+        drop_zone.setObjectName("dropZone")
         cl_layout.addWidget(drop_zone)
 
         self.clone_speaker = QLineEdit()
@@ -1550,7 +1544,7 @@ class VoiceStudioView(QWidget):
         self.btn_gen_candidates.setStyleSheet(f"""
             QPushButton {{
                 background-color: {c['accent']};
-                color: #FFFFFF;
+                color: {PAINT["paper"]};
                 border: none;
                 border-radius: 6px;
                 padding: 8px;
@@ -1560,7 +1554,7 @@ class VoiceStudioView(QWidget):
         self.btn_clone.setStyleSheet(f"""
             QPushButton {{
                 background-color: {c['accent']};
-                color: #FFFFFF;
+                color: {PAINT["paper"]};
                 border: none;
                 border-radius: 6px;
                 padding: 8px;
@@ -1586,7 +1580,7 @@ class VoiceStudioView(QWidget):
         self.btn_use_cast.setStyleSheet(f"""
             QPushButton {{
                 background-color: {c['accent']};
-                color: #FFFFFF;
+                color: {PAINT["paper"]};
                 border: none;
                 border-radius: 6px;
                 padding: 8px;

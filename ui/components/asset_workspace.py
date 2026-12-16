@@ -1,6 +1,8 @@
 """Virtualized asset workspace and timeline drag payload."""
 from __future__ import annotations
 
+from ui.theme.tokens import PAINT
+
 import json
 from typing import Any, Dict, List, Optional
 
@@ -20,8 +22,8 @@ from core.assets.registry import AssetRegistry
 from core.assets.schema import AssetDefinition
 
 ASSET_MIME = "application/x-anime-ai-asset"
-TYPE_COLORS = {"title": "#7c5cff", "transition": "#22d3ee",
-               "overlay": "#f59e0b", "lut": "#34d399"}
+TYPE_COLORS = {"title": PAINT["accent"], "transition": PAINT["cyan"],
+               "overlay": PAINT["amber"], "lut": PAINT["teal"]}
 
 
 class AssetModel(QAbstractListModel):
@@ -94,10 +96,10 @@ class AssetDelegate(QStyledItemDelegate):
         rect = option.rect.adjusted(2, 2, -2, -2)
         selected = bool(option.state & QStyle.State_Selected)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.setBrush(QColor("#24243a" if selected else "#181824"))
-        painter.setPen(QPen(QColor("#7c5cff" if selected else "#2d2d42"), 1))
+        painter.setBrush(QColor(PAINT["border"] if selected else PAINT["card"]))
+        painter.setPen(QPen(QColor(PAINT["accent"] if selected else PAINT["border"]), 1))
         painter.drawRoundedRect(rect, 6, 6)
-        accent = QColor(TYPE_COLORS.get(asset.type, "#555566"))
+        accent = QColor(TYPE_COLORS.get(asset.type, PAINT["faint"]))
         painter.fillRect(rect.left() + 1, rect.top() + 1,
                          rect.width() - 2, 4, accent)
         image = self._thumbnail(asset)
@@ -105,11 +107,11 @@ class AssetDelegate(QStyledItemDelegate):
             target = QRect(rect.left() + 4, rect.top() + 7,
                            rect.width() - 8, 62)
             painter.drawPixmap(target, image)
-            painter.setPen(QColor("#e8e8f0"))
+            painter.setPen(QColor(PAINT["text"]))
             painter.setFont(option.font)
             painter.drawText(rect.left() + 6, rect.top() + 82,
                              asset.name[:18])
-            painter.setPen(QColor("#8b8b9e"))
+            painter.setPen(QColor(PAINT["muted"]))
             painter.drawText(rect.left() + 6, rect.top() + 95,
                              f"{asset.type}  {asset.duration:.1f}s")
         else:
@@ -117,7 +119,7 @@ class AssetDelegate(QStyledItemDelegate):
             painter.setFont(option.font)
             painter.drawText(rect.left() + 7, rect.top() + 20,
                              asset.type.upper())
-            painter.setPen(QColor("#e8e8f0"))
+            painter.setPen(QColor(PAINT["text"]))
             painter.drawText(rect.left() + 7, rect.top() + 40,
                              asset.name[:18])
         painter.restore()
@@ -182,7 +184,7 @@ class AssetWorkspace(QWidget):
         self._preview = QWidget(None, Qt.ToolTip)
         self._preview.setAttribute(Qt.WA_ShowWithoutActivating)
         self._preview.setStyleSheet(
-            "QWidget { background:#0b0b0f; border:1px solid #4c3fb3; }")
+            ('QWidget { background:' + PAINT["inset"] + '; border:1px solid ' + PAINT["accent"] + '; }'))
         self._preview.resize(320, 190)
         preview_layout = QVBoxLayout(self._preview)
         preview_layout.setContentsMargins(2, 2, 2, 2)
@@ -196,11 +198,6 @@ class AssetWorkspace(QWidget):
         self._gif_label = QLabel()
         self._gif_label.hide()
         preview_layout.addWidget(self._gif_label)
-        self.view.setStyleSheet(
-            "QLineEdit, QComboBox { background:#181824; color:#f0f0f8;"
-            " border:1px solid #2d2d42; border-radius:6px; padding:5px; }"
-            "QListView { background:#101018; color:#e8e8f0;"
-            " border:1px solid #2a2a3d; border-radius:6px; }")
         layout.addWidget(self.view, 1)
         self.refresh()
 

@@ -1,5 +1,6 @@
 """StoryCore desktop panel: pick episode, build recap, show result."""
 from __future__ import annotations
+from ui.theme.tokens import PAINT
 import os
 from core.paths import data_dir
 
@@ -70,13 +71,6 @@ class StoryCoreDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("StoryCore — Anime Recap")
         self.resize(720, 560)
-        self.setStyleSheet(
-            "QDialog { background:#15151e; color:#f0f0f5; }"
-            "QLabel, QCheckBox { color:#f0f0f5; font-size:13px; }"
-            "QLineEdit, QDoubleSpinBox { background:#222230; color:#fff;"
-            " border:1px solid #44445a; padding:8px; min-height:26px; }"
-            "QPushButton { background:#6d5dfc; color:white; padding:9px;"
-            " border-radius:6px; }")
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("SOURCE EPISODE"))
         row = QHBoxLayout()

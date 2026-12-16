@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from core.perception.dialogue import bubble_boxes, trim_panel_bbox
 from core.perception.trim import trim_white_bbox
 from core.project import Project, Segment, Visual
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, PAINT
 
 
 class ZoomView(QGraphicsView):
@@ -55,7 +55,7 @@ class ZoomView(QGraphicsView):
                 return
             self._draw_start = self.mapToScene(event.pos())
             self._preview = QGraphicsRectItem(QRectF(self._draw_start, self._draw_start))
-            self._preview.setPen(QPen(QColor("#7c5cff"), 3))
+            self._preview.setPen(QPen(QColor(PAINT["accent"]), 3))
             self._preview.setBrush(QColor(124, 92, 255, 40))
             self.scene().addItem(self._preview)
             event.accept()
@@ -204,7 +204,7 @@ class EditablePanelBox(QGraphicsRectItem):
 
     def paint(self, painter, option, widget=None):
         painter.setRenderHint(QPainter.Antialiasing)
-        pen = QPen(QColor(self.accent) if self.isSelected() else QColor("#c9b8ff"),
+        pen = QPen(QColor(self.accent) if self.isSelected() else QColor(PAINT["accent_text"]),
                    4 if self.isSelected() else 3)
         painter.setPen(pen)
         painter.setBrush(QColor(124, 92, 255, 35) if self.isSelected()
@@ -213,10 +213,10 @@ class EditablePanelBox(QGraphicsRectItem):
         # Keep an inset outline visible when a panel touches the image edge.
         painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(QColor(self.accent) if self.isSelected()
-                            else QColor("#c9b8ff"), 2, Qt.DashLine))
+                            else QColor(PAINT["accent_text"]), 2, Qt.DashLine))
         painter.drawRect(self.rect().adjusted(5, 5, -5, -5))
         if self.isSelected():
-            painter.setBrush(QColor("#ffffff"))
+            painter.setBrush(QColor(PAINT["paper"]))
             painter.setPen(QPen(QColor(self.accent), 2))
             t = self.HANDLE
             r = self.rect()
@@ -1042,12 +1042,12 @@ class DetectionReviewDialog(QDialog):
         scene.clear()
         if pixmap is None:
             placeholder = QPixmap(900, 600)
-            placeholder.fill(QColor("#20202a"))
+            placeholder.fill(QColor(PAINT["card"]))
             pixmap = placeholder
         item = QGraphicsPixmapItem(pixmap)
         scene.addItem(item)
         scene.setSceneRect(QRectF(pixmap.rect()))
-        accent = "#7c5cff"
+        accent = PAINT["accent"]
         if segment.visual.type == "image":
             page_source = self._normalized_source(segment)
             siblings = [
@@ -1066,7 +1066,7 @@ class DetectionReviewDialog(QDialog):
                 editable.setSelected(current)
                 scene.addItem(editable)
                 text = QGraphicsSimpleTextItem(f"P{sibling_number}")
-                text.setBrush(QColor("#ffffff"))
+                text.setBrush(QColor(PAINT["paper"]))
                 text.setFont(QFont("Arial", 18, QFont.Bold))
                 text.setParentItem(editable)
                 text.setPos(8, 6)
@@ -1075,7 +1075,7 @@ class DetectionReviewDialog(QDialog):
         else:
             label = QGraphicsSimpleTextItem(
                 f"SHOT {number}/{total}   {segment.visual.start:.1f}–{segment.visual.end:.1f}s")
-            label.setBrush(QColor("#ffffff"))
+            label.setBrush(QColor(PAINT["paper"]))
             label.setFont(QFont("Arial", 22, QFont.Bold))
             label.setPos(20, 20)
             scene.addItem(label)

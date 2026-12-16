@@ -92,8 +92,8 @@ QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
 QPushButton { font-size: 14px; }
 QPushButton#primary { color: @onaccent; font-weight: 700; border: none; border-radius: 12px; padding: 0 18px;
-    background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 @accenthi, stop:1 @accentlo); min-height: 38px; }
-QPushButton#primary:hover { background: @accenthi; }
+    background: @accentlo; min-height: 40px; }
+QPushButton#primary:hover { background: @accent; }
 QPushButton#secondary { color: @text; font-weight: 600; background: @card; border: 1px solid @line;
     border-radius: 8px; padding: 0 18px; min-height: 36px; font-size: 13px; }
 QPushButton#secondary:hover { background: @cardh; }
@@ -309,6 +309,60 @@ class GlowPanel(QWidget):
         t = THEMES[self.theme]
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(t["panel"]))
+
+
+class HairlineEmptyState(QWidget):
+    """Quiet 1px isometric line figure (Hairline principle, drawn natively
+    in Qt - no copied assets): an empty timeline in isometric projection.
+    Lines shift a few px toward the cursor; static under reduced motion
+    is unnecessary as movement is pointer-driven only."""
+
+    def __init__(self, theme="dark", parent=None):
+        super().__init__(parent)
+        self.theme = theme
+        self._off = QPointF(0, 0)
+        self.setFixedHeight(120)
+        self.setMouseTracking(True)
+
+    def mouseMoveEvent(self, e):
+        c = self.rect().center()
+        self._off = QPointF((e.position().x() - c.x()) / max(self.width(), 1) * 6,
+                            (e.position().y() - c.y()) / max(self.height(), 1) * 4)
+        self.update()
+
+    def leaveEvent(self, _):
+        self._off = QPointF(0, 0)
+        self.update()
+
+    def paintEvent(self, _):
+        t = THEMES[self.theme]
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        cx, cy = self.width() / 2, self.height() / 2
+        # isometric axes: x right-down, y left-down, z up
+        def pt(x, y, z=0):
+            return QPointF(cx + (x - y) * 0.866 + self._off.x() * (z / 18.0),
+                           cy + (x + y) * 0.5 - z + self._off.y() * (z / 18.0))
+        def line(a, b, color, w=1.0):
+            pen = p.pen(); pen.setColor(QColor(color)); pen.setWidthF(w)
+            p.setPen(pen); p.drawLine(a, b)
+        # timeline slab: 3 tracks
+        for i, col in enumerate((t["accent"], t["accent2"], t["warn"])):
+            y0 = -34 + i * 26
+            corners = [pt(-78, y0), pt(78, y0), pt(78, y0 + 18), pt(-78, y0 + 18)]
+            for a, b in zip(corners, corners[1:] + corners[:1]):
+                line(a, b, t["line"])
+            # clip blocks on the track
+            for x0, x1 in ((-66, -18), (-8, 34), (44, 68)):
+                c = [pt(x0, y0 + 3, 6), pt(x1, y0 + 3, 6),
+                     pt(x1, y0 + 15, 6), pt(x0, y0 + 15, 6)]
+                for a, b in zip(c, c[1:] + c[:1]):
+                    line(a, b, col)
+                line(pt(x0, y0 + 3), pt(x0, y0 + 3, 6), col)
+        # playhead
+        line(pt(6, -44, 26), pt(6, 52, 0), t["accent"], 1.4)
+        line(pt(0, -44, 26), pt(12, -44, 26), t["accent"], 1.4)
+        p.end()
 
 
 class ClickFrame(QFrame):
@@ -703,7 +757,7 @@ class HomeView(QWidget):
 
         lay.addWidget(v)
 
-        lay.addSpacing(11)
+        lay.addSpacing(12)
 
         lay.addWidget(r)
 
@@ -721,7 +775,7 @@ class HomeView(QWidget):
 
         lay = QVBoxLayout(self.left)
 
-        lay.setContentsMargins(38, 41, 43, 0)
+        lay.setContentsMargins(40, 40, 44, 0)
 
         lay.setSpacing(0)
 
@@ -775,7 +829,7 @@ class HomeView(QWidget):
 
         lay.addWidget(title)
 
-        lay.addSpacing(5)
+        lay.addSpacing(8)
 
         sub = QLabel("Pick what you\u2019re making, drop your files, and go straight to the workspace.")
 
@@ -785,13 +839,13 @@ class HomeView(QWidget):
 
         lay.addWidget(sub)
 
-        lay.addSpacing(42)
+        lay.addSpacing(40)
 
 
 
         cards = QHBoxLayout()
 
-        cards.setSpacing(10)
+        cards.setSpacing(12)
 
         self.cards = []
 
@@ -813,7 +867,7 @@ class HomeView(QWidget):
 
         row = QHBoxLayout()
 
-        row.setSpacing(10)
+        row.setSpacing(12)
 
         self.btn_new = QPushButton("  New Project")
 
@@ -821,19 +875,10 @@ class HomeView(QWidget):
 
         self.btn_new.setCursor(Qt.PointingHandCursor)
 
-        self.btn_new.setFixedHeight(47)
+        self.btn_new.setFixedHeight(48)
 
         self.btn_new.clicked.connect(self.newProjectClicked)
 
-        glow = QGraphicsDropShadowEffect(self.btn_new)
-
-        glow.setBlurRadius(28)
-
-        glow.setOffset(0, 8)
-
-        glow.setColor(QColor(124, 92, 255, 90))
-
-        self.btn_new.setGraphicsEffect(glow)
 
         self.btn_open = QPushButton("  Open Project")
 
@@ -841,7 +886,7 @@ class HomeView(QWidget):
 
         self.btn_open.setCursor(Qt.PointingHandCursor)
 
-        self.btn_open.setFixedHeight(47)
+        self.btn_open.setFixedHeight(48)
 
         self.btn_open.clicked.connect(self.openProjectClicked)
 
@@ -851,7 +896,7 @@ class HomeView(QWidget):
 
         lay.addLayout(row)
 
-        lay.addSpacing(10)
+        lay.addSpacing(12)
 
         self.btn_sample = QPushButton("Try the 2-panel sample")
 
@@ -1084,9 +1129,7 @@ class HomeView(QWidget):
             pm.fill(Qt.transparent)
             p = QPainter(pm)
             p.setRenderHint(QPainter.Antialiasing)
-            g = QLinearGradient(0, 0, 42, 42)
-            g.setColorAt(0, QColor(THEMES[self.theme]["accent"]))
-            g.setColorAt(1, QColor(THEMES[self.theme]["accent2"]))
+            g = QColor(THEMES[self.theme]["accent"])  # flat mark, no gradient
             path = QPainterPath()
             path.addRoundedRect(QRectF(0, 0, 42, 42), 12, 12)
             p.fillPath(path, g)
@@ -1138,6 +1181,8 @@ class HomeView(QWidget):
         q = self.search.text().strip().lower()
         shown = [d for d in self._rows_data if q in (d["name"] or "").lower()]
         if not self._rows_data:
+            art = HairlineEmptyState(self.theme)
+            self.rows_layout.addWidget(art)
             empty = QLabel("No projects yet.\nChoose a type and click New Project to begin.")
             empty.setObjectName("muted")
             empty.setAlignment(Qt.AlignCenter)

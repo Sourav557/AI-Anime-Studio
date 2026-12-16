@@ -14,7 +14,9 @@ def render_preview_audio(timeline: Timeline, start: float, end: float,
     start = max(0.0, float(start))
     end = max(start + 0.05, float(end))
     clips = []
-    if 2 in timeline.muted_tracks:
+    if 2 in timeline.muted_tracks or (
+            getattr(timeline, "solo_tracks", set())
+            and 2 not in timeline.solo_tracks):
         raise ValueError("The Audio track is muted.")
     for clip in timeline.clips:
         if clip.role != "audio" or not clip.source_path:
@@ -23,7 +25,7 @@ def render_preview_audio(timeline: Timeline, start: float, end: float,
         visible_end = min(end, clip.end)
         if visible_end <= visible_start:
             continue
-        source_start = clip.in_point + (visible_start - clip.start)
+        source_start = clip.in_point + (visible_start - clip.start) * max(0.05, clip.speed)
         duration = visible_end - visible_start
         try:
             source_duration = float(probe(clip.source_path).get("duration", 0))

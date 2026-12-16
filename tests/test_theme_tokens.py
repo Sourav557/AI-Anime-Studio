@@ -9,11 +9,32 @@ from ui.theme.tokens import DARK, TRACK_COLORS, TOKENS, build_qss, get_tokens
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
 
-# Files migrated in Phase 5 slice 1; expand as screens migrate.
+# Every UI surface file: raw hex lives only in ui/theme tokens
+# (whole-product polish pass, 2026-12-16).
 MIGRATED = [
     "main.py",
+    "ui/components/activity_panel.py",
+    "ui/components/asset_board.py",
+    "ui/components/asset_browser.py",
+    "ui/components/asset_workspace.py",
+    "ui/components/command_palette.py",
+    "ui/components/detection_review.py",
+    "ui/components/editor_menu.py",
     "ui/components/home_view.py",
+    "ui/components/import_panel.py",
+    "ui/components/native_preview.py",
+    "ui/components/page_header.py",
+    "ui/components/script_studio.py",
+    "ui/components/stage_rail.py",
+    "ui/components/storycore_panel.py",
+    "ui/components/timeline_editor.py",
     "ui/components/top_bar.py",
+    "ui/components/voice_studio.py",
+    "ui/design_system/showcase.py",
+    "ui/dialogs/__init__.py",
+    "ui/dialogs/new_project.py",
+    "ui/dialogs/script_import.py",
+    "ui/dialogs/story_bible.py",
 ]
 
 
@@ -59,3 +80,33 @@ def test_no_raw_hex_in_migrated_files():
         if hits:
             offenders[rel] = hits
     assert not offenders, f"raw hex outside ui/theme: {offenders}"
+
+
+def _contrast(a, b):
+    def lum(h):
+        c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        c = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4
+             for x in c]
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+    hi, lo = sorted((lum(a), lum(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def test_text_contrast_meets_wcag_aa():
+    from ui.theme.tokens import LIGHT
+    for theme in (DARK, LIGHT):
+        for fg in ("text", "muted", "faint"):
+            for bg in ("background", "panel", "card"):
+                assert _contrast(theme[fg], theme[bg]) >= 4.5, (fg, bg)
+    # Primary button: white on flat accent_lo fill.
+    assert _contrast(DARK["on_accent"], DARK["accent_lo"]) >= 4.5
+
+
+def test_no_gradient_primary_or_glow_in_app_qss():
+    # Unslop/Hallmark anti-slop gate: flat primary, no glow effects.
+    qss = build_app_qss("dark")
+    assert "qlineargradient" not in qss
+    home = open(os.path.join(ROOT, "ui/components/home_view.py"),
+                encoding="utf-8-sig").read()
+    assert "qlineargradient" not in home
+    assert "setGraphicsEffect" not in home

@@ -15,7 +15,7 @@ DARK = {
     "border": "#232B3D",
     "text": "#E7EAF2",
     "muted": "#98A1B5",
-    "faint": "#626C82",
+    "faint": "#7E879C",  # 5.07:1 on panel (was #626C82, 3.47:1 fail)
     "accent": "#7C5CFF",
     "accent_hi": "#8A68FF",
     "accent_lo": "#7148F5",
@@ -30,17 +30,42 @@ DARK = {
     "danger": "#FF4757",
     "on_accent": "#FFFFFF",
     "glow": "rgba(124,92,255,0.22)",
+    # Depth scale: layered surfaces so panels/cards/inputs read as one
+    # professional product instead of one flat near-black plane.
+    "surface": "#0E121C",       # page body behind cards
+    "raised": "#1B2233",        # raised card / hover row
+    "inset": "#0C0F17",         # input wells, monitor surround, tracks
+    "border_strong": "#333E57",
+    "accent_soft": "rgba(124,92,255,0.16)",
+    "accent_soft_strong": "rgba(124,92,255,0.26)",
+    "teal_soft": "rgba(45,212,191,0.14)",
+    "amber_soft": "rgba(232,179,75,0.14)",
+    "danger_soft": "rgba(255,71,87,0.14)",
+    "cyan": "#22D3EE",
+    "clip_video": "#2B2448", "clip_audio": "#123B36",
+    "clip_caption": "#3D2F14", "clip_music": "#3A2230",
 }
 
 LIGHT = {
     "background": "#F4F5F9", "panel": "#FFFFFF", "card": "#FFFFFF",
     "card_hover": "#EFEDFC", "border": "#DFE2EC", "text": "#141824",
-    "muted": "#5A6378", "faint": "#8A93A8", "accent": "#6D4DF0",
+    "muted": "#5A6378", "faint": "#626C82",  # faint: 5.27:1 on white, 4.85:1 on bg
+    "accent": "#6D4DF0",
     "accent_hi": "#7C5CFF", "accent_lo": "#5B3FD1",
     "accent_text": "#5B3FD1", "accent_2": "#0E9488", "teal": "#0E9488",
     "amber": "#B45309", "caption_hi": "#D97706", "rose": "#C2456B",
     "success": "#0E9488", "warning": "#B45309", "danger": "#D92D3E",
     "on_accent": "#FFFFFF", "glow": "rgba(109,77,240,0.14)",
+    "surface": "#ECEEF5", "raised": "#FFFFFF", "inset": "#E7EAF3",
+    "border_strong": "#C3C9DB",
+    "accent_soft": "rgba(109,77,240,0.12)",
+    "accent_soft_strong": "rgba(109,77,240,0.20)",
+    "teal_soft": "rgba(14,148,136,0.12)",
+    "amber_soft": "rgba(180,83,9,0.12)",
+    "danger_soft": "rgba(217,45,62,0.10)",
+    "cyan": "#0E7490",
+    "clip_video": "#E3DCFF", "clip_audio": "#CCF0EA",
+    "clip_caption": "#FBEED3", "clip_music": "#F9DEE8",
 }
 
 TOKENS = {"dark": DARK, "light": LIGHT}
@@ -92,3 +117,20 @@ def build_qss(theme_name: str = "dark") -> str:
 
 def get_stylesheet(theme_name: str = "dark") -> str:
     return build_qss(theme_name)
+
+
+# Canvas paint palette: QPainter code cannot use QSS, so paint colors live
+# here by name instead of raw hex scattered through paint methods.
+PAINT = {
+    "ink": "#05070C", "paper": "#FFFFFF", "text": DARK["text"],
+    "muted": DARK["muted"], "faint": DARK["faint"],
+    "accent": DARK["accent"], "accent_text": DARK["accent_text"],
+    "teal": DARK["teal"], "amber": DARK["amber"],
+    "caption_hi": DARK["caption_hi"], "rose": DARK["rose"],
+    "danger": DARK["danger"], "cyan": DARK["cyan"],
+    "border": DARK["border"], "border_strong": DARK["border_strong"],
+    "panel": DARK["panel"], "card": DARK["card"],
+    "raised": DARK["raised"], "inset": DARK["inset"],
+    "clip_video": DARK["clip_video"], "clip_audio": DARK["clip_audio"],
+    "clip_caption": DARK["clip_caption"], "clip_music": DARK["clip_music"],
+}

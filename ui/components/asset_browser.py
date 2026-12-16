@@ -1,5 +1,6 @@
 """Local asset-pack browser."""
 from __future__ import annotations
+from ui.theme.tokens import PAINT
 
 from typing import Any, Dict, Optional
 
@@ -26,25 +27,6 @@ class AssetBrowserDialog(QDialog):
         self.params: Dict[str, Any] = {}
         self.setWindowTitle("Asset Library")
         self.resize(920, 560)
-        self.setStyleSheet("""
-            QDialog { background:#0f0f18; color:#e8e8f0; }
-            QLabel { color:#c8c8d8; }
-            QLineEdit, QComboBox, QDoubleSpinBox {
-                background:#181824; color:#f0f0f8;
-                border:1px solid #2d2d42; border-radius:6px; padding:6px;
-            }
-            QListWidget {
-                background:#12121d; color:#e8e8f0;
-                border:1px solid #2d2d42; border-radius:6px;
-            }
-            QListWidget::item { padding:6px; }
-            QListWidget::item:selected { background:#4c3fb3; color:white; }
-            QPushButton {
-                background:#242438; color:#f0f0f8;
-                border:1px solid #3a3a55; border-radius:6px; padding:7px 14px;
-            }
-            QPushButton:hover { background:#35355a; }
-        """)
         self._build()
         self.refresh()
 

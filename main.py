@@ -850,6 +850,7 @@ class MainWindow(QMainWindow):
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_body = QWidget()
+        settings_body.setObjectName("pageRoot")
         sb_layout = QVBoxLayout(settings_body)
         sb_layout.setContentsMargins(0, 0, 6, 0)
         sb_layout.setSpacing(14)
@@ -1788,6 +1789,13 @@ class MainWindow(QMainWindow):
         save_project(self.project, self.project_path)
 
     def undo(self):
+        # One undo authority: when Assemble is on screen its timeline
+        # undo stack owns Ctrl+Z; the project snapshot stack is for the
+        # other pages and must not fight it.
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None and editor.isVisible():
+            editor.undo()
+            return
         focus = QApplication.focusWidget()
         if focus is not None and hasattr(focus, "undo"):
             focus.undo()
@@ -1800,6 +1808,13 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Undo")
 
     def redo(self):
+        # One undo authority: when Assemble is on screen its timeline
+        # undo stack owns Ctrl+Z; the project snapshot stack is for the
+        # other pages and must not fight it.
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None and editor.isVisible():
+            editor.redo()
+            return
         focus = QApplication.focusWidget()
         if focus is not None and hasattr(focus, "redo"):
             focus.redo()

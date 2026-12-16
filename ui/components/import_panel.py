@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QWidget, QVBoxLayout, QHBoxLay
                                QSizePolicy)
 
 from ui.theme.icons import icon, icon_pixmap
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, PAINT
 
 VIDEO_EXT = ('.mp4', '.avi', '.mov', '.mkv')
 AUDIO_EXT = ('.mp3', '.wav', '.aac', '.flac')
@@ -140,7 +140,7 @@ class ImportPanel(QWidget):
         self.import_btn = QPushButton("  Import media")
         self.import_btn.setObjectName("primaryBtn")
         self.import_btn.setCursor(Qt.PointingHandCursor)
-        self.import_btn.setIcon(icon("plus", "#ffffff", 14))
+        self.import_btn.setIcon(icon("plus", PAINT["paper"], 14))
         self.import_btn.clicked.connect(self.open_file_dialog)
         heading.addWidget(self.import_btn)
         self.remove_btn = QPushButton("Remove")
@@ -379,7 +379,7 @@ class ImportPanel(QWidget):
 
         target = QSize(156, 88)
         canvas = QPixmap(target)
-        base = "#171722" if self.theme_name == "dark" else "#ffffff"
+        base = PAINT["card"] if self.theme_name == "dark" else PAINT["paper"]
         canvas.fill(QColor(base))
         painter = QPainter(canvas)
         painter.setRenderHint(QPainter.Antialiasing)
@@ -420,7 +420,7 @@ class ImportPanel(QWidget):
         if not painted:
             icon_name = "waveform" if is_audio else ("image" if is_image else "play")
             painter.fillRect(canvas.rect(), QColor(base))
-            pix = icon_pixmap(icon_name, "#7c5cff", 26)
+            pix = icon_pixmap(icon_name, PAINT["accent"], 26)
             painter.drawPixmap((target.width() - 26) // 2, 18, pix)
         painter.end()
         self._thumb_cache[key] = canvas
@@ -446,7 +446,7 @@ class ImportPanel(QWidget):
         self.drop_title.setStyleSheet(f"font-size: 12px; font-weight: 600; color: {t['text']}; background: transparent;")
         self.drop_hint.setStyleSheet(f"font-size: 11px; color: {t['muted']}; background: transparent;")
         self.drop_browse.setStyleSheet(f"font-size: 11px; font-weight: 700; color: {t['accent']}; background: transparent;")
-        self.import_btn.setIcon(icon("plus", "#ffffff", 14))
+        self.import_btn.setIcon(icon("plus", PAINT["paper"], 14))
         for i in range(self.tabs.count()):
             widget = self.tabs.widget(i)
             widget.empty.setStyleSheet(

@@ -23,11 +23,15 @@ class ActivityItem(QFrame):
         top_row.setSpacing(6)
 
         self.lbl_title = QLabel(title)
+        self.lbl_title.setObjectName("activityTitle")
         self.lbl_title.setWordWrap(True)
         top_row.addWidget(self.lbl_title, 1)
 
         self.btn_cancel = QPushButton("✕")
-        self.btn_cancel.setFixedSize(18, 18)
+        self.btn_cancel.setObjectName("cancelJob")
+        self.btn_cancel.setFixedSize(24, 24)
+        self.btn_cancel.setToolTip("Cancel")
+        self.btn_cancel.setAccessibleName("Cancel")
         self.btn_cancel.setCursor(Qt.PointingHandCursor)
         self.btn_cancel.setToolTip("Cancel this job")
         self.btn_cancel.clicked.connect(lambda: self.canceled.emit(self))
@@ -39,9 +43,11 @@ class ActivityItem(QFrame):
         self.pbar.setValue(progress)
         self.pbar.setTextVisible(False)
         self.pbar.setFixedHeight(3)
+        self.pbar.setObjectName("jobProgress")
         layout.addWidget(self.pbar)
 
         self.pct = QLabel(f"{progress}%")
+        self.pct.setObjectName("muted")
         layout.addWidget(self.pct, alignment=Qt.AlignRight)
 
         self.update_theme(theme)
@@ -52,27 +58,8 @@ class ActivityItem(QFrame):
 
     def update_theme(self, theme: str):
         self.theme_name = theme
-        t = TOKENS.get(theme, TOKENS["dark"])
-        self.setStyleSheet(f"""
-            QFrame#activityItem {{
-                background-color: {t["card"]};
-                border: 1px solid {t["border"]};
-                border-radius: 8px;
-            }}
-        """)
-        self.lbl_title.setStyleSheet(f"font-size: 11px; font-weight: 600; color: {t['text']}; background: transparent;")
-        self.btn_cancel.setStyleSheet(f"""
-            QPushButton {{ background: transparent; color: {t["muted"]}; border: none; font-size: 10px; padding: 0; }}
-            QPushButton:hover {{ color: {t["danger"]}; }}
-        """)
-        self.pct.setStyleSheet(f"font-size: 9px; color: {t['muted']}; background: transparent;")
-        self.pbar.setStyleSheet(f"""
-            QProgressBar {{
-                border: none; background-color: {t["border"]};
-                border-radius: 1px; min-height: 3px; max-height: 3px;
-            }}
-            QProgressBar::chunk {{ background-color: {t["accent"]}; border-radius: 1px; }}
-        """)
+        # Styling lives in ui.theme.qss (objectNames); theme switch
+        # reapplies the app stylesheet, nothing per-widget to redo.
 
 
 class ActivityPanel(QWidget):
@@ -91,6 +78,7 @@ class ActivityPanel(QWidget):
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(0, 0, 0, 0)
         self.title_lbl = QLabel("Activity")
+        self.title_lbl.setObjectName("panelTitle")
         self.count_lbl = QLabel("0")
         self.count_lbl.setObjectName("pill")
         header_layout.addWidget(self.title_lbl)
@@ -131,36 +119,8 @@ class ActivityPanel(QWidget):
 
     def update_theme(self, theme: str):
         self.theme_name = theme
-        t = TOKENS.get(theme, TOKENS["dark"])
-        self.setStyleSheet(f"""
-            QWidget#activityPanel {{
-                background-color: {t["panel"]};
-                border-left: 1px solid {t["border"]};
-            }}
-        """)
-        self.title_lbl.setStyleSheet(f"font-size: 13px; font-weight: 700; color: {t['text']}; background: transparent;")
-        self.count_lbl.setStyleSheet(f"""
-            QLabel {{
-                color: {t["accent"]}; background: {t["card_hover"]};
-                border: 1px solid {t["border"]}; border-radius: 8px;
-                padding: 1px 6px; font-size: 9px; font-weight: 700;
-            }}
-        """)
-        self.btn_clear.setStyleSheet(f"""
-            QPushButton {{ background: transparent; border: none; color: {t["muted"]}; font-size: 11px; padding: 2px 4px; }}
-            QPushButton:hover {{ color: {t["accent"]}; }}
-        """)
-        self.btn_collapse.setStyleSheet(f"""
-            QPushButton {{
-                background: transparent; border: none; color: {t["muted"]};
-                font-size: 15px; padding: 0; border-radius: 4px;
-            }}
-            QPushButton:hover {{ color: {t["accent"]}; background: {t["card_hover"]}; }}
-        """)
-        self.scroll.setStyleSheet("QScrollArea { border: none; background: transparent; }")
-        self.container.setStyleSheet("background: transparent;")
-        self.empty.setStyleSheet(f"font-size: 11px; color: {t['muted']}; background: transparent; padding: 20px;")
-
+        # Styling lives in ui.theme.qss (objectNames); theme switch
+        # reapplies the app stylesheet, nothing per-widget to redo.
         for i in range(self.feed_layout.count() - 1):
             item = self.feed_layout.itemAt(i).widget()
             if isinstance(item, ActivityItem):

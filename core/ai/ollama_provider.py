@@ -22,8 +22,17 @@ class OllamaProvider(LLMProvider):
             raise RuntimeError(
                 "Ollama provider requires the ollama package: "
                 "pip install ollama") from exc
+        # Bound generation: without num_predict a local model can ramble
+        # to the full context window, which on CPU takes many minutes
+        # per panel. 384 tokens is ample for analysis/narration calls.
         try:
-            response = ollama.chat(model=self.model, messages=messages)
+            num_predict = int(os.environ.get("OLLAMA_NUM_PREDICT", "384"))
+        except ValueError:
+            num_predict = 384
+        try:
+            response = ollama.chat(
+                model=self.model, messages=messages,
+                options={"num_predict": num_predict, "temperature": 0.7})
         except Exception as exc:
             raise RuntimeError(
                 f"Could not reach Ollama model '{self.model}'. Is Ollama "

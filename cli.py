@@ -27,7 +27,8 @@ from core.cache import get_cache_key, get_cached_result, set_cached_result
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
 LLM_CHOICES = [
-    "anthropic", "openai", "deepseek", "gemini", "omniroute", "ollama", "mock",
+    "anthropic", "openai", "openrouter", "deepseek", "gemini", "omniroute",
+    "ollama", "native", "mock",
 ]
 CAPTION_MODES = ["auto", "safe_area", "burn_in", "off"]
 
@@ -79,6 +80,13 @@ def main():
     parser_comic.add_argument("--project-out", default="comic_project.json", help="Project JSON output path")
     parser_comic.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_comic.add_argument("--model", default=None, help="LLM model name")
+    parser_comic.add_argument("--series", default="",
+                              help="Series title, e.g. 'Tower of God'")
+    parser_comic.add_argument("--characters", default="",
+                              help="Character bible: 'Bam: brown-haired boy; Rachel: blonde girl'")
+    parser_comic.add_argument("--aspect", default="auto",
+                              choices=["auto", "16:9", "9:16"],
+                              help="Output aspect ratio (auto = match first page)")
 
     # transcribe command
     parser_transcribe = subparsers.add_parser("transcribe", help="Transcribe project video and attach dialogue")
@@ -92,6 +100,10 @@ def main():
     parser_script.add_argument("project_path", help="Path to project json file")
     parser_script.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
+    parser_script.add_argument("--series", default="",
+                               help="Series title, e.g. 'Tower of God'")
+    parser_script.add_argument("--characters", default="",
+                               help="Character bible: 'Bam: brown-haired boy; Rachel: blonde girl'")
 
     # voice command
     parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
@@ -226,6 +238,11 @@ def main():
             print("Step 1/4: Slicing comic panels from folder...")
             segments_data = ingest_comic_folder(args.comic_folder)
             proj = Project(name="comic_recap", source_type="comic", source_files=[args.comic_folder])
+            from core.ai.characters import apply_character_bible
+            apply_character_bible(proj, series=args.series,
+                                  spec=args.characters)
+            if args.series:
+                proj.name = args.series
             proj.settings["voice_profile"] = {
                 "provider": "edge",
                 "voice": "en-US-AvaMultilingualNeural",
@@ -241,7 +258,8 @@ def main():
             if page_files:
                 from core.ingest_comic import comic_video_settings
                 proj.settings.update(comic_video_settings(
-                    os.path.join(args.comic_folder, page_files[0])))
+                    os.path.join(args.comic_folder, page_files[0]),
+                    aspect=args.aspect))
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])
@@ -341,6 +359,9 @@ def main():
                 sys.exit(1)
 
             proj = load_project(args.project_path)
+            from core.ai.characters import apply_character_bible
+            apply_character_bible(proj, series=args.series,
+                                  spec=args.characters)
             provider = get_provider(args.provider, args.model)
 
             proj = generate_segment_narration(proj, provider)

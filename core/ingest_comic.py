@@ -56,21 +56,23 @@ def usable_panel(image_path: str, max_white: float = 0.50) -> bool:
     return True
 
 
-def comic_video_settings(image_path: str) -> Dict[str, Any]:
-    """Pick canvas settings that match the first page orientation."""
+def comic_video_settings(image_path: str,
+                         aspect: str = "auto") -> Dict[str, Any]:
+    """Canvas settings for a comic render.
+
+    ``aspect`` is "16:9" (1920x1080), "9:16" (1080x1920), or "auto"
+    (match the first page orientation, the previous behaviour).
+    """
     from PIL import Image
 
-    with Image.open(image_path) as page:
-        width, height = page.size
-    if height > width:
-        return {
-            "width": 1080, "height": 1920,
-            "resolution": "1080x1920", "aspect_ratio": "9:16",
-            "fps": 30, "frame_fill": "blur",
-        }
+    if aspect not in ("16:9", "9:16"):
+        with Image.open(image_path) as page:
+            width, height = page.size
+        aspect = "9:16" if height > width else "16:9"
+    width, height = (1080, 1920) if aspect == "9:16" else (1920, 1080)
     return {
-        "width": 1920, "height": 1080,
-        "resolution": "1920x1080", "aspect_ratio": "16:9",
+        "width": width, "height": height,
+        "resolution": f"{width}x{height}", "aspect_ratio": aspect,
         "fps": 30, "frame_fill": "blur",
     }
 

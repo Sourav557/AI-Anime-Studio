@@ -67,10 +67,24 @@ def _effect_filters(segment: Segment, duration: float) -> str:
     return ("," + ",".join(filters)) if filters else ""
 
 
+ASPECT_SIZES = {"16:9": (1920, 1080), "9:16": (1080, 1920)}
+
+
+def aspect_size(aspect: str):
+    """Delivery size for an explicit aspect ratio, or None for auto."""
+    return ASPECT_SIZES.get(str(aspect or "").strip())
+
+
 def _render_settings(project: Project):
     settings = project.settings
     width = int(settings.get("width", 1920))
     height = int(settings.get("height", 1080))
+    # An explicit aspect_ratio wins over stale width/height of the
+    # opposite orientation so switching 16:9 <-> 9:16 in settings/CLI
+    # actually changes the canvas (custom same-orientation sizes kept).
+    size = aspect_size(settings.get("aspect_ratio", ""))
+    if size and (width > height) != (size[0] > size[1]):
+        width, height = size
     fps = int(settings.get("fps", 25))
     preset = str(settings.get("quality_preset", "Standard (1080p)"))
     if "High" in preset:
@@ -270,6 +284,41 @@ def _render_comic_title(project: Project, width: int, height: int, fps: int) -> 
     return out
 
 
+def comic_panel_filter(width: int, height: int, duration: float,
+                       fps: int, caption_filter: str = "") -> str:
+    """Filter graph: blurred stage + panel centered and filling the frame.
+
+    Root cause of the old "panel stuck at the top" bug: the foreground
+    was scaled *inside* an 82%-of-canvas box, then padded to that box
+    with a fixed ``24:24`` offset. A wide panel scaled to box width is
+    far shorter than the tall box, so pad pinned it to the box top and
+    the centered overlay faithfully centered the mostly-empty box.
+    Now the panel scales to the full canvas (full width on 9:16, full
+    height on 16:9) and pad centers it with (ow-iw)/2:(oh-ih)/2 over
+    the blurred background.
+    """
+    total_frames = max(1, int(duration * fps))
+    # Compose at 2x and zoom down to the delivery size. A 1:1 zoompan
+    # produces visible 1-pixel jitter on slow moves.
+    work_w = max(2, width * 2)
+    work_h = max(2, height * 2)
+    return (
+        f"[0:v]scale={work_w}:{work_h}:force_original_aspect_ratio=increase:flags=lanczos,"
+        f"crop={work_w}:{work_h},boxblur=64:3,eq=brightness=-0.12:saturation=0.75[bg];"
+        f"[0:v]scale={work_w}:{work_h}:force_original_aspect_ratio=decrease:flags=lanczos,"
+        f"format=yuva420p,"
+        f"pad={work_w}:{work_h}:(ow-iw)/2:(oh-ih)/2:color=black@0.0[fg];"
+        f"[bg][fg]overlay=(W-w)/2:(H-h)/2,"
+        f"zoompan=z='min(zoom+0.0006,1.07)':"
+        f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+        f"d={total_frames}:s={width}x{height}:fps={fps},"
+        f"fade=t=in:st=0:d=0.2,fade=t=out:st={max(0, duration - 0.2):.3f}:d=0.2"
+        f"{caption_filter},format=yuv420p[v];"
+        f"[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,"
+        f"aresample=48000,aformat=channel_layouts=stereo[a]"
+    )
+
+
 def render_comic_video(
     project: Project,
     output_path: str,
@@ -296,13 +345,6 @@ def render_comic_video(
 
         audio_file = seg.audio.file
         duration = max(1.0, float(seg.audio.duration or 5.0))
-        total_frames = max(1, int(duration * fps))
-        # Compose at 2x and zoom down to the delivery size. A 1:1 zoompan
-        # produces visible 1-pixel jitter on slow moves.
-        work_w = max(2, width * 2)
-        work_h = max(2, height * 2)
-        panel_w = max(2, int(work_w * 0.82))
-        panel_h = max(2, int(work_h * 0.82))
         has_audio = audio_file and os.path.exists(audio_file)
         if not has_audio:
             audio_file = _render_tmp(f"silent_{seg.id}.wav")
@@ -318,20 +360,8 @@ def render_comic_video(
                 seg.narration, duration, ass_path, width, height)
             caption_filter = f",ass=filename='{_filter_path(ass_path)}'"
 
-        filter_complex = (
-            f"[0:v]scale={work_w}:{work_h}:force_original_aspect_ratio=increase:flags=lanczos,"
-            f"crop={work_w}:{work_h},boxblur=64:3,eq=brightness=-0.12:saturation=0.75[bg];"
-            f"[0:v]scale={panel_w}:{panel_h}:force_original_aspect_ratio=decrease:flags=lanczos,"
-            f"pad={panel_w + 48}:{panel_h + 48}:24:24:color=white@0.18[fg];"
-            f"[bg][fg]overlay=(W-w)/2:(H-h)/2,"
-            f"zoompan=z='min(zoom+0.0006,1.07)':"
-            f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
-            f"d={total_frames}:s={width}x{height}:fps={fps},"
-            f"fade=t=in:st=0:d=0.2,fade=t=out:st={max(0, duration - 0.2):.3f}:d=0.2"
-            f"{caption_filter},format=yuv420p[v];"
-            f"[1:a]loudnorm=I=-16:TP=-1.5:LRA=11,"
-            f"aresample=48000,aformat=channel_layouts=stereo[a]"
-        )
+        filter_complex = comic_panel_filter(
+            width, height, duration, fps, caption_filter)
 
         args = [
             "-loop", "1",

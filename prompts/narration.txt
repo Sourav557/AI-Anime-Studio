@@ -13,6 +13,7 @@ Rules:
 - Convert any character dialogue into reported speech.
 - Do NOT spoil future events. Do not invent events absent from the outline and scene analysis.
 - No filler words or meta-commentary.
+- No generic lines that could fit any panel (e.g. "a pivotal moment of revelation"). Every line must name a specific action, object, or expression from THIS panel's analysis or dialogue, and must differ from the recent narration in opening, image, and wording.
 - Write prose that reads smoothly aloud; avoid clipped headline fragments.
 - STRICTLY adhere to the word budget of approximately {word_budget} words (maximum {max_words} words).
 
@@ -36,3 +37,7 @@ Context:
 
 Write ONLY the spoken narration text for this segment.
 Never mention files, tools, paths, instructions, or the writing process.
+- CHARACTER NAMES (strict): use these names whenever the person on screen matches their description: {character_names}. Never write bare "a character" or "the character"; if nobody matches, use a specific descriptor like "the green-skinned girl".
+- ARC ROLE of this line: {arc_role}. Hook = shocking turn or direct question, no description. Setup = who wants what, stakes. Escalation = raise the cost, causal transition ("but", "meanwhile"). Cliffhanger = end on the unresolved question or threat, no summary.
+- Follow this recap playbook:
+{recap_playbook}

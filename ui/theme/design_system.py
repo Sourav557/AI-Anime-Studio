@@ -10,21 +10,21 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class Palette:
-    bg_app: str = "#0B0D12"
-    bg_panel: str = "#12151C"
-    bg_elevated: str = "#181C25"
-    bg_input: str = "#0F1218"
-    border: str = "#252B36"
-    border_strong: str = "#343C4A"
-    text: str = "#E8EAF0"
-    text_secondary: str = "#A7AFBE"
-    text_muted: str = "#7D8797"
+    bg_app: str = "#0A0D13"
+    bg_panel: str = "#11151E"
+    bg_elevated: str = "#151A26"
+    bg_input: str = "#151A26"
+    border: str = "#232B3D"
+    border_strong: str = "#2E3850"
+    text: str = "#E7EAF2"
+    text_secondary: str = "#98A1B5"
+    text_muted: str = "#626C82"
     accent: str = "#7C5CFF"
-    accent_hover: str = "#8F74FF"
-    info: str = "#22D3EE"
-    success: str = "#34D399"
-    warning: str = "#FBBF24"
-    danger: str = "#F87171"
+    accent_hover: str = "#8A68FF"
+    info: str = "#2DD4BF"
+    success: str = "#2DD4BF"
+    warning: str = "#E8B34B"
+    danger: str = "#FF4757"
 
 
 @dataclass(frozen=True)

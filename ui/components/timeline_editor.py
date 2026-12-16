@@ -90,7 +90,7 @@ from core.ffmpeg_utils import probe, run_ffmpeg
 from core.media_engine import MediaCache
 from ui.components.native_preview import NativePreviewSurface
 from core import telemetry
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, TRACK_COLORS, get_tokens
 
 LEFT_GUTTER = 112
 RULER_H = 24
@@ -1169,42 +1169,43 @@ class AssembleHelpDialog(QDialog):
 
 
 class AutoEditWorker(QThread):
-    """Background AI Auto Edit: story agent then assembly polish."""
+    """Background Auto Edit: deterministic pro orchestrator, offline-first.
+
+    Builds a typed edit plan (ops grouped by editing skill, transition
+    grammar per boundary) without blocking the UI thread. The plan is
+    reviewed in a summary dialog before anything is applied, and the
+    apply is a single undo step.
+    """
     progress = Signal(str)
-    done = Signal(object, str)
+    done = Signal(object, object)  # (new_timeline, EditPlan)
     failed = Signal(str)
+    cancelled = Signal()
 
     def __init__(self, project, timeline, project_path, parent=None):
         super().__init__(parent)
         self.project = project
         self.timeline = copy.deepcopy(timeline)
         self.project_path = project_path
+        self._cancel_event = threading.Event()
+
+    def cancel(self):
+        self._cancel_event.set()
 
     def run(self):
         try:
-            from core.agent.agent import RecapAgent
-            from core.agent.session import AgentSession
-            from core.agent.autopilot import polish_timeline
-            from core.ai.native_provider import NativeEditorProvider
-            self.progress.emit("AI Auto Edit: planning story pass...")
-            result = RecapAgent(
-                NativeEditorProvider(),
-                AgentSession(self.project_path)).run(
-                    "Professional first pass: open on the strongest hook, "
-                    "preserve reaction shots, tighten weak pacing, add clear "
-                    "captions across the sequence, and add one restrained "
-                    "opening title.",
-                    self.project, self.timeline,
-                    project_path=self.project_path,
-                    max_rounds=1, max_candidates=1)
-            if (not result.changes or any(
-                    issue.get("severity") == "error"
-                    for issue in result.issues)):
-                self.done.emit(None, result.summary or "no agent changes")
+            from core.agent.auto_edit import apply_auto_edit
+            self.progress.emit("Auto Edit: analyzing story beats...")
+            new_timeline, plan = apply_auto_edit(
+                self.timeline, self.project,
+                progress=lambda stage: self.progress.emit(
+                    f"Auto Edit: {stage}..."),
+                cancel_event=self._cancel_event)
+            if self._cancel_event.is_set():
+                self.cancelled.emit()
                 return
-            self.progress.emit("AI Auto Edit: assembly polish...")
-            polished = polish_timeline(result.timeline, self.project)
-            self.done.emit(polished, result.summary)
+            self.done.emit(new_timeline, plan)
+        except InterruptedError:
+            self.cancelled.emit()
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -4931,7 +4932,8 @@ class TimelineCanvas(QWidget):
         painter.setPen(QColor(c["border"]))
         painter.drawLine(0, RULER_H, self.width(), RULER_H)
 
-        track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
+        track_colors = (TRACK_COLORS["video"], TRACK_COLORS["overlay"],
+                        TRACK_COLORS["narration"], TRACK_COLORS["captions"])
         track_icons = ("film", "layers", "music", "captions")
         track_names = ["Video", "Layer", "Audio", "Text"]
         track_codes = ["V1", "O1", "A1", "C1"]
@@ -4945,7 +4947,7 @@ class TimelineCanvas(QWidget):
             color = track_colors[min(track, len(track_colors) - 1)]
             icon_name = track_icons[min(track, len(track_icons) - 1)]
             if track >= 4:
-                color = "#38bdf8"
+                color = TRACK_COLORS["overlay"]
                 icon_name = "layers"
                 track_names.append(f"Layer {track - 2}")
                 track_codes.append(f"O{track - 2}")
@@ -5036,18 +5038,18 @@ class TimelineCanvas(QWidget):
                     or rect.left() > viewport.right() + 40):
                 continue
             selected = clip.id in self.selected_ids
-            base_color = QColor("#7c5cff" if clip.track == 0 else
-                                ("#0ea5a4" if clip.track == 2 else "#0e7490"))
+            _identity = (TRACK_COLORS["video"], TRACK_COLORS["overlay"],
+                         TRACK_COLORS["narration"], TRACK_COLORS["captions"])
+            base_color = QColor(_identity[min(clip.track, 3)]).darker(135)
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
             gradient.setColorAt(0.0, base_color.lighter(125))
             gradient.setColorAt(1.0, base_color.darker(145))
             painter.setBrush(gradient)
-            painter.setPen(QPen(QColor("#a78bfa" if selected else c["border"]),
+            painter.setPen(QPen(QColor(get_tokens(self.theme_name)["accent_text"] if selected else c["border"]),
                                 2 if selected else 1))
             painter.drawRoundedRect(rect, 4, 4)
             painter.fillRect(QRectF(rect.left(), rect.top(), rect.width(), 3),
-                             QColor(c["accent"] if clip.track == 0 else
-                                    ("#2dd4bf" if clip.track == 2 else "#22d3ee")))
+                             QColor(_identity[min(clip.track, 3)]))
             if clip.role == "audio":
                 self._paint_waveform(painter, clip, rect)
             text_left = rect.left() + 8
@@ -11629,11 +11631,12 @@ class TimelineEditorView(QWidget):
         worker.progress.connect(self._auto_edit_progress_text)
         worker.done.connect(self._auto_edit_done)
         worker.failed.connect(self._auto_edit_failed)
+        worker.cancelled.connect(self._auto_edit_cancelled)
         self._auto_edit_worker = worker
         self._auto_edit_progress_dialog = QProgressDialog(
-            "AI Auto Edit: starting...", "", 0, 0, self)
-        self._auto_edit_progress_dialog.setWindowTitle("AI Auto Edit")
-        self._auto_edit_progress_dialog.setCancelButton(None)
+            "Auto Edit: starting...", "Cancel", 0, 0, self)
+        self._auto_edit_progress_dialog.setWindowTitle("Auto Edit")
+        self._auto_edit_progress_dialog.canceled.connect(worker.cancel)
         self._auto_edit_progress_dialog.setWindowModality(Qt.NonModal)
         self._auto_edit_progress_dialog.setMinimumDuration(0)
         self._auto_edit_progress_dialog.show()
@@ -11647,7 +11650,7 @@ class TimelineEditorView(QWidget):
         if dialog is not None:
             dialog.setLabelText(message)
 
-    def _auto_edit_done(self, polished, summary):
+    def _auto_edit_cleanup(self):
         self._auto_edit_worker = None
         dialog = getattr(self, "_auto_edit_progress_dialog", None)
         if dialog is not None:
@@ -11655,22 +11658,57 @@ class TimelineEditorView(QWidget):
             self._auto_edit_progress_dialog = None
         if hasattr(self, "btn_auto_edit"):
             self.btn_auto_edit.setEnabled(True)
-        if polished is None:
+
+    def _auto_edit_cancelled(self):
+        self._auto_edit_cleanup()
+        self.lbl_status_msg.setText("Auto Edit cancelled; nothing changed")
+
+    def _auto_edit_done(self, polished, plan):
+        self._auto_edit_cleanup()
+        if polished is None or plan is None or not plan.ops:
             self.run_classic_auto_edit()
             self.lbl_status_msg.setText(
-                "AI Auto Edit made no safe change; used Classic Auto Edit")
+                "Auto Edit made no safe change; used Classic Auto Edit")
+            return
+        # Fresh plan, fresh review: show ops grouped by editing skill
+        # plus the transition grammar chosen per boundary.
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Auto Edit plan")
+        dialog.resize(680, 520)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(plan.summary()))
+        lines = []
+        for skill, ops in plan.grouped().items():
+            lines.append(f"{skill} ({len(ops)})")
+            for op in ops[:12]:
+                lines.append(f"  - {op.action}: {op.reason}")
+        if plan.transitions:
+            lines.append("")
+            lines.append("Transitions: " + " -> ".join(
+                str(t.get("style", "cut")) for t in plan.transitions))
+        text = QPlainTextEdit("\n".join(lines))
+        text.setReadOnly(True)
+        layout.addWidget(text, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Apply edit")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            self.lbl_status_msg.setText(
+                "Auto Edit plan discarded; nothing changed")
             return
         self.undo_stack.do(
             ReplaceTimeline(
-                self._auto_edit_before, polished.clips, "AI Auto Edit"),
+                self._auto_edit_before, polished.clips, "Auto Edit"),
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
         self.refresh_preview()
-        from core.agent.autopilot import quality_score
         self.lbl_status_msg.setText(
-            f"AI Auto Edit {quality_score(self.timeline):.1f}/10 structural: {summary}")
+            f"Auto Edit applied: {plan.summary()} (one undo step)")
 
     def _auto_edit_failed(self, message):
         self._auto_edit_worker = None

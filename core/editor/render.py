@@ -21,6 +21,7 @@ from core.editor.model import Timeline, TimelineClip
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
 from core.render.long_video import _effect_filters
+from core.render.transitions import build_xfade_chain, normalize_transition
 
 _W, _H = 1080, 1920
 
@@ -482,17 +483,30 @@ def _render_normalized_clip(clip, index: int, settings: dict,
 
 
 def _transition_plan(base_clips, crossfade: float):
+    """Per-boundary transition plan using canonical transition names.
+
+    Styles resolve through core.render.transitions.normalize_transition
+    (aliases like "crossfade"/"punch" become "dissolve"/"zoomin",
+    unknown styles fall back to "dissolve", "cut" forces duration 0).
+    The legacy default style token "fade" is preserved verbatim in the
+    plan for backward compatibility; the chain builder resolves it to
+    the same xfade=fade dissolve it always rendered.
+    """
     plan = []
     for index in range(1, len(base_clips)):
         clip = base_clips[index]
         requested = crossfade if clip.transition is None else clip.transition
         duration_before = base_clips[index - 1].duration
         duration_after = clip.duration
-        plan.append({
-            "duration": max(0.0, min(requested, duration_before * 0.45,
-                                     duration_after * 0.45)),
-            "style": clip.transition_style or "fade",
-        })
+        raw_style = str(clip.transition_style or "fade")
+        style = normalize_transition(raw_style)
+        if raw_style.strip().lower() == "fade":
+            style = "fade"
+        duration = max(0.0, min(requested, duration_before * 0.45,
+                                duration_after * 0.45))
+        if style == "cut":
+            duration = 0.0
+        plan.append({"duration": duration, "style": style})
     return plan
 
 
@@ -577,6 +591,14 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         inputs += ["-i", path]
     plan = plan if plan is not None else _transition_plan(
         base_clips, crossfade)
+    # Tolerate short/overlong caller plans: missing boundaries are cuts.
+    plan = (list(plan) + [{"duration": 0.0, "style": "cut"}]
+            * len(normalized))[:len(normalized) - 1]
+    if len(normalized) > 100:
+        # FFmpeg's filter graph becomes unreliable with hundreds of chained
+        # xfades. Preserve the story and use hard cuts (concat-copy below)
+        # instead of refusing the preview/export.
+        plan = [{"duration": 0.0, "style": "cut"} for _ in plan]
     if not any(entry["duration"] > 0.01 for entry in plan):
         if len(normalized) > 100:
             list_path = os.path.join(directory, "concat.txt")
@@ -598,37 +620,15 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         run_ffmpeg(args, cancel_event=cancel_event)
         return output
 
-    if len(normalized) > 100:
-        # FFmpeg's filter graph becomes unreliable with hundreds of chained
-        # xfades. Preserve the story and use hard cuts instead of refusing the
-        # preview/export.
-        plan = [{"duration": 0.0, "style": "fade"} for _ in plan]
-
+    # Shared transition engine: normalises styles (fade/crossfade ->
+    # dissolve -> xfade=fade, whip -> smoothleft, ...), clamps each
+    # duration to 45% of the adjacent clips, and chains xfade/concat
+    # with overlap-corrected offsets.
     durations = [c.duration for c in base_clips]
-    filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]
-    current = "v0"
-    total = durations[0]
-    for index in range(1, len(normalized)):
-        filters.append(
-            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]")
-        entry = plan[index - 1] if index - 1 < len(plan) else {
-            "duration": 0.0, "style": "fade"}
-        transition = entry["duration"]
-        style = entry["style"] or "fade"
-        next_label = f"x{index}"
-        if transition <= 0.01:
-            filters.append(
-                f"[{current}][v{index}]concat=n=2:v=1:a=0[{next_label}]")
-            total += durations[index]
-        else:
-            offset = max(0.0, total - transition)
-            filters.append(
-                f"[{current}][v{index}]xfade=transition={style}:"
-                f"duration={transition:.3f}:offset={offset:.3f}[{next_label}]")
-            total = total + durations[index] - transition
-        current = next_label
+    filter_graph, total, out_label = build_xfade_chain(
+        durations, plan, out_label="vout")
     args = inputs + [
-        "-filter_complex", ";".join(filters), "-map", f"[{current}]",
+        "-filter_complex", filter_graph, "-map", f"[{out_label}]",
         "-an", *_video_encode(settings), "-t", f"{total:.3f}", "-y", output]
     run_ffmpeg(args, cancel_event=cancel_event)
     return output

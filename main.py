@@ -521,6 +521,7 @@ class MainWindow(QMainWindow):
         self.top_bar.searchRequested.connect(self.open_command_palette)
         self.top_bar.themeToggled.connect(self.toggle_theme)
         self.top_bar.pipelineToggled.connect(self._toggle_pipeline_from_bar)
+        self.top_bar.workflowChanged.connect(self.switch_tab)
         self.top_bar.activityToggled.connect(self._toggle_activity_from_bar)
         root_layout.addWidget(self.top_bar)
 
@@ -1134,7 +1135,7 @@ class MainWindow(QMainWindow):
             "Stored locally. Counts app starts, export outcomes and crashes. "
             "Does not collect media, project names, API keys, or upload anything.")
         telemetry_note.setWordWrap(True)
-        telemetry_note.setStyleSheet("color:#77778f; font-size:11px;")
+        telemetry_note.setObjectName("muted")
         pc_layout.addWidget(telemetry_note)
         open_diag = QPushButton("Open diagnostics folder")
         open_diag.clicked.connect(
@@ -1183,7 +1184,7 @@ class MainWindow(QMainWindow):
         timeline_placeholder = QLabel(
             "Assemble loads when this workspace is opened.")
         timeline_placeholder.setAlignment(Qt.AlignCenter)
-        timeline_placeholder.setStyleSheet("color:#8d8da6;")
+        timeline_placeholder.setObjectName("muted")
         timeline_layout.addWidget(timeline_placeholder, 1)
         self.stack.addWidget(timeline_page)
         QApplication.processEvents()
@@ -1382,6 +1383,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "top_bar"):
             self.top_bar.set_editor_actions_visible(index == 8)
             self.top_bar.set_compact(index == 8)
+            self.top_bar.set_workflow(index)
         if hasattr(self, "statusbar"):
             self.statusbar.clearMessage()
         if index != 0 and getattr(self, "_asset_focus_active", False):
@@ -1456,6 +1458,7 @@ class MainWindow(QMainWindow):
             self.status_project.setText(f"{len(self.project.segments)} segments")
 
     def _refresh_delivery_checklist(self):
+        from ui.theme.tokens import TOKENS
         labels = getattr(self, "delivery_check_labels", None)
         if not labels:
             return
@@ -1471,11 +1474,11 @@ class MainWindow(QMainWindow):
             "Render: ready" if self.project.segments
             else "Render: no segments")
         labels["cover"].setStyleSheet(
-            "color:#34D399;" if cover else "color:#FBBF24;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if cover else TOKENS[self.current_theme]["warning"]))
         labels["metadata"].setStyleSheet(
-            "color:#34D399;" if metadata else "color:#FBBF24;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if metadata else TOKENS[self.current_theme]["warning"]))
         labels["render"].setStyleSheet(
-            "color:#34D399;" if self.project.segments else "color:#F87171;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if self.project.segments else TOKENS[self.current_theme]["danger"]))
 
     def _refresh_seo_fields(self):
         if not hasattr(self, "seo_result_box"):

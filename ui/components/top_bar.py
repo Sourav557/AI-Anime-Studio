@@ -23,6 +23,7 @@ class TopBar(QWidget):
     activityToggled = Signal()
     agentRequested = Signal()
     exportRequested = Signal()
+    workflowChanged = Signal(int)  # stack index
 
     def __init__(self, project_name: str, theme="dark", parent=None):
         super().__init__(parent)
@@ -86,6 +87,22 @@ class TopBar(QWidget):
         self.status_lbl = QLabel("Saved")
         self.status_lbl.setObjectName("saveStatus")
         layout.addWidget(self.status_lbl)
+        layout.addStretch()
+
+        # Premiere-style workspace tabs: the recap workflow, always visible.
+        self.workflow_btns = {}
+        for label, index in (("Media", 0), ("Script", 1), ("Voice", 7),
+                             ("Assemble", 8), ("Captions", 8), ("Export", 4)):
+            btn = QPushButton(label)
+            btn.setObjectName("workflowTab")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setToolTip(f"Go to {label}")
+            btn.clicked.connect(
+                lambda _checked=False, i=index, b=btn:
+                self._on_workflow_clicked(i, b))
+            self.workflow_btns.setdefault(index, []).append(btn)
+            layout.addWidget(btn)
         layout.addStretch()
 
         self.btn_search = QPushButton("  Search commands")
@@ -170,6 +187,16 @@ class TopBar(QWidget):
         self.btn_search.setText("  Search" if compact else "  Search commands")
         self.mode_combo.setMinimumWidth(90 if compact else 118)
 
+    def _on_workflow_clicked(self, index, btn):
+        self.set_workflow(index, active=btn)
+        self.workflowChanged.emit(index)
+
+    def set_workflow(self, index, active=None):
+        for idx, btns in getattr(self, "workflow_btns", {}).items():
+            for n, b in enumerate(btns):
+                b.setChecked(b is active if active is not None
+                             else idx == index and n == 0)
+
     def set_project_name(self, name: str):
         display = "Untitled project" if name in ("", "unnamed") else name
         if self.name_edit.text() != display:
@@ -244,11 +271,20 @@ class TopBar(QWidget):
             }}
             QPushButton#topAgentBtn:hover {{ border-color: {t["accent"]}; }}
             QPushButton#topExportBtn {{
-                background: {t["accent"]}; color: #ffffff; border: none;
+                background: {t["accent"]}; color: {t["on_accent"]}; border: none;
                 border-radius: 6px; padding: 7px 14px;
                 font-size: 12px; font-weight: 700;
             }}
-            QPushButton#topExportBtn:hover {{ background: #9279FF; }}
+            QPushButton#topExportBtn:hover {{ background: {t["accent_hi"]}; }}
+            QPushButton#workflowTab {{
+                background: transparent; border: none; color: {t["muted"]};
+                padding: 6px 10px; font-size: 12px; font-weight: 600;
+                border-bottom: 2px solid transparent; border-radius: 0;
+            }}
+            QPushButton#workflowTab:hover {{ color: {t["text"]}; }}
+            QPushButton#workflowTab:checked {{
+                color: {t["text"]}; border-bottom: 2px solid {t["accent"]};
+            }}
         """)
 
     def set_editor_actions_visible(self, visible: bool):

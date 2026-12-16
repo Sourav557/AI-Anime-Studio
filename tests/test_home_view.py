@@ -19,7 +19,7 @@ def test_home_view_themes(qapp):
 
     view_dark.toggle_theme()
     assert view_dark.theme == "light"
-    assert "#f4f4f9" in view_dark.styleSheet()
+    assert "#f4f5f9" in view_dark.styleSheet().lower()  # light bg token
 
 
 def test_token_contrast():

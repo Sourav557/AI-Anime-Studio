@@ -1,4 +1,4 @@
-﻿"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
+"""Launcher / home screen (PySide6). Drop-in replacement for ui/components/home_view.py.
 
 Signals kept from the old HomeView:
     newProjectClicked(), openProjectClicked(), settingsClicked(), projectSelected(str)
@@ -25,14 +25,18 @@ _ASSETS = Path(__file__).resolve().parent.parent / "assets"
 LOGO_PATH = _ASSETS / "logo.png"
 
 # ----------------------------------------------------------------- tokens
-THEMES = {
-    "dark": dict(bg="#0b0b10", panel="#12121a", card="#171722", cardh="#1e1e2c", line="#262636",
-                 text="#f3f3f8", muted="#9a9ab0", accent="#7c5cff", accent2="#22d3ee",
-                 ok="#34d399", warn="#fbbf24", danger="#f87171", glow=(124, 92, 255, 56)),
-    "light": dict(bg="#f4f4f9", panel="#ffffff", card="#ffffff", cardh="#f0eefc", line="#e1e1ec",
-                  text="#14141f", muted="#5d5d73", accent="#7c5cff", accent2="#0e7490",
-                  ok="#047857", warn="#b45309", danger="#b91c1c", glow=(124, 92, 255, 36)),
-}
+from ui.theme.tokens import get_tokens as _tokens
+
+def _home_theme(name):
+    t = _tokens(name)
+    return dict(bg=t["background"], panel=t["panel"], card=t["card"],
+                cardh=t["card_hover"], line=t["border"], text=t["text"],
+                muted=t["muted"], accent=t["accent"], accent2=t["teal"],
+                ok=t["success"], warn=t["warning"], danger=t["danger"],
+                accenthi=t["accent_hi"], accentlo=t["accent_lo"], onaccent=t["on_accent"],
+                glow=(124, 92, 255, 56))
+
+THEMES = {"dark": _home_theme("dark"), "light": _home_theme("light")}
 
 QSS = """
 #homeRoot, #strip, #leftPanel, #rightPanel, #recentHost, #homeFooter, #bodyHost { background: transparent; }
@@ -49,7 +53,7 @@ QLabel { background: transparent; color: @text; }
 QLabel#muted, QLabel#tagline, QLabel#sub, QLabel#edited, QLabel#foot, QLabel#studio { color: @muted; }
 QLabel#studio { font-size: 12px; }
 QLabel#brand { font-size: 17px; font-weight: 700; }
-QLabel#title { font-size: 33px; font-weight: 700; }
+QLabel#title { font-size: 30px; font-weight: 700; }
 QLabel#sub { font-size: 14px; }
 QLabel#section { font-size: 15px; font-weight: 700; }
 QLabel#cardTitle { font-size: 14px; font-weight: 700; }
@@ -87,11 +91,11 @@ QLabel#stripTag { color: @muted; font-size: 8px; letter-spacing: 1.0px; }
 QFrame#drop[drag="true"] { border-color: @accent; background: @cardh; }
 QLabel#dropText { color: @muted; font-size: 14px; }
 QPushButton { font-size: 14px; }
-QPushButton#primary { color: #ffffff; font-weight: 700; border: none; border-radius: 12px; padding: 0 18px;
-    background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #7c5cff, stop:1 #5b8cff); }
-QPushButton#primary:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #8d70ff, stop:1 #6e9bff); }
+QPushButton#primary { color: @onaccent; font-weight: 700; border: none; border-radius: 12px; padding: 0 18px;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 @accenthi, stop:1 @accentlo); min-height: 38px; }
+QPushButton#primary:hover { background: @accenthi; }
 QPushButton#secondary { color: @text; font-weight: 600; background: @card; border: 1px solid @line;
-    border-radius: 12px; padding: 0 18px; }
+    border-radius: 8px; padding: 0 18px; min-height: 36px; font-size: 13px; }
 QPushButton#secondary:hover { background: @cardh; }
 QPushButton#link { color: @muted; border: none; background: transparent; padding: 4px 2px; font-size: 13px; }
 QPushButton#link:hover { color: @text; }
@@ -410,7 +414,7 @@ class ProjectRow(ClickFrame):
         self.hint.setObjectName("openHint")
         self.hint.setVisible(False)
         row.addWidget(self.hint)
-        self._trash_icon = icon("trash", "#f87171", 15)
+        self._trash_icon = icon("trash", THEMES["dark"]["danger"], 15)
         self.btn_delete = QPushButton()
         self.btn_delete.setObjectName("deleteBtn")
         self.btn_delete.setFixedSize(28, 28)
@@ -445,7 +449,8 @@ class ProjectRow(ClickFrame):
         if not src.isNull():
             p.drawPixmap(0, 0, src.scaled(w, h, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
         else:
-            pairs = [("#5b3df5", "#22d3ee"), ("#f43f5e", "#f59e0b"), ("#10b981", "#3b82f6"), ("#a855f7", "#ec4899")]
+            t = THEMES["dark"]
+            pairs = [(t["accent"], t["accent2"]), (t["danger"], t["warn"]), (t["ok"], t["accent"]), (t["accent"], t["danger"])]
             c1, c2 = pairs[zlib.crc32((info["name"] or "").encode()) % len(pairs)]
             g = QLinearGradient(0, 0, w, h)
             g.setColorAt(0, QColor(c1))
@@ -496,7 +501,7 @@ class DropZone(QFrame):
         self.ic = QLabel()
         self.ic.setFixedSize(36, 36)
         self.ic.setAlignment(Qt.AlignCenter)
-        self.ic.setPixmap(icon_pixmap("folder", "#8f8fa8", 20))
+        self.ic.setPixmap(icon_pixmap("folder", THEMES["dark"]["muted"], 20))
         lay.addWidget(self.ic)
         col = QVBoxLayout()
         col.setSpacing(2)
@@ -1080,12 +1085,12 @@ class HomeView(QWidget):
             p = QPainter(pm)
             p.setRenderHint(QPainter.Antialiasing)
             g = QLinearGradient(0, 0, 42, 42)
-            g.setColorAt(0, QColor("#7c5cff"))
-            g.setColorAt(1, QColor("#22d3ee"))
+            g.setColorAt(0, QColor(THEMES[self.theme]["accent"]))
+            g.setColorAt(1, QColor(THEMES[self.theme]["accent2"]))
             path = QPainterPath()
             path.addRoundedRect(QRectF(0, 0, 42, 42), 12, 12)
             p.fillPath(path, g)
-            p.drawPixmap(10, 10, icon_pixmap("bolt", "#ffffff", 22))
+            p.drawPixmap(10, 10, icon_pixmap("bolt", THEMES[self.theme]["onaccent"], 22))
             p.end()
         else:
             pm = pm.scaled(26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation)
@@ -1093,7 +1098,7 @@ class HomeView(QWidget):
         for c in self.cards:
             c.retint(t["accent2"])
             c.set_selected(c.key == self.selected_type)
-        self.btn_new.setIcon(icon("plus", "#ffffff", 18))
+        self.btn_new.setIcon(icon("plus", THEMES[self.theme]["onaccent"], 18))
         self.btn_open.setIcon(icon("folder", t["text"], 18))
         self.btn_theme.setIcon(icon("moon" if self.theme == "dark" else "sun", t["muted"], 14))
         self.btn_theme.setText(" Dark" if self.theme == "dark" else " Light")

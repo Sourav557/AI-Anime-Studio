@@ -5,6 +5,9 @@ from typing import Any, Callable, Dict, List, Optional
 
 from core.ffmpeg_utils import run_ffmpeg, probe, FFmpegError
 from core.project import Project, Segment
+from core.render.transitions import (
+    build_acrossfade_chain, build_xfade_chain, normalize_transition,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -319,6 +322,178 @@ def comic_panel_filter(width: int, height: int, duration: float,
     )
 
 
+def _comic_boundary_transitions(project: Project, file_count: int,
+                                has_title: bool) -> Optional[List[dict]]:
+    """Boundary transitions from ``settings['auto_edit']['transitions']``.
+
+    The list holds one ``{style, duration}`` entry per segment boundary
+    (between segment i and i + 1); when a title card is present its
+    boundary into the first segment is a 0.3s dissolve prepended here.
+    A list long enough to cover every file boundary (title included)
+    is used as-is, so callers may also plan the title boundary
+    themselves.  Short lists are padded with cuts.  Returns None when
+    no transitions are configured (caller keeps the concat-copy join).
+    """
+    auto_edit = project.settings.get("auto_edit")
+    if not isinstance(auto_edit, dict):
+        return None
+    raw = auto_edit.get("transitions")
+    if not isinstance(raw, (list, tuple)) or not raw:
+        return None
+    boundaries = file_count - 1
+    if boundaries < 1:
+        return None
+    entries = []
+    for entry in raw:
+        if isinstance(entry, dict):
+            entries.append({
+                "style": normalize_transition(
+                    entry.get("style", entry.get("name"))),
+                "duration": entry.get("duration"),
+            })
+        elif isinstance(entry, str):
+            entries.append({"style": normalize_transition(entry),
+                            "duration": None})
+        elif isinstance(entry, (list, tuple)) and entry:
+            entries.append({
+                "style": normalize_transition(entry[0]),
+                "duration": entry[1] if len(entry) > 1 else None,
+            })
+        else:
+            entries.append({"style": "cut", "duration": 0.0})
+    if has_title and len(entries) < boundaries:
+        entries = [{"style": "dissolve", "duration": 0.3}] + entries
+    entries = entries[:boundaries]
+    while len(entries) < boundaries:
+        entries.append({"style": "cut", "duration": 0.0})
+    return entries
+
+
+def _join_comic_segments(segment_files: List[str], durations: List[float],
+                         transitions: List[dict], output_path: str,
+                         crf: int) -> float:
+    """Re-encode join with xfade video + acrossfade audio transitions.
+
+    Writes to a sibling temp file and atomically replaces the output,
+    so a failed join never clobbers a previous render.  Returns the
+    joined duration (sum of segments minus transition overlaps).
+    """
+    # Trust probed durations over planned ones: xfade offsets must
+    # match the actual frames on disk.
+    actual = []
+    for path, planned in zip(segment_files, durations):
+        try:
+            probed = float(probe(path).get("duration") or 0.0)
+        except FFmpegError:
+            probed = 0.0
+        actual.append(probed if probed > 0.1 else max(0.1, planned))
+    video_graph, total, video_label = build_xfade_chain(
+        actual, transitions, out_label="vout")
+    audio_graph, _audio_total, audio_label = build_acrossfade_chain(
+        actual, transitions, out_label="aout")
+    inputs: List[str] = []
+    for path in segment_files:
+        inputs += ["-i", path]
+    joined = f"{output_path}.joined.mp4"
+    try:
+        run_ffmpeg(inputs + [
+            "-filter_complex", f"{video_graph};{audio_graph}",
+            "-map", f"[{video_label}]", "-map", f"[{audio_label}]",
+            "-c:v", "libx264", "-preset", "medium", "-crf", str(crf),
+            "-pix_fmt", "yuv420p", "-color_range", "tv",
+            "-c:a", "aac", "-b:a", "192k",
+            "-t", f"{total:.3f}", "-movflags", "+faststart", joined,
+        ])
+        if not os.path.exists(joined) or os.path.getsize(joined) < 1024:
+            raise FFmpegError(f"Transition join produced no output: {joined}")
+        os.replace(joined, output_path)
+    finally:
+        if os.path.exists(joined):
+            try:
+                os.remove(joined)
+            except OSError:
+                pass
+    return total
+
+
+def _concat_comic_segments(segment_files: List[str],
+                           output_path: str) -> None:
+    """Original concat-copy join (no transitions configured)."""
+    list_file_path = _render_tmp("comic_concat_list.txt")
+    with open(list_file_path, "w", encoding="utf-8") as f:
+        for sf in segment_files:
+            abs_sf = os.path.abspath(sf).replace("\\", "/")
+            f.write(f"file '{abs_sf}'\n")
+    try:
+        logger.info("Concatenating %d comic segments into %s",
+                    len(segment_files), output_path)
+        run_ffmpeg([
+            "-f", "concat", "-safe", "0", "-i", list_file_path,
+            "-c", "copy", "-movflags", "+faststart", output_path,
+        ])
+    finally:
+        if os.path.exists(list_file_path):
+            try:
+                os.remove(list_file_path)
+            except OSError:
+                pass
+
+
+def _mix_bgm(output_path: str, bgm: str) -> None:
+    """Mix BGM under narration with sidechain ducking.
+
+    The bed sits at volume 0.18 when nobody speaks (title card, pauses)
+    and the narration sidechain (threshold 0.03, ratio 8, attack 20ms,
+    release 400ms) pulls it roughly 12dB under the voice while narration
+    plays: voice RMS after loudnorm is ~-16dBFS, ~14.5dB above the
+    threshold, so gain reduction is ~(1 - 1/8) * 14.5 ~= 12.7dB.
+    Falls back to the old flat volume=0.07 mix if the ducking graph
+    fails for any reason.  Either way the mix lands in a temp file and
+    atomically replaces the output.
+    """
+    mixed = f"{output_path}.mixed.mp4"
+    ducking_graph = (
+        "[0:a]aresample=48000,aformat=channel_layouts=stereo,"
+        "asplit=2[voice][sc];"
+        "[1:a]aresample=48000,aformat=channel_layouts=stereo,"
+        "volume=0.18[bg];"
+        "[bg][sc]sidechaincompress=threshold=0.03:ratio=8:attack=20:"
+        "release=400[ducked];"
+        "[voice][ducked]amix=inputs=2:duration=first:"
+        "dropout_transition=0:normalize=0,alimiter=limit=0.97[a]"
+    )
+    flat_graph = (
+        "[1:a]volume=0.07[bg];"
+        "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[a]"
+    )
+    for label, graph in (("ducking", ducking_graph), ("flat", flat_graph)):
+        try:
+            run_ffmpeg([
+                "-i", output_path,
+                "-stream_loop", "-1", "-i", str(bgm),
+                "-filter_complex", graph,
+                "-map", "0:v", "-map", "[a]",
+                "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
+                "-shortest", "-movflags", "+faststart", mixed,
+            ])
+            if not os.path.exists(mixed) or os.path.getsize(mixed) < 1024:
+                raise FFmpegError(f"BGM {label} mix produced no output")
+            os.replace(mixed, output_path)
+            return
+        except FFmpegError:
+            logger.warning("BGM %s mix failed; %s", label,
+                           "falling back to flat mix"
+                           if label == "ducking" else "keeping unmixed audio",
+                           exc_info=True)
+            if os.path.exists(mixed):
+                try:
+                    os.remove(mixed)
+                except OSError:
+                    pass
+            if label == "flat":
+                raise
+
+
 def render_comic_video(
     project: Project,
     output_path: str,
@@ -330,8 +505,11 @@ def render_comic_video(
 
     width, height, fps, crf = _render_settings(project)
     temp_segment_files = []
-    if bool(project.settings.get("comic_title_card", True)):
+    segment_durations: List[float] = []
+    has_title = bool(project.settings.get("comic_title_card", True))
+    if has_title:
         temp_segment_files.append(_render_comic_title(project, width, height, fps))
+        segment_durations.append(1.6)
     total_segs = len(project.segments)
     show_captions = bool(project.settings.get("comic_captions", True))
 
@@ -383,39 +561,38 @@ def render_comic_video(
 
         logger.info("Rendering polished comic segment %s/%s", seg.id, total_segs)
         run_ffmpeg(args)
+        segment_durations.append(duration)
 
         if on_progress:
             on_progress(((idx + 1) / total_segs) * 80.0)
 
-    list_file_path = _render_tmp("comic_concat_list.txt")
-    with open(list_file_path, "w", encoding="utf-8") as f:
-        for sf in temp_segment_files:
-            abs_sf = os.path.abspath(sf).replace("\\", "/")
-            f.write(f"file '{abs_sf}'\n")
-
-    concat_args = [
-        "-f", "concat", "-safe", "0", "-i", list_file_path,
-        "-c", "copy", "-movflags", "+faststart", output_path,
-    ]
-    logger.info("Concatenating %d comic segments into %s", len(temp_segment_files), output_path)
-    run_ffmpeg(concat_args)
+    transitions = _comic_boundary_transitions(
+        project, len(temp_segment_files), has_title)
+    if transitions is not None and len(temp_segment_files) > 1:
+        try:
+            joined_duration = _join_comic_segments(
+                temp_segment_files, segment_durations, transitions,
+                output_path, crf)
+            logger.info(
+                "Joined %d comic segments with transitions (%.2fs) into %s",
+                len(temp_segment_files), joined_duration, output_path)
+        except FFmpegError:
+            # Never lose a finished recap over a transition graph: the
+            # segments are already rendered, so fall back to hard cuts.
+            logger.warning(
+                "Transition join failed; falling back to concat-copy",
+                exc_info=True)
+            _concat_comic_segments(temp_segment_files, output_path)
+    else:
+        _concat_comic_segments(temp_segment_files, output_path)
+    if on_progress:
+        on_progress(90.0)
 
     bgm = project.settings.get("comic_bgm")
     if not bgm and bool(project.settings.get("comic_ambient_bed", True)):
         bgm = _ambient_bed()
     if bgm and os.path.exists(str(bgm)):
-        mixed = f"{output_path}.mixed.mp4"
-        run_ffmpeg([
-            "-i", output_path,
-            "-stream_loop", "-1", "-i", str(bgm),
-            "-filter_complex",
-            "[1:a]volume=0.07[bg];"
-            "[0:a][bg]amix=inputs=2:duration=first:dropout_transition=0[a]",
-            "-map", "0:v", "-map", "[a]",
-            "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
-            "-shortest", "-movflags", "+faststart", mixed,
-        ])
-        os.replace(mixed, output_path)
+        _mix_bgm(output_path, str(bgm))
 
     for sf in temp_segment_files:
         if os.path.exists(sf):
@@ -423,11 +600,6 @@ def render_comic_video(
                 os.remove(sf)
             except OSError:
                 pass
-    if os.path.exists(list_file_path):
-        try:
-            os.remove(list_file_path)
-        except OSError:
-            pass
 
     if on_progress:
         on_progress(100.0)

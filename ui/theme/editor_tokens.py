@@ -6,19 +6,22 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class EditorTokens:
-    background: str = "#08080d"
-    panel: str = "#0d0d14"
-    panel_raised: str = "#151520"
-    panel_hover: str = "#1e1e2c"
-    border: str = "#262636"
-    border_strong: str = "#303044"
-    text: str = "#ececf5"
-    text_muted: str = "#8d8da6"
+    background: str = "#0A0D13"
+    panel: str = "#11151E"
+    panel_raised: str = "#151A26"
+    panel_hover: str = "#1A2030"
+    border: str = "#232B3D"
+    border_strong: str = "#2E3850"
+    text: str = "#E7EAF2"
+    text_muted: str = "#98A1B5"
     accent: str = "#7c5cff"
-    accent_soft: str = "#a78bfa"
-    teal: str = "#22d3ee"
-    success: str = "#34d399"
-    warning: str = "#fbbf24"
+    accent_soft: str = "#9A7BFF"
+    teal: str = "#2DD4BF"
+    success: str = "#2DD4BF"
+    warning: str = "#E8B34B"
+    rose: str = "#E06C8A"
+    caption_hi: str = "#FFD166"
+    faint: str = "#626C82"
 
     space_1: int = 4
     space_2: int = 8

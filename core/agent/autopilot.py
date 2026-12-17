@@ -146,7 +146,9 @@ def add_cold_open(timeline: Timeline) -> bool:
     teaser = TimelineClip.from_dict(source.to_dict())
     teaser.start = 0.0
     teaser.duration = 1.25
-    teaser.in_point = 0.0
+    # Keep the source clip's in_point: resetting to 0 played the
+    # file's black title-card head as the "hook" (Hero defect).
+    teaser.in_point = float(source.in_point or 0.0)
     teaser.name = "Cold open"
     teaser.scale = 1.0
     teaser.transition = 0.18

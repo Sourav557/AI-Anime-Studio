@@ -101,7 +101,8 @@ def _write_captions(clips, path: str, width: int, height: int,
         text = _ass_escape(raw)
         effects = getattr(clip, "effects", {}) or {}
         if effects.get("caption_safe_area"):
-            text = r"{\an8}" + text
+            # Safe area = bottom-centre with margin, not top of frame.
+            text = r"{\an2}" + text
         title = effects.get("title_style")
         if title:
             size = max(16, int(title.get("font_size", 54)))
@@ -580,12 +581,17 @@ def _render_normalized_clip(clip, index: int, settings: dict,
                 clip.rotation_keyframes, clip.duration, clip.rotation)
             rotate = (
                 f",rotate='({angle})*PI/180:ow=iw:oh=ih:c=black@0'")
+        # loop=size=1 freezes a video clip on its first frame; it is
+        # only correct for still images (Ken Burns). Video clips must
+        # keep flowing through zoompan frame by frame.
+        _loop = (",tpad=stop_mode=clone:stop_duration=2,"
+                 "loop=loop=-1:size=1:start=0"
+                 if clip.media_type == "image" else "")
         motion = (
             f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2+({x_expr})':"
             f"y='(ih-ih/zoom)/2+({y_expr})':"
             f"d=1:s={width}x{height}:fps={fps}{rotate}"
-            ",tpad=stop_mode=clone:stop_duration=2,"
-            "loop=loop=-1:size=1:start=0,setpts=PTS-STARTPTS")
+            f"{_loop},setpts=PTS-STARTPTS")
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     fill = str(settings.get("frame_fill", "blur") or "blur")
     crop_prefix = _crop_prefix(clip)

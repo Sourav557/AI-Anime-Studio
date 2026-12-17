@@ -36,7 +36,16 @@ def check_line(text: str, evidence: str) -> List[str]:
         if overlap < 0.18:
             issues.append("low_evidence_overlap")
     evidence_names = set(re.findall(r"\b[A-Z][a-z]{2,}\b", evidence))
-    narration_names = set(re.findall(r"\b[A-Z][a-z]{2,}\b", text))
+    # Sentence-initial words are capitalized by grammar, not because
+    # they are names ("This is...", "The pressure..."). Only count
+    # capitalized words that appear mid-sentence as entity claims.
+    narration_names = set()
+    for sentence in sentences:
+        tokens = sentence.split()
+        for token in tokens[1:]:
+            m = re.match(r"^[^A-Za-z]*([A-Z][a-z]{2,})\b", token)
+            if m:
+                narration_names.add(m.group(1))
     if narration_names - evidence_names:
         issues.append("unsupported_entity:" + ",".join(
             sorted(narration_names - evidence_names))[:60])

@@ -680,6 +680,8 @@ class HomeView(QWidget):
 
     TYPES = [("video", "video", "Video recap", "Anime or footage"),
              ("comic", "grid", "Comic recap", "Manga, manhwa, webtoon"),
+             ("explainer", "bolt", "Episode explainer",
+              "Whole episode, explained"),
              ("shorts", "phone", "Shorts", "Vertical 9:16 clips")]
 
     def __init__(self, theme="dark", product_name="Anime AI Studio", tagline="AI recap studio",

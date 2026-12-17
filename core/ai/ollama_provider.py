@@ -3,9 +3,28 @@ import os
 from typing import List, Optional
 from core.ai.base import LLMProvider
 
+def _sanitize_proxy_env() -> None:
+    """Drop bracketed-IPv6 NO_PROXY entries that crash httpx URL parsing.
+
+    Some corporate/CI environments export NO_PROXY with [::1] entries;
+    httpx (used by the ollama client, created at import time) raises
+    InvalidURL on them, which silently disabled every local-model call.
+    """
+    for key in ("NO_PROXY", "no_proxy"):
+        value = os.environ.get(key)
+        if value and "[" in value:
+            kept = [part for part in value.split(",")
+                    if "[" not in part and "]" not in part]
+            os.environ[key] = ",".join(kept)
+
+
 class OllamaProvider(LLMProvider):
-    def __init__(self, model: str = "qwen2.5vl:7b"):
+    def __init__(self, model: str = "qwen2.5vl:7b",
+                 temperature: float = 0.7):
         self.model = model
+        # Consensus/checklist vision sets this to 0: independent
+        # descriptions must be reproducible, not creative.
+        self.temperature = temperature
 
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         messages = []
@@ -16,6 +35,7 @@ class OllamaProvider(LLMProvider):
         return self._chat(messages)
 
     def _chat(self, messages) -> str:
+        _sanitize_proxy_env()
         try:
             import ollama
         except ImportError as exc:
@@ -32,7 +52,8 @@ class OllamaProvider(LLMProvider):
         try:
             response = ollama.chat(
                 model=self.model, messages=messages,
-                options={"num_predict": num_predict, "temperature": 0.7})
+                options={"num_predict": num_predict,
+                         "temperature": self.temperature})
         except Exception as exc:
             raise RuntimeError(
                 f"Could not reach Ollama model '{self.model}'. Is Ollama "

@@ -227,7 +227,18 @@ def analyze_timeline(timeline: Timeline, project=None) -> List[dict]:
 def _title_text(narration: str, fallback: str) -> str:
     words = re.findall(r"[A-Za-z0-9']+", narration or "")
     if len(words) >= 3:
-        return " ".join(words[:6]).upper()[:42].rstrip()
+        # Complete phrase only: never end a title on a dangling word
+        # ("HERO STANDS STILL LOOKING AROUND THE").
+        dangling = {"the", "a", "an", "and", "but", "to", "of", "in",
+                    "on", "is", "are", "was", "with", "as", "that"}
+        picked = words[:6]
+        while len(picked) > 3 and picked[-1].lower() in dangling:
+            picked.pop()
+        text = " ".join(picked).upper()
+        while len(text) > 42 and len(picked) > 3:
+            picked.pop()
+            text = " ".join(picked).upper()
+        return text
     return fallback
 
 

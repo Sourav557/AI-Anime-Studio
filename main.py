@@ -238,6 +238,14 @@ class MainWindow(QMainWindow):
         apply_titlebar_theme(self, theme)
 
     def on_home_new_project(self):
+        if getattr(self.home_view, "selected_type", "") == "explainer":
+            from ui.dialogs.explainer_dialog import ExplainerDialog
+            dialog = ExplainerDialog(
+                self, default_aspect=getattr(
+                    self.home_view, "selected_aspect", "16:9"))
+            dialog.projectReady.connect(self.on_home_project_selected)
+            dialog.exec()
+            return
         dialog = NewProjectDialog(
             self, theme=self.current_theme,
             default_type=getattr(self.home_view, "selected_type", "video"),

@@ -123,6 +123,11 @@ _SYNONYMS = {
     "dust": {"dust", "dusty", "smoke", "cloud", "haze", "fog"},
     "smoke": {"smoke", "dust", "cloud", "haze", "fog"},
     "cloud": {"cloud", "clouds", "smoke", "dust", "sky"},
+    "plane": {"plane", "airplane", "aircraft", "vehicle"},
+    "hair": {"hair", "haired"},
+    "face": {"face", "close", "close-up"},
+    "device": {"device", "machine", "mechanism"},
+    "machine": {"machine", "device", "mechanism"},
 }
 _ABSTRACT_OK = {
     "pressure", "choice", "moment", "stakes", "tension", "silence",
@@ -256,6 +261,12 @@ _FINITE_VERBS = {
     "grips", "grip", "locks", "lock", "circles", "circle",
     "advances", "advance", "retreats", "retreat", "sensing",
     "captivated",
+    # v8 shot-clause verbs (eval caught "fills the frame" flagged
+    # as a fragment -- the verb list, not the line, was wrong).
+    "fills", "fill", "appears", "appear", "cuts", "cut", "spreads",
+    "spread", "stretches", "stretch", "dominates", "dominate",
+    "gathers", "gather", "tears", "tear", "listens", "listen",
+    "moves", "move", "climbs", "climb", "sits", "sit",
 }
 _PARTICIPLE_SUBJECT = re.compile(
     r"^(the hero|the man|the woman|the figure|hero|"
@@ -297,6 +308,10 @@ def grammar_issues(text: str) -> List[str]:
     # Truncated predicates the trimmer/repair loop produced in v4:
     # "...demeanor suggests." / "The hero (person in white robe)
     # hands." / "...talking to the one." / "...pointing points."
+    if re.search(r"\b(through|holds|reaches|toward|with|while|"
+                 r"and|the|a|an)\.?\s*(What happens next\?)?$",
+                 clean, re.I):
+        issues.append("incomplete_predicate")
     if re.search(r"\b(suggests|hands|reveals|shows|means|"
                  r"talking to the one|the one)\.?\s*(What happens "
                  r"next\?)?$", clean, re.I):
@@ -1010,10 +1025,16 @@ def _fit_slice(shot: Dict[str, Any], duration: float,
     # Align slice start to the action onset (first strong motion in
     # the shot) so the described action is happening when the line
     # starts, not already finished or not yet begun.
-    onset = float(shot.get("motion_onset", centre))
-    anchor = onset + span / 2.0 if shot_span > duration else centre
-    in_point = max(start, min(anchor - span / 2.0,
-                              max(start, end - span)))
+    if shot.get("slice_in") is not None:
+        # v6 opening-frame sync: CLIP verified this exact start;
+        # the first frame must already show the narrated subject.
+        in_point = max(start, min(float(shot["slice_in"]),
+                                  max(start, end - span)))
+    else:
+        onset = float(shot.get("motion_onset", centre))
+        anchor = onset + span / 2.0 if shot_span > duration else centre
+        in_point = max(start, min(anchor - span / 2.0,
+                                  max(start, end - span)))
     out_point = min(source_duration, in_point + span)
     span = max(0.2, out_point - in_point)
     speed = max(0.35, min(1.6, span / duration))
@@ -1042,7 +1063,8 @@ def refit_segments(segments: List[Dict[str, Any]],
             # the repair loop shortens the line instead.
             span = min(hi - lo, seg["duration"] * 1.0)
             span = max(min(hi - lo, seg["duration"] * 0.7), span)
-            seg["in"] = round(max(lo, min(centre - span / 2.0,
+            # Keep the verified opening frame; expand forward only.
+            seg["in"] = round(max(lo, min(float(seg["in"]),
                                           max(lo, hi - span))), 3)
             seg["out"] = round(min(hi, seg["in"] + span), 3)
             seg["speed"] = round(max(0.35, min(1.8,
@@ -1060,4 +1082,5 @@ def total_duration(segments: Sequence[Dict[str, Any]],
     if not segments:
         return 0.0
     return round(sum(s["duration"] for s in segments)
-                 - transition * (len(segments) - 1), 3)
+                 - sum(float(s.get("transition_seconds", transition))
+                       for s in segments[:-1]), 3)

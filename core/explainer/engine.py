@@ -81,6 +81,16 @@ class ExplainerOptions:
     consensus: bool = True
     consensus_model: str = ""      # second vision model ("" = auto)
     min_confidence: float = 0.45   # per-beat consensus floor
+    # Independent CLIP verification (v6): a different model family
+    # vetoes LLM facts and scores lines against real frames.
+    clip_verify: bool = True
+    clip_dir: str = ""             # "" = app data / $AAS_CLIP_DIR
+    # Event graph + shot-level narration (v8): one clause per
+    # shot, generated from and CLIP-verified against that shot
+    # only. Synopsis is a prior for the central question only --
+    # it never overrides visual evidence.
+    event_graph: bool = True
+    synopsis: str = ""
 
 
 @dataclass
@@ -210,7 +220,11 @@ def _save_project(source: str, segments: List[Dict[str, Any]],
     })
     timeline = Timeline(name="Explainer")
     cursor = 0.0
-    for i, (seg, line) in enumerate(zip(segments, lines)):
+    for i, seg in enumerate(segments):
+        line = lines[int(seg.get("beat", i))] \
+            if int(seg.get("beat", i)) < len(lines) else lines[-1]
+        first_of_beat = seg.get("narration_index", i) == \
+            seg.get("beat", i) and bool(seg.get("narration"))
         shot = next((s for s in analysis.shots if s["id"] == seg["shot_id"]),
                     {})
         project.add_segment(Segment(
@@ -222,11 +236,16 @@ def _save_project(source: str, segments: List[Dict[str, Any]],
                                text=shot.get("dialogue", ""))]
             if shot.get("dialogue") else [],
             analysis=shot.get("visual", "") or line["evidence"],
-            narration=line["text"], word_budget=line["words"],
-            audio=Audio(file=str(narration_files[i]),
-                        duration=line.get("narration_seconds")),
+            narration=line["text"] if first_of_beat else "",
+            word_budget=line["words"],
+            audio=Audio(
+                file=str(narration_files[int(seg.get("beat", i))])
+                if first_of_beat else "",
+                duration=line.get("narration_seconds")
+                if first_of_beat else None),
             characters=line["characters"],
-            source_label=f"beat {i + 1} ({seg['role']})",
+            source_label=f"beat {int(seg.get('beat', i)) + 1} "
+                         f"({seg['role']}) shot {seg['shot_id']}",
             source_path=source))
         timeline.add(TimelineClip(
             source, cursor, seg["duration"], in_point=seg["in"], track=0,
@@ -234,14 +253,19 @@ def _save_project(source: str, segments: List[Dict[str, Any]],
             role="video", speed=seg["speed"],
             duck=options.original_audio == "duck", duck_level=0.05,
             volume=0.0 if options.original_audio == "mute" else 1.0))
-        timeline.add(TimelineClip(
-            str(narration_files[i]), cursor,
-            float(line.get("narration_seconds") or seg["duration"]),
-            track=2, name=f"Narration {i + 1}", media_type="audio",
-            role="audio", audio_bus="dialogue"))
-        timeline.add(TimelineClip(
-            "", cursor, seg["duration"], track=3, name="Caption",
-            media_type="caption", role="caption", text=line["text"]))
+        if first_of_beat:
+            timeline.add(TimelineClip(
+                str(narration_files[int(seg.get("beat", i))]), cursor,
+                float(line.get("narration_seconds")
+                      or seg["duration"]),
+                track=2, name=f"Narration {int(seg.get('beat', i)) + 1}",
+                media_type="audio", role="audio",
+                audio_bus="dialogue"))
+            timeline.add(TimelineClip(
+                "", cursor, float(seg.get("beat_duration")
+                                  or seg["duration"]),
+                track=3, name="Caption", media_type="caption",
+                role="caption", text=line["text"]))
         cursor += seg["duration"]
     timeline.markers = [
         {"time": seg.get("timeline_start", 0.0),
@@ -280,14 +304,28 @@ def _apply_repairs(actions, *, beats, lines, segments, analysis,
                 log.append("rewrite_line: grammar/identity pass on "
                            "all lines")
             continue
-        line, seg = lines[idx], segments[idx]
+        line = lines[idx]
+        seg = next((x for x in segments if x.get("beat") == idx),
+                   segments[min(idx, len(segments) - 1)])
+        if kind in ("replace_beat", "retrim_slice") and \
+                (len(segments) != len(lines)
+                 or line.get("clause_clip")):
+            # Shot-level clauses are CLIP-verified against their
+            # own shot; repair must never swap in unverified
+            # footage or a fresh LLM line (v8 first run did).
+            log.append(f"beat {idx + 1}: {kind} skipped in "
+                       "shot-level mode (shots are CLIP-verified)")
+            continue
         if kind == "rewrite_hook":
             line["text"] = hookify(line["text"], line.get("evidence", ""))
             line["words"] = len(line["text"].split())
             log.append(f"beat {idx + 1}: hook rewritten with stakes")
         elif kind == "rewrite_line":
             new = fix_grammar(line["text"])
-            if provider is not None:
+            # v8 shot-level clauses are CLIP-verified against their
+            # own shot; an LLM rewrite would break that binding.
+            if provider is not None and len(segments) == len(lines) \
+                    and not line.get("clause_clip"):
                 try:
                     raw = provider.generate_text(
                         "Rewrite this recap narration line. Keep ONLY "
@@ -446,18 +484,114 @@ def _audit_and_score(outputs, segments, lines, analysis, options,
         # Quality over duration: verified beats set the target.
         effective_target = min(options.target_seconds,
                                max(18.0, len(segments) * 5.8))
+    beat_segments = segments
+    if len(segments) != len(lines):
+        beat_segments = []
+        for beat_index, line in enumerate(lines):
+            group = [seg for seg in segments
+                     if seg.get("beat") == beat_index]
+            if not group:
+                continue
+            beat_segments.append({
+                **group[0],
+                "in": group[0]["in"], "out": group[-1]["out"],
+                "shot_start": group[0].get("shot_start",
+                                           group[0]["in"]),
+                "shot_end": group[0].get("shot_end",
+                                         group[0]["out"]),
+                "shot_spans": [round(g["out"] - g["in"], 3)
+                               for g in group],
+                "duration": sum(g["duration"] for g in group),
+                "speed": sorted(g.get("speed", 1) for g in group)
+                         [len(group) // 2],
+                "motion": max(g.get("motion", 0) for g in group),
+                "timeline_start": group[0].get("timeline_start", 0),
+                "shots": len(group)})
     report = score_plan(
-        segments, lines, source_duration=analysis.duration,
+        beat_segments, lines, source_duration=analysis.duration,
         climax_time=smap.get("climax_time"),
         original_audio=options.original_audio,
         technical=technical, caption_events=caption_events,
         transcript_words=transcript,
         target_seconds=effective_target)
-    # Vision judge runs when the deterministic gates are close to
-    # passing: it is the only check that can catch a hallucinated
-    # description, and publishable must not be claimed without it.
+    # Independent judge: CLIP (different model family, seconds on
+    # CPU) scores every rendered beat frame against its line.
+    # The LLM vision judge is only a fallback when CLIP is absent;
+    # asking the describing model to grade itself was v5's flaw.
+    judgements = []
+    verifier = _clip_verifier(options)
+    if verifier is not None and verifier.available and \
+            technical.get("beat_frames"):
+        from core.explainer.clip_verify import score_line
+        clip_beats = []
+        from core.explainer.clip_verify import extract_frames as _ef
+        for i, line in enumerate(lines):
+            record = technical["beat_frames"][i] \
+                if i < len(technical["beat_frames"]) else {}
+            group = [seg for seg in segments
+                     if seg.get("beat", i) == i] or \
+                ([segments[i]] if i < len(segments) else [])
+            frames = []
+            for seg in group:
+                frames += _ef(analysis.source,
+                              float(seg.get("in", 0)),
+                              float(seg.get("out", 0)),
+                              work / "clip_audit",
+                              f"beat{i}_{seg.get('shot_id', '')}",
+                              fractions=(0.5,))
+            frames = frames or [f["path"] for f in
+                                record.get("frames", [])
+                                if f.get("path")]
+            scored = score_line(verifier, frames, line["text"])
+            clip_beats.append({"beat": i, **scored})
+            verdict = ("MATCH" if scored.get("passes") else
+                       "PARTIAL" if (scored.get("mean") or 0) >= 0.20
+                       else "MISMATCH")
+            judgements.append({
+                "beat": i, "verdict": verdict,
+                "visible": f"CLIP line-frame mean "
+                           f"{scored.get('mean')}, opening "
+                           f"{scored.get('opening')}"})
+        technical["clip_beats"] = clip_beats
+        # Per-second sync curve: frame vs active caption line.
+        if primary.get("path"):
+            from core.explainer.clip_verify import extract_frames
+            curve = []
+            total = total_duration(segments)
+            for sec in range(int(total)):
+                seg_now = next(
+                    (seg for seg in segments
+                     if float(seg.get("timeline_start", 0)) <= sec
+                     < float(seg.get("timeline_start", 0))
+                     + float(seg.get("duration", 0))), None)
+                if seg_now is None:
+                    continue
+                src_t = float(seg_now["in"]) + (
+                    sec - float(seg_now.get("timeline_start", 0))) \
+                    * float(seg_now.get("speed", 1.0))
+                frames = extract_frames(
+                    analysis.source, src_t, src_t + 0.9,
+                    work / "clip_curve", f"s{sec}",
+                    fractions=(0.5,))
+                active = ""
+                if seg_now is not None:
+                    b = int(seg_now.get("beat", 0))
+                    if b < len(lines):
+                        active = lines[b]["text"]
+                if frames and active:
+                    scored = score_line(verifier, frames, active)
+                    curve.append({"second": sec,
+                                  "score": scored.get("mean"),
+                                  "line": active})
+            scores_only = [c["score"] for c in curve
+                           if c["score"] is not None]
+            technical["clip_curve"] = curve
+            technical["clip_sync"] = {
+                "min": min(scores_only) if scores_only else None,
+                "avg": round(sum(scores_only) / len(scores_only), 4)
+                if scores_only else None}
     if options.quality == "publishable" and technical.get(
-            "beat_frames"):
+            "beat_frames") and not judgements:
         try:
             from core.explainer.quality import judge_beat_frames
             provider = _provider(options)
@@ -470,21 +604,20 @@ def _audit_and_score(outputs, segments, lines, analysis, options,
                 cache_path=str(work / "vision_judge_cache.json"))
         except Exception:
             judgements = []
-        if not judgements:
-            judgements = [{"beat": None, "verdict": "MISMATCH",
-                           "visible": "vision judge unavailable; "
-                                      "publishable cannot be "
-                                      "verified"}]
-        if judgements:
-            report = score_plan(
-                segments, lines, source_duration=analysis.duration,
-                climax_time=smap.get("climax_time"),
-                original_audio=options.original_audio,
-                technical=technical, caption_events=caption_events,
-                transcript_words=transcript,
-                target_seconds=effective_target,
-                vision_judgements=judgements)
-            report.technical["vision_judgements"] = judgements
+    if options.quality == "publishable" and not judgements:
+        judgements = [{"beat": None, "verdict": "MISMATCH",
+                       "visible": "independent judge unavailable; "
+                                  "publishable cannot be verified"}]
+    if judgements:
+        report = score_plan(
+            beat_segments, lines, source_duration=analysis.duration,
+            climax_time=smap.get("climax_time"),
+            original_audio=options.original_audio,
+            technical=technical, caption_events=caption_events,
+            transcript_words=transcript,
+            target_seconds=effective_target,
+            vision_judgements=judgements)
+        report.technical["vision_judgements"] = judgements
     return report
 
 
@@ -527,6 +660,378 @@ def _second_provider(options: ExplainerOptions):
     return _provider(_replace(options, model=wanted)), wanted, advice
 
 
+def _clip_verifier(options):
+    if not options.clip_verify:
+        return None
+    try:
+        from core.explainer.clip_verify import ClipVerifier
+        from pathlib import Path as _P
+        verifier = ClipVerifier(
+            _P(options.clip_dir) if options.clip_dir else None)
+        return verifier
+    except Exception:
+        return None
+
+
+def _clip_verify_pool(analysis, pool, options, progress):
+    """CLIP-verify every candidate; veto facts, score opening sync.
+
+    For each candidate: extract start/mid/end frames of the exact
+    slice, veto consensus facts CLIP disagrees with, record rich
+    labels + frame drift, and try small slice-start shifts so the
+    OPENING frame already shows the narrated subject. Candidates
+    whose facts mostly veto or whose slice drifts internally are
+    marked clip_pass=False and discarded by selection.
+    """
+    verifier = _clip_verifier(options)
+    info: Dict[str, Any] = {"available": bool(
+        verifier and verifier.available),
+        "error": getattr(verifier, "error", "") if verifier else
+        "disabled"}
+    if not info["available"]:
+        if options.quality == "publishable":
+            analysis.warnings.append(
+                "CLIP verification unavailable "
+                f"({info['error']}); publishable cannot be "
+                "independently verified.")
+        return info
+    from core.explainer.clip_verify import (extract_frames,
+                                            frame_drift, top_rich_labels,
+                                            verify_facts)
+    from pathlib import Path as _P
+    work = _P(data_dir()) / "explainer_work" / analysis.content_hash \
+        / "clip_frames"
+    for cand in pool:
+        shot = cand["shot"]
+        start = float(shot.get("slice_in", shot["start"]))
+        end = float(shot.get("slice_out", shot["end"]))
+        frames = extract_frames(analysis.source, start, end, work,
+                                f"{shot['id']}_{start:.1f}")
+        if len(frames) < 2:
+            cand["clip_pass"] = False
+            cand["clip"] = {"error": "frames unavailable"}
+            continue
+        consensus = cand.get("consensus", {})
+        result = verify_facts(verifier, frames,
+                              consensus.get("facts", {}))
+        labels = top_rich_labels(verifier, frames)
+        drift = frame_drift(verifier, frames)
+        vetoed = result["vetoed"]
+        if vetoed:
+            consensus["facts"] = result["facts"]
+            consensus["confidence"] = round(max(
+                0.0, float(consensus.get("confidence", 0))
+                - 0.12 * len(vetoed)), 3)
+            consensus.setdefault("clip_vetoed", []).extend(vetoed)
+        # Opening-frame sync: if the first frame's top label is
+        # weak vs mid, try shifting the slice start inside the shot.
+        opening_label_score = labels[0]["score"] if labels else 0
+        best_start, best_score = start, opening_label_score
+        span = end - start
+        for shift in (-0.8, -0.4, 0.4, 0.8):
+            new_start = start + shift
+            if new_start < float(shot["start"]) or \
+                    new_start + span > float(shot["end"]):
+                continue
+            trial = extract_frames(analysis.source, new_start,
+                                   new_start + span, work,
+                                   f"{shot['id']}_{new_start:.1f}",
+                                   fractions=(0.03,))
+            if not trial:
+                continue
+            trial_labels = top_rich_labels(verifier, trial, count=1)
+            score = trial_labels[0]["score"] if trial_labels else 0
+            if score > best_score + 0.01:
+                best_start, best_score = new_start, score
+        if best_start != start:
+            shot["slice_in"] = round(best_start, 3)
+            shot["slice_out"] = round(best_start + span, 3)
+            frames = extract_frames(analysis.source, best_start,
+                                    best_start + span, work,
+                                    f"{shot['id']}_{best_start:.1f}")
+            labels = top_rich_labels(verifier, frames)
+            drift = frame_drift(verifier, frames)
+        cand["clip_labels"] = [entry["label"] for entry in labels
+                               if entry["score"] >= 0.20]
+        cand["clip"] = {
+            "vetoed": vetoed, "scores": result["scores"],
+            "top_labels": labels, "drift": drift,
+            "opening_shift": round(best_start - start, 3),
+        }
+        shot["clip_score"] = round(
+            (labels[0]["score"] if labels else 0)
+            + (0.05 if drift is not None and drift >= 0.75 else 0)
+            - 0.03 * len(vetoed), 4)
+        cand["clip_pass"] = bool(
+            len(vetoed) <= 1
+            and (drift is None or drift >= 0.55)
+            and float(consensus.get("confidence", 0)) >= 0.35)
+    passed = sum(1 for c in pool if c.get("clip_pass"))
+    info.update({"candidates": len(pool), "passed": passed,
+                 "discarded": len(pool) - passed})
+    if progress:
+        progress("understand", 0.81,
+                 f"CLIP verification: {passed}/{len(pool)} "
+                 "candidates passed independent check")
+    return info
+
+
+def _clip_prefilter(analysis, pool, options, keep=24):
+    """CLIP rich-label prefilter before expensive LLM consensus.
+
+    Scores every candidate's mid frame cheaply (seconds total) and
+    keeps the clearest, most concrete shots with window diversity,
+    so a bigger pool survives on CPU.
+    """
+    verifier = _clip_verifier(options)
+    if verifier is None or not verifier.available or len(pool) <= keep:
+        return pool, {"prefiltered": False, "pool": len(pool)}
+    from core.explainer.clip_verify import extract_frames, top_rich_labels
+    from pathlib import Path as _P
+    work = _P(data_dir()) / "explainer_work" / analysis.content_hash \
+        / "clip_frames"
+    for cand in pool:
+        shot = cand["shot"]
+        frames = extract_frames(
+            analysis.source, float(shot.get("slice_in", shot["start"])),
+            float(shot.get("slice_out", shot["end"])), work,
+            f"pre_{shot['id']}", fractions=(0.5,))
+        labels = top_rich_labels(verifier, frames, count=1)
+        cand["prefilter_score"] = (
+            (labels[0]["score"] if labels else 0.0)
+            + 0.3 * float(shot.get("importance", 0))
+            + 0.1 * float(shot.get("motion", 0)))
+        cand["prefilter_label"] = labels[0]["label"] if labels else ""
+    ranked = sorted(pool, key=lambda c: -c["prefilter_score"])
+    chosen, windows = [], {}
+    for cand in ranked:  # diversity: max 4 per story window first
+        w = cand.get("window", 0)
+        if windows.get(w, 0) >= 4:
+            continue
+        chosen.append(cand)
+        windows[w] = windows.get(w, 0) + 1
+        if len(chosen) >= keep:
+            break
+    if len(chosen) < keep:
+        for cand in ranked:
+            if cand not in chosen:
+                chosen.append(cand)
+            if len(chosen) >= keep:
+                break
+    chosen.sort(key=lambda c: c["shot"]["start"])
+    return chosen, {"prefiltered": True, "pool_before": len(pool),
+                    "pool_after": len(chosen)}
+
+
+def _event_graph_plan(analysis, options, provider, bible, progress,
+                      cancel):
+    """v8: shot-level narration over the event graph.
+
+    v7's flaw: one beat line over 3-4 shots, keeping >=2 shots
+    even when CLIP said the line did not match them. v8 unit of
+    narration is ONE SHOT: each shot gets its own clause from its
+    own consensus+CLIP facts, CLIP-verified against its own
+    frames; failures are replaced from spares or dropped.
+    """
+    from core.explainer.events import (build_events,
+                                       central_question,
+                                       extract_subtitles)
+    from core.explainer.shot_script import (chain_clauses,
+                                            coverage_report,
+                                            role_for_position,
+                                            select_spine)
+    pool = candidate_pool(analysis, 16, oversample=3)
+    if not pool:
+        raise ExplainerError("No usable scenes found in this video.")
+    for cand in pool:  # short slices: one action, no drift
+        shot = cand["shot"]
+        span = min(2.6, float(shot["end"] - shot["start"]))
+        centre = (float(shot["start"]) + float(shot["end"])) / 2.0
+        shot["slice_in"] = round(max(float(shot["start"]),
+                                     centre - span / 2.0), 3)
+        shot["slice_out"] = round(min(float(shot["end"]),
+                                      shot["slice_in"] + span), 3)
+    pool, prefilter_info = _clip_prefilter(analysis, pool, options,
+                                           keep=32)
+    second, second_model, advice = _second_provider(options)
+    if advice.get("warning"):
+        analysis.warnings.append(advice["warning"])
+    described = describe_candidates_consensus(
+        analysis, pool, provider, second_provider=second,
+        series=options.series, bible=bible,
+        vision_width=options.vision_width,
+        progress=progress, cancel=cancel)
+    clip_info = _clip_verify_pool(analysis, pool, options, progress)
+    subtitles = extract_subtitles(analysis.source)
+    if subtitles.get("note"):
+        analysis.warnings.append("Subtitles: " + subtitles["note"])
+    events = build_events(pool, dialogue=analysis.dialogue,
+                          subtitles=subtitles.get("embedded", []))
+    identity = bible[0].name if bible else "The hero"
+    question = central_question(events, options.synopsis,
+                                options.series)
+    selected, spares = select_spine(events, options.target_seconds,
+                                    analysis.duration)
+    if len(selected) < 8:
+        raise ExplainerError(
+            f"Shot-level verification kept only {len(selected)} "
+            "shots; refusing to narrate unverified scenes.")
+    # Per-shot clause CLIP verification; replace or drop failures.
+    verifier = _clip_verifier(options)
+    clip_checked = bool(verifier is not None and verifier.available)
+    replaced = dropped = 0
+    if clip_checked:
+        from core.explainer.clip_verify import (extract_frames,
+                                                score_line)
+        from pathlib import Path as _P
+        work = _P(data_dir()) / "explainer_work" \
+            / analysis.content_hash / "clip_frames"
+
+        def clause_ok(event, clause):
+            frames = extract_frames(
+                analysis.source, event["start"], event["end"],
+                work, f"ev_{event['shot_id']}")
+            result = score_line(verifier, frames, clause)
+            event["clause_clip"] = result
+            return (result.get("mean") or 0) >= 0.195 and \
+                (result.get("opening") or 0) >= 0.18
+
+        from core.explainer.shot_script import clause_for_event
+        verified_sel = []
+        for event in selected:
+            if clause_ok(event, clause_for_event(event, identity)):
+                verified_sel.append(event)
+                continue
+            spare = next((s for s in spares
+                          if abs(s["start"] - event["start"])
+                          < analysis.duration / 3
+                          and clause_ok(
+                              s, clause_for_event(s, identity))),
+                         None)
+            if spare is not None:
+                spares.remove(spare)
+                verified_sel.append(spare)
+                replaced += 1
+            else:
+                dropped += 1
+        selected = sorted(verified_sel, key=lambda e: e["start"])
+    if len(selected) < 8:
+        raise ExplainerError(
+            f"Clause verification kept only {len(selected)} shots; "
+            "refusing to pad with mismatched footage.")
+    coverage = coverage_report(selected, analysis.duration)
+    for warning in coverage["warnings"]:
+        analysis.warnings.append("Coverage: " + warning)
+    blockers = []
+    if not analysis.dialogue and not options.synopsis.strip() \
+            and not bible:
+        blockers.append(
+            "No dialogue, synopsis or character bible: story "
+            "relation cannot be verified, publishable blocked. "
+            "Add --synopsis or --characters.")
+        analysis.warnings.append(blockers[-1])
+    from core.explainer.eval import run_eval
+    eval_result = run_eval()
+    if not eval_result["ok"]:
+        blockers.append(
+            f"Training eval failing {eval_result['passed']}/"
+            f"{eval_result['total']}; publishable blocked.")
+        analysis.warnings.append(blockers[-1])
+    clauses = chain_clauses(selected, identity,
+                            question="Where does this lead?")
+    lines, segments = [], []
+    total = len(selected)
+    for i, (event, text) in enumerate(zip(selected, clauses)):
+        role = role_for_position(i, total)
+        words = len(text.split())
+        duration = round(max(2.2, min(4.2, words / 2.5 + 0.3)), 3)
+        span = min(event["shot_end"] - event["start"],
+                   max(event["end"] - event["start"], duration))
+        from core.explainer.events import _subject_phrase
+        lines.append({
+            "text": text, "words": words,
+            "evidence": (
+                f"{event['id']} subject={_subject_phrase(event)} "
+                f"action={event['action']} "
+                f"setting={event['setting']} "
+                f"labels={','.join(event['clip_labels'])} "
+                f"conf={event['confidence']:.2f}"
+                + (f" dialogue={event['dialogue']}"
+                   if event["dialogue"] else "")),
+            "characters": [bible[0].name] if bible else [],
+            "quality_issues": [], "event_ids": [event["id"]],
+            "role": role, "confidence": event["confidence"],
+            "clip_labels": list(event["clip_labels"]),
+            "clause_clip": event.get("clause_clip"),
+        })
+        transition = ("zoomin" if i == 0 else
+                      "fadeblack" if i == total - 1 else
+                      "wipeleft" if role == "climax" else "fade")
+        segments.append({
+            "beat": i, "role": role,
+            "shot_id": event["shot_id"], "event_id": event["id"],
+            "in": round(event["start"], 3),
+            "out": round(event["start"] + span, 3),
+            "shot_start": event["shot_start"],
+            "shot_end": event["shot_end"],
+            "duration": duration,
+            "speed": round(span / duration, 3),
+            "motion": event["motion"],
+            "brightness": event["brightness"],
+            "importance": event["importance"],
+            "crop_center_x": event["crop_center_x"],
+            "crop_center_x_end": event["crop_center_x_end"],
+            "transition": transition,
+            "transition_seconds": 0.35 if transition != "fade"
+                                  else 0.08,
+            "narration_index": i, "narration": text,
+            "beat_duration": duration,
+            "confidence": event["confidence"],
+        })
+    cursor = 0.0
+    for seg in segments:
+        seg["timeline_start"] = round(cursor, 3)
+        cursor += seg["duration"] - seg["transition_seconds"]
+    grounding = {"beats": len(lines), "visual": len(lines),
+                 "dialogue": sum(1 for e in events if e["dialogue"]),
+                 "grounded": len(lines), "coverage": 1.0,
+                 "shots": len(segments)}
+    info = {"pool_size": len(pool), "described": described,
+            "verified_beats": len(lines), "shots": len(segments),
+            "words": sum(l["words"] for l in lines),
+            "second_model": second_model or "(same model, second pass)",
+            "model_advice": advice, "clip": clip_info,
+            "prefilter": prefilter_info, "subtitles": subtitles,
+            "shot_level": {"clauses": len(clauses),
+                           "clip_checked": clip_checked,
+                           "replaced": replaced, "dropped": dropped,
+                           "coverage": coverage,
+                           "central_question": question,
+                           "eval": {"passed": eval_result["passed"],
+                                    "total": eval_result["total"],
+                                    "ok": eval_result["ok"]},
+                           "publishable_blockers": blockers},
+            "event_graph": {"central_question": question,
+                            "events": events,
+                            "events_total": len(events),
+                            "events_verified": sum(
+                                1 for e in events if e["verified"]),
+                            "shots_used": len(segments),
+                            "synopsis_used": bool(
+                                options.synopsis.strip())},
+            "effective_target_seconds": round(
+                sum(s["duration"] for s in segments), 1)}
+    if progress:
+        progress("script", 0.8,
+                 f"Shot-level: {len(segments)} verified shots, "
+                 f"one clause each, question: {question}")
+    beat_dicts = [{"index": i, "role": seg["role"],
+                   "shot": {"id": seg["shot_id"]}}
+                  for i, seg in enumerate(segments)]
+    return lines, segments, beat_dicts, described, grounding, info
+
+
+
 def _consensus_plan(analysis, options, provider, bible, progress,
                     cancel):
     """Consensus Engine v5 plan: pool -> verify -> select -> narrate.
@@ -544,7 +1049,7 @@ def _consensus_plan(analysis, options, provider, bible, progress,
     pool = candidate_pool(analysis, count, oversample=3)
     if not pool:
         raise ExplainerError("No usable scenes found in this video.")
-    per_beat = max(3.2, min(5.8, options.target_seconds / count))
+    per_beat = max(3.2, min(4.0, options.target_seconds / count))  # v6: max 4s slice, no drift
     for cand in pool:
         shot = cand["shot"]
         span = min(per_beat, float(shot["end"] - shot["start"]))
@@ -561,6 +1066,7 @@ def _consensus_plan(analysis, options, provider, bible, progress,
         series=options.series, bible=bible,
         vision_width=options.vision_width,
         progress=progress, cancel=cancel)
+    clip_info = _clip_verify_pool(analysis, pool, options, progress)
     smap = story_map(analysis)
     chosen = select_verified_beats(
         pool, count, analysis.duration,
@@ -592,10 +1098,12 @@ def _consensus_plan(analysis, options, provider, bible, progress,
                 if v != "unknown")
             + f" (confidence {consensus['confidence']})")
         beats.append({"index": i, "shot": shot, "role": role})
-        shot_span = float(shot["end"] - shot["start"])
+        shot_span = float(shot.get("slice_out", shot["end"])
+                          - shot.get("slice_in", shot["start"]))
         text = narration_from_consensus(
             consensus, role=role, identity=identity, variant=i,
-            max_words=int(max(8, min(13, shot_span * 2.4))))
+            max_words=int(max(10, min(16, shot_span * 2.8))),
+            clip_labels=cand.get("clip_labels"))
         if 0 < i < len(chosen) - 1 and role not in ("hook",):
             connector = connectors[i % len(connectors)]
             if connector and not text.startswith(connector):
@@ -603,11 +1111,14 @@ def _consensus_plan(analysis, options, provider, bible, progress,
         issues = closed_vocab_issues(text, consensus)
         lines.append({
             "text": text, "words": len(text.split()),
-            "evidence": shot["visual"],
+            "evidence": shot["visual"] + " CLIP: "
+                        + ", ".join(cand.get("clip_labels", [])),
             "characters": [bible[0].name] if bible else [],
             "quality_issues": issues,
             "consensus": consensus,
             "confidence": consensus["confidence"],
+            "clip": cand.get("clip"),
+            "clip_labels": cand.get("clip_labels", []),
         })
     # Quality over duration: target follows verified beats.
     effective_target = min(options.target_seconds,
@@ -617,6 +1128,7 @@ def _consensus_plan(analysis, options, provider, bible, progress,
     for seg, cand in zip(segments, chosen):
         seg["confidence"] = cand["consensus"]["confidence"]
         seg["consensus"] = cand["consensus"]
+        seg["clip"] = cand.get("clip")
     grounding = {"beats": len(chosen), "visual": len(chosen),
                  "dialogue": sum(1 for b in beats
                                  if b["shot"].get("dialogue")),
@@ -631,6 +1143,7 @@ def _consensus_plan(analysis, options, provider, bible, progress,
             / len(chosen), 3),
         "second_model": second_model or "(same model, second pass)",
         "model_advice": advice,
+        "clip": clip_info,
         "effective_target_seconds": effective_target,
         "candidates": [{
             "shot_id": c["shot"]["id"],
@@ -639,6 +1152,10 @@ def _consensus_plan(analysis, options, provider, bible, progress,
             "facts": c["consensus"]["facts"],
             "disagreements": c["consensus"]["disagreements"],
             "selected": c in chosen,
+            "clip_pass": c.get("clip_pass"),
+            "clip_labels": c.get("clip_labels", []),
+            "clip_vetoed": (c.get("clip") or {}).get("vetoed", []),
+            "clip_drift": (c.get("clip") or {}).get("drift"),
         } for c in pool],
     }
     if progress:
@@ -687,13 +1204,16 @@ def explain_video(source: str, output_dir: str,
         "target": options.target_seconds, "series": options.series,
         "characters": options.characters, "provider": options.provider,
         "model": options.model, "vision": options.vision,
-        "engine_version": 18,
+        "engine_version": 28,
+        "synopsis": options.synopsis,
+        "event_graph": options.event_graph,
         "consensus": options.consensus,
         "consensus_model": options.consensus_model,
         "min_confidence": options.min_confidence,
         "quality": options.quality,
         "require_vision": options.require_vision,
         "allow_ungrounded": options.allow_ungrounded,
+        "clip_verify": options.clip_verify,
     }, sort_keys=True).encode()).hexdigest()[:16]
     beats = lines = segments = None
     vision_described = 0
@@ -712,8 +1232,10 @@ def explain_video(source: str, output_dir: str,
     grounding: Dict[str, Any] = {}
     if lines is None and options.consensus and options.vision \
             and provider is not None:
+        plan_fn = _event_graph_plan if options.event_graph \
+            else _consensus_plan
         lines, segments, beats, vision_described, grounding, \
-            consensus_info = _consensus_plan(
+            consensus_info = plan_fn(
                 analysis, options, provider, bible, progress, cancel)
         plan_path.write_text(json.dumps(
             {"key": plan_key, "lines": lines, "segments": segments,
@@ -792,12 +1314,37 @@ def explain_video(source: str, output_dir: str,
         check_cancel(cancel)
         narration_files = _synthesize(lines, work, options, progress,
                                       cancel)
-        segments = refit_segments(
-            segments, [line["narration_seconds"] for line in lines],
-            analysis.duration)
-        for seg, line in zip(segments, lines):
-            seg["narration"] = line["text"]
-            seg["narration_seconds"] = line["narration_seconds"]
+        if len(segments) != len(lines):
+            # Multi-shot beats: scale shots inside each beat to the
+            # measured narration + pause; cuts stay on phrases.
+            for beat_index, line in enumerate(lines):
+                group = [seg for seg in segments
+                         if seg.get("beat") == beat_index]
+                if not group:
+                    continue
+                desired = float(line["narration_seconds"]) + 0.5
+                current = sum(seg["duration"] for seg in group)
+                for seg in group:
+                    seg["duration"] = round(
+                        seg["duration"] * desired / current, 3)
+                    seg["speed"] = round(
+                        (seg["out"] - seg["in"]) / seg["duration"], 3)
+                group[0]["beat_duration"] = round(desired, 3)
+                group[0]["narration"] = line["text"]
+                group[0]["narration_seconds"] = \
+                    line["narration_seconds"]
+            cursor = 0.0
+            for seg in segments:
+                seg["timeline_start"] = round(cursor, 3)
+                cursor += seg["duration"] - float(
+                    seg.get("transition_seconds", 0.35))
+        else:
+            segments = refit_segments(
+                segments, [line["narration_seconds"] for line in lines],
+                analysis.duration)
+            for seg, line in zip(segments, lines):
+                seg["narration"] = line["text"]
+                seg["narration_seconds"] = line["narration_seconds"]
         outputs = []
         for aspect in options.aspects:
             check_cancel(cancel)
@@ -869,20 +1416,26 @@ def explain_video(source: str, output_dir: str,
             s for s in analysis.shots if s["id"] == seg["shot_id"])}
             for seg in segments]),
         "beats": [{
-            "beat": seg["beat"], "role": seg["role"],
-            "shot_id": seg["shot_id"],
-            "source_in": seg["in"], "source_out": seg["out"],
-            "speed": seg["speed"], "duration": seg["duration"],
-            "timeline_start": seg.get("timeline_start"),
-            "transition": seg["transition"],
+            "beat": i, "role": line.get("role", ""),
+            "event_ids": line.get("event_ids", []),
+            "shots": [{
+                "shot_id": seg["shot_id"],
+                "event_id": seg.get("event_id"),
+                "source_in": seg["in"], "source_out": seg["out"],
+                "speed": seg["speed"], "duration": seg["duration"],
+                "timeline_start": seg.get("timeline_start"),
+                "transition": seg["transition"],
+            } for seg in segments if seg.get("beat", i) == i],
             "narration": line["text"], "words": line["words"],
             "narration_seconds": line.get("narration_seconds"),
             "evidence": line["evidence"],
             "consensus": line.get("consensus"),
             "confidence": line.get("confidence"),
+            "clip": line.get("clip"),
+            "clip_labels": line.get("clip_labels", []),
             "wpm": line.get("wpm"),
             "quality_issues": line["quality_issues"],
-        } for seg, line in zip(segments, lines)],
+        } for i, line in enumerate(lines)],
         "story_map": smap,
         "consensus": consensus_info,
         "quality": {

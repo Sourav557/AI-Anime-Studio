@@ -175,12 +175,13 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                  "replace_beat")
         lo = float(seg.get("shot_start", seg.get("in", 0)))
         hi = float(seg.get("shot_end", seg.get("out", 0)))
-        if float(seg.get("in", 0)) < lo - 0.05 or \
-                float(seg.get("out", 0)) > hi + 0.05:
+        if not seg.get("shot_spans") and (
+                float(seg.get("in", 0)) < lo - 0.05 or
+                float(seg.get("out", 0)) > hi + 0.05):
             flaw("sync", "critical", "slice_escapes_shot",
                  "Slice plays neighbouring footage the narration was "
                  "not written for.", i, "retrim_slice")
-        shot_span = hi - lo
+        shot_span = max(seg.get("shot_spans") or [hi - lo])
         if shot_span > 9.0:
             flaw("sync", "major", "long_pseudo_shot",
                  f"Described shot is {shot_span:.1f}s; sub-cuts inside "
@@ -350,6 +351,8 @@ def score_plan(segments: Sequence[Dict[str, Any]],
     # ---- editing: pacing bounds, transitions, crop subject safety
     for i, seg in enumerate(segments):
         dur = float(seg.get("duration", 0))
+        if seg.get("shots", 1) > 1:
+            dur = dur / int(seg["shots"])  # multi-shot beat: per-shot pace
         if dur > 6.2:
             flaw("editing", "major", "beat_too_long",
                  f"Beat lasts {dur:.1f}s (recap bound 3-6s).", i,
@@ -393,6 +396,12 @@ def score_plan(segments: Sequence[Dict[str, Any]],
              "Protagonist gendered both ways across beats (vision "
              "mislabel); identity is inconsistent.",
              repair="rewrite_line")
+    from core.explainer.clip_verify import content_free_issues
+    for i, text in enumerate(texts):
+        for issue in content_free_issues(text):
+            flaw("narration", "major", issue,
+                 "Content-free narration line says nothing visible: "
+                 + text[:90], i, "replace_beat")
     # Consensus confidence (v5): publishable requires verified
     # beats, not single-model descriptions.
     confidences = [float(l.get("confidence", s.get("confidence", -1)))

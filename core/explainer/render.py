@@ -182,8 +182,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             f"Dialogue: 1,{_ass_time(0.15)},{_ass_time(2.8)},Title,,0,0,0,,"
             f"{{\\fad(250,400)}}{_ass_escape(title)}")
     cursor = 0.0
+    trans_so_far = 0.0
     for index, seg in enumerate(segments):
-        start = cursor - TRANSITION_SECONDS * index
+        start = cursor - trans_so_far
+        trans_so_far += float(seg.get("transition_seconds",
+                                      TRANSITION_SECONDS)) \
+            if index < len(segments) - 1 else 0.0
         narration = float(seg.get("narration_seconds")
                           or max(0.5, seg["duration"] - 0.4))
         words = str(seg.get("narration", "")).split()
@@ -217,8 +221,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     phrases.append(current)
             phrase_start = start
             for phrase in phrases:
-                seg_end = cursor + float(seg["duration"]) \
-                    - TRANSITION_SECONDS * (index + 1)
+                seg_end = start + float(seg.get("beat_duration")
+                                        or seg["duration"])
                 remaining = min(start + narration + 0.2,
                                 seg_end) - phrase_start
                 phrase_seconds = min(
@@ -301,33 +305,44 @@ def assemble(segment_files: Sequence[Path], segments: Sequence[Dict[str, Any]],
         offset = 0.0
         label = "v0"
         for i in range(1, len(segment_files)):
-            offset += float(segments[i - 1]["duration"]) \
-                - TRANSITION_SECONDS
+            trans = float(segments[i - 1].get(
+                "transition_seconds", TRANSITION_SECONDS))
+            offset += float(segments[i - 1]["duration"]) - trans
             transition = segments[i].get("transition", "dissolve")
             out_label = f"vx{i}"
             filters.append(
                 f"[{label}][v{i}]xfade=transition={transition}:"
-                f"duration={TRANSITION_SECONDS}:offset={offset:.3f}"
+                f"duration={trans:.3f}:offset={offset:.3f}"
                 f"[{out_label}]")
             label = out_label
         video_label = label
     ass_escaped = str(ass_path).replace("\\", "/").replace(":", "\\:")
     filters.append(f"[{video_label}]ass='{ass_escaped}'[vout]")
 
-    total = sum(float(s["duration"]) for s in segments) \
-        - TRANSITION_SECONDS * (len(segments) - 1)
+    total = sum(float(s["duration"]) for s in segments) - sum(
+        float(s.get("transition_seconds", TRANSITION_SECONDS))
+        for s in segments[:-1])
     starts: List[float] = []
     cursor = 0.0
+    trans_so_far = 0.0
     for i, seg in enumerate(segments):
-        starts.append(cursor - TRANSITION_SECONDS * i)
+        starts.append(cursor - trans_so_far)
+        if i < len(segments) - 1:
+            trans_so_far += float(seg.get(
+                "transition_seconds", TRANSITION_SECONDS))
         cursor += float(seg["duration"])
 
     # Narration bus (the sidechain key).
     narration_labels = []
+    placed = set()
     for i, start in enumerate(starts):
-        label = f"n{i}"
+        n_idx = int(segments[i].get("narration_index", i))
+        if n_idx in placed or n_idx >= len(narration_files):
+            continue
+        placed.add(n_idx)
+        label = f"n{n_idx}"
         filters.append(
-            f"[{narration_base + i}:a]aresample=48000,"
+            f"[{narration_base + n_idx}:a]aresample=48000,"
             f"adelay={int(start * 1000)}:all=1[{label}]")
         narration_labels.append(label)
     if len(narration_labels) == 1:

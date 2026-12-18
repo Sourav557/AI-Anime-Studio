@@ -280,10 +280,38 @@ _OBJECT_PHRASE = {
 }
 
 
+# CLIP rich label -> concrete narration detail (v6). Only labels
+# CLIP verified on the actual frames may appear here.
+_LABEL_DETAIL = {
+    "glowing circular device":
+        "a glowing circular device fills the frame",
+    "face close-up": "the camera holds on one face",
+    "red-haired man": "the red-haired man",
+    "old woman": "an old woman with white hair",
+    "airplane": "a plane cuts across the sky",
+    "crowd watching": "a crowd watches",
+    "rain": "rain streaks through the dark",
+    "lightning": "lightning splits the sky",
+    "bridge at sunset": "on a bridge at sunset",
+    "city rooftops": "above the city rooftops",
+    "open landscape": "across the open landscape",
+    "falling through sky": "falling through the sky",
+    "flying through sky": "flying through the sky",
+    "holding glowing object": "holding a glowing object",
+    "large machine": "against a towering machine",
+    "night sky": "under a dark night sky",
+    "two people together": "two figures stand together",
+    "person walking alone": "one figure walks alone",
+    "storm clouds": "storm clouds gather overhead",
+}
+
+
 def narration_from_consensus(consensus: Dict[str, Any], role: str = "",
                              identity: str = "The hero",
                              variant: int = 0,
-                             max_words: int = 13) -> str:
+                             max_words: int = 16,
+                             clip_labels: Optional[Sequence[str]] = None,
+                             ) -> str:
     """One simple complete sentence from consensus facts only.
 
     Deterministic assembly is deliberate: an LLM paraphrase of false
@@ -302,7 +330,25 @@ def narration_from_consensus(consensus: Dict[str, Any], role: str = "",
     obj = _OBJECT_PHRASE.get(facts.get("object", ""))
     people = facts.get("people", "unknown")
 
-    if subject_value == "none" or people == "0":
+    labels = [l for l in (clip_labels or []) if l in _LABEL_DETAIL]
+    detail = _LABEL_DETAIL[labels[0]] if labels else ""
+    concrete = labels and labels[0] in (
+        "glowing circular device", "face close-up", "airplane",
+        "old woman", "crowd watching", "large machine")
+    if detail and (subject_value == "none" or people == "0"
+                   or not action or concrete):
+        # Concrete CLIP-verified detail leads; existence+setting
+        # lines ("the hero is in the city") are content-free.
+        sentence = detail[:1].upper() + detail[1:] + "."
+        if action and subject_value != "none" and concrete:
+            sentence = sentence.rstrip(".") + \
+                f", while {subject.lower()} {action}."
+        elif action and subject_value != "none":
+            sentence = (f"{subject} {action}, and {detail}."
+                        if not detail.startswith(("a ", "the ",
+                                                  "one ", "two "))
+                        else sentence)
+    elif subject_value == "none" or people == "0":
         core = "The scene opens on " + (
             setting.replace("in the ", "the ").replace("on the ",
                                                        "the ")
@@ -331,12 +377,12 @@ def narration_from_consensus(consensus: Dict[str, Any], role: str = "",
     # One terse sentence per beat made a 24s recap from a 42s
     # target and read as captions, not narration.
     seconds = [
-        "He is alone here, and the moment is his to carry.",
-        "Nothing else competes for attention in this frame.",
-        "The story narrows to this one figure and this choice.",
-        "It is a quiet beat, but it changes the direction.",
-        "The next move matters more than the last one did.",
-        "For now, there is nowhere else for the story to go.",
+        "Alone, he has to carry this moment himself.",
+        "One wrong move here changes everything after it.",
+        "The story narrows to this figure and this choice.",
+        "It looks quiet, but the direction is shifting.",
+        "What he does next matters more than what came before.",
+        "There is no easy way back from here.",
     ]
     group_seconds = [
         "Everyone here is watching the same moment unfold.",
@@ -365,6 +411,12 @@ def narration_from_consensus(consensus: Dict[str, Any], role: str = "",
             ", and the answer is still missing. What happens next?"
     # Fit the line to the slice that must play under it: a long line
     # over a short shot forces slow-motion and fails sync gates.
+    if len(sentence.split()) > max_words and ", while " in sentence:
+        head = sentence.split(", while ")[0] + "."
+        if role in ("hook", "cliffhanger"):
+            head = head.rstrip(".") + ". What happens next?"
+        if len(head.split()) >= 5:
+            sentence = head
     if len(sentence.split()) > max_words and ". " in sentence:
         parts = sentence.split(". ")
         first = parts[0] + "."
@@ -416,9 +468,11 @@ def candidate_score(shot: Dict[str, Any],
         clarity += 0.10
     elif duration < 1.8 or duration > 9.0:
         clarity -= 0.20
-    return round(0.55 * confidence
-                 + 0.30 * float(shot.get("importance", 0))
-                 + clarity, 4)
+    clip = float(shot.get("clip_score", -1))
+    clip_bonus = 0.35 * clip if clip >= 0 else 0.0
+    return round(0.45 * confidence
+                 + 0.25 * float(shot.get("importance", 0))
+                 + clarity + clip_bonus, 4)
 
 
 def select_verified_beats(candidates: Sequence[Dict[str, Any]],
@@ -437,7 +491,9 @@ def select_verified_beats(candidates: Sequence[Dict[str, Any]],
     """
     verified = [c for c in candidates
                 if float(c.get("consensus", {}).get(
-                    "confidence", 0)) >= min_confidence]
+                    "confidence", 0)) >= min_confidence
+                # v6: CLIP-vetoed candidates never narrate.
+                and c.get("clip_pass", True)]
     if not verified or count <= 0:
         return []
     verified.sort(key=lambda c: c["shot"]["start"])

@@ -250,6 +250,18 @@ def main():
     parser_explain.add_argument(
         "--min-confidence", type=float, default=0.45,
         help="Per-beat consensus confidence floor")
+    parser_explain.add_argument(
+        "--no-clip", action="store_true",
+        help="Disable independent CLIP verification (v6; "
+             "publishable then cannot be independently verified)")
+    parser_explain.add_argument(
+        "--synopsis", default="",
+        help="Optional story synopsis/question prior for the "
+             "one-question beat sheet (never overrides visual "
+             "evidence)")
+    parser_explain.add_argument(
+        "--no-event-graph", action="store_true",
+        help="Disable v8 event-graph shot-level narration")
     parser_explain.add_argument("--no-cache", action="store_true",
                                 help="Ignore cached analysis/script")
 
@@ -656,7 +668,10 @@ def main():
                 judge_model=args.judge_model,
                 consensus=not args.no_consensus,
                 consensus_model=args.consensus_model,
-                min_confidence=args.min_confidence)
+                min_confidence=args.min_confidence,
+                clip_verify=not args.no_clip,
+                synopsis=args.synopsis,
+                event_graph=not args.no_event_graph)
 
             def _progress(stage, frac, message):
                 print(f"[{stage} {frac * 100:5.1f}%] {message}",
@@ -669,8 +684,10 @@ def main():
                   f"{len(report['beats'])} beats, "
                   f"{report['final_duration']:.1f}s final")
             for beat in report["beats"]:
+                shots = beat.get("shots") or [beat]
                 print(f"  beat {beat['beat'] + 1} [{beat['role']}] "
-                      f"src {beat['source_in']:.1f}-{beat['source_out']:.1f}s"
+                      f"{len(shots)} shots "
+                      f"events={','.join(beat.get('event_ids', []))}"
                       f": {beat['narration']}")
             for output in result.outputs:
                 print(f"  video: {output['path']}")

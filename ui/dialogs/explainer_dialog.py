@@ -89,6 +89,14 @@ class ExplainerDialog(QDialog):
             "crocodile warrior")
         layout.addWidget(QLabel("Character bible (names the narrator may use)"))
         layout.addWidget(self.characters)
+        self.synopsis = QLineEdit()
+        self.synopsis.setPlaceholderText(
+            "Optional: one-sentence synopsis or the question the "
+            "recap must answer")
+        layout.addWidget(QLabel(
+            "Synopsis / central question (needed for publishable "
+            "when the video has no dialogue)"))
+        layout.addWidget(self.synopsis)
 
         controls = QHBoxLayout()
         self.target = QDoubleSpinBox()
@@ -168,6 +176,7 @@ class ExplainerDialog(QDialog):
             aspects=(["16:9", "9:16"] if aspect == "Both" else [aspect]),
             series=self.series.text().strip(),
             characters=self.characters.text().strip(),
+            synopsis=self.synopsis.text().strip(),
             allow_ungrounded=self.allow_ungrounded.isChecked(),
             quality=("publishable" if self.publishable.isChecked()
                      else "standard"),

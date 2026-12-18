@@ -68,3 +68,38 @@ violations of the hard rules below.
 - Grammar: complete sentences only. Participle fragments ("The hero
   flying..."), agreement errors, doubled words and meta frame-talk
   are rejected and repaired deterministically.
+
+## Independent verification (v6, hard rules)
+- Consensus of the same LLM twice is not verification: both passes
+  can misread the same slice identically. CLIP (different model
+  family, ONNX/CPU) independently scores facts and lines against
+  the actual start/mid/end frames; vetoed facts become unknown.
+- Narration must be concrete ("a glowing circular device fills
+  the frame"), never existence+setting ("the hero is in the
+  city" is content-free and rejected). Generic lines score the
+  same on CLIP whether they match or not.
+- Opening-frame sync: slice <= 4 s, no internal cut, first frame
+  already shows the narrated subject; refit expands forward only.
+- Beat pool ranked by consensus + CLIP + clarity + story;
+  CLIP-failed candidates are discarded, not narrated around.
+- Final audit: per-beat CLIP line scores + per-second sync curve;
+  publishable requires the independent judge, unavailable = blocked.
+
+## Shot-level narration (v8, hard rules)
+- Unit of narration is ONE SHOT. Every shot gets its own clause
+  (6-10 words) from that shot's consensus facts + CLIP labels only,
+  CLIP-verified against that shot's start/mid/end frames.
+- A line must NEVER span a shot it does not describe. Beat-level
+  lines over 3-4 shots are banned: v7 "face" line played over
+  falling/airship frames, "rain" line over the old woman.
+- Failing shots are replaced from the spare verified pool or
+  dropped -- never kept to fill a beat, never narrated around.
+- Causal connectors only between adjacent events sharing a
+  subject/object; otherwise clauses stand alone.
+- Story spine covers beginning (<15%), climax (>70%), ending
+  (>85%) or the report warns. No dialogue + no synopsis/bible =
+  story relation unverifiable, publishable blocked with warning.
+- Training eval (core/explainer/eval/): every user-caught flaw is
+  a regression case (sword over fist, city over device, rain over
+  old woman, face over airship, title-card hook, truncated lines,
+  content-free lines, double sound). Eval must pass for publishable.

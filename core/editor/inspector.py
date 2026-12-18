@@ -83,6 +83,10 @@ def apply_grade(clip, preset_id: str) -> None:
         if pid == preset_id:
             clip.effects.update(values)
             break
+    # A grade preset is a full starting point: curves reset with it
+    # (re-apply a curve preset afterwards if wanted).
+    clip.effects.pop("color_curves", None)
+    clip.inspector.pop("curve_preset", None)
     clip.effects["color_enabled"] = 1.0
     clip.inspector["color_preset"] = preset_id
 

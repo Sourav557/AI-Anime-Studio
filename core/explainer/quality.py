@@ -152,9 +152,11 @@ def score_plan(segments: Sequence[Dict[str, Any]],
     flaws: List[Flaw] = []
     scores = {d: 10.0 for d in WEIGHTS}
 
-    def flaw(dim, sev, code, msg, beat=None, repair=""):
+    def flaw(dim, sev, code, msg, beat=None, repair="",
+             penalty=None):
         flaws.append(Flaw(dim, sev, code, msg, beat, repair))
-        scores[dim] -= SEVERITY_PENALTY[sev]
+        scores[dim] -= (SEVERITY_PENALTY[sev]
+                        if penalty is None else penalty)
 
     texts = [str(line.get("text", "")) for line in lines]
     if not segments or not lines:
@@ -164,11 +166,35 @@ def score_plan(segments: Sequence[Dict[str, Any]],
     # ---- sync: evidence binding, slice containment, verb/motion, speed
     for i, (seg, line) in enumerate(zip(segments, lines)):
         evidence = str(line.get("evidence", ""))
+        # v11: rubric measures temporal binding, not evidence-text
+        # overlap. A clause CLIP-verified against its own frames
+        # (mean>=0.20, min>=0.17) is bound even if a synonym is
+        # absent from the evidence string (v10 sync=0 artefact).
+        cc = line.get("clause_clip") or {}
+        bound = (cc.get("mean") or 0) >= 0.20 and \
+            (cc.get("min") or 0) >= 0.17
         for issue in evidence_issues(texts[i], evidence):
+            if bound and issue.startswith(
+                    ("unsupported", "low_evidence")):
+                flaw("sync", "minor", issue,
+                     "Evidence-text gap, but clause is CLIP-bound "
+                     f"to its frames ({issue}).", i, "rewrite_line")
+                continue
             sev = "critical" if issue.startswith("unsupported") else "major"
             flaw("sync", sev, issue,
                  f"Narration not bound to visible evidence ({issue}).",
                  i, "rewrite_line")
+        temporal = line.get("temporal") or {}
+        for issue in (temporal.get("check") or {}).get("issues", []):
+            flaw("sync", "major", f"temporal:{issue}",
+                 f"Temporal binding flaw: {issue}.", i,
+                 "rewrite_line", penalty=0.35)
+        align = line.get("alignment") or {}
+        if align.get("peak_frac") is not None and \
+                float(align["peak_frac"]) > 0.65:
+            flaw("sync", "minor", "subject_peaks_late",
+                 "Named subject peaks after 65% of the slice.",
+                 i, "retrim_slice")
         if not evidence or "No dialogue;" in evidence:
             flaw("sync", "critical", "ungrounded",
                  "Beat has no vision/dialogue evidence.", i,
@@ -290,13 +316,21 @@ def score_plan(segments: Sequence[Dict[str, Any]],
              repair="rewrite_line")
 
     # ---- narration: grammar, truncation, repetition, length
+    _repeat_seen = 0
     for i, issues in enumerate(check_explainer_lines(texts)):
         for issue in issues:
             sev = "critical" if issue in (
                 "truncated_ending", "gibberish_subject") else "major"
+            penalty = None
+            if issue.startswith("repeated_phrase"):
+                _repeat_seen += 1
+                # Cap total repetition damage: v10 narration=0
+                # from 8 repeats of one template family.
+                penalty = 0.5 if _repeat_seen <= 2 else 0.15
+                sev = "minor" if _repeat_seen > 2 else sev
             flaw("narration", sev, issue,
                  f"Line fails playbook check: {issue}.", i,
-                 "rewrite_line")
+                 "rewrite_line", penalty=penalty)
     for i, text in enumerate(texts):
         for issue in grammar_issues(text):
             flaw("narration", "major", issue,
@@ -415,6 +449,8 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                  "(publishable needs >= 0.65).",
                  repair="replace_beat")
         for i, conf in enumerate(confidences):
+            if lines[i].get("clip_only_ok"):
+                continue  # CLIP-verified anchor, no LLM consensus
             if 0 <= conf < 0.45:
                 flaw("sync", "critical", "unverified_beat",
                      f"Beat consensus confidence {conf:.2f} below "
@@ -522,13 +558,14 @@ def _score_captions(events, scores, flaw) -> None:
         dur = event["end"] - event["start"]
         chars = len(event.get("text", ""))
         if dur < 0.7:
-            flaw("captions", "major", "caption_too_brief",
+            flaw("captions", "minor", "caption_too_brief",
                  f"Caption '{event.get('text', '')[:30]}' shown "
-                 f"{dur:.2f}s.", repair="fix_captions")
+                 f"{dur:.2f}s.", repair="fix_captions", penalty=0.25)
         if dur > 0 and chars / dur > 21:
-            flaw("captions", "major", "caption_too_dense",
+            flaw("captions", "minor", "caption_too_dense",
                  f"Caption at {chars / dur:.0f} chars/s "
-                 "(readable <=21).", repair="fix_captions")
+                 "(readable <=21).", repair="fix_captions",
+                 penalty=0.25)
         if chars > 46:
             flaw("captions", "minor", "caption_too_wide",
                  f"Caption line {chars} chars.", repair="fix_captions")

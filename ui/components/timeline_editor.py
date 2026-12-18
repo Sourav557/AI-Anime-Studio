@@ -2801,7 +2801,7 @@ class ExportPresetLibraryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.details = QLabel("")
         self.details.setWordWrap(True)
-        self.details.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        self.details.setObjectName("mutedLabel11")
         layout.addWidget(self.details)
         row = QHBoxLayout()
         rename = QPushButton("Rename...")
@@ -3630,7 +3630,7 @@ class SettingsHistoryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
-        self.detail.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        self.detail.setObjectName("mutedLabel11")
         layout.addWidget(self.detail)
         row = QHBoxLayout()
         restore = QPushButton("Restore Selected")
@@ -3689,7 +3689,7 @@ class BinHistoryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
-        self.detail.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        self.detail.setObjectName("mutedLabel11")
         layout.addWidget(self.detail)
         row = QHBoxLayout()
         restore = QPushButton("Restore Selected")
@@ -4821,6 +4821,194 @@ class ProgramMonitor(QLabel):
                 (self.height() - foreground.height()) // 2,
                 foreground)
         painter.end()
+
+
+class KeyframeLane(QWidget):
+    """Dedicated keyframe lane for the selected clip (v9 basics).
+
+    One row per animated parameter (opacity/scale/rotation/position/
+    volume), clip-local time across the lane width. Click empty row
+    space to add a keyframe at the interpolated value, drag a diamond
+    to retime it, right-click or Delete removes the selected diamond,
+    click also seeks the playhead. Edits emit the same
+    editFinished(before, after, label) contract as the canvas, so
+    undo/autosave behave identically.
+    """
+
+    editFinished = Signal(object, object, str)
+    seekRequested = Signal(float)
+
+    ROW_H = 18
+    LABEL_W = 76
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.timeline = None
+        self.clip_id = None
+        self.playhead = 0.0
+        self._selected = None      # (param, index)
+        self._drag = None          # (param, index, before)
+        self.setMinimumHeight(self.ROW_H * 5 + 6)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName("Keyframe lane")
+        self.setToolTip(
+            "Keyframe lane: click a row to add, drag a diamond to "
+            "retime, right-click/Delete removes")
+
+    def set_context(self, timeline, clip_id, playhead=0.0):
+        self.timeline = timeline
+        self.clip_id = clip_id
+        self.playhead = float(playhead or 0.0)
+        self._selected = None
+        self.update()
+
+    def set_playhead(self, seconds):
+        self.playhead = float(seconds or 0.0)
+        self.update()
+
+    def _clip(self):
+        if self.timeline is None or self.clip_id is None:
+            return None
+        return self.timeline.find(self.clip_id)
+
+    def _x_at(self, clip, local_time):
+        span = max(1, self.width() - self.LABEL_W - 12)
+        frac = max(0.0, min(1.0, local_time / max(0.05, clip.duration)))
+        return self.LABEL_W + frac * span
+
+    def _time_at(self, clip, x):
+        span = max(1, self.width() - self.LABEL_W - 12)
+        frac = max(0.0, min(1.0, (x - self.LABEL_W) / span))
+        return frac * max(0.05, clip.duration)
+
+    def _row_at(self, y):
+        from core.editor.keyframe_lane import LANE_PARAMS
+        index = int((y - 3) // self.ROW_H)
+        if 0 <= index < len(LANE_PARAMS):
+            return LANE_PARAMS[index][0]
+        return None
+
+    def _hit(self, clip, pos):
+        from core.editor.keyframe_lane import lane_rows
+        param = self._row_at(pos.y())
+        if param is None:
+            return None
+        for row in lane_rows(clip):
+            if row["param"] != param:
+                continue
+            for index, point in enumerate(row["points"]):
+                x = self._x_at(clip, float(point.get("time", 0.0)))
+                if abs(pos.x() - x) <= 7:
+                    return param, index
+        return None
+
+    def paintEvent(self, event):
+        from core.editor.keyframe_lane import lane_rows
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillRect(self.rect(), QColor(PAINT["inset"]))
+        clip = self._clip()
+        if clip is None:
+            painter.setPen(QColor(PAINT["muted"]))
+            painter.drawText(8, 16, "Keyframes: select a clip")
+            painter.end()
+            return
+        for row_index, row in enumerate(lane_rows(clip)):
+            y = 3 + row_index * self.ROW_H
+            mid = y + self.ROW_H // 2
+            painter.setPen(QColor(PAINT["muted"]))
+            painter.drawText(6, mid + 4, row["label"])
+            painter.setPen(QPen(QColor(PAINT["border"]), 1))
+            painter.drawLine(self.LABEL_W, mid,
+                             self.width() - 12, mid)
+            for index, point in enumerate(row["points"]):
+                x = self._x_at(clip, float(point.get("time", 0.0)))
+                selected = self._selected == (row["param"], index)
+                painter.setBrush(QColor(
+                    PAINT["amber"] if selected else PAINT["teal"]))
+                painter.setPen(QPen(QColor(PAINT["ink"]), 1))
+                diamond = QPolygon([
+                    QPoint(int(x), mid - 6), QPoint(int(x) + 6, mid),
+                    QPoint(int(x), mid + 6), QPoint(int(x) - 6, mid)])
+                painter.drawPolygon(diamond)
+        local = self.playhead - clip.start
+        if 0.0 <= local <= clip.duration:
+            x = self._x_at(clip, local)
+            painter.setPen(QPen(QColor(PAINT["accent_text"]), 1))
+            painter.drawLine(int(x), 0, int(x), self.height())
+        painter.end()
+
+    def mousePressEvent(self, event):
+        clip = self._clip()
+        if clip is None:
+            return
+        self.setFocus()
+        pos = event.position()
+        hit = self._hit(clip, pos)
+        if event.button() == Qt.RightButton:
+            if hit is not None:
+                self._delete(clip, hit)
+            return
+        if event.button() != Qt.LeftButton:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        if hit is not None:
+            self._selected = hit
+            self._drag = (hit[0], hit[1], before)
+        else:
+            param = self._row_at(pos.y())
+            if param is None or pos.x() < self.LABEL_W:
+                return
+            from core.editor.keyframe_lane import add_keyframe
+            index = add_keyframe(
+                clip, param, self._time_at(clip, pos.x()))
+            self._selected = (param, index)
+            self._drag = (param, index, before)
+        self.seekRequested.emit(
+            clip.start + self._time_at(clip, pos.x()))
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        clip = self._clip()
+        if clip is None or self._drag is None:
+            return
+        from core.editor.keyframe_lane import move_keyframe
+        param, index, before = self._drag
+        index = move_keyframe(
+            clip, param, index,
+            self._time_at(clip, event.position().x()))
+        self._drag = (param, index, before)
+        self._selected = (param, index)
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._drag is None:
+            return
+        _param, _index, before = self._drag
+        self._drag = None
+        after = copy.deepcopy(self.timeline.clips)
+        if before != after:
+            self.editFinished.emit(before, after, "Keyframe lane edit")
+        self.update()
+
+    def _delete(self, clip, hit):
+        from core.editor.keyframe_lane import delete_keyframe
+        before = copy.deepcopy(self.timeline.clips)
+        if delete_keyframe(clip, hit[0], hit[1]):
+            self._selected = None
+            self.editFinished.emit(
+                before, copy.deepcopy(self.timeline.clips),
+                "Delete keyframe")
+        self.update()
+
+    def keyPressEvent(self, event):
+        clip = self._clip()
+        if (clip is not None and self._selected is not None
+                and event.key() in (Qt.Key_Delete, Qt.Key_Backspace)):
+            self._delete(clip, self._selected)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class TimelineCanvas(QWidget):
@@ -6527,7 +6715,7 @@ class TimelineEditorView(QWidget):
             self.asset_panels.append(panel)
             if self.asset_workspace is None:
                 self.asset_workspace = panel
-        left_tabs.setMinimumWidth(500)
+        left_tabs.setMinimumWidth(340)
         upper.addWidget(left_tabs)
         left_scroll.setMinimumWidth(280)
         self.library_panel = left
@@ -6581,9 +6769,7 @@ class TimelineEditorView(QWidget):
         self.lbl_aspect.setObjectName("formatBadge")
         monitor_row.addWidget(self.lbl_aspect)
         self.lbl_nested = QLabel("NESTED")
-        self.lbl_nested.setStyleSheet(
-            ('color:' + PAINT["cyan"] + '; background:' + PAINT["raised"] + '; border:1px solid ' + PAINT["border_strong"] + ';') +
-            " border-radius:6px; padding:2px 7px; font-size:10px;")
+        self.lbl_nested.setObjectName("nestedBadge")
         self.lbl_nested.setToolTip("This clip references another sequence")
         self.lbl_nested.hide()
         monitor_row.addWidget(self.lbl_nested)
@@ -6610,10 +6796,7 @@ class TimelineEditorView(QWidget):
         self.compare_badge = QLabel("BEFORE", self.preview)
         self.compare_badge.setGeometry(10, 10, 72, 22)
         self.compare_badge.setAlignment(Qt.AlignCenter)
-        self.compare_badge.setStyleSheet(
-            "background:" + PAINT["amber"] + "; color:"
-            + PAINT["ink"] + "; font-size:11px; font-weight:700;"
-            " border-radius:4px;")
+        self.compare_badge.setObjectName("compareBadge")
         self.compare_badge.hide()
         self.preview.installEventFilter(self)
         self.mpv_preview = MpvPreview(self.preview)
@@ -6704,12 +6887,10 @@ class TimelineEditorView(QWidget):
         transport.addWidget(self.master_meter)
         self.lbl_time = QLabel("00:00:00:00")
         self.lbl_time.setObjectName("timecode")
-        self.lbl_time.setStyleSheet(
-            "font-family:Consolas,monospace; font-weight:600;")
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
-        center.setMinimumWidth(420)
+        center.setMinimumWidth(380)
         self.monitor_panel = center
 
         right = QFrame()
@@ -6718,7 +6899,7 @@ class TimelineEditorView(QWidget):
         right_outer = QVBoxLayout(right)
         right_outer.setContentsMargins(0, 0, 0, 0)
         inspector_body = QWidget()
-        inspector_body.setStyleSheet("background:transparent;")
+        inspector_body.setObjectName("transparentPage")
         rl = QVBoxLayout(inspector_body)
         rl.setContentsMargins(12, 10, 12, 10)
         rl.setSpacing(8)
@@ -6726,8 +6907,7 @@ class TimelineEditorView(QWidget):
         inspector_title.setObjectName("panelTitle")
         rl.addWidget(inspector_title)
         self.lbl_inspector_name = QLabel("Nothing selected")
-        self.lbl_inspector_name.setStyleSheet(
-            "font-size:13px; font-weight:700;")
+        self.lbl_inspector_name.setObjectName("inspectorName")
         rl.addWidget(self.lbl_inspector_name)
         self.lbl_inspector_details = QLabel(
             "Select a clip to edit effects, transitions and keyframes.")
@@ -6759,27 +6939,27 @@ class TimelineEditorView(QWidget):
             (' border-bottom:2px solid ' + PAINT["accent"] + '; }') +
             ('QTabBar::tab:hover { color:' + PAINT["text"] + '; }'))
         edit_page = QWidget()
-        edit_page.setStyleSheet("background:transparent;")
+        edit_page.setObjectName("transparentPage")
         edit_layout = QVBoxLayout(edit_page)
         edit_layout.setContentsMargins(0, 8, 0, 0)
         edit_layout.setSpacing(6)
         motion_page = QWidget()
-        motion_page.setStyleSheet("background:transparent;")
+        motion_page.setObjectName("transparentPage")
         motion_layout = QVBoxLayout(motion_page)
         motion_layout.setContentsMargins(0, 8, 0, 0)
         motion_layout.setSpacing(6)
         effects_page = QWidget()
-        effects_page.setStyleSheet("background:transparent;")
+        effects_page.setObjectName("transparentPage")
         effects_layout = QVBoxLayout(effects_page)
         effects_layout.setContentsMargins(0, 8, 0, 0)
         effects_layout.setSpacing(6)
         info_page = QWidget()
-        info_page.setStyleSheet("background:transparent;")
+        info_page.setObjectName("transparentPage")
         info_layout = QVBoxLayout(info_page)
         info_layout.setContentsMargins(0, 8, 0, 0)
         info_layout.setSpacing(6)
         mixer_page = QWidget()
-        mixer_page.setStyleSheet("background:transparent;")
+        mixer_page.setObjectName("transparentPage")
         mixer_layout = QVBoxLayout(mixer_page)
         mixer_layout.setContentsMargins(0, 8, 0, 0)
         mixer_layout.setSpacing(6)
@@ -6793,7 +6973,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             name = QLabel(label)
             name.setFixedWidth(58)
-            name.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+            name.setObjectName("mutedLabel11")
             slider = QSlider(Qt.Horizontal)
             slider.setRange(0, 200)
             slider.setValue(int(float(
@@ -6804,10 +6984,7 @@ class TimelineEditorView(QWidget):
             meter.setValue(0)
             meter.setTextVisible(False)
             meter.setFixedWidth(52)
-            meter.setStyleSheet(
-                ('QProgressBar { background:' + PAINT["panel"] + '; border:1px solid ' + PAINT["border"] + ';') +
-                " border-radius:3px; }" +
-                ('QProgressBar::chunk { background:' + PAINT["cyan"] + '; border-radius:2px; }'))
+            meter.setObjectName("mixerMeter")
             slider.valueChanged.connect(
                 lambda value, key=key: self.apply_bus_gain(key, value))
             mute = QPushButton("M")
@@ -6835,7 +7012,7 @@ class TimelineEditorView(QWidget):
             self.mixer_rows[key] = (slider, meter, mute, solo)
         mixer_layout.addStretch()
         captions_page = QWidget()
-        captions_page.setStyleSheet("background:transparent;")
+        captions_page.setObjectName("transparentPage")
         captions_layout = QVBoxLayout(captions_page)
         captions_layout.setContentsMargins(0, 8, 0, 0)
         captions_layout.setSpacing(6)
@@ -6844,11 +7021,7 @@ class TimelineEditorView(QWidget):
         captions_layout.addWidget(captions_title)
         self.caption_list = QListWidget()
         self.caption_list.setAlternatingRowColors(True)
-        self.caption_list.setStyleSheet(
-            ('QListWidget { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
-            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px; padding:3px; }') +
-            "QListWidget::item { padding:5px; }" +
-            ('QListWidget::item:selected { background:' + PAINT["clip_video"] + '; color:#fff; }'))
+        self.caption_list.setObjectName("captionList")
         self.caption_list.itemDoubleClicked.connect(
             lambda item: self.edit_caption_from_list(item))
         self.caption_list.itemClicked.connect(
@@ -6866,7 +7039,7 @@ class TimelineEditorView(QWidget):
         caption_buttons.addWidget(remove_caption)
         captions_layout.addLayout(caption_buttons)
         ai_page = QWidget()
-        ai_page.setStyleSheet("background:transparent;")
+        ai_page.setObjectName("transparentPage")
         ai_layout = QVBoxLayout(ai_page)
         ai_layout.setContentsMargins(0, 8, 0, 0)
         ai_layout.setSpacing(8)
@@ -6981,7 +7154,7 @@ class TimelineEditorView(QWidget):
         ai_hint = QLabel(
             "AI operations are reversible. Review the result before export.")
         ai_hint.setWordWrap(True)
-        ai_hint.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        ai_hint.setObjectName("mutedLabel11")
         ai_layout.addWidget(ai_hint)
         ai_layout.addStretch()
         self._captions_page = captions_page
@@ -7014,7 +7187,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             label = QLabel(name)
             label.setFixedWidth(68)
-            label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+            label.setObjectName("mutedLabel11")
             spin = QDoubleSpinBox()
             spin.setRange(minimum, maximum)
             spin.setSingleStep(step)
@@ -7042,7 +7215,7 @@ class TimelineEditorView(QWidget):
         speed_row = QHBoxLayout()
         speed_label = QLabel("Speed")
         speed_label.setFixedWidth(68)
-        speed_label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        speed_label.setObjectName("mutedLabel11")
         self.speed_spin = QDoubleSpinBox()
         self.speed_spin.setRange(0.25, 4.0)
         self.speed_spin.setSingleStep(0.25)
@@ -7056,7 +7229,7 @@ class TimelineEditorView(QWidget):
         blend_row = QHBoxLayout()
         blend_label = QLabel("Blend")
         blend_label.setFixedWidth(68)
-        blend_label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        blend_label.setObjectName("mutedLabel11")
         self.blend_combo = QComboBox()
         self.blend_combo.addItems([
             "normal", "screen", "multiply", "add", "overlay",
@@ -7084,7 +7257,7 @@ class TimelineEditorView(QWidget):
         angle_layout.setContentsMargins(0, 0, 0, 0)
         angle_label = QLabel("Angle cut")
         angle_label.setFixedWidth(68)
-        angle_label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        angle_label.setObjectName("mutedLabel11")
         self.angle_combo = QComboBox()
         self.angle_combo.setToolTip(
             "Choose an angle to cut at the playhead; earlier footage keeps "
@@ -7129,7 +7302,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             label = QLabel(name.title())
             label.setFixedWidth(68)
-            label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+            label.setObjectName("mutedLabel11")
             slider = QSlider(Qt.Horizontal)
             slider.setRange(minimum, maximum)
             slider.setValue(initial)
@@ -7137,7 +7310,7 @@ class TimelineEditorView(QWidget):
             value = QLabel(f"{initial}")
             value.setFixedWidth(30)
             value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            value.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+            value.setObjectName("mutedLabel11")
             slider.valueChanged.connect(
                 lambda v, lbl=value: lbl.setText(str(v)))
             slider.sliderReleased.connect(
@@ -7182,7 +7355,7 @@ class TimelineEditorView(QWidget):
         audio_row.setContentsMargins(0, 0, 0, 0)
         audio_label = QLabel("Volume")
         audio_label.setFixedWidth(68)
-        audio_label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        audio_label.setObjectName("mutedLabel11")
         self.audio_volume = QSlider(Qt.Horizontal)
         self.audio_volume.setRange(0, 200)
         self.audio_volume.setValue(100)
@@ -7203,7 +7376,7 @@ class TimelineEditorView(QWidget):
         bus_layout.setContentsMargins(0, 0, 0, 0)
         bus_label = QLabel("Bus")
         bus_label.setFixedWidth(68)
-        bus_label.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:11px;'))
+        bus_label.setObjectName("mutedLabel11")
         self.audio_bus = QComboBox()
         for name, label in (("dialogue", "Dialogue"),
                             ("music", "Music"),
@@ -7456,6 +7629,19 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Split into 5-minute sequences...", self.split_into_sequences)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
+        trim_menu = more_menu.addMenu("Roll / Slip / Slide")
+        for text, kind, delta in (
+                ("Roll edit point -0.1s  ([)", "roll", -0.1),
+                ("Roll edit point +0.1s  (])", "roll", 0.1),
+                ("Roll head -0.1s", "roll_head", -0.1),
+                ("Roll head +0.1s", "roll_head", 0.1),
+                ("Slip source -0.1s  (Alt+[)", "slip", -0.1),
+                ("Slip source +0.1s  (Alt+])", "slip", 0.1),
+                ("Slide clip -0.1s  (Shift+[)", "slide", -0.1),
+                ("Slide clip +0.1s  (Shift+])", "slide", 0.1)):
+            trim_menu.addAction(
+                text, lambda checked=False, k=kind, d=delta:
+                self.apply_edit_op(k, d))
         more_menu.addSeparator()
         more_menu.addAction("Character voices...", self.edit_character_voices)
         more_menu.addAction("Set music bed...", self.choose_music_bed)
@@ -7468,6 +7654,15 @@ class TimelineEditorView(QWidget):
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
         tl_header.addSpacing(8)
+        self.btn_keyframes = QPushButton("Keys")
+        self.btn_keyframes.setCheckable(True)
+        self.btn_keyframes.setToolTip(
+            "Show the keyframe lane for the selected clip "
+            "(click row to add, drag diamond to retime)")
+        self.btn_keyframes.toggled.connect(
+            lambda checked: self.keyframe_lane.setVisible(bool(checked))
+            if hasattr(self, "keyframe_lane") else None)
+        tl_header.addWidget(self.btn_keyframes)
         self.btn_snap = QPushButton("Snap")
         self.btn_snap.setCheckable(True)
         self.btn_snap.setChecked(True)
@@ -7598,6 +7793,14 @@ class TimelineEditorView(QWidget):
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
+            ("[", lambda: self.apply_edit_op("roll", -0.1)),
+            ("]", lambda: self.apply_edit_op("roll", 0.1)),
+            ("Shift+[", lambda: self.apply_edit_op("slide", -0.1)),
+            ("Shift+]", lambda: self.apply_edit_op("slide", 0.1)),
+            ("Alt+[", lambda: self.apply_edit_op("slip", -0.1)),
+            ("Alt+]", lambda: self.apply_edit_op("slip", 0.1)),
+            ("Alt+,", lambda: self.goto_adjacent_keyframe(-1)),
+            ("Alt+.", lambda: self.goto_adjacent_keyframe(1)),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,
@@ -7619,6 +7822,11 @@ class TimelineEditorView(QWidget):
         scroll.verticalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())
         tl.addWidget(scroll, 1)
+        self.keyframe_lane = KeyframeLane()
+        self.keyframe_lane.setVisible(False)
+        self.keyframe_lane.editFinished.connect(self.on_canvas_edit)
+        self.keyframe_lane.seekRequested.connect(self._seek_to)
+        tl.addWidget(self.keyframe_lane)
         self.timeline_frame = timeline_panel
         layout.addWidget(timeline_panel, 3)
 
@@ -9046,6 +9254,9 @@ class TimelineEditorView(QWidget):
                 button.blockSignals(False)
         self._apply_responsive_layout()
         self._refresh_inspector()
+        if hasattr(self, "keyframe_lane"):
+            self.keyframe_lane.set_context(
+                self.timeline, self.selected_id, self.canvas.playhead)
 
     def apply_bus_gain(self, key, value):
         if self.project is not None:
@@ -10069,6 +10280,74 @@ class TimelineEditorView(QWidget):
         self.canvas._sync_thumbnail_labels()
         self._refresh_inspector()
         self.refresh_preview()
+
+    def _seek_to(self, seconds):
+        self.canvas.playhead = max(0.0, float(seconds))
+        self.on_playhead(self.canvas.playhead)
+        self.canvas.update()
+        self.refresh_preview()
+
+    def apply_edit_op(self, kind, delta):
+        """Roll/slip/slide the selected clip (undoable, clamped).
+
+        kind: "roll" | "roll_head" | "slip" | "slide". The status
+        line reports the delta actually applied, including refusal.
+        """
+        from core.editor.edit_ops import roll_edit, slide_edit, slip_edit
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            self.lbl_status_msg.setText("Select a clip first")
+            return 0.0
+        before = copy.deepcopy(self.timeline.clips)
+        if kind == "roll":
+            applied = roll_edit(self.timeline, clip.id, delta)
+            label = "Roll edit"
+        elif kind == "roll_head":
+            applied = roll_edit(
+                self.timeline, clip.id, delta, edge="head")
+            label = "Roll edit (head)"
+        elif kind == "slip":
+            source_total = None
+            if clip.source_path and os.path.exists(clip.source_path):
+                try:
+                    source_total = float(
+                        probe(clip.source_path).get("duration") or 0) or None
+                except Exception:
+                    source_total = None
+            applied = slip_edit(
+                self.timeline, clip.id, delta, source_total=source_total)
+            label = "Slip edit"
+        else:
+            applied = slide_edit(self.timeline, clip.id, delta)
+            label = "Slide edit"
+        if not applied:
+            self.lbl_status_msg.setText(
+                f"{label}: no room (needs adjacent clip / source headroom)")
+            return 0.0
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, label), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(f"{label}: {applied:+.2f}s")
+        return applied
+
+    def goto_adjacent_keyframe(self, direction):
+        """Jump playhead to prev/next keyframe of the selected clip."""
+        from core.editor.keyframe_lane import adjacent_keyframe_time
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            return
+        local = self.canvas.playhead - clip.start
+        target = adjacent_keyframe_time(clip, local, direction)
+        if target is None:
+            self.lbl_status_msg.setText("No more keyframes that way")
+            return
+        self._seek_to(clip.start + target)
 
     def on_canvas_edit(self, before, after, label):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
@@ -11130,7 +11409,12 @@ class TimelineEditorView(QWidget):
                    else self.width() < 1500)
         for name in ("btn_title", "btn_snap", "btn_fit",
                      "btn_audition", "btn_fullscreen", "btn_stop",
-                     "btn_loop", "btn_delete", "btn_source"):
+                     "btn_loop", "btn_delete", "btn_source",
+                     # Transport/monitor overflow at 1366x768: meter,
+                     # scopes/safe toggles and fit label hide first;
+                     # playback controls and timecode always stay.
+                     "master_meter", "btn_scopes", "btn_safe",
+                     "lbl_monitor", "lbl_aspect"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
@@ -11166,13 +11450,15 @@ class TimelineEditorView(QWidget):
             if hasattr(self, "upper_splitter"):
                 sizes = self.upper_splitter.sizes()
                 total = sum(sizes) or self.upper_splitter.width()
-                asset = max(360, sizes[0] if sizes else 380)
+                asset = max(340, sizes[0] if sizes else 380)
+                if compact:
+                    asset = min(asset, 380)
                 if show:
                     self.upper_splitter.setSizes([
-                        asset, max(420, total - asset - 320), 320])
+                        asset, max(380, total - asset - 320), 320])
                 else:
                     self.upper_splitter.setSizes([
-                        asset, max(420, total - asset), 0])
+                        asset, max(380, total - asset), 0])
             for name in ("btn_inspector", "btn_inspector_compact"):
                 button = getattr(self, name, None)
                 if button is not None and button.isChecked() != show:
@@ -14024,23 +14310,19 @@ setInterval(loadComments, 4000);
     def _apply_preview_grade(self, image, clip):
         """Approximate the Color tab grade in the program monitor.
 
-        Export is exact (ffmpeg); preview covers exposure/brightness/
-        contrast/saturation/temperature/tint/vignette with numpy and
-        skips hue/vibrance/LUT. Before/after compare bypasses this.
+        Delegates to core.editor.preview_grade (exposure/eq/gamma/
+        highlights/shadows/hue/HSL/vibrance/curves/vignette), which
+        is fidelity-tested against ffmpeg export frames. LUT files
+        remain export-only. Before/after compare bypasses this.
         """
         effects = getattr(clip, "effects", {}) or {}
-        if float(effects.get("color_enabled", 1.0) or 0.0) == 0.0 \
-                and "color_enabled" in effects:
-            return image
-        keys = ("exposure", "brightness", "contrast", "saturation",
-                "temperature", "tint", "vignette")
-        defaults = {"contrast": 1.0, "saturation": 1.0}
-        if all(abs(float(effects.get(k, defaults.get(k, 0.0)))
-                   - defaults.get(k, 0.0)) < 0.001 for k in keys):
-            return image
         try:
             import numpy as np
+            from core.editor.preview_grade import (
+                apply_preview_grade, grade_is_identity)
         except Exception:
+            return image
+        if grade_is_identity(effects):
             return image
         rgb = image.convertToFormat(QImage.Format_RGB888)
         width, height = rgb.width(), rgb.height()
@@ -14048,29 +14330,8 @@ setInterval(loadComments, 4000);
         stride = rgb.bytesPerLine()
         array = buffer.reshape(height, stride)[:, :width * 3]
         array = array.reshape(height, width, 3).astype(np.float32) / 255.0
-        exposure = float(effects.get("exposure", 0.0) or 0.0)
-        if exposure:
-            array = array * (2.0 ** exposure)
-        brightness = float(effects.get("brightness", 0.0) or 0.0)
-        contrast = float(effects.get("contrast", 1.0))
-        array = (array - 0.5) * contrast + 0.5 + brightness
-        saturation = float(effects.get("saturation", 1.0))
-        if abs(saturation - 1.0) > 0.001:
-            grey = array.mean(axis=2, keepdims=True)
-            array = grey + (array - grey) * saturation
-        temperature = float(effects.get("temperature", 0.0) or 0.0)
-        tint = float(effects.get("tint", 0.0) or 0.0)
-        array[:, :, 0] *= 1.0 + temperature * 0.12 - tint * 0.04
-        array[:, :, 1] *= 1.0 + tint * 0.08
-        array[:, :, 2] *= 1.0 - temperature * 0.12 - tint * 0.04
-        vignette = float(effects.get("vignette", 0.0) or 0.0)
-        if vignette:
-            yy, xx = np.mgrid[0:height, 0:width]
-            dist = (((xx - width / 2) / max(1, width / 2)) ** 2
-                    + ((yy - height / 2) / max(1, height / 2)) ** 2) / 2
-            array *= (1.0 - vignette * 0.55
-                      * np.clip(dist - 0.35, 0, 1))[..., None]
-        out = np.clip(array * 255.0, 0, 255).astype(np.uint8)
+        graded = apply_preview_grade(array, effects)
+        out = np.clip(graded * 255.0, 0, 255).astype(np.uint8)
         result = QImage(out.tobytes(), width, height, width * 3,
                         QImage.Format_RGB888)
         return result.copy()

@@ -78,12 +78,17 @@ def test_render_project_video_uses_comic_renderer(monkeypatch):
     project.source_type = "comic"
     project.segments = [Segment(id=1, visual=Visual(type="image", file="page.jpg"))]
     calls = []
+
+    def fake_comic(p, out, **_kw):
+        calls.append("comic")
+        with open(out, "wb") as handle:
+            handle.write(b"fake-mp4")
+
     monkeypatch.setattr(
-        "core.pipeline.render.render_comic_video",
-        lambda p, out: calls.append("comic"))
+        "core.pipeline.render.render_comic_video", fake_comic)
     monkeypatch.setattr(
         "core.pipeline.render.render_long_video",
-        lambda p, out: calls.append("long"))
+        lambda p, out, **_kw: calls.append("long"))
     _render_project_video(project, "out.mp4")
     assert calls == ["comic"]
 

@@ -255,13 +255,37 @@ def main():
         help="Disable independent CLIP verification (v6; "
              "publishable then cannot be independently verified)")
     parser_explain.add_argument(
+        "--mode", default="script-first",
+        choices=["script-first", "shot-first"],
+        help="script-first (default, professional): story script "
+             "from synopsis/dialogue/bible, footage searched per "
+             "line. shot-first: old clause pipeline, DRAFT only, "
+             "describes visuals not plot, never publishable")
+    parser_explain.add_argument(
         "--synopsis", default="",
-        help="Optional story synopsis/question prior for the "
-             "one-question beat sheet (never overrides visual "
-             "evidence)")
+        help="Story synopsis (REQUIRED for script-first when the "
+             "video has no dialogue): plot, names, causality. "
+             "Pair with --characters bible")
     parser_explain.add_argument(
         "--no-event-graph", action="store_true",
         help="Disable v8 event-graph shot-level narration")
+    parser_explain.add_argument(
+        "--plan-only", action="store_true",
+        help="Stop after beat sheet; write review.json for human "
+             "script approval before rendering")
+    parser_explain.add_argument(
+        "--approved-plan", default="",
+        help="Render from a human-approved review.json")
+    parser_explain.add_argument(
+        "--candidate-keep", type=int, default=40,
+        help="Candidates kept after CLIP prefilter for consensus "
+             "vision (lower = faster on CPU, fewer verified shots)")
+    parser_explain.add_argument(
+        "--no-temporal", action="store_true",
+        help="Disable v10 temporal motion/alignment narration")
+    parser_explain.add_argument(
+        "--no-temporal-vision", action="store_true",
+        help="Skip ordered-frames START/CHANGE/END vision pass")
     parser_explain.add_argument("--no-cache", action="store_true",
                                 help="Ignore cached analysis/script")
 
@@ -670,8 +694,14 @@ def main():
                 consensus_model=args.consensus_model,
                 min_confidence=args.min_confidence,
                 clip_verify=not args.no_clip,
+                mode=args.mode,
                 synopsis=args.synopsis,
-                event_graph=not args.no_event_graph)
+                plan_only=args.plan_only,
+                approved_plan=args.approved_plan,
+                candidate_keep=args.candidate_keep,
+                event_graph=not args.no_event_graph,
+                temporal=not args.no_temporal,
+                temporal_vision=not args.no_temporal_vision)
 
             def _progress(stage, frac, message):
                 print(f"[{stage} {frac * 100:5.1f}%] {message}",

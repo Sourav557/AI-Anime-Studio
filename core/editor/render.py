@@ -231,21 +231,25 @@ def _video_encode_base(settings: dict):
         else:
             args += ["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf)]
         return args
+    # Preferences > Performance render threads: 0 = encoder auto
+    # (with the historical 2-thread cap at 4K to bound memory);
+    # an explicit user value wins at every size.
+    threads = max(0, int(settings.get("render_threads") or 0))
     if int(settings.get("width", 0)) >= 3840:
-        if bitrate:
-            return ["-c:v", "libx264", "-preset", "ultrafast",
-                    "-b:v", bitrate, "-maxrate", bitrate,
-                    "-bufsize", bitrate, "-pix_fmt", "yuv420p",
-                    "-threads", "2"]
-        return ["-c:v", "libx264", "-preset", "ultrafast",
-                "-crf", str(max(34, crf)), "-pix_fmt", "yuv420p",
-                "-threads", "2"]
-    if bitrate:
-        return ["-c:v", "libx264", "-preset", preset,
-                "-b:v", bitrate, "-maxrate", bitrate,
-                "-bufsize", bitrate, "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-pix_fmt", "yuv420p"]
+        args = ["-c:v", "libx264", "-preset", "ultrafast"]
+        args += (["-b:v", bitrate, "-maxrate", bitrate,
+                  "-bufsize", bitrate] if bitrate
+                 else ["-crf", str(max(34, crf))])
+        return args + ["-pix_fmt", "yuv420p",
+                       "-threads", str(threads or 2)]
+    args = ["-c:v", "libx264", "-preset", preset]
+    args += (["-b:v", bitrate, "-maxrate", bitrate,
+              "-bufsize", bitrate] if bitrate
+             else ["-crf", str(crf)])
+    args += ["-pix_fmt", "yuv420p"]
+    if threads:
+        args += ["-threads", str(threads)]
+    return args
 
 
 def _video_encode(settings: dict):

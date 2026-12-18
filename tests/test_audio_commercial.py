@@ -53,5 +53,12 @@ def test_azure_ssml_contains_style_and_prosody():
     assert "Hello" in ssml
 
 
-def test_factory_defaults_to_edge():
-    assert build_tts_engine(Project()) .__class__.__name__ == "EdgeTTSEngine"
+def test_factory_defaults_to_local_first():
+    # Free/local default: Piper/Kokoro when a local model is present,
+    # Edge only as the no-local-model fallback. Explicit choice wins.
+    engine = build_tts_engine(Project())
+    assert engine.__class__.__name__ in (
+        "PiperTTSEngine", "KokoroTTSEngine", "EdgeTTSEngine")
+    explicit = build_tts_engine(
+        Project(settings={"tts_provider": "edge"}))
+    assert explicit.__class__.__name__ == "EdgeTTSEngine"

@@ -191,6 +191,7 @@ ADJUSTMENT_COLOR_KEYS = (
     "brightness", "contrast", "saturation", "temperature", "tint",
     "exposure", "highlights", "shadows", "vibrance", "hue",
     "hsl_saturation", "gamma", "vignette", "lut_path", "color_enabled",
+    "color_curves",
 )
 
 

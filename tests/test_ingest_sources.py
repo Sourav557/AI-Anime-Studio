@@ -48,7 +48,7 @@ def test_transcription_groups_multiple_videos(monkeypatch):
         monkeypatch.setattr("core.transcribe.set_cached_result", lambda *a, **k: None)
         monkeypatch.setattr(
             "core.transcribe.transcribe_video",
-            lambda path: [{"start": 0.0, "end": 1.0, "text": f"from {os.path.basename(path)}"}])
+            lambda path, **_kw: [{"start": 0.0, "end": 1.0, "text": f"from {os.path.basename(path)}"}])
         project = Project(name="transcribe-multi")
         project.source_files = [first, second]
         project.segments = [

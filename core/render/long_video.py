@@ -106,6 +106,11 @@ def _effect_filters(segment: Segment, duration: float,
         filters.append(f"hue=h={hue_shift:.2f}:s={hsl_sat:.3f}")
     if color_on and vibrance:
         filters.append(f"vibrance=intensity={vibrance:.3f}")
+    if color_on and effects.get("color_curves"):
+        from core.editor.color_curves import curves_filter
+        curve = curves_filter(effects.get("color_curves"))
+        if curve:
+            filters.append(curve)
     lut_path = str(effects.get("lut_path", "") or "")
     if color_on and lut_path and os.path.exists(lut_path):
         escaped = (lut_path.replace("\\", "/").replace(":", "\\:")

@@ -118,6 +118,8 @@ def build_events(candidates: Sequence[Dict[str, Any]],
             "subtitle": " ".join(subs).strip(),
             "confidence": float(consensus.get("confidence", 0.0)),
             "clip_pass": bool(cand.get("clip_pass")),
+            "clip_only_ok": bool(cand.get("clip_only_ok")),
+            "label_assessment": cand.get("label_assessment"),
             "clip_labels": list(cand.get("clip_labels", [])),
             "clip": cand.get("clip"),
             "evidence_frames": [
@@ -130,8 +132,13 @@ def build_events(candidates: Sequence[Dict[str, Any]],
             "crop_center_x": shot.get("crop_center_x", 0.5),
             "crop_center_x_end": shot.get("crop_center_x_end"),
             "window": cand.get("window"),
+            # v11: a strong-margin CLIP label can verify a shot
+            # alone (coverage anchors when consensus chunks fail
+            # or the model is down); weak labels still need LLM
+            # consensus. Safe-label clause only, never risky noun.
             "verified": bool(cand.get("clip_pass"))
-                        and float(consensus.get("confidence", 0)) >= 0.35,
+                        and (float(consensus.get("confidence", 0)) >= 0.35
+                             or bool(cand.get("clip_only_ok"))),
         })
     events.sort(key=lambda e: e["start"])
     return events

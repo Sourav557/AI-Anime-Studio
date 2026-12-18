@@ -221,6 +221,11 @@ def _write_paths(paths):
     return False
 
 
+def recent_projects():
+    """Recent project paths, most recent first."""
+    return _read_paths()
+
+
 def add_recent(path):
     path = os.path.abspath(path)
     paths = [p for p in _read_paths() if p != path]

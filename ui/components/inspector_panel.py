@@ -37,17 +37,132 @@ FIT_MODES = [("fit", "Fit (bars / blur)"), ("fill", "Fill (crop)"),
 def _label(text, width=68):
     label = QLabel(text)
     label.setFixedWidth(width)
-    label.setStyleSheet(
-        "color:" + PAINT["muted"] + "; font-size:11px;")
+    label.setObjectName("fieldLabel11")
     return label
 
 
 def _hint(text):
     label = QLabel(text)
     label.setWordWrap(True)
-    label.setStyleSheet(
-        "color:" + PAINT["faint"] + "; font-size:10px;")
+    label.setObjectName("hintLabel10")
     return label
+
+
+class CurveEditorWidget(QWidget):
+    """RGB curve point editor (master/R/G/B) for the Color tab.
+
+    Click empty space to add a point, drag to move, right-click a
+    point to delete it. Emits curvesChanged(dict) on release; the
+    host commits it through the normal undoable on_edit path.
+    """
+
+    curvesChanged = Signal(object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.channel = "master"
+        self.curves = {}
+        self._drag = None
+        self.setMinimumHeight(130)
+        self.setAccessibleName("Color curve editor")
+        self.setToolTip(
+            "Click to add a curve point, drag to move, "
+            "right-click to delete")
+
+    def set_curves(self, curves):
+        from core.editor.color_curves import normalize_curves
+        self.curves = normalize_curves(curves)
+        self.update()
+
+    def _points(self):
+        return [list(p) for p in self.curves.get(
+            self.channel, [[0.0, 0.0], [1.0, 1.0]])]
+
+    def _to_xy(self, point):
+        return (8 + point[0] * (self.width() - 16),
+                self.height() - 8 - point[1] * (self.height() - 16))
+
+    def _from_xy(self, pos):
+        x = (pos.x() - 8) / max(1, self.width() - 16)
+        y = 1.0 - (pos.y() - 8) / max(1, self.height() - 16)
+        return [max(0.0, min(1.0, x)), max(0.0, min(1.0, y))]
+
+    def paintEvent(self, event):
+        from PySide6.QtGui import QColor, QPainter, QPen
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillRect(self.rect(), QColor(PAINT["inset"]))
+        painter.setPen(QPen(QColor(PAINT["border"]), 1))
+        for frac in (0.25, 0.5, 0.75):
+            x = 8 + frac * (self.width() - 16)
+            y = 8 + frac * (self.height() - 16)
+            painter.drawLine(int(x), 8, int(x), self.height() - 8)
+            painter.drawLine(8, int(y), self.width() - 8, int(y))
+        colors = {"master": PAINT["text"], "r": PAINT["danger"],
+                  "g": PAINT["teal"], "b": PAINT["accent_text"]}
+        points = self._points()
+        painter.setPen(QPen(QColor(colors[self.channel]), 2))
+        for first, second in zip(points, points[1:]):
+            x1, y1 = self._to_xy(first)
+            x2, y2 = self._to_xy(second)
+            painter.drawLine(int(x1), int(y1), int(x2), int(y2))
+        painter.setBrush(QColor(colors[self.channel]))
+        for point in points:
+            x, y = self._to_xy(point)
+            painter.drawEllipse(int(x) - 4, int(y) - 4, 8, 8)
+        painter.end()
+
+    def _hit(self, pos):
+        for index, point in enumerate(self._points()):
+            x, y = self._to_xy(point)
+            if abs(pos.x() - x) <= 8 and abs(pos.y() - y) <= 8:
+                return index
+        return None
+
+    def _commit(self, points):
+        from core.editor.color_curves import normalize_curves
+        curves = dict(self.curves)
+        curves[self.channel] = points
+        self.curves = normalize_curves(curves)
+        self.curvesChanged.emit(dict(self.curves))
+        self.update()
+
+    def mousePressEvent(self, event):
+        pos = event.position()
+        points = self._points()
+        hit = self._hit(pos)
+        if event.button() == Qt.RightButton:
+            if hit is not None and len(points) > 2:
+                points.pop(hit)
+                self._commit(points)
+            return
+        if event.button() != Qt.LeftButton:
+            return
+        if hit is None:
+            points.append(self._from_xy(pos))
+            points.sort(key=lambda p: p[0])
+            hit = points.index(
+                min(points, key=lambda p: abs(p[0] - self._from_xy(pos)[0])))
+            self.curves = dict(self.curves)
+            self.curves[self.channel] = points
+        self._drag = hit
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        if self._drag is None:
+            return
+        points = self._points()
+        if 0 <= self._drag < len(points):
+            points[self._drag] = self._from_xy(event.position())
+            self.curves = dict(self.curves)
+            self.curves[self.channel] = points
+            self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._drag is None:
+            return
+        self._drag = None
+        self._commit(self._points())
 
 
 class _ParamRow(QWidget):
@@ -305,6 +420,10 @@ class InspectorTabs(QTabWidget):
             row.refresh(clip)
         for section in self.sections:
             section.refresh(clip)
+        if hasattr(self, "curve_editor"):
+            self.curve_editor.set_curves(
+                (clip.effects or {}).get("color_curves")
+                if clip is not None else None)
         self._refresh_combos(clip)
         self._refresh_preset_states(clip)
         self._refresh_readouts(clip)
@@ -545,16 +664,58 @@ class InspectorTabs(QTabWidget):
         self._color_row(color, "hsl_saturation", "HSL saturation",
                         0, 2, 1)
 
+        curves_section = self._section(
+            layout, "Curves",
+            on_reset=lambda c: c.effects.pop("color_curves", None))
+        curve_row = QHBoxLayout()
+        self.curve_channel = QComboBox()
+        for channel, label in (("master", "Master"), ("r", "Red"),
+                               ("g", "Green"), ("b", "Blue")):
+            self.curve_channel.addItem(label, channel)
+        self.curve_channel.setAccessibleName("Curve channel")
+        curve_row.addWidget(self.curve_channel)
+        for preset_id, label in (("s_curve", "S-curve"),
+                                 ("lifted_blacks", "Lift blacks"),
+                                 ("faded", "Faded"),
+                                 ("identity", "Reset")):
+            button = QPushButton(label)
+            button.clicked.connect(
+                lambda checked=False, pid=preset_id: self._curve_preset(pid))
+            curve_row.addWidget(button)
+        curves_section.content_layout.addLayout(curve_row)
+        self.curve_editor = CurveEditorWidget()
+        self.curve_channel.currentIndexChanged.connect(
+            lambda _i: setattr(
+                self.curve_editor, "channel",
+                self.curve_channel.currentData())
+            or self.curve_editor.update())
+        self.curve_editor.curvesChanged.connect(self._curves_changed)
+        curves_section.content_layout.addWidget(self.curve_editor)
+
         finish = self._section(layout, "Finish",
                                on_reset=lambda c: c.effects.update(
                                    {"vignette": 0.0, "gamma": 1.0}))
         self._color_row(finish, "vignette", "Vignette", 0, 1, 0)
         self._color_row(finish, "gamma", "Gamma", 0.5, 2, 1)
         layout.addWidget(_hint(
-            "Curves/wheels are simplified to these sliders; all render "
-            "via ffmpeg exposure/eq/colorbalance/hue/vibrance/vignette. "
-            "Program-monitor preview is an approximation."))
+            "All controls render via ffmpeg exposure/eq/colorbalance/"
+            "hue/vibrance/curves/vignette. Program-monitor preview "
+            "approximates the same grade (LUT files are export-only)."))
         layout.addStretch()
+
+    def _curves_changed(self, curves):
+        def mutate(clip, curves=curves):
+            if curves:
+                clip.effects["color_curves"] = curves
+                clip.effects["color_enabled"] = 1.0
+            else:
+                clip.effects.pop("color_curves", None)
+        self.commit("Color curves", mutate)
+
+    def _curve_preset(self, preset_id):
+        from core.editor.color_curves import set_curve_preset
+        self.commit("Curve preset",
+                    lambda c, pid=preset_id: set_curve_preset(c, pid))
 
     def _compare_toggled(self, checked):
         self.compare_button.setText(

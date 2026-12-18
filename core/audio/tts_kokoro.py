@@ -25,6 +25,13 @@ def _model_base() -> Path:
         for candidate in (base / "models", base / "_internal" / "models"):
             if candidate.exists():
                 return candidate
+    try:
+        from core.preferences import models_directory
+        root = models_directory()
+        if root:
+            return Path(root)
+    except Exception:
+        pass
     return Path("models")
 
 

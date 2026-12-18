@@ -128,6 +128,46 @@ _SYNONYMS = {
     "face": {"face", "close", "close-up"},
     "device": {"device", "machine", "mechanism"},
     "machine": {"machine", "device", "mechanism"},
+    "stare": {"face", "close", "eyes", "watching"},
+    "stares": {"face", "close", "eyes", "watching"},
+    "head": {"face", "close", "man", "woman"},
+    "horizon": {"landscape", "rooftops", "scenery", "sky", "city"},
+    "downpour": {"rain", "storm"},
+    "rooftops": {"city", "rooftops", "buildings"},
+    "figures": {"people", "together", "person", "man", "woman"},
+    "figure": {"person", "man", "woman", "walking"},
+    "light": {"glowing", "device", "object"},
+    "ring": {"circular", "device", "glowing"},
+    "centre": {"frame", "close"},
+    "center": {"frame", "close"},
+    "frame": {"close", "face", "device"},
+    "side": {"together", "people"},
+    "pair": {"together", "people"},
+    "darkness": {"dark", "night", "rain"},
+    "scene": {"rain", "dark"},
+    "sky": {"sky", "flying", "falling", "airplane", "storm"},
+    "air": {"sky", "flying", "falling"},
+    "ground": {"landscape", "walking"},
+    "distance": {"landscape", "scenery"},
+    "expression": {"face", "close"},
+    "eyes": {"face", "close"},
+    "fear": {"face", "close"},
+    "patience": {"woman", "old"},
+    "age": {"woman", "old"},
+    "metal": {"machine", "device"},
+    "scale": {"machine", "large"},
+    "wings": {"airplane", "plane", "flying"},
+    "aircraft": {"airplane", "plane"},
+    "traveller": {"walking", "person", "alone"},
+    "traveler": {"walking", "person", "alone"},
+    "sunset": {"bridge", "sunset"},
+    "evening": {"bridge", "sunset"},
+    "crossing": {"bridge"},
+    "buildings": {"city", "rooftops"},
+    "skyline": {"city", "rooftops"},
+    "stars": {"night", "sky"},
+    "bolt": {"lightning", "storm"},
+    "clouds": {"storm", "clouds", "sky"},
 }
 _ABSTRACT_OK = {
     "pressure", "choice", "moment", "stakes", "tension", "silence",
@@ -222,7 +262,8 @@ def check_explainer_lines(texts: Sequence[str]) -> List[List[str]]:
         if text and text.rstrip()[-1] not in ".!?":
             issues.append("unfinished")
         words = re.findall(r"[a-z']+", text.lower())
-        if words and words[-1] in _DANGLING_END:
+        if words and words[-1] in _DANGLING_END and \
+                not re.search(r"\w+-" + words[-1] + r"\.?$", text.lower()):
             # "His expression is." — the trimmer added the full stop,
             # so punctuation alone cannot catch truncation.
             issues.append("truncated_ending")
@@ -263,7 +304,7 @@ _FINITE_VERBS = {
     "captivated",
     # v8 shot-clause verbs (eval caught "fills the frame" flagged
     # as a fragment -- the verb list, not the line, was wrong).
-    "fills", "fill", "appears", "appear", "cuts", "cut", "spreads",
+    "fills", "pulses", "glows", "share", "shares", "spills", "stares", "faces", "stretches", "spread", "spreads", "falls", "streaks", "swallows", "hammers", "tears", "splits", "flashes", "cracks", "gather", "gathers", "churn", "darken", "darkens", "looms", "dominates", "dwarf", "dwarfs", "rests", "shines", "cuts", "slice", "slices", "streak", "crosses", "holds", "watches", "stands", "appears", "waits", "locks", "carries", "drops", "soars", "plummets", "sprints", "clutches", "aims", "marks", "hauls", "tests", "erupts", "lands", "change", "changes", "gets", "worse", "fill", "appears", "appear", "cuts", "cut", "spreads",
     "spread", "stretches", "stretch", "dominates", "dominate",
     "gathers", "gather", "tears", "tear", "listens", "listen",
     "moves", "move", "climbs", "climb", "sits", "sit",
@@ -1044,7 +1085,7 @@ def _fit_slice(shot: Dict[str, Any], duration: float,
 
 def refit_segments(segments: List[Dict[str, Any]],
                    measured: Sequence[float], source_duration: float,
-                   pause: float = 0.25) -> List[Dict[str, Any]]:
+                   pause: float = 0.18) -> List[Dict[str, Any]]:
     """After TTS, scene duration = measured narration + a breath pause.
 
     Expand the slice inside its own shot bounds so speed stays
@@ -1061,8 +1102,8 @@ def refit_segments(segments: List[Dict[str, Any]],
             # Use as much of the described shot as exists: speed
             # below 0.7x reads as slow motion and fails the rubric;
             # the repair loop shortens the line instead.
-            span = min(hi - lo, seg["duration"] * 1.0)
-            span = max(min(hi - lo, seg["duration"] * 0.7), span)
+            span = min(hi - lo, seg["duration"] * 1.05)
+            span = max(min(hi - lo, seg["duration"] * 0.85), span)
             # Keep the verified opening frame; expand forward only.
             seg["in"] = round(max(lo, min(float(seg["in"]),
                                           max(lo, hi - span))), 3)

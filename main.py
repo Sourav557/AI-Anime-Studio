@@ -2063,8 +2063,8 @@ class MainWindow(QMainWindow):
     def open_preferences(self):
         from core.preferences import (apply_to_project_settings,
                                       cache_directory, clear_cache,
-                                      directory_size, load_preferences,
-                                      save_preferences)
+                                      directory_size, enforce_cache_limit,
+                                      load_preferences, save_preferences)
         from ui.dialogs.shell_dialogs import PreferencesDialog
         prefs = load_preferences()
         dialog = PreferencesDialog(
@@ -2094,12 +2094,17 @@ class MainWindow(QMainWindow):
             return
         save_project(self.project, self.project_path)
         hydrate_project_secrets(self.project.settings, self.project_path)
+        evicted = enforce_cache_limit(new_prefs)
         if dialog.clear_cache_requested:
             freed = clear_cache(new_prefs)
             shutil.rmtree("logs/cache", ignore_errors=True)
             self.statusbar.showMessage(
                 f"Preferences saved; cache cleared "
                 f"({freed / 1048576:.1f} MB)")
+        elif evicted:
+            self.statusbar.showMessage(
+                f"Preferences saved; cache trimmed "
+                f"({evicted / 1048576:.1f} MB evicted)")
         else:
             self.statusbar.showMessage("Preferences saved")
         self._sync_settings_page()
@@ -2928,6 +2933,19 @@ if __name__ == "__main__":
     if startup_project:
         QTimer.singleShot(
             300, lambda: window.open_project_path(startup_project))
+    else:
+        # Preferences > General > On startup: last project.
+        try:
+            from core.preferences import (load_preferences,
+                                          startup_project_path)
+            from ui.components.home_view import recent_projects
+            last = startup_project_path(
+                load_preferences(), recent_projects())
+        except Exception:
+            last = ""
+        if last:
+            QTimer.singleShot(
+                300, lambda: window.open_project_path(last))
     telemetry.record("app_start")
 
     smoke_project = os.environ.get("ANIME_SMOKE_PROJECT", "")

@@ -441,6 +441,16 @@ RICH_LABELS: Dict[str, List[str]] = {
     "two people together": ["two anime characters standing together"],
     "person walking alone": ["one person walking alone outdoors"],
     "storm clouds": ["dark storm clouds in the sky"],
+    "dragon": ["a dragon with wings"],
+    "desert": ["a person in a vast desert"],
+    "snow mountains": ["snowy mountains and ice"],
+    "cave": ["inside a dark cave"],
+    "woman with staff": ["a young woman holding a staff"],
+    "sword fight": ["people fighting with swords"],
+    "forest": ["a dense forest with tall trees"],
+    "ocean": ["the ocean waves and shore"],
+    "fire": ["fire and flames burning"],
+    "village": ["a small village with houses"],
 }
 
 
@@ -520,3 +530,115 @@ def content_free_issues(text: str) -> List[str]:
             and len(low.split()) <= 8:
         issues.append("content_free:static_no_detail")
     return issues
+
+
+# ------------------------------------------------------- v11 label safety
+# v10 label errors: fire -> "holding glowing object", market ->
+# "large machine", rooftop run -> "falling through sky". CLIP top-1
+# was narrated with no competition check. v11: risky labels need a
+# margin over runner-up AND over negative decoys, plus a colour
+# prior where one exists; otherwise narration falls back to a
+# safer generic subject instead of a wrong concrete noun.
+NEGATIVE_LABELS: Dict[str, List[str]] = {
+    "market stalls": ["a street market with stalls and crowds"],
+    "campfire": ["a campfire with flames outdoors"],
+    "interior room": ["an indoor room with furniture"],
+    "text credits": ["white text credits on a black background"],
+}
+RISKY_LABELS = {"large machine", "glowing circular device",
+                "holding glowing object", "dragon",
+                "falling through sky", "old woman", "sword fight"}
+GENERIC_FALLBACK = {
+    "large machine": "two people together",
+    "glowing circular device": "holding glowing object",
+    "holding glowing object": "face close-up",
+    "dragon": "open landscape",
+    "falling through sky": "flying through sky",
+    "old woman": "face close-up",
+    "sword fight": "two people together",
+}
+
+
+def color_stats(frame_paths: Sequence[str]) -> Dict[str, float]:
+    """Cheap colour priors from the actual frames (BGR via cv2)."""
+    stats = {"orange_frac": 0.0, "bright_frac": 0.0,
+             "dark_frac": 0.0, "frames": 0}
+    try:
+        import cv2
+        import numpy as np
+    except Exception:
+        return stats
+    oranges, brights, darks = [], [], []
+    for path in frame_paths:
+        img = cv2.imread(path)
+        if img is None:
+            continue
+        b, g, r = [img[:, :, i].astype(float) for i in range(3)]
+        oranges.append(float(((r > 140) & (g > 60) & (g < 190)
+                              & (b < 110)).mean()))
+        brights.append(float((img.max(axis=2) > 220).mean()))
+        darks.append(float((img.mean(axis=2) < 40).mean()))
+    if oranges:
+        stats = {"orange_frac": round(sum(oranges) / len(oranges), 4),
+                 "bright_frac": round(sum(brights) / len(brights), 4),
+                 "dark_frac": round(sum(darks) / len(darks), 4),
+                 "frames": len(oranges)}
+    return stats
+
+
+def assess_labels(top: Sequence[Dict[str, Any]],
+                  negatives: Optional[Dict[str, float]] = None,
+                  colors: Optional[Dict[str, float]] = None,
+                  consensus_conf: float = 0.0,
+                  ) -> Dict[str, Any]:
+    """Decide which label may be narrated, or fall back safely.
+
+    top: [{label, score, margin}] from top_rich_labels.
+    Returns {safe_label, original_label, margin, reason, clip_only_ok}
+    clip_only_ok: strong enough to verify a shot without LLM
+    consensus (coverage anchors when consensus chunks fail).
+    """
+    if not top:
+        return {"safe_label": "", "original_label": "",
+                "margin": 0.0, "reason": "no_labels",
+                "clip_only_ok": False}
+    negatives = negatives or {}
+    colors = colors or {}
+    first = top[0]
+    label, score = first["label"], float(first["score"])
+    margin = float(first.get("margin") or 0.0)
+    reason = "margin_ok"
+    safe = label
+    # Negative decoy beats the claimed label: it is probably that.
+    neg_best = max(negatives, key=negatives.get) if negatives else ""
+    if neg_best and negatives[neg_best] > score + 0.005:
+        reason = f"negative_{neg_best}_wins"
+        safe = {"market stalls": "village",
+                "campfire": "fire",
+                "interior room": "face close-up",
+                "text credits": "empty scenery"}.get(neg_best, label)
+    elif label in RISKY_LABELS and margin < 0.008 and consensus_conf < 0.70:
+        reason = "risky_label_low_margin"
+        safe = GENERIC_FALLBACK.get(label, label)
+    # Colour priors: fire/glow claims need visible fire/glow.
+    if safe == "fire" and colors.get("orange_frac", 1) < 0.01:
+        safe, reason = "storm clouds", "fire_without_orange"
+    if safe in ("holding glowing object",
+                "glowing circular device") \
+            and colors.get("orange_frac", 0) > 0.06 \
+            and margin < 0.02 \
+            and negatives.get("campfire", 0) > score - 0.03:
+        # Orange flicker + weak margin = flames, not a device
+        # (Sintel campfire narrated as glowing object).
+        safe, reason = "fire", "orange_flicker_is_fire"
+    if safe == "large machine" and neg_best == "market stalls" \
+            and negatives.get(neg_best, 0) > score - 0.02:
+        safe, reason = "village", "machine_vs_market"
+    clip_only_ok = bool(score >= 0.25 and margin >= 0.010
+                        and reason in ("margin_ok",))
+    return {"safe_label": safe, "original_label": label,
+            "score": score, "margin": margin, "reason": reason,
+            "clip_only_ok": clip_only_ok,
+            "negatives": {k: round(v, 4)
+                          for k, v in negatives.items()},
+            "colors": colors}

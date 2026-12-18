@@ -13,7 +13,7 @@ from PySide6.QtCore import QThread, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QDoubleSpinBox,
                                QFileDialog, QHBoxLayout, QLabel, QLineEdit,
                                QCheckBox, QMessageBox, QProgressBar, QPushButton,
-                               QVBoxLayout)
+                               QTextEdit, QVBoxLayout)
 
 
 class ExplainerWorker(QThread):
@@ -50,6 +50,8 @@ class ExplainerWorker(QThread):
                      or {}).get("overall", 0.0)),
                 "publishable": result.report.get(
                     "quality", {}).get("publishable", False),
+                "plan_only": result.report.get("plan_only", False),
+                "review": result.report.get("review", ""),
             })
         except Exception as exc:
             self.failed.emit(str(exc))
@@ -89,13 +91,25 @@ class ExplainerDialog(QDialog):
             "crocodile warrior")
         layout.addWidget(QLabel("Character bible (names the narrator may use)"))
         layout.addWidget(self.characters)
-        self.synopsis = QLineEdit()
+        # v12 script-first: story inputs are the primary fields.
+        layout.addWidget(QLabel("Narration mode"))
+        self.mode = QComboBox()
+        self.mode.addItems([
+            "Script-first (professional: story script, then "
+            "footage search per line)",
+            "Shot-first draft (describes visuals, not plot; "
+            "never publishable)"])
+        layout.addWidget(self.mode)
+        self.synopsis = QTextEdit()
+        self.synopsis.setMaximumHeight(80)
         self.synopsis.setPlaceholderText(
-            "Optional: one-sentence synopsis or the question the "
-            "recap must answer")
+            "REQUIRED for script-first if the video has no "
+            "dialogue: the plot in 120-200 words -- who wants "
+            "what, what goes wrong, the climax, the ending. "
+            "Narration is written from this, then footage is "
+            "searched to show each line.")
         layout.addWidget(QLabel(
-            "Synopsis / central question (needed for publishable "
-            "when the video has no dialogue)"))
+            "Story synopsis (required story input)"))
         layout.addWidget(self.synopsis)
 
         controls = QHBoxLayout()
@@ -137,6 +151,21 @@ class ExplainerDialog(QDialog):
             "Allow ungrounded narration if vision fails "
             "(not recommended: narration may not match the picture)")
         layout.addWidget(self.allow_ungrounded)
+        # v9: quality tier honesty + human script review.
+        try:
+            from core.explainer.tiers import recommend
+            _rec = recommend()
+            _tier_text = (f"Recommended: {_rec['model']} "
+                          f"({_rec['tier']} tier). {_rec['why']}")
+        except Exception:
+            _tier_text = ""
+        layout.addWidget(QLabel(_tier_text))
+        self.review_first = QCheckBox(
+            "Review script before rendering (recommended: approve "
+            "each shot + clause, swap or drop shots -- how "
+            "professional tools work)")
+        self.review_first.setChecked(True)
+        layout.addWidget(self.review_first)
         layout.addWidget(QLabel("Output folder"))
         layout.addWidget(self.out_dir)
 
@@ -176,7 +205,10 @@ class ExplainerDialog(QDialog):
             aspects=(["16:9", "9:16"] if aspect == "Both" else [aspect]),
             series=self.series.text().strip(),
             characters=self.characters.text().strip(),
-            synopsis=self.synopsis.text().strip(),
+            mode=("script-first"
+                  if self.mode.currentIndex() == 0
+                  else "shot-first"),
+            synopsis=self.synopsis.toPlainText().strip(),
             allow_ungrounded=self.allow_ungrounded.isChecked(),
             quality=("publishable" if self.publishable.isChecked()
                      else "standard"),
@@ -186,6 +218,11 @@ class ExplainerDialog(QDialog):
                                 "Duck very low (ambience)": "duck",
                                 "Keep original": "keep"}[
                     self.original.currentText()])
+        self._options = options
+        self._source = source
+        if self.review_first.isChecked():
+            from dataclasses import replace as _rep
+            options = _rep(options, plan_only=True)
         self.worker = ExplainerWorker(
             source, self.out_dir.text().strip(), options, parent=self)
         self.worker.progress.connect(self._on_progress)
@@ -209,6 +246,29 @@ class ExplainerDialog(QDialog):
         self.btn_cancel.setEnabled(False)
 
     def _on_done(self, data: dict) -> None:
+        if data.get("plan_only") and data.get("review"):
+            self._finish_ui()
+            from ui.dialogs.explainer_review import (
+                ExplainerReviewDialog)
+            dialog = ExplainerReviewDialog(data["review"], parent=self)
+            if dialog.exec() != dialog.Accepted:
+                self.status.setText("Script review cancelled; "
+                                    "nothing rendered.")
+                return
+            from dataclasses import replace as _rep
+            options = _rep(self._options,
+                           approved_plan=data["review"])
+            self.worker = ExplainerWorker(
+                self._source, self.out_dir.text().strip(), options,
+                parent=self)
+            self.worker.progress.connect(self._on_progress)
+            self.worker.finished_ok.connect(self._on_done)
+            self.worker.failed.connect(self._on_failed)
+            self.btn_run.setEnabled(False)
+            self.btn_cancel.setEnabled(True)
+            self.status.setText("Script approved. Rendering…")
+            self.worker.start()
+            return
         self._finish_ui()
         self.bar.setValue(1000)
         self.status.setText(

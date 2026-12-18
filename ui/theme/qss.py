@@ -55,6 +55,8 @@ QLabel#sectionLabel, QLabel#fieldLabel {{
 QLabel#pageTitle {{ font-size: 20px; font-weight: 700; background: transparent; }}
 QLabel#pageSubtitle {{ color: {muted}; font-size: {sec}px; background: transparent; }}
 QLabel#timecode {{ font-family: {MONO_FAMILY}; color: {muted}; background: transparent; }}
+QLabel#fieldLabel11 {{ color: {muted}; font-size: 11px; background: transparent; }}
+QLabel#hintLabel10 {{ color: {faint}; font-size: 10px; background: transparent; }}
 QLabel#chip {{ font-size: 11px; padding: 2px 8px; border-radius: 999px;
     border: 1px solid {border}; color: {muted}; background: transparent; }}
 QLabel#chipWarning {{ font-size: 11px; padding: 2px 8px; border-radius: 999px;

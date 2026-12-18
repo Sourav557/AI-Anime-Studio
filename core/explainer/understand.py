@@ -696,7 +696,10 @@ def candidate_pool(analysis: Analysis, count: int,
              if 1.8 <= float(s["duration"]) <= 12.0
              and float(s.get("brightness", 0.5)) >= 0.08] \
         or list(analysis.shots)
-    duration = max(analysis.duration, 1.0)
+    from core.explainer.shot_script import effective_story_end
+    duration = max(effective_story_end(analysis.shots,
+                                       analysis.duration), 1.0)
+    shots = [s for s in shots if float(s["start"]) < duration] or shots
     pool: List[Dict[str, Any]] = []
     used = set()
     per_window = max(1, oversample)
@@ -903,6 +906,21 @@ def describe_candidates_consensus(
             analysis, batch, second_provider or provider,
             CHECKLIST_PROMPT_B, (0.15, 0.85), vision_width,
             f"b{offset}")
+        # v11: a failed/empty chunk (model down, sheet too big)
+        # is retried in halves once -- v10 Sintel lost whole
+        # story windows to two failed chunks, then cached the
+        # empty result as confidence 0 forever.
+        for facts, prov, prompt, fracs, tag in (
+                (facts_a, provider, CHECKLIST_PROMPT, (0.5,), "a"),
+                (facts_b, second_provider or provider,
+                 CHECKLIST_PROMPT_B, (0.15, 0.85), "b")):
+            if facts or len(batch) < 2:
+                continue
+            half = len(batch) // 2
+            for j, sub in enumerate((batch[:half], batch[half:])):
+                facts.update(_checklist_sheet(
+                    analysis, sub, prov, prompt, fracs,
+                    vision_width, f"{tag}{offset}r{j}"))
         for cand in batch:
             shot = cand["shot"]
             empty = {"people": "unknown", "subject": "unknown",
@@ -912,7 +930,10 @@ def describe_candidates_consensus(
                 facts_a.get(shot["id"], empty),
                 facts_b.get(shot["id"], empty))
             cache_path = _consensus_cache(shot)
-            if cache_path:
+            # Never cache an empty/failed consensus: it poisons
+            # every later run (Sintel conf=0 windows in v10).
+            if cache_path and float(
+                    cand["consensus"].get("confidence", 0)) > 0:
                 try:
                     data = {}
                     if cache_path.is_file():

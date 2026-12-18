@@ -91,6 +91,23 @@ class ExplainerOptions:
     # it never overrides visual evidence.
     event_graph: bool = True
     synopsis: str = ""
+    # Human-in-the-loop review (v9): plan_only stops after the
+    # beat sheet + review.json; approved_plan resumes rendering
+    # from the human-approved script.
+    candidate_keep: int = 40  # consensus pool after CLIP prefilter
+    plan_only: bool = False
+    approved_plan: str = ""
+    # Temporal engine (v10): motion-classified action clauses,
+    # word-visual slice alignment, verb verification. Narration
+    # describes change over time, not a static frame.
+    temporal: bool = True
+    temporal_vision: bool = True  # ordered-frames START/CHANGE/END
+    # Script-first (v12, default): story script from dialogue/
+    # synopsis/bible first, footage searched per line -- how
+    # professional recap editors work. "shot-first" is the old
+    # v8-v11 clause pipeline, kept as a labeled DRAFT fallback:
+    # it describes visuals, not plot, and cannot be publishable.
+    mode: str = "script-first"  # script-first | shot-first
 
 
 @dataclass
@@ -243,7 +260,7 @@ def _save_project(source: str, segments: List[Dict[str, Any]],
                 if first_of_beat else "",
                 duration=line.get("narration_seconds")
                 if first_of_beat else None),
-            characters=line["characters"],
+            characters=line.get("characters", []),
             source_label=f"beat {int(seg.get('beat', i)) + 1} "
                          f"({seg['role']}) shot {seg['shot_id']}",
             source_path=source))
@@ -695,9 +712,10 @@ def _clip_verify_pool(analysis, pool, options, progress):
                 f"({info['error']}); publishable cannot be "
                 "independently verified.")
         return info
-    from core.explainer.clip_verify import (extract_frames,
-                                            frame_drift, top_rich_labels,
-                                            verify_facts)
+    from core.explainer.clip_verify import (NEGATIVE_LABELS,
+                                            assess_labels, color_stats,
+                                            extract_frames, frame_drift,
+                                            top_rich_labels, verify_facts)
     from pathlib import Path as _P
     work = _P(data_dir()) / "explainer_work" / analysis.content_hash \
         / "clip_frames"
@@ -751,8 +769,25 @@ def _clip_verify_pool(analysis, pool, options, progress):
                                     f"{shot['id']}_{best_start:.1f}")
             labels = top_rich_labels(verifier, frames)
             drift = frame_drift(verifier, frames)
-        cand["clip_labels"] = [entry["label"] for entry in labels
-                               if entry["score"] >= 0.20]
+        # v11 label competition: risky top label with weak margin
+        # (or beaten by a negative decoy / colour prior) is
+        # replaced by a safer generic subject before narration.
+        neg_scores = verifier.label_scores(frames, NEGATIVE_LABELS)
+        negatives = {k: sum(v) / len(v)
+                     for k, v in neg_scores.items() if v}
+        assessment = assess_labels(
+            labels, negatives, color_stats(frames),
+            consensus_conf=float(consensus.get('confidence', 0)))
+        cand["label_assessment"] = assessment
+        cand["clip_only_ok"] = bool(assessment["clip_only_ok"])
+        safe_labels = [entry["label"] for entry in labels
+                       if entry["score"] >= 0.20]
+        if assessment["safe_label"] and safe_labels and \
+                assessment["safe_label"] != safe_labels[0]:
+            safe_labels = [assessment["safe_label"]] + \
+                [l for l in safe_labels
+                 if l != assessment["original_label"]]
+        cand["clip_labels"] = safe_labels
         cand["clip"] = {
             "vetoed": vetoed, "scores": result["scores"],
             "top_labels": labels, "drift": drift,
@@ -765,7 +800,8 @@ def _clip_verify_pool(analysis, pool, options, progress):
         cand["clip_pass"] = bool(
             len(vetoed) <= 1
             and (drift is None or drift >= 0.55)
-            and float(consensus.get("confidence", 0)) >= 0.35)
+            and (float(consensus.get("confidence", 0)) >= 0.35
+                 or cand.get("clip_only_ok")))
     passed = sum(1 for c in pool if c.get("clip_pass"))
     info.update({"candidates": len(pool), "passed": passed,
                  "discarded": len(pool) - passed})
@@ -804,12 +840,20 @@ def _clip_prefilter(analysis, pool, options, keep=24):
         cand["prefilter_label"] = labels[0]["label"] if labels else ""
     ranked = sorted(pool, key=lambda c: -c["prefilter_score"])
     chosen, windows = [], {}
-    for cand in ranked:  # diversity: max 4 per story window first
-        w = cand.get("window", 0)
-        if windows.get(w, 0) >= 4:
-            continue
-        chosen.append(cand)
-        windows[w] = windows.get(w, 0) + 1
+    # Round-robin per story window: 1 per window, then 2nd, ...
+    # Global ranking filled the pool with early-film shots and
+    # the Sintel recap never showed the second half.
+    for cap in (1, 2, 3, 4, 99):
+        for cand in ranked:
+            if cand in chosen:
+                continue
+            w = cand.get("window", 0)
+            if windows.get(w, 0) >= cap:
+                continue
+            chosen.append(cand)
+            windows[w] = windows.get(w, 0) + 1
+            if len(chosen) >= keep:
+                break
         if len(chosen) >= keep:
             break
     if len(chosen) < keep:
@@ -840,7 +884,7 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
                                             coverage_report,
                                             role_for_position,
                                             select_spine)
-    pool = candidate_pool(analysis, 16, oversample=3)
+    pool = candidate_pool(analysis, 20, oversample=4)
     if not pool:
         raise ExplainerError("No usable scenes found in this video.")
     for cand in pool:  # short slices: one action, no drift
@@ -852,7 +896,7 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
         shot["slice_out"] = round(min(float(shot["end"]),
                                       shot["slice_in"] + span), 3)
     pool, prefilter_info = _clip_prefilter(analysis, pool, options,
-                                           keep=32)
+                                           keep=options.candidate_keep)
     second, second_model, advice = _second_provider(options)
     if advice.get("warning"):
         analysis.warnings.append(advice["warning"])
@@ -870,8 +914,10 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
     identity = bible[0].name if bible else "The hero"
     question = central_question(events, options.synopsis,
                                 options.series)
-    selected, spares = select_spine(events, options.target_seconds,
-                                    analysis.duration)
+    from core.explainer.shot_script import effective_story_end as _ese
+    selected, spares = select_spine(
+        events, options.target_seconds,
+        _ese(analysis.shots, analysis.duration))
     if len(selected) < 8:
         raise ExplainerError(
             f"Shot-level verification kept only {len(selected)} "
@@ -893,8 +939,9 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
                 work, f"ev_{event['shot_id']}")
             result = score_line(verifier, frames, clause)
             event["clause_clip"] = result
-            return (result.get("mean") or 0) >= 0.195 and \
-                (result.get("opening") or 0) >= 0.18
+            return (result.get("mean") or 0) >= 0.20 and \
+                (result.get("opening") or 0) >= 0.185 and \
+                (result.get("min") or 0) >= 0.17
 
         from core.explainer.shot_script import clause_for_event
         verified_sel = []
@@ -915,11 +962,178 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
             else:
                 dropped += 1
         selected = sorted(verified_sel, key=lambda e: e["start"])
+        # v9 duration: reuse verified long shots with a DIFFERENT
+        # non-overlapping slice (re-verified) instead of padding
+        # with unverified footage or slow-motion.
+        reused = 0
+        if len(selected) < 12:
+            import copy as _copy
+            for event in list(selected):
+                if len(selected) >= 22:
+                    break
+                span = event["end"] - event["start"]
+                room_after = event["shot_end"] - event["end"]
+                room_before = event["start"] - event["shot_start"]
+                alt = None
+                if room_after >= span:
+                    alt = _copy.deepcopy(event)
+                    alt["start"] = round(event["end"] + 0.1, 3)
+                    alt["end"] = round(alt["start"] + span, 3)
+                elif room_before >= span:
+                    alt = _copy.deepcopy(event)
+                    alt["end"] = round(event["start"] - 0.1, 3)
+                    alt["start"] = round(alt["end"] - span, 3)
+                if alt is not None and clause_ok(
+                        alt, clause_for_event(alt, identity,
+                                              variant=1)):
+                    alt["id"] = event["id"] + "_b"
+                    alt["reused_slice"] = True
+                    selected.append(alt)
+                    reused += 1
+            selected.sort(key=lambda e: e["start"])
     if len(selected) < 8:
         raise ExplainerError(
             f"Clause verification kept only {len(selected)} shots; "
             "refusing to pad with mismatched footage.")
-    coverage = coverage_report(selected, analysis.duration)
+    # ---- v10 temporal pass: motion, alignment, verb checks ----
+    # Root cause of v9 mismatch: clauses described a static frame
+    # and played over seconds of motion, slice centred on the
+    # shot before the clause existed. Now: classify what moves,
+    # build the clause from the action, re-choose the slice
+    # around where the named subject peaks, drop internal cuts /
+    # reversals instead of narrating around them.
+    temporal_info = {"enabled": bool(options.temporal),
+                     "dropped": 0, "shots": []}
+    motions = []
+    if options.temporal:
+        from core.explainer.temporal import (
+            align_slice, motion_profile, temporal_clause,
+            verify_clause_temporal)
+        kept, kept_motions = [], []
+        for event in selected:
+            motion = motion_profile(analysis.source,
+                                    event["start"], event["end"])
+            clause = temporal_clause(event, motion, identity)
+            # Word-visual alignment inside the shot bounds.
+            if clip_checked:
+                from core.explainer.clip_verify import extract_frames
+                from pathlib import Path as _P2
+                work2 = _P2(data_dir()) / "explainer_work" \
+                    / analysis.content_hash / "clip_frames"
+                # Align near the verified slice, never across the
+                # whole shot: reused slices collapsed onto the
+                # original slice (duplicate footage + clause).
+                align_lo = max(event["shot_start"],
+                               event["start"] - 1.0)
+                align_hi = min(event["shot_end"],
+                               event["end"] + 1.0)
+                frames = extract_frames(
+                    analysis.source, align_lo, align_hi, work2,
+                    f"align_{event['shot_id']}",
+                    fractions=tuple(i / 7 for i in range(8)))
+                if frames:
+                    sims = verifier.similarity(frames, [clause])
+                    scores = [float(r[0]) for r in sims]
+                    aligned = align_slice(
+                        scores, align_lo, align_hi,
+                        max(2.2, event["end"] - event["start"]))
+                    event["start"], event["end"] = \
+                        aligned["in"], aligned["out"]
+                    event["alignment"] = aligned
+                    motion = motion_profile(
+                        analysis.source, event["start"],
+                        event["end"])
+                    clause = temporal_clause(event, motion, identity)
+            trajectory = []
+            if clip_checked:
+                from core.explainer.clip_verify import (
+                    extract_frames as _ef2, top_rich_labels)
+                from pathlib import Path as _P3
+                work3 = _P3(data_dir()) / "explainer_work" \
+                    / analysis.content_hash / "clip_frames"
+                tframes = _ef2(analysis.source, event["start"],
+                               event["end"], work3,
+                               f"traj_{event['shot_id']}",
+                               fractions=(0.05, 0.3, 0.55, 0.8, 0.97))
+                for fr in tframes:
+                    top = top_rich_labels(verifier, [fr], count=1)
+                    trajectory.append(top[0]["label"] if top else "")
+            _assess = event.get("label_assessment") or {}
+            claimed = (event["clip_labels"][0]
+                       if event["clip_labels"] and _assess.get(
+                           "reason", "margin_ok") == "margin_ok"
+                       else "")
+            check = verify_clause_temporal(
+                clause, motion, trajectory, claimed)
+            event["temporal"] = {"motion": motion,
+                                 "clause": clause,
+                                 "trajectory": trajectory,
+                                 "check": check}
+            temporal_info["shots"].append(
+                {"event_id": event["id"],
+                 "motion_class": motion["class"],
+                 "mean_diff": motion["mean_diff"],
+                 "trajectory": trajectory,
+                 "alignment": event.get("alignment"),
+                 "issues": check["issues"]})
+            if any(min(event["end"], k["end"])
+                   - max(event["start"], k["start"])
+                   > 0.5 * min(event["end"] - event["start"],
+                               k["end"] - k["start"])
+                   for k in kept):
+                temporal_info["dropped"] += 1
+                temporal_info.setdefault(
+                    "duplicate_slices", []).append(event["id"])
+                continue
+            hard = [i for i in check["issues"]
+                    if i.startswith(("internal_cut",
+                                     "action_reversal"))]
+            if hard and len(selected) - temporal_info["dropped"] > 10:
+                temporal_info["dropped"] += 1
+                continue
+            kept.append(event)
+            kept_motions.append(motion)
+        if len(kept) >= 8:
+            selected, motions = kept, kept_motions
+        else:
+            motions = [e.get("temporal", {}).get("motion", {})
+                       for e in selected]
+    if options.temporal and options.temporal_vision and selected:
+        # Ordered-frames vision (START -> CHANGE -> END). A row
+        # the model calls a cut is dropped like a measured cut;
+        # CHANGE text is recorded as evidence beside the clause.
+        try:
+            from core.explainer.temporal import (
+                describe_temporal_vision)
+            from pathlib import Path as _P4
+            visions = describe_temporal_vision(
+                provider, analysis.source, selected,
+                _P4(data_dir()) / "explainer_work"
+                / analysis.content_hash / "temporal")
+            kept2, motions2 = [], []
+            for event, vision, motion in zip(
+                    selected, visions,
+                    motions or [{}] * len(selected)):
+                event.setdefault("temporal", {})["vision"] = vision
+                if vision.get("moves", "").lower().startswith("cut") \
+                        and len(selected) - temporal_info["dropped"] > 10:
+                    temporal_info["dropped"] += 1
+                    temporal_info.setdefault(
+                        "vision_cuts", []).append(event["id"])
+                    continue
+                kept2.append(event)
+                motions2.append(motion)
+            if len(kept2) >= 8:
+                selected, motions = kept2, motions2
+            temporal_info["vision_described"] = sum(
+                1 for v in visions if v.get("change"))
+        except Exception as exc:  # vision is evidence, not a gate
+            analysis.warnings.append(
+                f"temporal vision failed: {str(exc)[:120]}")
+    from core.explainer.shot_script import effective_story_end
+    story_end = effective_story_end(analysis.shots,
+                                    analysis.duration)
+    coverage = coverage_report(selected, story_end)
     for warning in coverage["warnings"]:
         analysis.warnings.append("Coverage: " + warning)
     blockers = []
@@ -937,8 +1151,60 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
             f"Training eval failing {eval_result['passed']}/"
             f"{eval_result['total']}; publishable blocked.")
         analysis.warnings.append(blockers[-1])
-    clauses = chain_clauses(selected, identity,
-                            question="Where does this lead?")
+    if options.temporal and motions and len(motions) == len(selected):
+        from core.explainer.temporal import chain_temporal_clauses
+        temporal_clauses = chain_temporal_clauses(
+            selected, motions, identity,
+            question="Where does this lead?")
+        v9_clauses = chain_clauses(selected, identity,
+                                   question="Where does this lead?")
+        # v11 best-of: v10 temporal clauses regressed Hero vs v9
+        # (camera/subject confusion). Generate both styles per
+        # shot, pick the higher VERIFIED score: CLIP line score
+        # minus temporal-verb issues minus repetition. Neither
+        # style wins by fiat again.
+        clauses = []
+        chosen_style = []
+        if clip_checked:
+            from core.explainer.clip_verify import (extract_frames
+                                                    as _ef3, score_line)
+            from core.explainer.temporal import verify_clause_temporal
+            from pathlib import Path as _P5
+            work5 = _P5(data_dir()) / "explainer_work" \
+                / analysis.content_hash / "clip_frames"
+            for event, motion, tc, vc in zip(
+                    selected, motions, temporal_clauses, v9_clauses):
+                frames = _ef3(analysis.source, event["start"],
+                              event["end"], work5,
+                              f"best_{event['shot_id']}")
+                def _score(clause):
+                    r = score_line(verifier, frames, clause)
+                    issues = verify_clause_temporal(
+                        clause, motion,
+                        event.get("temporal", {}).get(
+                            "trajectory", []),
+                        event["clip_labels"][0]
+                        if event["clip_labels"] else "")["issues"]
+                    repeat = sum(1 for c in clauses
+                                 if c[:28] == clause[:28])
+                    return ((r.get("mean") or 0)
+                            + 0.5 * (r.get("min") or 0)
+                            - 0.10 * len(issues) - 0.05 * repeat)
+                if _score(tc) >= _score(vc):
+                    clauses.append(tc); chosen_style.append("temporal")
+                else:
+                    clauses.append(vc); chosen_style.append("v9")
+            temporal_info["best_of"] = chosen_style
+        else:
+            clauses = temporal_clauses
+    else:
+        clauses = chain_clauses(selected, identity,
+                                question="Where does this lead?")
+    from core.explainer.shot_script import trim_clause_for_span
+    clauses = [trim_clause_for_span(
+        c, min(e["shot_end"] - e["start"],
+               max(e["end"] - e["start"], 2.2)))
+        for c, e in zip(clauses, selected)]
     lines, segments = [], []
     total = len(selected)
     for i, (event, text) in enumerate(zip(selected, clauses)):
@@ -947,6 +1213,12 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
         duration = round(max(2.2, min(4.2, words / 2.5 + 0.3)), 3)
         span = min(event["shot_end"] - event["start"],
                    max(event["end"] - event["start"], duration))
+        # v10: never slow-motion below 0.85x to fit narration --
+        # stretched speed changes the action being narrated.
+        if span / duration < 0.85:
+            duration = round(max(1.8, span / 0.85), 3)
+        elif span / duration > 1.15:
+            duration = round(span / 1.15, 3)
         from core.explainer.events import _subject_phrase
         lines.append({
             "text": text, "words": words,
@@ -962,7 +1234,10 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
             "quality_issues": [], "event_ids": [event["id"]],
             "role": role, "confidence": event["confidence"],
             "clip_labels": list(event["clip_labels"]),
+            "clip_only_ok": bool(event.get("clip_only_ok")),
             "clause_clip": event.get("clause_clip"),
+            "temporal": event.get("temporal"),
+            "alignment": event.get("alignment"),
         })
         transition = ("zoomin" if i == 0 else
                       "fadeblack" if i == total - 1 else
@@ -1005,12 +1280,14 @@ def _event_graph_plan(analysis, options, provider, bible, progress,
             "shot_level": {"clauses": len(clauses),
                            "clip_checked": clip_checked,
                            "replaced": replaced, "dropped": dropped,
+                           "reused_slices": reused if clip_checked else 0,
                            "coverage": coverage,
                            "central_question": question,
                            "eval": {"passed": eval_result["passed"],
                                     "total": eval_result["total"],
                                     "ok": eval_result["ok"]},
-                           "publishable_blockers": blockers},
+                           "publishable_blockers": blockers,
+                           "temporal": temporal_info},
             "event_graph": {"central_question": question,
                             "events": events,
                             "events_total": len(events),
@@ -1204,7 +1481,8 @@ def explain_video(source: str, output_dir: str,
         "target": options.target_seconds, "series": options.series,
         "characters": options.characters, "provider": options.provider,
         "model": options.model, "vision": options.vision,
-        "engine_version": 28,
+        "engine_version": 37,  # v12 script-first + title penalty
+        "mode": options.mode,
         "synopsis": options.synopsis,
         "event_graph": options.event_graph,
         "consensus": options.consensus,
@@ -1214,6 +1492,9 @@ def explain_video(source: str, output_dir: str,
         "require_vision": options.require_vision,
         "allow_ungrounded": options.allow_ungrounded,
         "clip_verify": options.clip_verify,
+        "temporal": options.temporal,
+        "temporal_vision": options.temporal_vision,
+        "candidate_keep": options.candidate_keep,
     }, sort_keys=True).encode()).hexdigest()[:16]
     beats = lines = segments = None
     vision_described = 0
@@ -1230,6 +1511,65 @@ def explain_video(source: str, output_dir: str,
         except (ValueError, KeyError, OSError):
             lines = segments = None
     grounding: Dict[str, Any] = {}
+    human_approved = False
+    if options.approved_plan:
+        from core.explainer.review import apply_review, load_review
+        lines, segments = apply_review(load_review(options.approved_plan))
+        human_approved = True
+        vision_described = len(lines)
+        grounding = {"beats": len(lines), "visual": len(lines),
+                     "dialogue": len(analysis.dialogue),
+                     "grounded": len(lines), "coverage": 1.0,
+                     "shots": len(segments)}
+    script_first_info: Dict[str, Any] = {}
+    if lines is None and options.mode == "script-first":
+        from core.explainer.script_first import (script_first_plan,
+                                                story_inputs)
+        inputs = story_inputs(analysis.dialogue, options.synopsis,
+                              options.characters)
+        if not inputs["has_story"]:
+            if options.quality == "publishable":
+                raise ExplainerError(
+                    "Publishable script-first recap needs story "
+                    "inputs: this video has no usable dialogue and "
+                    "no synopsis was given. Add --synopsis and "
+                    "--characters (character bible), or use a "
+                    "video with dialogue/subtitles. Shot-first "
+                    "draft mode describes visuals, not plot, and "
+                    "is never publishable.")
+            if progress:
+                progress("script", 0.5,
+                         "No synopsis/dialogue: falling back to "
+                         "shot-first DRAFT (describes visuals, "
+                         "not plot; add --synopsis for story)")
+            script_first_info = {"mode": "shot-first-draft",
+                                 "fallback_reason":
+                                 "no story inputs", **inputs}
+        else:
+            try:
+                lines, segments, grounding, script_first_info = \
+                    script_first_plan(
+                        analysis, options, provider, bible,
+                        _clip_verifier(options), progress=progress,
+                        cancel=cancel)
+                vision_described = len(lines)
+                plan_path.write_text(json.dumps(
+                    {"key": plan_key, "lines": lines,
+                     "segments": segments,
+                     "vision_described": vision_described,
+                     "consensus": {"script_first":
+                                   script_first_info}}, indent=2),
+                    encoding="utf-8")
+            except ValueError as exc:
+                if options.quality == "publishable":
+                    raise ExplainerError(str(exc))
+                if progress:
+                    progress("script", 0.5,
+                             f"Script-first unavailable ({exc}); "
+                             "shot-first DRAFT fallback")
+                script_first_info = {"mode": "shot-first-draft",
+                                     "fallback_reason": str(exc)}
+                lines = segments = None
     if lines is None and options.consensus and options.vision \
             and provider is not None:
         plan_fn = _event_graph_plan if options.event_graph \
@@ -1296,6 +1636,28 @@ def explain_video(source: str, output_dir: str,
             encoding="utf-8")
     check_cancel(cancel)
 
+    if len(segments) == len(lines) and lines:
+        from core.explainer.shot_script import trim_to_target
+        lines, segments = trim_to_target(
+            lines, segments, options.target_seconds)
+    from core.explainer.tiers import quality_tier, recommend
+    tier = quality_tier(options.provider, options.model)
+    if options.plan_only and not human_approved:
+        from core.explainer.review import build_review, save_review
+        used = {seg.get("event_id") for seg in segments}
+        alternatives = [e for e in consensus_info.get(
+            "event_graph", {}).get("events", [])
+            if e.get("verified") and e["id"] not in used]
+        review = build_review(source, lines, segments, alternatives,
+                              work, tier)
+        review_path = save_review(review, out_dir / "review.json")
+        return ExplainerResult(
+            source=source, outputs=[], project_path="",
+            report_path=str(review_path),
+            report={"plan_only": True, "review": str(review_path),
+                    "tier": tier, "recommendation": recommend(),
+                    "shots": len(segments),
+                    "script": [l["text"] for l in lines]})
     title = (f"{options.series} — Episode Explained" if options.series
              else "Episode Explained")
     smap = story_map(analysis)
@@ -1398,7 +1760,31 @@ def explain_video(source: str, output_dir: str,
     project_path = out_dir / f"{stem}-explainer-project.json"
     _save_project(source, segments, lines, narration_files, options,
                   project_path, analysis)
+    packaging = {}
+    try:
+        from core.explainer.packaging import write_packaging
+        _q = (consensus_info.get("shot_level", {})
+              .get("central_question", ""))
+        packaging = write_packaging(
+            source, out_dir, options.series, _q, lines, segments,
+            total_duration(segments))
+    except Exception as _exc:
+        packaging = {"ok": False, "error": str(_exc)}
+    if not script_first_info:
+        script_first_info = consensus_info.get("script_first", {}) \
+            if isinstance(consensus_info, dict) else {}
+    if human_approved and lines and \
+            lines[0].get("alignment_score") is not None:
+        script_first_info = {"mode": "script-first",
+                             "human_approved": True}
     report = {
+        "mode": script_first_info.get(
+            "mode", "shot-first-draft"
+            if options.mode == "script-first" else options.mode),
+        "script_first": script_first_info,
+        "packaging": packaging,
+        "tier": tier, "recommendation": recommend(),
+        "human_approved": human_approved,
         "source": source, "series": options.series,
         "target_seconds": options.target_seconds,
         "probe": analysis.probe,
@@ -1443,8 +1829,16 @@ def explain_video(source: str, output_dir: str,
             "max_repair_rounds": options.max_repair_rounds,
             "final": quality_report.to_dict()
             if quality_report else None,
+            # Draft tier can never claim publishable without a
+            # human approving the script (v9 honesty gate).
             "publishable": bool(quality_report
-                                and quality_report.publishable),
+                                and quality_report.publishable
+                                and (tier["tier"] != "draft"
+                                     or human_approved)
+                                # Shot-first describes visuals,
+                                # not plot: never publishable (v12).
+                                and script_first_info.get("mode")
+                                == "script-first"),
             "iterations": quality_history,
         },
         "outputs": outputs,

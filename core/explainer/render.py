@@ -210,8 +210,9 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             for w, ws in zip(words, word_seconds):
                 current.append((w, ws))
                 current_seconds += ws
-                if current_seconds >= 0.85 and \
-                        len(" ".join(x for x, _ in current)) >= 18:
+                _chars = len(" ".join(x for x, _ in current))
+                if current_seconds >= max(1.0, _chars / 16.0) and \
+                        _chars >= 18:
                     phrases.append(current)
                     current, current_seconds = [], 0.0
             if current:
@@ -225,9 +226,14 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                                         or seg["duration"])
                 remaining = min(start + narration + 0.2,
                                 seg_end) - phrase_start
+                # v11 caption density: display at <=17 chars/s,
+                # borrowing the beat's tail instead of flashing
+                # dense karaoke (v10: 7 dense + 4 brief events).
+                _pchars = len(" ".join(w for w, _ in phrase))
                 phrase_seconds = min(
-                    max(0.7, sum(ws for _, ws in phrase)),
-                    max(0.4, remaining))
+                    max(0.9, sum(ws for _, ws in phrase),
+                        _pchars / 17.0),
+                    max(0.9, remaining))
                 karaoke = "".join(
                     "{\\k%d}%s " % (
                         max(8, int(round(100 * ws))), _ass_escape(w))
@@ -394,6 +400,34 @@ def assemble(segment_files: Sequence[Path], segments: Sequence[Dict[str, Any]],
             f"[bgm_lvl][key_bgm]sidechaincompress=threshold=0.02:"
             f"ratio=8:attack=25:release=500:makeup=1[bgm_ducked]")
         mix_labels.append("bgm_ducked")
+    else:
+        # v9 procedural mood pad (free, no assets): low sine chord
+        # with slow swell arc, ducked under narration by level.
+        filters.append(
+            f"sine=frequency=110:duration={total:.3f}[pad1];"
+            f"sine=frequency=164.81:duration={total:.3f}[pad2];"
+            f"sine=frequency=220:duration={total:.3f}[pad3];"
+            "[pad1][pad2][pad3]amix=inputs=3:normalize=0,"
+            "lowpass=f=600,volume=0.035,"
+            f"afade=t=in:st=0:d=2,afade=t=out:st={max(0,total-3):.2f}:d=3"
+            "[bgm_pad]")
+        mix_labels.append("bgm_pad")
+    # v9 transition whoosh SFX: short filtered noise bursts at
+    # segment starts (except first), very low level.
+    sfx_labels = []
+    for i, start in enumerate(starts[1:], start=1):
+        if i > 24:
+            break
+        lab = f"sfx{i}"
+        filters.append(
+            f"anoisesrc=d=0.35:c=pink:a=0.5,bandpass=f=900:w=600,"
+            f"afade=t=in:st=0:d=0.12,afade=t=out:st=0.18:d=0.17,"
+            f"volume=0.05,adelay={int(max(0,start-0.1)*1000)}:all=1[{lab}]")
+        sfx_labels.append(lab)
+    if sfx_labels:
+        filters.append("".join(f"[{l}]" for l in sfx_labels)
+                       + f"amix=inputs={len(sfx_labels)}:normalize=0[sfxbus]")
+        mix_labels.append("sfxbus")
     filters.append(
         "".join(f"[{label}]" for label in mix_labels)
         + f"amix=inputs={len(mix_labels)}:normalize=0,"

@@ -103,3 +103,18 @@ violations of the hard rules below.
   a regression case (sword over fist, city over device, rain over
   old woman, face over airship, title-card hook, truncated lines,
   content-free lines, double sound). Eval must pass for publishable.
+
+## Temporal narration (v10 hard rules)
+- Narrate ACTION OVER TIME, never a static frame: subject from the
+  verified label, verb from measured motion across the whole slice.
+- Static clauses ("fills the frame", "stares", "stands") only on
+  static/camera shots. Direction verbs (falls/rises/crosses) only
+  with matching motion direction or a stable label trajectory.
+- Slice in/out is chosen around where the named subject peaks
+  (~35% into the slice); narration starts when subject is visible.
+- Internal cuts and action reversals inside a slice: drop the
+  shot, never narrate around them.
+- Never slow-motion below 0.85x to fit narration; stretched speed
+  changes the action being narrated.
+- State-change openers only when scene/subject genuinely changed
+  from the previous shot.

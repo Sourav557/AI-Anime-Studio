@@ -86,9 +86,11 @@ def test_project_render_uses_editor_timeline(monkeypatch):
     import main
     calls = {}
 
-    def fake_render(timeline, output_path, settings, sequence_map=None):
+    def fake_render(timeline, output_path, settings, sequence_map=None, **_kw):
         calls["clips"] = len(timeline.clips)
         calls["output"] = output_path
+        with open(output_path, "wb") as handle:
+            handle.write(b"fake-mp4")
 
     monkeypatch.setattr(editor_render, "render_timeline", fake_render)
     project = Project(name="Render")
@@ -98,7 +100,8 @@ def test_project_render_uses_editor_timeline(monkeypatch):
         "seq1": {"name": "Sequence 01", "timeline": timeline.to_dict()}}
     project.settings["active_sequence"] = "seq1"
     main._render_project_video(project, "out.mp4")
-    assert calls == {"clips": 1, "output": "out.mp4"}
+    assert calls["clips"] == 1
+    assert calls["output"].endswith("out.rendering.mp4")
 
 
 def test_legacy_project_has_no_editor_timeline():

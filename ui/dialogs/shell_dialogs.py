@@ -540,8 +540,8 @@ class PreferencesDialog(_ShellDialog):
         self.startup_combo.setCurrentIndex(max(
             0, self.startup_combo.findData(self.prefs.get("startup"))))
         self._field(layout, "On startup", self.startup_combo,
-                    hint="Stored for the next launch; the app currently "
-                         "always opens on Home.")
+                    hint="Last project reopens your most recent "
+                         "project at launch.")
         self.recent_combo = QComboBox()
         self.recent_combo.addItem("List", "list")
         self.recent_combo.addItem("Grid", "grid")
@@ -622,8 +622,8 @@ class PreferencesDialog(_ShellDialog):
             hint="Leave empty for the app data cache folder.")
         self.models_dir_edit = self._folder_row(
             layout, "Models folder", self.prefs.get("models_dir"),
-            hint="Stored as a default; individual model paths still "
-                 "live in project settings.")
+            hint="Piper voices in <folder>/piper and Kokoro in "
+                 "<folder>/kokoro are discovered automatically.")
         layout.addStretch()
 
     def _build_editing(self):
@@ -664,8 +664,8 @@ class PreferencesDialog(_ShellDialog):
         self.cache_max_spin.setValue(
             int(self.prefs.get("cache_max_mb", 2048) or 2048))
         self._field(layout, "Maximum cache size", self.cache_max_spin,
-                    hint="Stored for now; automatic eviction is not "
-                         "implemented yet, use Clear cache below.")
+                    hint="Oldest cache files are evicted when "
+                         "preferences are saved.")
         clear = QPushButton("Clear cache")
         clear.setObjectName("secondaryBtn")
         clear.clicked.connect(self._request_clear)
@@ -693,8 +693,8 @@ class PreferencesDialog(_ShellDialog):
         self.threads_spin.setValue(
             int(self.prefs.get("render_threads", 0) or 0))
         self._field(layout, "Render threads", self.threads_spin,
-                    hint="Stored for now; the encoder currently chooses "
-                         "its own thread count.")
+                    hint="Auto lets the encoder choose; a value sets "
+                         "x264 threads for exports.")
         layout.addStretch()
 
     # -- behavior ------------------------------------------------------

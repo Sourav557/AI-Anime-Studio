@@ -16,3 +16,4 @@ pypdfium2==5.7.0
 wasmtime==51.0.0
 cryptography==51.0.1
 c2pa-python==0.39.1
+onnxruntime>=1.17

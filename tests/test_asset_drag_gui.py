@@ -43,6 +43,9 @@ def test_hover_preview_starts_animation(tmp_path):
 def test_drop_event_applies_asset(tmp_path):
     app, view = _view(tmp_path)
     try:
+        # asset_workspace defaults to the Overlays kind; titles live
+        # under their own category now.
+        view.asset_workspace.set_kind("title")
         model = view.asset_workspace.model
         index = next(model.index(row, 0) for row in range(model.rowCount())
                      if model.index(row, 0).data(Qt.UserRole).type == "title")

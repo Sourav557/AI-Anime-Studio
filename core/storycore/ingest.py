@@ -5,6 +5,7 @@ assets are cached immediately; transcript/VLM/character analysis can be added
 later without re-decoding the episode.
 """
 from __future__ import annotations
+from core.paths import data_dir
 
 import hashlib
 import json
@@ -20,7 +21,7 @@ from core.storycore.memory import StoryMemory, segment_scenes
 from core.storycore.schema import ShotRecord
 
 ROOT = Path(__file__).resolve().parents[2]
-CACHE = Path("E:/Anime AI Studio Data/storycore_cache")
+CACHE = Path(os.path.join(data_dir(), "storycore_cache"))
 
 
 @dataclass

@@ -56,7 +56,7 @@ class Project:
     settings: Dict[str, Any] = dataclasses.field(default_factory=lambda: {
         "language": "en",
         "voice": "en-US-AvaMultilingualNeural",
-        "llm": "anthropic"
+        "llm": "ollama"  # free/local default; BYOK cloud optional
     })
     cast: List[Dict[str, Any]] = dataclasses.field(default_factory=list)
     story_so_far: str = ""
@@ -93,7 +93,7 @@ class Project:
         data = dataclasses.asdict(self)
         # Provider credentials live in the OS credential vault, never on disk.
         for key in ("azure_speech_key", "elevenlabs_key", "openai_key",
-                    "omniroute_api_key"):
+                    "omniroute_api_key", "openrouter_key"):
             data.get("settings", {}).pop(key, None)
         return data
 

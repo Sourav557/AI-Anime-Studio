@@ -25,6 +25,13 @@ def _model_base() -> Path:
         for candidate in (base / "models", base / "_internal" / "models"):
             if candidate.exists():
                 return candidate
+    try:
+        from core.preferences import models_directory
+        root = models_directory()
+        if root:
+            return Path(root)
+    except Exception:
+        pass
     return Path("models")
 
 
@@ -59,12 +66,19 @@ class KokoroTTSEngine(TTSEngine):
                          voice: str = "af_heart", rate: str = "-4%",
                          pitch: str = "+0Hz", style: str = "documentary") -> float:
         return await asyncio.to_thread(
-            self._synthesize_sync, text, output_path, voice)
+            self._synthesize_sync, text, output_path, voice, rate)
 
-    def _synthesize_sync(self, text: str, output_path: str, voice: str) -> float:
+    def _synthesize_sync(self, text: str, output_path: str, voice: str,
+                         rate: str = "-4%") -> float:
         lang = _LANG.get(voice[:1], "en-us")
+        # Honour the profile rate ("-4%" -> 0.96x) instead of always 1.0,
+        # so word budgets and timing fit match the actual speech speed.
+        try:
+            speed = max(0.5, min(2.0, 1.0 + float(str(rate).rstrip("%")) / 100.0))
+        except (TypeError, ValueError):
+            speed = 1.0
         samples, sample_rate = self._kokoro.create(
-            text, voice=voice, speed=1.0, lang=lang)
+            text, voice=voice, speed=speed, lang=lang)
         if samples is None or len(samples) == 0:
             raise RuntimeError("Kokoro returned no audio")
         wav_path = output_path if output_path.lower().endswith(".wav") else output_path + ".tmp.wav"
@@ -76,8 +90,14 @@ class KokoroTTSEngine(TTSEngine):
             handle.setsampwidth(2)
             handle.setframerate(int(sample_rate))
             handle.writeframes(pcm.tobytes())
-        if wav_path != output_path:
-            from core.ffmpeg_utils import run_ffmpeg
-            run_ffmpeg(["-i", wav_path, "-y", output_path])
-            os.remove(wav_path)
-        return float(probe(output_path).get("duration", 0.0))
+        try:
+            if wav_path != output_path:
+                from core.ffmpeg_utils import run_ffmpeg
+                run_ffmpeg(["-i", wav_path, "-y", output_path])
+        finally:
+            if wav_path != output_path and os.path.exists(wav_path):
+                os.remove(wav_path)
+        duration = float(probe(output_path).get("duration", 0.0))
+        if duration <= 0:
+            raise RuntimeError("Kokoro produced empty audio")
+        return duration

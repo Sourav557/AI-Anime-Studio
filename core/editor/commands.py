@@ -1,4 +1,4 @@
-﻿"""Undoable commands for the native Assemble timeline."""
+"""Undoable commands for the native Assemble timeline."""
 from __future__ import annotations
 
 import copy
@@ -24,7 +24,8 @@ class AddClip(Command):
     label = "Add clip"
 
     def execute(self, timeline):
-        timeline.add(self.clip)
+        if timeline.find(self.clip.id) is None:
+            timeline.add(copy.deepcopy(self.clip))
 
     def undo(self, timeline):
         timeline.remove(self.clip.id)
@@ -39,13 +40,21 @@ class DuplicateClip(Command):
     _created: Optional[TimelineClip] = None
 
     def execute(self, timeline):
+        if self._created is not None:
+            if timeline.find(self._created.id) is None:
+                timeline.add(copy.deepcopy(self._created))
+            return
         source = timeline.find(self.source_id)
         if source is None:
             return
         self._created = TimelineClip.from_dict(source.to_dict())
+        # from_dict preserves id; a duplicate needs a fresh identity.
+        from core.editor import model as _model
+        self._created.id = next(_model._clip_ids)
         self._created.start = max(0.0, self.start)
-        self._created.track = max(0, self.track)
-        timeline.add(self._created)
+        self._created.track = Timeline.allowed_track(
+            self._created, self.track)
+        timeline.add(copy.deepcopy(self._created))
 
     def undo(self, timeline):
         if self._created:
@@ -59,11 +68,13 @@ class DeleteClip(Command):
     _removed: Optional[TimelineClip] = None
 
     def execute(self, timeline):
-        self._removed = timeline.remove(self.clip_id)
+        removed = timeline.remove(self.clip_id)
+        if removed is not None:
+            self._removed = copy.deepcopy(removed)
 
     def undo(self, timeline):
-        if self._removed:
-            timeline.add(self._removed)
+        if self._removed and timeline.find(self._removed.id) is None:
+            timeline.add(copy.deepcopy(self._removed))
 
 
 @dataclass
@@ -73,17 +84,28 @@ class SplitClip(Command):
     label = "Split clip"
     _right: Optional[TimelineClip] = None
 
+    _left_duration: Optional[float] = None
+
     def execute(self, timeline):
-        self._right = timeline.split(self.clip_id, self.at)
+        left = timeline.find(self.clip_id)
+        if left is None:
+            return
+        if self._right is not None:
+            # Redo: re-apply with the SAME right-clip identity.
+            if timeline.find(self._right.id) is None:
+                left.duration = max(0.05, self.at - left.start)
+                timeline.add(copy.deepcopy(self._right))
+            return
+        self._left_duration = left.duration
+        right = timeline.split(self.clip_id, self.at)
+        self._right = copy.deepcopy(right) if right else None
 
     def undo(self, timeline):
         if self._right:
             timeline.remove(self._right.id)
-        # Restore the left clip's original duration.
-        if self._right:
             left = timeline.find(self.clip_id)
-            if left:
-                left.duration += self._right.duration
+            if left and self._left_duration is not None:
+                left.duration = self._left_duration
 
 
 @dataclass
@@ -98,7 +120,8 @@ class TrimClip(Command):
         clip = timeline.find(self.clip_id)
         if clip is None:
             return
-        self._before = (clip.start, clip.duration, clip.in_point)
+        if self._before is None:
+            self._before = (clip.start, clip.duration, clip.in_point)
         timeline.trim(self.clip_id, start=self.start, end=self.end)
 
     def undo(self, timeline):
@@ -119,7 +142,8 @@ class MoveClip(Command):
         clip = timeline.find(self.clip_id)
         if clip is None:
             return
-        self._before = (clip.start, clip.track)
+        if self._before is None:
+            self._before = (clip.start, clip.track)
         timeline.move(self.clip_id, self.start, self.track)
 
     def undo(self, timeline):
@@ -132,27 +156,45 @@ class MoveClip(Command):
 class RippleDeleteClip(Command):
     clip_id: int
     label = "Ripple delete"
-    _removed: Optional[TimelineClip] = None
-    _shift: Optional[float] = None
+    _before: Optional[list] = None
+    _after: Optional[list] = None
 
     def execute(self, timeline):
-        clip = timeline.find(self.clip_id)
-        if clip is None:
+        if self._after is not None:
+            timeline.clips = copy.deepcopy(self._after)
+            timeline._sort()
             return
-        self._shift = clip.duration
-        removed_end = clip.end
-        self._removed = timeline.remove(self.clip_id)
-        for other in timeline.clips:
-            if other.track == clip.track and other.start >= removed_end:
-                other.start = max(0.0, other.start - self._shift)
-        timeline._sort()
+        if timeline.find(self.clip_id) is None:
+            return
+        self._before = copy.deepcopy(timeline.clips)
+        timeline.ripple_delete([self.clip_id])
+        self._after = copy.deepcopy(timeline.clips)
 
     def undo(self, timeline):
-        if self._removed:
-            timeline.add(self._removed)
-            for other in timeline.clips:
-                if other.id != self._removed.id and other.start >= self._removed.start:
-                    other.start += self._shift or 0.0
+        if self._before is not None:
+            timeline.clips = copy.deepcopy(self._before)
+            timeline._sort()
+
+
+@dataclass
+class RippleDeleteClips(Command):
+    clip_ids: list
+    label = "Ripple delete"
+    _before: Optional[list] = None
+    _after: Optional[list] = None
+
+    def execute(self, timeline):
+        if self._after is not None:
+            timeline.clips = copy.deepcopy(self._after)
+            timeline._sort()
+            return
+        self._before = copy.deepcopy(timeline.clips)
+        timeline.ripple_delete(list(self.clip_ids))
+        self._after = copy.deepcopy(timeline.clips)
+
+    def undo(self, timeline):
+        if self._before is not None:
+            timeline.clips = copy.deepcopy(self._before)
             timeline._sort()
 
 
@@ -164,11 +206,13 @@ class ReplaceTimeline(Command):
     label: str = "Edit timeline"
 
     def execute(self, timeline):
-        timeline.clips = list(self.after)
+        # Deep copies both ways: later edits must never mutate the
+        # snapshot this command restores (the old aliasing bug).
+        timeline.clips = copy.deepcopy(self.after)
         timeline._sort()
 
     def undo(self, timeline):
-        timeline.clips = list(self.before)
+        timeline.clips = copy.deepcopy(self.before)
         timeline._sort()
 
 
@@ -182,10 +226,10 @@ class ReplaceTimelineState(Command):
     label: str = "Edit timeline"
 
     def _apply(self, timeline, clips, state):
-        timeline.clips = list(clips)
+        timeline.clips = copy.deepcopy(clips)
         timeline._sort()
         for name, value in state.items():
-            setattr(timeline, name, value)
+            setattr(timeline, name, copy.deepcopy(value))
 
     def execute(self, timeline):
         self._apply(timeline, self.after_clips, self.after_state)
@@ -287,7 +331,7 @@ class ReplaceVoice(Command):
 class ApplyPlan(Command):
     plan: object
     project: object
-    step_ids: List[str] = field(default_factory=list)
+    step_ids: object = None  # None = all steps; [] = user selected none
     label = "Apply agent plan"
     before: dict = field(default_factory=dict)
     before_fx: dict = field(default_factory=dict)
@@ -308,6 +352,8 @@ class ApplyPlan(Command):
             clip.id: copy.deepcopy(dict(clip.effects))
             for clip in timeline.clips
         }
+        if self.step_ids is not None and len(self.step_ids) == 0:
+            return  # user unchecked every step: apply nothing
         apply_plan(self.project, self.plan,
                    self.step_ids if self.step_ids else None)
         by_id = {str(segment.id): segment

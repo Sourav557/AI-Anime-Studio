@@ -1,10 +1,29 @@
 """Tests for the StoryCore foundation."""
 from pathlib import Path
+import shutil
+import subprocess
+
+import pytest
 from core.storycore.director import compile_recap, plan_visuals
 from core.storycore.memory import StoryMemory, segment_scenes
 from core.storycore.schema import (
     NarrationLine, RecapPlan, ShotRecord, VisualChoice,
 )
+
+
+def _synthetic_video(tmp_path):
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        pytest.skip("ffmpeg is required for StoryCore ingest tests")
+    path = tmp_path / "episode.mp4"
+    subprocess.run([
+        ffmpeg, "-y", "-f", "lavfi", "-i",
+        "color=c=red:s=320x240:r=10:d=1", "-f", "lavfi", "-i",
+        "color=c=blue:s=320x240:r=10:d=1", "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path),
+    ], check=True, capture_output=True, text=True)
+    return str(path)
 
 
 def _shots():
@@ -52,10 +71,11 @@ def test_visual_plan_and_compile():
 def test_episode_ingest_is_cached(tmp_path, monkeypatch):
     from core.storycore import ingest as module
     module.CACHE = tmp_path / "cache"
-    report = module.ingest_episode("samples/test.mp4", use_cache=True)
+    video = _synthetic_video(tmp_path)
+    report = module.ingest_episode(video, use_cache=True)
     assert report.shots >= 1
     assert Path(report.cache_path).is_file()
-    second = module.ingest_episode("samples/test.mp4", use_cache=True)
+    second = module.ingest_episode(video, use_cache=True)
     assert second.cache_path == report.cache_path
 
 
@@ -63,7 +83,7 @@ def test_pipeline_builds_recap(tmp_path, monkeypatch):
     from core.storycore import ingest as ingest_module
     from core.storycore.pipeline import build_recap
     ingest_module.CACHE = tmp_path / "cache"
-    result = build_recap("samples/test.mp4", target_seconds=10,
+    result = build_recap(_synthetic_video(tmp_path), target_seconds=10,
                          out_dir=str(tmp_path / "out"), use_cache=True, voice=False)
     assert result.timeline.clips
     assert result.plan.lines

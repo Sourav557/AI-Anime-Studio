@@ -15,15 +15,30 @@ def generate_seo_metadata(project: Project, provider: LLMProvider, short_index: 
         "Return format (JSON or key-value): Title, Description, Hashtags (comma separated)."
     )
     try:
-        resp = provider.generate_text(prompt, system_prompt="You are a YouTube Shorts SEO expert.")
-        return {
-            "title": f"Epic Anime Moment #{short_index} #shorts",
-            "description": resp.strip(),
-            "hashtags": ["#anime", "#recap", "#shorts", "#viral"]
-        }
-    except Exception:
+        resp = provider.generate_text(
+            prompt + ' Respond with JSON only: '
+            '{"title": "...", "description": "...", "hashtags": ["#..."]}',
+            system_prompt="You are a YouTube Shorts SEO expert.")
+        import json as _json
+        import re as _re
+        match = _re.search(r"\{.*\}", resp, _re.DOTALL)
+        data = _json.loads(match.group(0)) if match else {}
+        title = str(data.get("title") or "").strip()
+        description = str(data.get("description") or "").strip()
+        tags = data.get("hashtags") or []
+        if isinstance(tags, str):
+            tags = [t.strip() for t in tags.split(",") if t.strip()]
+        tags = [t if t.startswith("#") else f"#{t}" for t in map(str, tags)]
+        if not title or not description:
+            raise ValueError("SEO provider returned incomplete metadata")
+        return {"title": title, "description": description,
+                "hashtags": tags or ["#anime", "#recap", "#shorts"]}
+    except Exception as exc:
+        logger.warning("SEO generation fell back to generic metadata: %s", exc)
         return {
             "title": f"Anime Recap Highlight #{short_index}",
-            "description": "Don't miss this insane moment!",
-            "hashtags": ["#anime", "#shorts"]
+            "description": "Don't miss this insane moment! "
+                           "(generic fallback — AI SEO unavailable)",
+            "hashtags": ["#anime", "#shorts"],
+            "fallback": True,
         }

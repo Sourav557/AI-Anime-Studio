@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QLabel, QPushButton, QComboBox, QLineEdit, QProgressBar, QScrollArea, QGridLayout, QSpacerItem, QSizePolicy
 )
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, PAINT
 from ui.theme.components import build_component_qss
 
 class DesignSystemShowcase(QMainWindow):
@@ -26,7 +26,7 @@ class DesignSystemShowcase(QMainWindow):
 
         top_bar = QHBoxLayout()
         title_lbl = QLabel("Design System Showcase")
-        title_lbl.setStyleSheet("font-size: 18px; font-weight: bold; color: #FFFFFF;" if self.current_theme=="dark" else "font-size: 18px; font-weight: bold; color: #111111;")
+        title_lbl.setStyleSheet(('font-size: 18px; font-weight: bold; color: ' + PAINT["paper"] + ';') if self.current_theme=="dark" else ('font-size: 18px; font-weight: bold; color: ' + PAINT["inset"] + ';'))
         top_bar.addWidget(title_lbl)
 
         top_bar.addStretch()
@@ -74,11 +74,11 @@ class DesignSystemShowcase(QMainWindow):
             # If color has alpha like rgba(..., 0.05), parse base or fallback
             eval_hex = hex_val
             if hex_val.startswith("rgba"):
-                eval_hex = "#1E1E2E" if self.current_theme == "dark" else "#F4F5F7"
+                eval_hex = PAINT["raised"] if self.current_theme == "dark" else PAINT["paper"]
 
             qcolor = QColor(eval_hex)
             luminance = (0.299 * qcolor.red() + 0.587 * qcolor.green() + 0.114 * qcolor.blue()) / 255
-            text_color = "#000000" if luminance > 0.45 else "#FFFFFF"
+            text_color = PAINT["ink"] if luminance > 0.45 else PAINT["paper"]
 
             lbl = QLabel(f"{name}\n{hex_val}")
             lbl.setAlignment(Qt.AlignCenter)

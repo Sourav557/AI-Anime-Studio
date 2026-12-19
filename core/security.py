@@ -13,7 +13,7 @@ import keyring
 
 
 SECRET_KEYS = ("azure_speech_key", "elevenlabs_key", "openai_key",
-               "omniroute_api_key")
+               "omniroute_api_key", "openrouter_key")
 SERVICE = "AnimeAIStudio"
 
 

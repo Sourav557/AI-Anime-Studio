@@ -10,6 +10,7 @@ from core.audio.mastering import master_audio
 from core.audio.voice_profile import (
     apply_pronunciation,
     get_voice_profile,
+    normalize_voice_for_provider,
     profile_for_segment,
 )
 from core.ffmpeg_utils import probe, run_ffmpeg
@@ -107,9 +108,33 @@ async def process_segment_audio_and_timing(
             on_progress(100.0)
         return [by_id[seg.id] for seg in project.segments if seg.id in by_id]
 
-    from core.audio.tts_factory import build_tts_engine
+    empty = [seg.id for seg in project.segments
+             if not (seg.narration or "").strip()]
+    if empty:
+        raise ValueError(
+            f"Segments {empty[:8]} have no narration text. Generate or "
+            "write the script first; refusing to synthesize placeholder "
+            "narration into the final video.")
+    from core.audio.tts_factory import build_tts_engine, default_tts_provider
     tts = build_tts_engine(project)
     base_profile = get_voice_profile(project)
+    effective_provider = str(
+        project.settings.get("tts_provider")
+        or (base_profile.get("provider")
+            if base_profile.get("provider") != "edge" else None)
+        or default_tts_provider(project)).lower()
+    # Per-project audio dir: segment ids repeat across projects, and the
+    # old shared segment_{id}.wav names let projects overwrite each
+    # other's narration.
+    import hashlib as _hashlib
+    import re as _re
+    project_key = _hashlib.sha1(
+        (project.name + "|" + "|".join(project.source_files)).encode()
+    ).hexdigest()[:10]
+    safe_name = _re.sub(r"[^A-Za-z0-9_-]+", "_", project.name)[:40] or "project"
+    output_audio_dir = os.path.join(
+        output_audio_dir, f"{safe_name}_{project_key}")
+    os.makedirs(output_audio_dir, exist_ok=True)
     results = []
 
     total = max(1, len(project.segments))
@@ -117,7 +142,8 @@ async def process_segment_audio_and_timing(
         if on_progress:
             on_progress((index - 1) / total * 100.0)
         profile = profile_for_segment(project, seg, base_profile)
-        voice = profile.get("voice", "en-US-AndrewNeural")
+        voice = normalize_voice_for_provider(
+            effective_provider, profile.get("voice", ""))
         rate = profile.get("rate", "-4%")
         pitch = profile.get("pitch", "+0Hz")
         style = profile.get("style", "documentary")
@@ -127,14 +153,25 @@ async def process_segment_audio_and_timing(
         if clip_duration <= 0:
             clip_duration = 5.0
 
-        audio_path = os.path.join(output_audio_dir, f"segment_{seg.id}.wav")
-        narration = seg.narration or "Scene narration placeholder."
+        narration = seg.narration
+        # Content-addressed cache: unchanged text/voice/provider reuses
+        # the existing synthesis instead of re-running TTS every time.
+        import hashlib as _hl
+        cache_key = _hl.sha1(
+            f"{effective_provider}|{voice}|{profile.get('rate')}|"
+            f"{apply_pronunciation(narration, pronunciation)}".encode()
+        ).hexdigest()[:12]
+        audio_path = os.path.join(
+            output_audio_dir, f"segment_{seg.id}_{cache_key}.wav")
 
         # Synthesize audio
         spoken_text = apply_pronunciation(narration, pronunciation)
-        audio_duration = await tts.synthesize(
-            spoken_text, audio_path, voice=voice, rate=rate,
-            pitch=pitch, style=style)
+        if os.path.exists(audio_path) and os.path.getsize(audio_path) > 0:
+            audio_duration = float(probe(audio_path).get("duration", 0.0))
+        else:
+            audio_duration = await tts.synthesize(
+                spoken_text, audio_path, voice=voice, rate=rate,
+                pitch=pitch, style=style)
         strategy = "normal"
 
         # Check if audio is longer than clip
@@ -175,7 +212,7 @@ async def process_segment_audio_and_timing(
         final_path = audio_path
         if master:
             final_path = os.path.join(
-                output_audio_dir, f"segment_{seg.id}_master.wav")
+                output_audio_dir, f"segment_{seg.id}_{cache_key}_master.wav")
             master_audio(audio_path, final_path)
             audio_duration = float(probe(final_path).get("duration", audio_duration))
 

@@ -51,6 +51,14 @@ class TimelineClip:
     sequence_id: str = ""
     asset_id: str = ""
     asset_params: Dict[str, Any] = field(default_factory=dict)
+    # Inspector (M2): section state, speed-ramp segments, audio params.
+    inspector: Dict[str, Any] = field(default_factory=dict)
+    speed_segments: List[Dict[str, float]] = field(default_factory=list)
+    audio_fade_in: float = 0.0
+    audio_fade_out: float = 0.0
+    pan: float = 0.0
+    denoise: bool = False
+    normalize_audio: bool = False
 
     @property
     def end(self) -> float:
@@ -58,13 +66,18 @@ class TimelineClip:
 
     @property
     def out_point(self) -> float:
-        return self.in_point + self.duration
+        # Source-time span: a 2x clip consumes twice the source media.
+        # Speed-ramp clips record the exact span in source_duration.
+        if self.speed_segments and self.source_duration:
+            return self.in_point + float(self.source_duration)
+        return self.in_point + self.duration * max(0.05, self.speed)
 
     def trim_start(self, new_start: float) -> None:
         new_start = max(0.0, min(new_start, self.end - 0.05))
         delta = new_start - self.start
         self.start = new_start
-        self.in_point = max(0.0, self.in_point + delta)
+        # Timeline delta maps to source delta through speed.
+        self.in_point = max(0.0, self.in_point + delta * max(0.05, self.speed))
         self.duration = max(0.05, self.duration - delta)
 
     def trim_end(self, new_end: float) -> None:
@@ -77,7 +90,7 @@ class TimelineClip:
         right_duration = self.end - at
         right = TimelineClip(
             source_path=self.source_path, start=at, duration=right_duration,
-            in_point=self.in_point + (at - self.start), track=self.track,
+            in_point=self.in_point + (at - self.start) * max(0.05, self.speed), track=self.track,
             name=self.name, media_type=self.media_type, volume=self.volume,
             linked_audio=self.linked_audio, role=self.role, text=self.text,
             effects=dict(self.effects), transition=self.transition,
@@ -96,8 +109,20 @@ class TimelineClip:
             angle_offsets=list(self.angle_offsets),
             audio_bus=self.audio_bus, sequence_id=self.sequence_id,
             asset_id=self.asset_id,
-            asset_params=copy.deepcopy(self.asset_params))
+            asset_params=copy.deepcopy(self.asset_params),
+            inspector=copy.deepcopy(self.inspector),
+            speed_segments=copy.deepcopy(self.speed_segments),
+            audio_fade_in=self.audio_fade_in,
+            audio_fade_out=self.audio_fade_out, pan=self.pan,
+            denoise=self.denoise, normalize_audio=self.normalize_audio)
         self.duration = at - self.start
+        if self.speed_segments or right.speed_segments:
+            # Ramp fractions describe the whole clip; a split would
+            # mis-map them, so both halves fall back to average speed.
+            self.speed_segments = []
+            right.speed_segments = []
+            self.source_duration = None
+            right.source_duration = None
         return right
 
     def overlaps(self, other: "TimelineClip") -> bool:
@@ -105,6 +130,7 @@ class TimelineClip:
 
     def to_dict(self) -> dict:
         return {
+            "id": self.id,
             "source_path": self.source_path, "start": self.start,
             "duration": self.duration, "in_point": self.in_point,
             "track": self.track, "name": self.name,
@@ -129,11 +155,17 @@ class TimelineClip:
             "audio_bus": self.audio_bus, "sequence_id": self.sequence_id,
             "asset_id": self.asset_id,
             "asset_params": copy.deepcopy(self.asset_params),
+            "inspector": copy.deepcopy(self.inspector),
+            "speed_segments": copy.deepcopy(self.speed_segments),
+            "audio_fade_in": self.audio_fade_in,
+            "audio_fade_out": self.audio_fade_out,
+            "pan": self.pan, "denoise": self.denoise,
+            "normalize_audio": self.normalize_audio,
         }
 
     @classmethod
     def from_dict(cls, data: dict) -> "TimelineClip":
-        return cls(
+        clip = cls(
             source_path=data.get("source_path", ""),
             start=float(data.get("start", 0.0)),
             duration=float(data.get("duration", 1.0)),
@@ -164,7 +196,7 @@ class TimelineClip:
             scale=float(data.get("scale", 1.0) or 1.0),
             rotation=float(data.get("rotation", 0.0) or 0.0),
             opacity=float(data.get("opacity", 1.0) or 1.0),
-            speed=max(0.25, min(4.0, float(data.get("speed", 1.0) or 1.0))),
+            speed=max(0.1, min(4.0, float(data.get("speed", 1.0) or 1.0))),
             source_duration=(float(data["source_duration"])
                              if data.get("source_duration") is not None else None),
             blend_mode=str(data.get("blend_mode", "normal")),
@@ -179,7 +211,25 @@ class TimelineClip:
             sequence_id=str(data.get("sequence_id", "") or ""),
             asset_id=str(data.get("asset_id", "") or ""),
             asset_params=copy.deepcopy(data.get("asset_params") or {}),
+            inspector=copy.deepcopy(data.get("inspector") or {}),
+            speed_segments=copy.deepcopy(
+                data.get("speed_segments") or []),
+            audio_fade_in=max(0.0, float(
+                data.get("audio_fade_in", 0.0) or 0.0)),
+            audio_fade_out=max(0.0, float(
+                data.get("audio_fade_out", 0.0) or 0.0)),
+            pan=max(-1.0, min(1.0, float(data.get("pan", 0.0) or 0.0))),
+            denoise=bool(data.get("denoise", False)),
+            normalize_audio=bool(data.get("normalize_audio", False)),
         )
+        # Preserve clip identity across serialization so agent diffs and
+        # undo snapshots compare the same clips, not remove+add noise.
+        if data.get("id") is not None:
+            try:
+                clip.id = int(data["id"])
+            except (TypeError, ValueError):
+                pass
+        return clip
 
 
 def caption_groups(dialogues, visual_start: float, duration: float,
@@ -193,6 +243,8 @@ def caption_groups(dialogues, visual_start: float, duration: float,
             continue
         start = max(0.0, float(dialogue.start or 0.0) - visual_start)
         end = max(start + 0.1, float(dialogue.end or start + 0.1) - visual_start)
+        if start >= duration:
+            continue  # dialogue outside this clip: no negative captions
         items.append((text, start, min(duration, end)))
     items.sort(key=lambda item: item[1])
     groups = []
@@ -224,6 +276,7 @@ class Timeline:
     muted_tracks: Set[int] = field(default_factory=set)
     hidden_tracks: Set[int] = field(default_factory=set)
     locked_tracks: Set[int] = field(default_factory=set)
+    solo_tracks: Set[int] = field(default_factory=set)
     track_heights: Dict[int, int] = field(default_factory=dict)
     markers: List[Dict[str, Any]] = field(default_factory=list)
 
@@ -241,6 +294,7 @@ class Timeline:
             muted_tracks=set(self.muted_tracks),
             hidden_tracks=set(self.hidden_tracks),
             locked_tracks=set(self.locked_tracks),
+            solo_tracks=set(self.solo_tracks),
             track_heights=dict(self.track_heights))
         for clip in self.clips:
             if clip.role == "caption" and not include_captions:
@@ -252,7 +306,7 @@ class Timeline:
             item = copy.deepcopy(clip)
             item.start = left - start
             item.duration = right - left
-            item.in_point = max(0.0, clip.in_point + (left - clip.start))
+            item.in_point = max(0.0, clip.in_point + (left - clip.start) * max(0.05, clip.speed))
             item.id = next(_clip_ids)
             for attr in ("volume_keyframes", "opacity_keyframes",
                          "position_keyframes", "scale_keyframes"):
@@ -318,12 +372,32 @@ class Timeline:
         if end is not None:
             clip.trim_end(end)
 
+    @staticmethod
+    def allowed_track(clip: "TimelineClip", track: int) -> int:
+        """Track-type rules: captions stay on C1, audio on A1, picture on
+        video/overlay tracks. Dragging across types never retypes a clip."""
+        track = max(0, int(track))
+        if clip.role == "caption" or clip.media_type == "caption":
+            return 3
+        if clip.role == "audio" or clip.media_type == "audio":
+            return 2
+        if clip.role == "adjustment":
+            # Adjustment layers grade everything below them; they live
+            # on overlay tracks only, never the base/audio/caption rows.
+            if track in (0, 2, 3):
+                return clip.track if clip.track not in (0, 2, 3) else 1
+            return track
+        if track in (2, 3):
+            return clip.track if clip.track not in (2, 3) else 0
+        return track
+
     def move(self, clip_id: int, start: float, track: Optional[int] = None) -> bool:
         clip = self.find(clip_id)
         if clip is None:
             return False
         new_start = max(0.0, start)
-        new_track = clip.track if track is None else max(0, min(2, track))
+        new_track = (clip.track if track is None
+                     else self.allowed_track(clip, track))
         if clip.role != "audio" and self.overlap_for(
                 clip, new_start, new_track) is not None:
             return False
@@ -331,6 +405,94 @@ class Timeline:
         clip.track = new_track
         self._sort()
         return True
+
+    def ripple_delete(self, clip_ids) -> List["TimelineClip"]:
+        """Remove clips and close the gap(s) on ALL tracks so narration,
+        captions and picture stay in sync. Linked clips occupying the
+        same interval close that gap ONCE (union of removed intervals),
+        not once per clip."""
+        targets = [self.find(cid) for cid in dict.fromkeys(clip_ids)]
+        targets = [c for c in targets if c is not None]
+        if not targets:
+            return []
+        intervals = sorted((c.start, c.end) for c in targets)
+        merged = []
+        for start, end in intervals:
+            if merged and start <= merged[-1][1] + 1e-9:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+            else:
+                merged.append((start, end))
+        removed = []
+        for clip in targets:
+            gone = self.remove(clip.id)
+            if gone is not None:
+                removed.append(gone)
+        for other in self.clips:
+            shift = sum(end - start for start, end in merged
+                        if end <= other.start + 1e-9)
+            if shift:
+                other.start = max(0.0, other.start - shift)
+        self._sort()
+        return removed
+
+    def ripple_trim(self, clip_id: int, start: Optional[float] = None,
+                    end: Optional[float] = None) -> bool:
+        """Trim a clip and shift everything after it by the same delta,
+        keeping all tracks in sync. Returns False if nothing changed."""
+        clip = self.find(clip_id)
+        if clip is None:
+            return False
+        old_start, old_end = clip.start, clip.end
+        if end is not None:
+            clip.trim_end(end)
+            delta = clip.end - old_end
+            shift = delta
+            anchor = old_end
+        elif start is not None:
+            clip.trim_start(start)
+            delta = clip.start - old_start
+            # Head ripple: the clip itself moves with the ripple, so its
+            # start returns to the anchor and later clips shift by delta.
+            clip.start = old_start
+            shift = -delta
+            anchor = old_end
+        else:
+            return False
+        if abs(delta) < 1e-9:
+            return False
+        for other in self.clips:
+            if other.id != clip.id and other.start >= anchor - 1e-9:
+                other.start = max(0.0, other.start + shift)
+        self._sort()
+        return True
+
+    def close_gap(self, at: float) -> float:
+        """Close the empty gap containing `at` on the picture track,
+        shifting later clips on all tracks left. Returns gap width."""
+        occupied = sorted(
+            (c.start, c.end) for c in self.clips if c.track == 0)
+        cursor = 0.0
+        for start, end in occupied:
+            if cursor < at < start:
+                width = start - cursor
+                for other in self.clips:
+                    if other.start >= start - 1e-9:
+                        other.start = max(cursor, other.start - width)
+                self._sort()
+                return width
+            cursor = max(cursor, end)
+        return 0.0
+
+    def snap_candidates(self, exclude_ids=()) -> List[float]:
+        points = [0.0]
+        excluded = set(exclude_ids or ())
+        for clip in self.clips:
+            if clip.id in excluded:
+                continue
+            points.extend([clip.start, clip.end])
+        for marker in self.markers:
+            points.append(float(marker.get("time", 0.0)))
+        return points
 
     def _sort(self) -> None:
         self.clips.sort(key=lambda clip: (clip.track, clip.start))
@@ -347,7 +509,7 @@ class Timeline:
                 segment.id = index
                 segment.visual.file = clip.source_path
                 segment.visual.start = clip.in_point
-                segment.visual.end = clip.in_point + clip.duration
+                segment.visual.end = clip.out_point
                 segment.audio.file = clip.linked_audio or segment.audio.file
                 segment.analysis_data = dict(segment.analysis_data or {})
                 segment.analysis_data["effects"] = dict(clip.effects)
@@ -359,7 +521,7 @@ class Timeline:
                     type="image" if clip.media_type == "image" else "clip",
                     file=clip.source_path,
                     start=clip.in_point,
-                    end=clip.in_point + clip.duration,
+                    end=clip.out_point,
                 ),
                 audio=Audio(file=clip.linked_audio, duration=None),
                 analysis_data={"effects": dict(clip.effects)},
@@ -419,9 +581,23 @@ class Timeline:
                     role="audio"))
             if caption_mode != "off":
                 base_safe = caption_mode == "safe_area"
-                for d_start_time, d_end_time, text in caption_groups(
-                        getattr(segment, "dialogue", []),
-                        float(visual.start or 0.0), duration):
+                groups = caption_groups(
+                    getattr(segment, "dialogue", []),
+                    float(visual.start or 0.0), duration)
+                if not groups and (segment.narration or "").strip():
+                    # Recap captions must show the narration viewers hear,
+                    # not only source dialogue (comic projects have none).
+                    words = segment.narration.split()
+                    span = float(segment.audio.duration or duration)
+                    per = max(1, len(words) // max(1, int(span // 2.5) or 1))
+                    groups = []
+                    for i in range(0, len(words), per):
+                        chunk = words[i:i + per]
+                        groups.append((
+                            span * i / len(words),
+                            span * min(len(words), i + per) / len(words),
+                            " ".join(chunk)))
+                for d_start_time, d_end_time, text in groups:
                     safe_area = base_safe
                     if (project.settings.get("caption_avoid_source", False)
                             and path and os.path.exists(path)):
@@ -456,6 +632,7 @@ class Timeline:
             "muted_tracks": sorted(self.muted_tracks),
             "hidden_tracks": sorted(self.hidden_tracks),
             "locked_tracks": sorted(self.locked_tracks),
+            "solo_tracks": sorted(self.solo_tracks),
             "track_heights": {str(k): int(v)
                               for k, v in self.track_heights.items()},
             "markers": copy.deepcopy(self.markers),
@@ -467,6 +644,7 @@ class Timeline:
         timeline.muted_tracks = {int(v) for v in data.get("muted_tracks", [])}
         timeline.hidden_tracks = {int(v) for v in data.get("hidden_tracks", [])}
         timeline.locked_tracks = {int(v) for v in data.get("locked_tracks", [])}
+        timeline.solo_tracks = {int(v) for v in data.get("solo_tracks", [])}
         timeline.track_heights = {
             int(k): int(v) for k, v in (data.get("track_heights") or {}).items()}
         timeline.markers = [

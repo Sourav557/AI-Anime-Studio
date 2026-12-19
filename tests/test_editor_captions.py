@@ -31,12 +31,14 @@ def test_caption_mode_off_and_safe_area():
     assert caption.effects.get("caption_safe_area") is True
 
 
-def test_caption_side_is_chosen_per_caption(monkeypatch):
+def test_caption_side_is_chosen_per_caption(monkeypatch, tmp_path):
     import core.editor.source_text as source_text
     project = Project(name="PerCaption")
     project.settings["caption_avoid_source"] = True
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"placeholder")
     segment = Segment(
-        id=1, visual=Visual(type="clip", file="samples/test.mp4",
+        id=1, visual=Visual(type="clip", file=str(source),
                             start=0.0, end=8.0))
     segment.dialogue = [
         Dialogue(start=0.2, end=0.9, text="First line"),

@@ -31,6 +31,9 @@ def test_generate_segment_narration():
     updated_proj = generate_segment_narration(proj, provider)
 
     assert updated_proj.segments[0].narration != ""
-    assert updated_proj.story_so_far == "Previously, the hero arrived."
+    # Story-so-far is deterministic (spoken lines), not an extra LLM
+    # summary call that small models pollute with invented dialogue.
+    assert updated_proj.story_so_far == \
+        updated_proj.segments[0].narration
     words = updated_proj.segments[0].narration.split()
     assert len(words) > 0

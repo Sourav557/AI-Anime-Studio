@@ -75,7 +75,7 @@ def test_cut_button_splits_at_playhead(qapp):
 
 def test_menu_structure(editor):
     titles = [action.text() for action in editor.menu_bar.actions()]
-    assert titles == ["File", "Edit", "View", "Script", "Project", "Generate", "Export", "Help"]
+    assert titles == ["&File", "&Edit", "&Tools", "&View", "&Help"]
 
 
 def test_workspace_navigation(editor):
@@ -257,7 +257,10 @@ def test_new_project_menu_rebuilds_editor(editor, qapp):
     assert editor.stack.count() == 9
 
 
-def test_open_recent_project_rebuilds_editor(editor, qapp):
+def test_open_recent_project_rebuilds_editor(editor, qapp, monkeypatch):
+    # comic_project.json media lives on the author's Windows drive;
+    # the M3 missing-media dialog would block this load test.
+    monkeypatch.setenv("ANIME_NO_RELINK_PROMPT", "1")
     editor.open_project_path(str(app_main.APP_ROOT / "comic_project.json"))
     qapp.processEvents()
     assert editor.project.name == "comic_recap"

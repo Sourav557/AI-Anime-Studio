@@ -22,7 +22,7 @@ def test_render_only_uses_canonical_render(monkeypatch):
     calls = {}
     monkeypatch.setattr(
         runner, "render_project_video",
-        lambda project, output: calls.update(
+        lambda project, output, **kw: calls.update(
             project=project.name, output=output))
     monkeypatch.setattr(runner, "save_project", lambda *args: None)
     message = runner.run_task(_project(), "render_only", "out.mp4")

@@ -171,6 +171,48 @@ SKILLS: Tuple[EditingSkill, ...] = (
         "BEAT SYNC: detect the real music beats and align only major cuts; "
         "leave breathing room between cuts and skip weak beats.",
         ("detect_beats", "beat_sync", "select_music")),
+    EditingSkill(
+        "retention_rehook", "Story",
+        "RETENTION REHOOK: every ~30 seconds restate the stakes or open a "
+        "new question with a short safe-area title (~1.8s, max 42 chars) at "
+        "a scene change or escalation; never repeat the same wording.",
+        ("add_title", "add_caption")),
+    EditingSkill(
+        "transition_grammar", "Transitions",
+        "TRANSITION GRAMMAR: style says what kind of join this is - cut "
+        "inside a scene, dissolve/wipe for scene changes, whip/slide for "
+        "escalation, flash/zoomin for reveals, fadeblack into the final "
+        "cliffhanger; never repeat a non-cut style on adjacent boundaries.",
+        ("set_transition",)),
+    EditingSkill(
+        "punch_in", "Motion",
+        "PUNCH-IN: on reveals and the cliffhanger, push scale 1.00 to 1.12 "
+        "across the shot; one punch-in per beat, emotion beats get a slow "
+        "1.00 to 1.05 push instead.",
+        ("set_keyframes", "reframe_subject")),
+    EditingSkill(
+        "speed_ramp", "Rhythm",
+        "SPEED RAMP: picture only, 0.5x to 2.0x; action emphasis "
+        "1.10-1.25x, impact slow-motion 0.5-0.75x, speech always 1.0x.",
+        ("set_speed", "trim_clip")),
+    EditingSkill(
+        "color_pop", "Color",
+        "COLOR POP: panels get contrast ~1.08 and saturation ~1.12 "
+        "(reveals 1.12/1.18), inside delivery clamps; never flatten a "
+        "deliberate existing grade.",
+        ("set_color_grade", "apply_effect")),
+    EditingSkill(
+        "cliffhanger", "Story",
+        "CLIFFHANGER: frame the final beat as unresolved - longer hold "
+        "(~3.4s), fadeblack into it, last line ends on a question or "
+        "threat, ending title when narration asks a question.",
+        ("add_title", "set_transition", "trim_clip")),
+    EditingSkill(
+        "jl_cuts", "Audio",
+        "J/L CUTS: narration leads picture by ~0.10s (J-cut) and may ring "
+        "~0.12s past it (L-cut); no silence holes between lines, duck "
+        "music -12 dB (duck_level 0.25) under speech.",
+        ("set_jl_cut", "set_volume", "set_bus")),
 )
 
 EDITING_SKILLS = tuple(skill.instruction for skill in SKILLS)

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFileDialog, QFrame, QGr
 
 from core.ffmpeg_utils import probe
 from ui.theme.icons import icon, icon_pixmap
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import TOKENS, PAINT
 
 VIDEO_EXT = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
 AUDIO_EXT = (".mp3", ".wav", ".aac", ".flac", ".m4a")
@@ -299,7 +299,7 @@ class AssetBoardView(QWidget):
         self.btn_add = QPushButton("  Add media")
         self.btn_add.setObjectName("primaryBtn")
         self.btn_add.setCursor(Qt.PointingHandCursor)
-        self.btn_add.setIcon(icon("plus", "#ffffff", 14))
+        self.btn_add.setIcon(icon("plus", PAINT["paper"], 14))
         self.btn_add.clicked.connect(self.import_media)
         toolbar.addWidget(self.btn_add)
 
@@ -367,6 +367,8 @@ class AssetBoardView(QWidget):
         self.btn_close_inspector = QPushButton("✕")
         self.btn_close_inspector.setObjectName("iconBtn")
         self.btn_close_inspector.setFixedSize(24, 24)
+        self.btn_close_inspector.setToolTip("Close inspector")
+        self.btn_close_inspector.setAccessibleName("Close inspector")
         self.btn_close_inspector.setToolTip("Close inspector")
         self.btn_close_inspector.clicked.connect(self.hide_inspector)
         head.addWidget(self.btn_close_inspector)
@@ -506,7 +508,7 @@ class AssetBoardView(QWidget):
     def _fit_thumb(self, src):
         target = QSize(152, 84)
         canvas = QPixmap(target)
-        canvas.fill(QColor("#171722" if self.theme_name == "dark" else "#ececf4"))
+        canvas.fill(QColor(PAINT["card"] if self.theme_name == "dark" else TOKENS["light"]["surface"]))
         p = QPainter(canvas)
         p.setRenderHint(QPainter.Antialiasing)
         clip = QPainterPath()
@@ -539,7 +541,7 @@ class AssetBoardView(QWidget):
 
     def _placeholder(self, kind):
         target = QSize(152, 84)
-        base = "#171722" if self.theme_name == "dark" else "#ececf4"
+        base = PAINT["card"] if self.theme_name == "dark" else TOKENS["light"]["surface"]
         canvas = QPixmap(target)
         canvas.fill(QColor(base))
         p = QPainter(canvas)
@@ -974,7 +976,7 @@ class AssetBoardView(QWidget):
                 border-radius: 7px; color: {t["muted"]};
             }}
         """)
-        self.btn_add.setIcon(icon("plus", "#ffffff", 14))
+        self.btn_add.setIcon(icon("plus", PAINT["paper"], 14))
         self.grid_container.update_theme(theme)
         for card in self.cards:
             card.update_theme(theme)

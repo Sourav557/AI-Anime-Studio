@@ -1,5 +1,7 @@
 """Tests for structured scene analysis, panel confidence, and evaluation metrics."""
 import os
+import sys
+import types
 
 import pytest
 
@@ -13,7 +15,9 @@ from core.perception.dataset import export_project_dataset
 from core.perception.evaluation import box_iou, panel_detection_f1, shot_boundary_f1
 from core.perception.panels import CommandPanelDetector, get_panel_detector
 from core.perception.schema import SceneAnalysis
-from core.perception.shots import PySceneDetectShotDetector, get_shot_detector
+from core.perception.shots import (
+    OpenCVShotDetector, PySceneDetectShotDetector, get_shot_detector,
+    scenedetect_available)
 from core.project import Project, Segment, Visual
 
 
@@ -82,11 +86,13 @@ def test_dataset_export_contains_structured_labels():
             os.remove(path)
 
 
-def test_benchmark_validation_and_scoring():
+def test_benchmark_validation_and_scoring(tmp_path):
+    media = tmp_path / "clip.mp4"
+    media.write_bytes(b"placeholder")
     manifest = {
         "name": "qa",
         "cases": [{
-            "id": "clip", "kind": "video", "media": "samples/test.mp4",
+            "id": "clip", "kind": "video", "media": str(media),
             "shots": [0.0, 2.0],
         }],
     }
@@ -96,8 +102,12 @@ def test_benchmark_validation_and_scoring():
 
 
 def test_backend_fallbacks_and_missing_config():
-    assert isinstance(get_shot_detector({}), PySceneDetectShotDetector)
-    assert get_panel_detector({}).__class__.__name__ == "OpenCVGutterDetector"
+    expected = (PySceneDetectShotDetector if scenedetect_available()
+                else OpenCVShotDetector)
+    assert isinstance(get_shot_detector({}), expected)
+    assert isinstance(get_shot_detector({"shot_backend": "opencv"}),
+                      OpenCVShotDetector)
+    assert get_panel_detector({}).__class__.__name__ == "HybridPanelDetector"
     with pytest.raises(ValueError):
         get_shot_detector({"shot_backend": "transnetv2"})
     with pytest.raises(ValueError):
@@ -123,7 +133,28 @@ def test_confidence_calibration_and_defaults():
     assert DEFAULT_MODELS["ollama"] == "qwen2.5vl:7b"
 
 
+def _fake_openai(monkeypatch):
+    module = types.ModuleType("openai")
+
+    class FakeOpenAI:
+        def __init__(self, api_key=None, base_url=None, **kwargs):
+            self.api_key = api_key
+            self.base_url = base_url or "https://api.openai.com/v1"
+
+    class RateLimitError(Exception):
+        pass
+
+    class APIStatusError(Exception):
+        pass
+
+    module.OpenAI = FakeOpenAI
+    module.RateLimitError = RateLimitError
+    module.APIStatusError = APIStatusError
+    monkeypatch.setitem(sys.modules, "openai", module)
+
+
 def test_omniroute_provider(monkeypatch):
+    _fake_openai(monkeypatch)
     monkeypatch.setenv("OMNIROUTE_API_KEY", "test-key")
     provider = get_provider(
         "omniroute", model="claude-sonnet-5-5",
@@ -133,6 +164,7 @@ def test_omniroute_provider(monkeypatch):
 
 
 def test_omniroute_key_file(monkeypatch):
+    _fake_openai(monkeypatch)
     from core.ai.openai_provider import OpenAIProvider
     key_path = os.path.abspath("qa_omni_key_file")
     with open(key_path, "w", encoding="utf-8") as handle:

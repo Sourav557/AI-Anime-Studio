@@ -46,19 +46,30 @@ def story_bible_text(project: Project) -> str:
         f"TONE: {bible.get('tone', '')}",
         f"POV: {bible.get('pov', '')}",
     ]
+    if bible.get("series") or project.settings.get("series"):
+        lines.insert(0, f"SERIES: {bible.get('series') or project.settings.get('series')}")
     for key in ("characters", "relationships", "terminology", "continuity", "banned_phrases"):
         values = bible.get(key) or []
         if values:
+            def _fmt(value):
+                if isinstance(value, dict) and value.get("name"):
+                    desc = value.get("descriptor", "")
+                    return f"{value['name']} ({desc})" if desc else value["name"]
+                return json.dumps(value, ensure_ascii=False) \
+                    if isinstance(value, dict) else str(value)
             lines.append(f"{key.upper()}: " + "; ".join(
-                json.dumps(value, ensure_ascii=False) if isinstance(value, dict) else str(value)
-                for value in values))
+                _fmt(value) for value in values))
+    if bible.get("characters"):
+        lines.append(
+            "NAMING RULE: use these character names whenever the person "
+            "on screen matches the description; never bare 'a character'.")
     return "\n".join(lines)
 
 
 def generate_story_bible(project: Project, provider: LLMProvider) -> Dict[str, Any]:
     if not project.segments:
         raise ValueError("No segments. Ingest and analyze the source first.")
-    template = open("prompts/story_bible.txt", encoding="utf-8").read()
+    template = open(__import__("core.ai.script", fromlist=["prompt_path"]).prompt_path("story_bible.txt"), encoding="utf-8").read()
     beats = "\n".join(
         f"{index}. {seg.analysis or 'No analysis'}"
         for index, seg in enumerate(project.segments, start=1))
@@ -72,6 +83,12 @@ def generate_story_bible(project: Project, provider: LLMProvider) -> Dict[str, A
     raw = provider.generate_text(
         prompt, system_prompt="You are a professional story bible editor for a recap channel.")
     bible = _json_object(raw) or default_story_bible(project)
+    # User-supplied series/character bible wins over model guesses:
+    # the model cannot know names from pixels alone.
+    existing = project.settings.get("story_bible") or {}
+    for key in ("series", "characters"):
+        if existing.get(key):
+            bible[key] = existing[key]
     project.settings["story_bible"] = bible
     return bible
 

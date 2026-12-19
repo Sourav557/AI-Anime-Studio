@@ -5,10 +5,8 @@ import os
 import subprocess
 from typing import Any, Callable, Dict, List, Optional
 
-import av
-from faster_whisper import WhisperModel
 
-from core.ffmpeg_utils import probe, FFmpegError
+from core.ffmpeg_utils import probe, tool_path, FFmpegError
 from core.cache import get_cache_key, get_cached_result, set_cached_result
 from core.project import Dialogue
 
@@ -17,6 +15,7 @@ logger = logging.getLogger(__name__)
 
 def _ensure_av_compatibility() -> None:
     """faster-whisper passes metadata_errors, removed by av 19."""
+    import av
     try:
         parameters = inspect.signature(av.open).parameters
     except (TypeError, ValueError):
@@ -34,7 +33,7 @@ def _ensure_av_compatibility() -> None:
 def extract_audio(video_path: str, wav_path: str) -> None:
     """Extract 16kHz mono WAV audio from video using ffmpeg."""
     cmd = [
-        "ffmpeg",
+        tool_path("ffmpeg"),
         "-y",
         "-i", video_path,
         "-vn",
@@ -49,7 +48,7 @@ def extract_audio(video_path: str, wav_path: str) -> None:
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
-            check=True
+            check=True, timeout=600
         )
     except subprocess.CalledProcessError as e:
         raise FFmpegError(f"Failed to extract audio from {video_path}", e.stderr)
@@ -70,7 +69,9 @@ def transcribe_video(
         logger.info(f"Video {video_path} has no audio track. Returning empty transcript.")
         return []
 
-    wav_path = video_path + ".temp16k.wav"
+    import tempfile
+    fd, wav_path = tempfile.mkstemp(suffix=".wav", prefix="transcribe_")
+    os.close(fd)
     try:
         extract_audio(video_path, wav_path)
         if on_progress:
@@ -78,7 +79,18 @@ def transcribe_video(
 
         logger.info(f"Loading faster-whisper model '{model_size}' on {device} ({compute_type})")
         _ensure_av_compatibility()
-        model = WhisperModel(model_size, device=device, compute_type=compute_type)
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:
+            raise RuntimeError(
+                "Transcription requires faster-whisper. Install it with: "
+                "pip install faster-whisper") from exc
+        # Cap CPU threads so transcription does not starve the UI/render
+        # jobs on the target 8-core laptop.
+        cpu_threads = max(1, min(8, (os.cpu_count() or 4) - 1))
+        model = WhisperModel(
+            model_size, device=device, compute_type=compute_type,
+            cpu_threads=cpu_threads)
 
         if on_progress:
             on_progress(50.0)
@@ -109,10 +121,13 @@ def transcribe_video(
 
         return dialogues
 
+    except FFmpegError:
+        raise
     except Exception as e:
-        # Fallback for empty/silent audio where whisper might raise EOF or metadata error
-        logger.warning(f"Whisper transcription encountered issue: {e}. Returning empty dialogue.")
-        return []
+        # Never disguise failure as silence: an empty transcript would be
+        # cached and the script stage would invent narration from nothing.
+        raise RuntimeError(
+            f"Transcription failed for {video_path}: {e}") from e
     finally:
         if os.path.exists(wav_path):
             try:
@@ -151,7 +166,13 @@ def attach_dialogue_to_segments(segments: List[Any], dialogues: List[Dict[str, A
                     matched_seg = seg
                     break
             if not matched_seg:
-                matched_seg = segments[0]
+                # Attach to the nearest segment in time, not always the
+                # first (which poisoned the opening segment's dialogue).
+                matched_seg = min(
+                    segments,
+                    key=lambda seg: min(
+                        abs(d_start - seg.visual.start),
+                        abs(d_start - seg.visual.end)))
 
         if matched_seg:
             matched_seg.dialogue.append(Dialogue(start=d_start, end=d_end, text=d_text))
@@ -172,11 +193,24 @@ def transcribe_project_segments(project, on_progress: Optional[Callable[[float],
         if not os.path.exists(video_path):
             raise FileNotFoundError(f"Source video not found: {video_path}")
         settings = project.settings
-        cache_key = get_cache_key(video_path, settings)
-        dialogues = get_cached_result("logs/cache", cache_key)
+        # Cache key covers only inputs that change the transcript, not the
+        # whole settings dict (voice/LLM changes used to invalidate it).
+        cache_settings = {
+            key: settings.get(key)
+            for key in ("whisper_model", "whisper_device", "language")
+        }
+        cache_key = get_cache_key(video_path, cache_settings)
+        from core.paths import data_dir
+        cache_dir = os.path.join(data_dir(), "transcribe_cache")
+        dialogues = get_cached_result(cache_dir, cache_key)
         if dialogues is None:
-            dialogues = transcribe_video(video_path)
-            set_cached_result("logs/cache", cache_key, dialogues)
+            dialogues = transcribe_video(
+                video_path,
+                model_size=str(settings.get("whisper_model") or "small"),
+                device=str(settings.get("whisper_device") or "cpu"),
+                language=settings.get("language") or None)
+            # Only successful transcripts are cached (failures raise above).
+            set_cached_result(cache_dir, cache_key, dialogues)
         attach_dialogue_to_segments(segments, dialogues)
         if on_progress:
             on_progress(index / total * 100.0)

@@ -27,7 +27,8 @@ from core.cache import get_cache_key, get_cached_result, set_cached_result
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
 LLM_CHOICES = [
-    "anthropic", "openai", "deepseek", "gemini", "omniroute", "ollama", "mock",
+    "anthropic", "openai", "openrouter", "deepseek", "gemini", "omniroute",
+    "ollama", "native", "mock",
 ]
 CAPTION_MODES = ["auto", "safe_area", "burn_in", "off"]
 
@@ -77,8 +78,15 @@ def main():
     parser_comic.add_argument("comic_folder", help="Path to folder containing comic/webtoon chapter images")
     parser_comic.add_argument("--out", default="comic.mp4", help="Output MP4 video path")
     parser_comic.add_argument("--project-out", default="comic_project.json", help="Project JSON output path")
-    parser_comic.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_comic.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_comic.add_argument("--model", default=None, help="LLM model name")
+    parser_comic.add_argument("--series", default="",
+                              help="Series title, e.g. 'Tower of God'")
+    parser_comic.add_argument("--characters", default="",
+                              help="Character bible: 'Bam: brown-haired boy; Rachel: blonde girl'")
+    parser_comic.add_argument("--aspect", default="auto",
+                              choices=["auto", "16:9", "9:16"],
+                              help="Output aspect ratio (auto = match first page)")
 
     # transcribe command
     parser_transcribe = subparsers.add_parser("transcribe", help="Transcribe project video and attach dialogue")
@@ -90,13 +98,17 @@ def main():
     # script command
     parser_script = subparsers.add_parser("script", help="Generate narration script using LLM")
     parser_script.add_argument("project_path", help="Path to project json file")
-    parser_script.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider")
+    parser_script.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_script.add_argument("--model", default=None, help="LLM model name")
+    parser_script.add_argument("--series", default="",
+                               help="Series title, e.g. 'Tower of God'")
+    parser_script.add_argument("--characters", default="",
+                               help="Character bible: 'Bam: brown-haired boy; Rachel: blonde girl'")
 
     # voice command
     parser_voice = subparsers.add_parser("voice", help="Generate TTS voice audio and apply timing fit")
     parser_voice.add_argument("project_path", help="Path to project json file")
-    parser_voice.add_argument("--provider", default="anthropic", choices=LLM_CHOICES, help="LLM provider for shortener retry")
+    parser_voice.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider for shortener retry")
     parser_voice.add_argument("--model", default=None, help="LLM model name")
 
     # render command
@@ -120,14 +132,14 @@ def main():
     parser_shorts.add_argument("--mode", default="highlights", choices=["highlights", "series"], help="Shorts mode")
     parser_shorts.add_argument("--count", type=int, default=3, help="Number of shorts to generate")
     parser_shorts.add_argument("--out", default="shorts/", help="Output directory for shorts")
-    parser_shorts.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_shorts.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_shorts.add_argument("--model", default=None, help="LLM model name")
 
     # thumbnails command
     parser_thumbs = subparsers.add_parser("thumbnails", help="Generate eye-catching YouTube/TikTok thumbnails")
     parser_thumbs.add_argument("project_path", help="Path to project json file")
     parser_thumbs.add_argument("--out", default="thumbs/", help="Output directory for thumbnails")
-    parser_thumbs.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_thumbs.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_thumbs.add_argument("--model", default=None, help="LLM model name")
 
     # run-all command
@@ -135,7 +147,7 @@ def main():
     parser_runall.add_argument("video_path", help="Path to source video file")
     parser_runall.add_argument("--out", default="out.mp4", help="Output MP4 video path")
     parser_runall.add_argument("--project-out", default="project.json", help="Project JSON output path")
-    parser_runall.add_argument("--provider", default="mock", choices=LLM_CHOICES, help="LLM provider")
+    parser_runall.add_argument("--provider", default="ollama", choices=LLM_CHOICES, help="LLM provider")
     parser_runall.add_argument("--model", default=None, help="LLM model name")
     parser_runall.add_argument(
         "--captions", default="auto", choices=CAPTION_MODES,
@@ -146,6 +158,136 @@ def main():
     parser_runall.add_argument(
         "--no-panel-crop", action="store_true",
         help="Disable automatic content crop for comic panels")
+
+    # explain-video command: whole episode -> explained recap video
+    parser_explain = subparsers.add_parser(
+        "explain-video",
+        help="Analyze an episode video and render an explainer/recap "
+             "with narration over the original scenes")
+    parser_explain.add_argument("input", help="Path to episode video file")
+    parser_explain.add_argument("--out-dir", default="explainer_out",
+                                help="Output directory")
+    parser_explain.add_argument("--series", default="",
+                                help="Series title, e.g. 'Tower of God'")
+    parser_explain.add_argument(
+        "--characters", default="",
+        help="Character bible: 'Bam: dark-haired boy; Rachel: blonde girl'")
+    parser_explain.add_argument("--target-seconds", type=float, default=60.0,
+                                help="Target explainer duration")
+    parser_explain.add_argument("--target-minutes", type=float, default=0.0,
+                                help="Target duration in minutes "
+                                     "(overrides --target-seconds)")
+    parser_explain.add_argument("--ratio", type=float, default=0.0,
+                                help="Target as a fraction of source "
+                                     "duration, e.g. 0.25")
+    parser_explain.add_argument("--aspect", default="16:9",
+                                choices=["16:9", "9:16", "1:1", "both"],
+                                help="Output aspect (both = 16:9 and 9:16)")
+    parser_explain.add_argument("--provider", default="ollama",
+                                choices=LLM_CHOICES + ["none"],
+                                help="LLM/vision provider (none = "
+                                     "deterministic evidence script)")
+    parser_explain.add_argument("--model", default="qwen2.5vl:3b",
+                                help="Model name for the provider")
+    parser_explain.add_argument("--no-vision", action="store_true",
+                                help="Skip keyframe vision analysis")
+    parser_explain.add_argument(
+        "--allow-ungrounded", action="store_true",
+        help="Allow narration without per-beat vision/dialogue "
+             "evidence (not recommended: narration may not match "
+             "the picture)")
+    parser_explain.add_argument(
+        "--vision-montage", action="store_true",
+        help="Describe all beats from one contact sheet (much "
+             "faster for local CPU vision models)")
+    parser_explain.add_argument("--frames-per-beat", type=int, default=3,
+                                help="Frames sampled per beat for "
+                                     "vision (1 = fastest on CPU)")
+    parser_explain.add_argument("--vision-width", type=int, default=224,
+                                help="Vision frame width px (smaller = "
+                                     "faster on CPU)")
+    parser_explain.add_argument("--vision-limit", type=int, default=0,
+                                help="Max keyframes to describe (0=auto)")
+    parser_explain.add_argument("--no-transcribe", action="store_true",
+                                help="Skip dialogue transcription")
+    parser_explain.add_argument("--whisper-model", default="small",
+                                help="faster-whisper model size")
+    parser_explain.add_argument("--language", default=None,
+                                help="Dialogue language code (auto if unset)")
+    parser_explain.add_argument("--original-audio", default="mute",
+                                choices=["mute", "duck", "keep"],
+                                help="Original audio: mute (default, "
+                                     "narration only), duck (very low "
+                                     "ambience), or keep")
+    parser_explain.add_argument("--bgm", default="",
+                                help="Optional background music file")
+    parser_explain.add_argument("--vertical-mode", default="crop",
+                                choices=["crop", "blur"],
+                                help="9:16 framing: smart crop or blur bg")
+    parser_explain.add_argument("--tts-provider", default="",
+                                help="TTS provider (default local-first)")
+    parser_explain.add_argument("--voice", default="", help="TTS voice")
+    parser_explain.add_argument(
+        "--quality", default="standard",
+        choices=["standard", "publishable"],
+        help="publishable = self-review/repair loop until the "
+             "quality rubric gates pass (never claimed otherwise)")
+    parser_explain.add_argument(
+        "--max-repair-rounds", type=int, default=2,
+        help="Max repair rounds in publishable quality mode")
+    parser_explain.add_argument(
+        "--judge-model", default="",
+        help="Vision model for publishable self-review judging "
+             "(default: same as --model; a small fast model works)")
+    parser_explain.add_argument(
+        "--no-consensus", action="store_true",
+        help="Disable v5 consensus-verified vision (single "
+             "description per beat; narration may hallucinate)")
+    parser_explain.add_argument(
+        "--consensus-model", default="",
+        help="Second vision model for consensus (default: "
+             "auto-detect a different installed Ollama model)")
+    parser_explain.add_argument(
+        "--min-confidence", type=float, default=0.45,
+        help="Per-beat consensus confidence floor")
+    parser_explain.add_argument(
+        "--no-clip", action="store_true",
+        help="Disable independent CLIP verification (v6; "
+             "publishable then cannot be independently verified)")
+    parser_explain.add_argument(
+        "--mode", default="script-first",
+        choices=["script-first", "shot-first"],
+        help="script-first (default, professional): story script "
+             "from synopsis/dialogue/bible, footage searched per "
+             "line. shot-first: old clause pipeline, DRAFT only, "
+             "describes visuals not plot, never publishable")
+    parser_explain.add_argument(
+        "--synopsis", default="",
+        help="Story synopsis (REQUIRED for script-first when the "
+             "video has no dialogue): plot, names, causality. "
+             "Pair with --characters bible")
+    parser_explain.add_argument(
+        "--no-event-graph", action="store_true",
+        help="Disable v8 event-graph shot-level narration")
+    parser_explain.add_argument(
+        "--plan-only", action="store_true",
+        help="Stop after beat sheet; write review.json for human "
+             "script approval before rendering")
+    parser_explain.add_argument(
+        "--approved-plan", default="",
+        help="Render from a human-approved review.json")
+    parser_explain.add_argument(
+        "--candidate-keep", type=int, default=40,
+        help="Candidates kept after CLIP prefilter for consensus "
+             "vision (lower = faster on CPU, fewer verified shots)")
+    parser_explain.add_argument(
+        "--no-temporal", action="store_true",
+        help="Disable v10 temporal motion/alignment narration")
+    parser_explain.add_argument(
+        "--no-temporal-vision", action="store_true",
+        help="Skip ordered-frames START/CHANGE/END vision pass")
+    parser_explain.add_argument("--no-cache", action="store_true",
+                                help="Ignore cached analysis/script")
 
     args = parser.parse_args()
 
@@ -226,6 +368,11 @@ def main():
             print("Step 1/4: Slicing comic panels from folder...")
             segments_data = ingest_comic_folder(args.comic_folder)
             proj = Project(name="comic_recap", source_type="comic", source_files=[args.comic_folder])
+            from core.ai.characters import apply_character_bible
+            apply_character_bible(proj, series=args.series,
+                                  spec=args.characters)
+            if args.series:
+                proj.name = args.series
             proj.settings["voice_profile"] = {
                 "provider": "edge",
                 "voice": "en-US-AvaMultilingualNeural",
@@ -241,7 +388,8 @@ def main():
             if page_files:
                 from core.ingest_comic import comic_video_settings
                 proj.settings.update(comic_video_settings(
-                    os.path.join(args.comic_folder, page_files[0])))
+                    os.path.join(args.comic_folder, page_files[0]),
+                    aspect=args.aspect))
             from core.project import Segment, Visual, Dialogue, Audio
             for s in segments_data:
                 v = Visual(**s["visual"])
@@ -341,6 +489,9 @@ def main():
                 sys.exit(1)
 
             proj = load_project(args.project_path)
+            from core.ai.characters import apply_character_bible
+            apply_character_bible(proj, series=args.series,
+                                  spec=args.characters)
             provider = get_provider(args.provider, args.model)
 
             proj = generate_segment_narration(proj, provider)
@@ -501,6 +652,95 @@ def main():
             detail = getattr(e, "stderr", "")
             if detail:
                 print(detail, file=sys.stderr)
+            sys.exit(1)
+
+    elif args.command == "explain-video":
+        try:
+            if not os.path.exists(args.input):
+                print(f"Error: Video file not found: {args.input}",
+                      file=sys.stderr)
+                sys.exit(1)
+            from core.explainer import ExplainerOptions, explain_video
+            target = args.target_seconds
+            if args.target_minutes > 0:
+                target = args.target_minutes * 60.0
+            elif args.ratio > 0:
+                from core.ffmpeg_utils import probe
+                target = max(10.0, float(
+                    probe(args.input).get("duration") or 0.0) * args.ratio)
+            aspects = (["16:9", "9:16"] if args.aspect == "both"
+                       else [args.aspect])
+            options = ExplainerOptions(
+                target_seconds=target, aspects=aspects,
+                series=args.series, characters=args.characters,
+                provider=args.provider, model=args.model,
+                vision=not args.no_vision,
+                allow_ungrounded=args.allow_ungrounded,
+                vision_width=args.vision_width,
+                vision_montage=args.vision_montage,
+                frames_per_beat=args.frames_per_beat,
+                vision_limit=args.vision_limit or None,
+                transcribe=not args.no_transcribe,
+                whisper_model=args.whisper_model, language=args.language,
+                original_audio=args.original_audio, bgm=args.bgm,
+                vertical_mode=args.vertical_mode,
+                tts_provider=args.tts_provider, voice=args.voice,
+                use_cache=not args.no_cache,
+                resume_script=not args.no_cache,
+                quality=args.quality,
+                max_repair_rounds=args.max_repair_rounds,
+                judge_model=args.judge_model,
+                consensus=not args.no_consensus,
+                consensus_model=args.consensus_model,
+                min_confidence=args.min_confidence,
+                clip_verify=not args.no_clip,
+                mode=args.mode,
+                synopsis=args.synopsis,
+                plan_only=args.plan_only,
+                approved_plan=args.approved_plan,
+                candidate_keep=args.candidate_keep,
+                event_graph=not args.no_event_graph,
+                temporal=not args.no_temporal,
+                temporal_vision=not args.no_temporal_vision)
+
+            def _progress(stage, frac, message):
+                print(f"[{stage} {frac * 100:5.1f}%] {message}",
+                      flush=True)
+
+            result = explain_video(args.input, args.out_dir, options,
+                                   progress=_progress)
+            report = result.report
+            print(f"\nExplainer complete: {report['shots_found']} shots, "
+                  f"{len(report['beats'])} beats, "
+                  f"{report['final_duration']:.1f}s final")
+            for beat in report["beats"]:
+                shots = beat.get("shots") or [beat]
+                print(f"  beat {beat['beat'] + 1} [{beat['role']}] "
+                      f"{len(shots)} shots "
+                      f"events={','.join(beat.get('event_ids', []))}"
+                      f": {beat['narration']}")
+            for output in result.outputs:
+                print(f"  video: {output['path']}")
+            print(f"  project (Assemble): {result.project_path}")
+            print(f"  report: {result.report_path}")
+            quality = report.get("quality", {})
+            final_q = quality.get("final") or {}
+            if final_q:
+                print(f"\nQuality: {final_q['overall']:.2f}/10 "
+                      f"({'PUBLISHABLE - gates pass' if final_q['publishable'] else 'NOT publishable'})")
+                for dim, score in final_q["scores"].items():
+                    print(f"  {dim}: {score:.1f}")
+                for iteration in quality.get("iterations", []):
+                    print(f"  round {iteration['round']}: "
+                          f"{iteration['overall']:.2f}/10, "
+                          f"{iteration['critical']} critical")
+                for flaw in final_q["flaws"][:8]:
+                    print(f"  [{flaw['severity']}] {flaw['dimension']}"
+                          f": {flaw['message']}")
+            for warning in report["warnings"]:
+                print(f"  warning: {warning}")
+        except Exception as e:
+            print(f"Error during explain-video: {e}", file=sys.stderr)
             sys.exit(1)
 
 if __name__ == "__main__":

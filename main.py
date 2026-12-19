@@ -1,6 +1,7 @@
 """Anime AI Studio: Professional Edition with Asset Board integration (Phase 10)."""
 import sys
 import os
+from core.paths import data_dir
 import time
 import logging
 # Use Qt's native Windows media backend in the frozen build. The bundled
@@ -26,6 +27,7 @@ import asyncio
 import zipfile
 import json
 import tempfile
+import threading
 from pathlib import Path
 from PySide6.QtCore import (
     QLockFile, Qt, Signal, QThread, QTimer, QUrl,
@@ -116,12 +118,18 @@ class WorkerThread(QThread):
         self.task_type = task_type
         self.extra_arg = extra_arg
         self.project_path = project_path
+        self.cancel_event = threading.Event()
+
+    def cancel(self):
+        """Request cooperative cancellation; never hard-terminate first."""
+        self.cancel_event.set()
 
     def run(self):
         try:
             message = run_task(
                 self.project, self.task_type, self.extra_arg,
-                self.project_path, self.progress.emit)
+                self.project_path, self.progress.emit,
+                cancel_event=self.cancel_event)
             self.finished.emit(message)
         except Exception as exc:
             self.error.emit(exc)
@@ -134,7 +142,13 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Anime AI Studio - Professional Edition")
         self.setMinimumSize(1280, 800)
         self.resize(1280, 800)
-        self.current_theme = "dark"
+        try:
+            from core.preferences import load_preferences
+            self.current_theme = load_preferences().get("theme", "dark")
+            if self.current_theme not in ("dark", "light"):
+                self.current_theme = "dark"
+        except Exception:
+            self.current_theme = "dark"
         from ui.theme.checkbox_style import CheckStyle
         app = QApplication.instance()
         if app is not None:
@@ -216,6 +230,7 @@ class MainWindow(QMainWindow):
 
     def on_home_theme_changed(self, theme: str):
         self.current_theme = theme
+        self._persist_theme()
         if hasattr(self, "_check_style"):
             self._check_style.set_theme(theme)
             QApplication.instance().setStyle(self._check_style)
@@ -223,9 +238,21 @@ class MainWindow(QMainWindow):
         apply_titlebar_theme(self, theme)
 
     def on_home_new_project(self):
+        if getattr(self.home_view, "selected_type", "") == "explainer":
+            from ui.dialogs.explainer_dialog import ExplainerDialog
+            dialog = ExplainerDialog(
+                self, default_aspect=getattr(
+                    self.home_view, "selected_aspect", "16:9"))
+            dialog.projectReady.connect(self.on_home_project_selected)
+            dialog.exec()
+            return
         dialog = NewProjectDialog(
             self, theme=self.current_theme,
-            default_type=getattr(self.home_view, "selected_type", "video"))
+            default_type=getattr(self.home_view, "selected_type", "video"),
+            default_aspect=getattr(
+                self.home_view, "selected_aspect", "16:9"),
+            default_mode=getattr(
+                self.home_view, "selected_mode", "auto_recap"))
         if dialog.exec() != QDialog.Accepted:
             return
         self.create_project(dialog.config())
@@ -248,7 +275,11 @@ class MainWindow(QMainWindow):
 
     def on_home_template(self, template: str):
         dialog = NewProjectDialog(
-            self, theme=self.current_theme, template=template)
+            self, theme=self.current_theme, template=template,
+            default_aspect=getattr(
+                self.home_view, "selected_aspect", "16:9"),
+            default_mode=getattr(
+                self.home_view, "selected_mode", "auto_recap"))
         if dialog.exec() != QDialog.Accepted:
             return
         self.create_project(dialog.config())
@@ -279,9 +310,17 @@ class MainWindow(QMainWindow):
 
     def _finish_new_project(self):
         self.transition_to_main_editor()
+        mode = self.project.settings.get("workflow_mode", "auto_recap")
         if getattr(self, "_pending_import", False):
             self._pending_import = False
             QTimer.singleShot(120, self.sub_import_panel.open_file_dialog)
+        elif mode == "manual":
+            self.switch_tab(8)
+            self.statusbar.showMessage(
+                "Manual Edit: import media in Assemble or drag files "
+                "onto the timeline")
+        elif mode == "shorts":
+            self.switch_tab(2)
 
     def on_home_open_project(self):
         path, _ = QFileDialog.getOpenFileName(self, "Open Project", ".", "JSON Files (*.json)")
@@ -297,6 +336,7 @@ class MainWindow(QMainWindow):
                 self._redo_stack.clear()
                 from ui.components.home_view import add_recent
                 add_recent(self.project_path)
+                self._maybe_relink_missing()
                 self.transition_to_main_editor()
             except Exception as e:
                 QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -361,16 +401,23 @@ class MainWindow(QMainWindow):
 
     def cancel_pipeline_task(self):
         if self.worker and self.worker.isRunning():
-            self.worker.terminate()
-            self.worker.wait(3000)
-            self.statusbar.showMessage("Task cancelled.")
+            self.worker.cancel()
+            if self.worker.wait(3000):
+                self.statusbar.showMessage("Task cancelled.")
+            else:
+                # Last resort only: some third-party calls cannot observe
+                # the cooperative event promptly.
+                self.worker.terminate()
+                self.worker.wait(1000)
+                self.statusbar.showMessage(
+                    "Task cancellation requested; worker had to be stopped.")
         else:
             self.statusbar.showMessage("No task is running.")
 
     def open_recap_output(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
-        folder = Path("E:/Anime AI Studio Data/storycore_pipeline")
+        folder = Path(os.path.join(data_dir(), "storycore_pipeline"))
         folder.mkdir(parents=True, exist_ok=True)
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
@@ -455,6 +502,7 @@ class MainWindow(QMainWindow):
             self._redo_stack.clear()
             from ui.components.home_view import add_recent
             add_recent(self.project_path)
+            self._maybe_relink_missing()
             self.transition_to_main_editor()
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -496,6 +544,9 @@ class MainWindow(QMainWindow):
         self.menu_bar.recentSelected.connect(self.open_project_path)
         self.menu_bar.set_theme_label(self.current_theme)
         self.menu_bar.set_activity_checked(True)
+        view_menu = self.menu_bar.menu("&View")
+        if view_menu is not None:
+            view_menu.aboutToShow.connect(self._sync_snap_menu)
         root_layout.addWidget(self.menu_bar)
 
         # 2. Project bar
@@ -506,6 +557,7 @@ class MainWindow(QMainWindow):
         self.top_bar.searchRequested.connect(self.open_command_palette)
         self.top_bar.themeToggled.connect(self.toggle_theme)
         self.top_bar.pipelineToggled.connect(self._toggle_pipeline_from_bar)
+        self.top_bar.workflowChanged.connect(self.switch_tab)
         self.top_bar.activityToggled.connect(self._toggle_activity_from_bar)
         root_layout.addWidget(self.top_bar)
 
@@ -834,6 +886,7 @@ class MainWindow(QMainWindow):
         settings_scroll = QScrollArea()
         settings_scroll.setWidgetResizable(True)
         settings_body = QWidget()
+        settings_body.setObjectName("pageRoot")
         sb_layout = QVBoxLayout(settings_body)
         sb_layout.setContentsMargins(0, 0, 6, 0)
         sb_layout.setSpacing(14)
@@ -1119,7 +1172,7 @@ class MainWindow(QMainWindow):
             "Stored locally. Counts app starts, export outcomes and crashes. "
             "Does not collect media, project names, API keys, or upload anything.")
         telemetry_note.setWordWrap(True)
-        telemetry_note.setStyleSheet("color:#77778f; font-size:11px;")
+        telemetry_note.setObjectName("muted")
         pc_layout.addWidget(telemetry_note)
         open_diag = QPushButton("Open diagnostics folder")
         open_diag.clicked.connect(
@@ -1168,7 +1221,7 @@ class MainWindow(QMainWindow):
         timeline_placeholder = QLabel(
             "Assemble loads when this workspace is opened.")
         timeline_placeholder.setAlignment(Qt.AlignCenter)
-        timeline_placeholder.setStyleSheet("color:#8d8da6;")
+        timeline_placeholder.setObjectName("muted")
         timeline_layout.addWidget(timeline_placeholder, 1)
         self.stack.addWidget(timeline_page)
         QApplication.processEvents()
@@ -1367,6 +1420,7 @@ class MainWindow(QMainWindow):
         if hasattr(self, "top_bar"):
             self.top_bar.set_editor_actions_visible(index == 8)
             self.top_bar.set_compact(index == 8)
+            self.top_bar.set_workflow(index)
         if hasattr(self, "statusbar"):
             self.statusbar.clearMessage()
         if index != 0 and getattr(self, "_asset_focus_active", False):
@@ -1441,6 +1495,7 @@ class MainWindow(QMainWindow):
             self.status_project.setText(f"{len(self.project.segments)} segments")
 
     def _refresh_delivery_checklist(self):
+        from ui.theme.tokens import TOKENS
         labels = getattr(self, "delivery_check_labels", None)
         if not labels:
             return
@@ -1456,11 +1511,11 @@ class MainWindow(QMainWindow):
             "Render: ready" if self.project.segments
             else "Render: no segments")
         labels["cover"].setStyleSheet(
-            "color:#34D399;" if cover else "color:#FBBF24;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if cover else TOKENS[self.current_theme]["warning"]))
         labels["metadata"].setStyleSheet(
-            "color:#34D399;" if metadata else "color:#FBBF24;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if metadata else TOKENS[self.current_theme]["warning"]))
         labels["render"].setStyleSheet(
-            "color:#34D399;" if self.project.segments else "color:#F87171;")
+            "color:%s;" % (TOKENS[self.current_theme]["success"] if self.project.segments else TOKENS[self.current_theme]["danger"]))
 
     def _refresh_seo_fields(self):
         if not hasattr(self, "seo_result_box"):
@@ -1570,8 +1625,19 @@ class MainWindow(QMainWindow):
         palette.actionSelected.connect(self.handle_command_action)
         palette.exec()
 
+    def _persist_theme(self):
+        try:
+            from core.preferences import (load_preferences,
+                                          save_preferences)
+            prefs = load_preferences()
+            prefs["theme"] = self.current_theme
+            save_preferences(prefs)
+        except Exception:
+            pass
+
     def toggle_theme(self):
         self.current_theme = "light" if self.current_theme == "dark" else "dark"
+        self._persist_theme()
         app = QApplication.instance()
         if app:
             app.setStyleSheet(build_component_qss(self.current_theme))
@@ -1607,6 +1673,13 @@ class MainWindow(QMainWindow):
         self.menu_bar = None
         self.centralWidget().deleteLater()
         self.init_home()
+
+    def _sync_snap_menu(self):
+        editor = getattr(self, "page_timeline", None)
+        canvas = getattr(editor, "canvas", None)
+        if canvas is not None and hasattr(self, "menu_bar"):
+            self.menu_bar.set_snap_checked(
+                bool(getattr(canvas, "snap_enabled", True)))
 
     def handle_menu_action(self, key: str):
         views = {
@@ -1658,7 +1731,60 @@ class MainWindow(QMainWindow):
         elif key == "view.fullscreen":
             self.toggle_fullscreen()
         elif key == "project.settings":
-            self.switch_tab(6)
+            self.open_project_settings()
+        elif key == "file.preferences":
+            self.open_preferences()
+        elif key in ("edit.split", "edit.ripple_delete",
+                     "edit.auto_edit", "edit.adjustment",
+                     "edit.compound", "edit.compound_expand"):
+            self.switch_tab(8)
+            editor = self.page_timeline
+            if editor is not None:
+                {"edit.split": editor.split_clip,
+                 "edit.ripple_delete": editor.ripple_delete,
+                 "edit.auto_edit": editor.open_agent,
+                 "edit.adjustment": editor.add_adjustment_layer,
+                 "edit.compound": editor.create_compound_clip,
+                 "edit.compound_expand":
+                     editor.expand_compound_clip}[key]()
+        elif key.startswith("tools."):
+            self.switch_tab(8)
+            editor = self.page_timeline
+            if editor is not None:
+                library = {"tools.transitions": "transition",
+                           "tools.titles": "title",
+                           "tools.captions": "caption",
+                           "tools.effects": "effect",
+                           "tools.audio": "audio"}
+                if key in library:
+                    editor.show_library(library[key])
+                elif key == "tools.color":
+                    editor.show_inspector_tab("Color")
+                elif key == "tools.speed":
+                    editor.show_inspector_tab("Speed")
+        elif key == "view.zoom_fit":
+            self.switch_tab(8)
+            if self.page_timeline is not None:
+                self.page_timeline.fit_timeline()
+        elif key == "view.snap":
+            self.switch_tab(8)
+            editor = self.page_timeline
+            if editor is not None:
+                enabled = not bool(editor.canvas.snap_enabled)
+                editor.btn_snap.setChecked(enabled)
+                editor.set_snap(enabled)
+                self.menu_bar.set_snap_checked(enabled)
+                self.project.settings["snap_enabled"] = enabled
+                try:
+                    from core.preferences import (load_preferences,
+                                                  save_preferences)
+                    prefs = load_preferences()
+                    prefs["snap_enabled"] = enabled
+                    save_preferences(prefs)
+                except Exception:
+                    pass
+                self.statusbar.showMessage(
+                    "Snap on" if enabled else "Snap off")
         elif key == "project.info":
             self.project_info()
         elif key == "project.ingest":
@@ -1770,6 +1896,13 @@ class MainWindow(QMainWindow):
         save_project(self.project, self.project_path)
 
     def undo(self):
+        # One undo authority: when Assemble is on screen its timeline
+        # undo stack owns Ctrl+Z; the project snapshot stack is for the
+        # other pages and must not fight it.
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None and editor.isVisible():
+            editor.undo()
+            return
         focus = QApplication.focusWidget()
         if focus is not None and hasattr(focus, "undo"):
             focus.undo()
@@ -1782,6 +1915,13 @@ class MainWindow(QMainWindow):
         self.statusbar.showMessage("Undo")
 
     def redo(self):
+        # One undo authority: when Assemble is on screen its timeline
+        # undo stack owns Ctrl+Z; the project snapshot stack is for the
+        # other pages and must not fight it.
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None and editor.isVisible():
+            editor.redo()
+            return
         focus = QApplication.focusWidget()
         if focus is not None and hasattr(focus, "redo"):
             focus.redo()
@@ -1807,6 +1947,7 @@ class MainWindow(QMainWindow):
             self._redo_stack.clear()
             from ui.components.home_view import add_recent
             add_recent(self.project_path)
+            self._maybe_relink_missing()
             QTimer.singleShot(0, self.transition_to_main_editor)
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to load project: {e}")
@@ -1858,8 +1999,11 @@ class MainWindow(QMainWindow):
             f"Duration: {duration:.1f}s")
 
     def clear_cache(self):
+        from core.preferences import clear_cache as _clear, load_preferences
+        freed = _clear(load_preferences())
         shutil.rmtree("logs/cache", ignore_errors=True)
-        self.statusbar.showMessage("Cache cleared")
+        self.statusbar.showMessage(
+            f"Cache cleared ({freed / 1048576:.1f} MB)")
 
     def open_output_folder(self, folder="."):
         target = os.path.abspath(folder)
@@ -1878,11 +2022,202 @@ class MainWindow(QMainWindow):
             "Use Ctrl+K for every command.")
 
     def show_shortcuts(self):
-        QMessageBox.information(
-            self, "Keyboard Shortcuts",
-            "Ctrl+N  New Project\nCtrl+O  Open Project\nCtrl+S  Save\nCtrl+I  Import Media\n"
-            "Ctrl+K  Command Palette\nCtrl+1..5  Jump to workspace pages\n"
-            "Ctrl+T  Transcribe\nCtrl+R  Render long video\nF5  Run full pipeline\nF11  Full screen")
+        from ui.dialogs.shell_dialogs import ShortcutsDialog
+        ShortcutsDialog(theme=self.current_theme, parent=self).exec()
+
+    def open_project_settings(self):
+        from ui.dialogs.shell_dialogs import ProjectSettingsDialog
+        dialog = ProjectSettingsDialog(
+            self.project.settings, theme=self.current_theme, parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        before = copy.deepcopy(self.project.settings)
+        self._push_undo()
+        self.project.settings.update(dialog.values())
+        save_project(self.project, self.project_path)
+        self._sync_settings_page()
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None:
+            editor._apply_sequence_output({
+                "width": self.project.settings["width"],
+                "height": self.project.settings["height"],
+                "fps": self.project.settings.get("fps", 30),
+                "crossfade": self.project.settings.get(
+                    "crossfade", 0.0),
+                "quality_preset": self.project.settings.get(
+                    "quality_preset", "Standard (1080p)"),
+                "encoder": self.project.settings.get(
+                    "encoder", "libx264"),
+                "export_presets": dict(
+                    self.project.settings.get("export_presets", {}))})
+            editor._store_active_sequence()
+            editor.record_settings_history("Project settings", before)
+            editor.refresh_preview()
+        self.statusbar.showMessage(
+            "Project settings: "
+            f"{self.project.settings['width']} x "
+            f"{self.project.settings['height']} "
+            f"({self.project.settings['aspect_ratio']}) at "
+            f"{self.project.settings['fps']} fps")
+
+    def open_preferences(self):
+        from core.preferences import (apply_to_project_settings,
+                                      cache_directory, clear_cache,
+                                      directory_size, enforce_cache_limit,
+                                      load_preferences, save_preferences)
+        from ui.dialogs.shell_dialogs import PreferencesDialog
+        prefs = load_preferences()
+        dialog = PreferencesDialog(
+            prefs, project_settings=self.project.settings,
+            theme=self.current_theme,
+            cache_bytes=directory_size(cache_directory(prefs)),
+            parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        new_prefs, keys = dialog.values()
+        try:
+            save_preferences(new_prefs)
+        except OSError as exc:
+            QMessageBox.critical(
+                self, "Preferences", f"Could not save preferences:\n{exc}")
+            return
+        before = copy.deepcopy(self.project.settings)
+        apply_to_project_settings(new_prefs, self.project.settings)
+        for key, value in keys.items():
+            if value:
+                self.project.settings[key] = value
+        try:
+            persist_project_secrets(self.project.settings,
+                                    self.project_path)
+        except SecretStoreError as exc:
+            QMessageBox.critical(self, "Credential storage", str(exc))
+            return
+        save_project(self.project, self.project_path)
+        hydrate_project_secrets(self.project.settings, self.project_path)
+        evicted = enforce_cache_limit(new_prefs)
+        if dialog.clear_cache_requested:
+            freed = clear_cache(new_prefs)
+            shutil.rmtree("logs/cache", ignore_errors=True)
+            self.statusbar.showMessage(
+                f"Preferences saved; cache cleared "
+                f"({freed / 1048576:.1f} MB)")
+        elif evicted:
+            self.statusbar.showMessage(
+                f"Preferences saved; cache trimmed "
+                f"({evicted / 1048576:.1f} MB evicted)")
+        else:
+            self.statusbar.showMessage("Preferences saved")
+        self._sync_settings_page()
+        editor = getattr(self, "page_timeline", None)
+        if editor is not None:
+            editor.canvas.snap_enabled = bool(
+                new_prefs.get("snap_enabled", True))
+            editor.btn_snap.setChecked(editor.canvas.snap_enabled)
+            editor._autosave_timer.setInterval(max(
+                1, int(new_prefs.get("autosave_interval_s", 1) or 1))
+                * 1000)
+            editor.record_settings_history("Preferences", before)
+        if hasattr(self, "menu_bar") and self.menu_bar is not None:
+            self.menu_bar.set_snap_checked(
+                bool(new_prefs.get("snap_enabled", True)))
+        if new_prefs.get("theme") in ("dark", "light") and \
+                new_prefs["theme"] != self.current_theme:
+            self.toggle_theme()
+
+    def _sync_settings_page(self):
+        """Reflect project-settings/preferences changes on Settings page."""
+        settings = self.project.settings
+        if hasattr(self, "combo_resolution"):
+            current = (int(settings.get("width", 1920)),
+                       int(settings.get("height", 1080)),
+                       str(settings.get("aspect_ratio", "16:9")))
+            index = self.combo_resolution.findData(current)
+            if index >= 0:
+                self.combo_resolution.setCurrentIndex(index)
+        if hasattr(self, "combo_fps"):
+            index = self.combo_fps.findData(
+                int(settings.get("fps", 30) or 30))
+            if index >= 0:
+                self.combo_fps.setCurrentIndex(index)
+        if hasattr(self, "combo_preset"):
+            self.combo_preset.setCurrentText(
+                settings.get("quality_preset", "Standard (1080p)"))
+        if hasattr(self, "combo_llm"):
+            self.combo_llm.setCurrentText(settings.get("llm", "ollama"))
+        if hasattr(self, "combo_model") and settings.get("model"):
+            self.combo_model.setCurrentText(settings["model"])
+        if hasattr(self, "input_base_url"):
+            self.input_base_url.setText(
+                settings.get("api_base_url", ""))
+
+    def _maybe_relink_missing(self):
+        """Missing-media dialog on project load; Skip keeps offline."""
+        if os.environ.get("ANIME_NO_RELINK_PROMPT") == "1":
+            return 0
+        from core.editor.shell import (apply_project_relink,
+                                       project_missing_files)
+        missing = project_missing_files(self.project)
+        if not missing:
+            return 0
+        from ui.dialogs.shell_dialogs import RelinkDialog
+        dialog = RelinkDialog(
+            missing, theme=self.current_theme, parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            return 0
+        mapping = dialog.mapping()
+        if not mapping:
+            return 0
+        changed = apply_project_relink(self.project, mapping)
+        if changed:
+            save_project(self.project, self.project_path)
+        return changed
+
+    def _check_import_mismatch(self, files):
+        """Resolution-mismatch prompt for imported video (first file)."""
+        videos = [f for f in files if os.path.splitext(f)[1].lower()
+                  in (".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v")
+                  and os.path.exists(f)]
+        if not videos:
+            return
+        try:
+            from core.ffmpeg_utils import probe
+            info = probe(videos[0])
+        except Exception:
+            return
+        media_w = int(info.get("width") or 0)
+        media_h = int(info.get("height") or 0)
+        if not media_w or not media_h:
+            return
+        from core.editor.shell import (match_project_to_media,
+                                       mismatch_decision)
+        from core.preferences import load_preferences, save_preferences
+        prefs = load_preferences()
+        project_w = int(self.project.settings.get("width", 1920))
+        project_h = int(self.project.settings.get("height", 1080))
+        decision = mismatch_decision(
+            project_w, project_h, media_w, media_h,
+            prefs.get("mismatch_action", "ask"))
+        if decision == "none":
+            return
+        if decision == "prompt":
+            from ui.dialogs.shell_dialogs import MismatchDialog
+            dialog = MismatchDialog(
+                project_w, project_h, media_w, media_h,
+                float(info.get("fps") or 0.0),
+                theme=self.current_theme, parent=self)
+            dialog.exec()
+            decision = dialog.decision
+            if dialog.remember_choice():
+                prefs["mismatch_action"] = decision
+                try:
+                    save_preferences(prefs)
+                except OSError:
+                    pass
+        if decision == "match":
+            match_project_to_media(
+                self.project.settings, media_w, media_h,
+                float(info.get("fps") or 0.0))
+            self._sync_settings_page()
 
     def handle_command_action(self, key: str):
         if not hasattr(self, "stack"):
@@ -1940,6 +2275,7 @@ class MainWindow(QMainWindow):
 
     def on_media_imported(self, files):
         if files:
+            self._check_import_mismatch(files)
             self._push_undo()
             old_sources = list(self.project.source_files)
             merged = old_sources + [path for path in files if path not in old_sources]
@@ -2216,7 +2552,7 @@ class MainWindow(QMainWindow):
             "project": self.project.name if self.project else "",
             "clips": len(page.timeline.clips),
         }
-        out = Path("E:/Anime AI Studio Data") / "performance_report.json"
+        out = Path(data_dir()) / "performance_report.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, indent=2), encoding="utf-8")
         self.populate_diagnostics()
@@ -2452,8 +2788,10 @@ class MainWindow(QMainWindow):
             if choice != QMessageBox.Yes:
                 event.ignore()
                 return
-            self.worker.terminate()
-            self.worker.wait(2000)
+            self.worker.cancel()
+            if not self.worker.wait(3000):
+                self.worker.terminate()
+                self.worker.wait(1000)
         if getattr(self, "page_timeline", None) is not None:
             self.page_timeline.shutdown()
         event.accept()
@@ -2595,6 +2933,19 @@ if __name__ == "__main__":
     if startup_project:
         QTimer.singleShot(
             300, lambda: window.open_project_path(startup_project))
+    else:
+        # Preferences > General > On startup: last project.
+        try:
+            from core.preferences import (load_preferences,
+                                          startup_project_path)
+            from ui.components.home_view import recent_projects
+            last = startup_project_path(
+                load_preferences(), recent_projects())
+        except Exception:
+            last = ""
+        if last:
+            QTimer.singleShot(
+                300, lambda: window.open_project_path(last))
     telemetry.record("app_start")
 
     smoke_project = os.environ.get("ANIME_SMOKE_PROJECT", "")
@@ -2615,9 +2966,9 @@ if __name__ == "__main__":
                 print("PIPELINE_RECAP " + out, flush=True)
             except Exception:
                 import traceback
-                Path("E:/Anime AI Studio Data/storycore_pipeline").mkdir(
+                Path(os.path.join(data_dir(), "storycore_pipeline")).mkdir(
                     parents=True, exist_ok=True)
-                Path("E:/Anime AI Studio Data/storycore_pipeline/error.log"
+                Path(os.path.join(data_dir(), "storycore_pipeline/error.log")
                      ).write_text(traceback.format_exc(), encoding="utf-8")
                 print("PIPELINE_ERROR", flush=True)
             finally:
@@ -2631,17 +2982,16 @@ if __name__ == "__main__":
                 from core.ai.script import get_provider
                 from core.storycore.continuous import run_continuous
                 provider = get_provider(
-                    "deepseek",
-                    api_key=os.environ.get("DEEPSEEK_API_KEY", ""))
+                    os.environ.get("ANIME_LLM_PROVIDER", "ollama"))
                 result = run_continuous(
                     continuous_video, provider,
-                    "E:/Anime AI Studio Data/storycore_installed")
+                    os.path.join(data_dir(), "storycore_installed"))
                 print("STORYCORE_CONTINUOUS " + str(result), flush=True)
             except Exception as exc:
                 import traceback
-                Path("E:/Anime AI Studio Data/storycore_installed").mkdir(
+                Path(os.path.join(data_dir(), "storycore_installed")).mkdir(
                     parents=True, exist_ok=True)
-                Path("E:/Anime AI Studio Data/storycore_installed/error.log"
+                Path(os.path.join(data_dir(), "storycore_installed/error.log")
                      ).write_text(traceback.format_exc(), encoding="utf-8")
                 print("STORYCORE_ERROR " + str(exc), flush=True)
             finally:

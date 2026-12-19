@@ -67,13 +67,23 @@ class PiperTTSEngine(TTSEngine):
 
 
 def discover_piper_models(directory: str = "models/piper"):
-    if not os.path.isdir(directory):
-        return []
-    return [
-        os.path.join(directory, name)
-        for name in sorted(os.listdir(directory))
-        if name.lower().endswith(".onnx")
-    ]
+    candidates = [directory]
+    try:
+        from core.preferences import models_directory
+        root = models_directory()
+    except Exception:
+        root = ""
+    if root:
+        candidates = [os.path.join(root, "piper"), root] + candidates
+    found = []
+    for candidate in candidates:
+        if not os.path.isdir(candidate):
+            continue
+        for name in sorted(os.listdir(candidate)):
+            path = os.path.join(candidate, name)
+            if name.lower().endswith(".onnx") and path not in found:
+                found.append(path)
+    return found
 
 
 def piper_available() -> bool:

@@ -50,6 +50,25 @@ def profile_for_segment(project: Project, segment,
     return profile
 
 
+def normalize_voice_for_provider(provider: str, voice: str) -> str:
+    """Return a voice id valid for the provider.
+
+    Profiles historically default to an Edge voice name; sending that to
+    Kokoro made it derive language 'e' (Spanish) from the first letter and
+    fail on an unknown voice. Mismatched voices fall back to the
+    provider's default instead of failing deep in synthesis.
+    """
+    provider = str(provider or "").lower()
+    voice = str(voice or "").strip()
+    if provider in ("kokoro", "kokoro-82m"):
+        from core.audio.voice_catalog import KOKORO_VOICES
+        valid = {entry["id"] for entry in KOKORO_VOICES}
+        return voice if voice in valid else "af_heart"
+    if provider in ("edge", "edge-tts", "edgetts"):
+        return voice if "Neural" in voice else "en-US-AvaMultilingualNeural"
+    return voice
+
+
 def apply_pronunciation(text: str, lexicon: Dict[str, str] | None) -> str:
     result = text or ""
     for word, spoken in (lexicon or {}).items():

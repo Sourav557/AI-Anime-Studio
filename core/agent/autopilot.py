@@ -146,7 +146,9 @@ def add_cold_open(timeline: Timeline) -> bool:
     teaser = TimelineClip.from_dict(source.to_dict())
     teaser.start = 0.0
     teaser.duration = 1.25
-    teaser.in_point = 0.0
+    # Keep the source clip's in_point: resetting to 0 played the
+    # file's black title-card head as the "hook" (Hero defect).
+    teaser.in_point = float(source.in_point or 0.0)
     teaser.name = "Cold open"
     teaser.scale = 1.0
     teaser.transition = 0.18
@@ -240,15 +242,45 @@ def add_captions(timeline: Timeline, project=None) -> int:
 
 
 def set_cut_style(timeline: Timeline) -> int:
+    """Fill unset transitions from the transition grammar.
+
+    Varied styles by boundary position (see
+    ``core/agent/editing_skills/transitions_grammar.md``) instead of the
+    old all-fade pass. Backward compatible: same signature/return, only
+    clips whose transition is still ``None`` are touched, and the first
+    story boundary keeps the legacy 0.16s duration. The beat-aware
+    orchestrator in ``core.agent.auto_edit`` passes real beats; here the
+    beat is inferred from position alone.
+    """
+    from core.agent.editing_skills.grammar import choose_transition
+
     videos = _video_clips(timeline)
+    total = len(videos)
     changed = 0
+    previous = ""
     for index, clip in enumerate(videos):
         if index == 0:
             continue
         if clip.transition is None:
-            clip.transition = 0.16 if index < 4 else 0.10
-            clip.transition_style = "fade"
+            if index == total - 1 and total >= 3:
+                beat = "cliffhanger"
+            elif index == 1:
+                beat = "setup"
+            elif index % 2 == 0:
+                beat = "escalation"
+            else:
+                beat = "scene_change"
+            style, duration, _reason = choose_transition({
+                "beat": beat,
+                "index": index - 1,  # 0-based boundary index
+                "total": total,
+                "previous": previous,
+                "narration": clip.text or "",
+            }, prefer_render=False)
+            clip.transition = duration
+            clip.transition_style = style
             changed += 1
+        previous = clip.transition_style or previous
     return changed
 
 

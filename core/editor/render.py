@@ -17,10 +17,15 @@ from core.editor.audio_curve import (
     frame_position_expression, opacity_expression, position_expression,
     rotation_expression, scale_expression, volume_expression,
 )
+from core.editor.inspector import (
+    audio_chain_filters, audio_segment_filters, inspector_state,
+    segments_valid, source_span,
+)
 from core.editor.model import Timeline, TimelineClip
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.project import Segment
 from core.render.long_video import _effect_filters
+from core.render.transitions import build_xfade_chain, normalize_transition
 
 _W, _H = 1080, 1920
 
@@ -41,14 +46,42 @@ def _ass_color(value: str) -> str:
     return f"&H00{blue}{green}{red}"
 
 
+_ASS_ALIGN = {"bottom": 2, "center": 5, "top": 8, "lower-left": 1,
+              "lower-right": 3}
+
+
+def _ass_escape(text: str) -> str:
+    return ((text or "").replace("\n", r"\N")
+            .replace("{", r"\{").replace("}", r"\}"))
+
+
 def _write_captions(clips, path: str, width: int, height: int,
                     style: dict | None = None) -> None:
+    """ASS for caption + title clips.
+
+    ``style`` is project settings["caption_style"] — either the legacy
+    {font_size, position, color} dict or a library caption preset
+    (core.editor.library_presets.caption_style) carrying bold, outline,
+    border_style, highlight and animation (karaoke/pop/none). Title
+    clips carry effects["title_style"] with position/animation; both
+    are export-real through this writer.
+    """
     style = style or {}
     font_size = max(16, int(style.get("font_size", 54)))
     position = style.get("position", "bottom")
-    alignment = {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
+    alignment = _ASS_ALIGN.get(position, 2)
     margin_v = 70 if position != "center" else 0
     color = _ass_color(style.get("color", "#FFFFFF"))
+    highlight = _ass_color(style.get("highlight", "#FFD166"))
+    animation = str(style.get("animation", "none") or "none")
+    bold = -1 if style.get("bold") else 0
+    outline = max(0, int(style.get("outline", 3)))
+    border_style = 3 if int(style.get("border_style", 1) or 1) == 3 else 1
+    # Karaoke fills Secondary -> Primary, so Primary is the highlight.
+    primary, secondary = ((highlight, color) if animation == "karaoke"
+                          else (color, highlight))
+    # Boxed captions need an opaque back colour; others keep the soft one.
+    back = "&H00000000" if border_style == 3 else "&H64000000"
     lines = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}",
         f"PlayResY: {height}", "", "[V4+ Styles]",
@@ -56,25 +89,53 @@ def _write_captions(clips, path: str, width: int, height: int,
         "OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, "
         "ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, "
         "Alignment, MarginL, MarginR, MarginV, Encoding",
-        f"Style: Default,Arial,{font_size},{color},&H000000FF,&H00000000,"
-        f"&H64000000,0,0,0,0,100,100,0,0,1,3,0,{alignment},40,40,{margin_v},1",
+        f"Style: Default,Arial,{font_size},{primary},{secondary},"
+        f"&H00000000,{back},{bold},0,0,0,100,100,0,0,{border_style},"
+        f"{outline},0,{alignment},40,40,{margin_v},1",
         "", "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, "
         "MarginV, Effect, Text",
     ]
     for clip in clips:
-        text = (clip.text or "").replace("\n", r"\N").replace("{", r"\{").replace("}", r"\}")
+        raw = clip.text or ""
+        text = _ass_escape(raw)
         effects = getattr(clip, "effects", {}) or {}
         if effects.get("caption_safe_area"):
-            text = r"{\an8}" + text
+            # Safe area = bottom-centre with margin, not top of frame.
+            text = r"{\an2}" + text
         title = effects.get("title_style")
         if title:
             size = max(16, int(title.get("font_size", 54)))
-            position = title.get("position", "bottom")
-            alignment = {"bottom": 2, "center": 5, "top": 8}.get(position, 2)
+            t_position = title.get("position", "bottom")
+            t_align = _ASS_ALIGN.get(t_position, 2)
             ass_color = _ass_color(title.get("color", "#FFFFFF"))
             inline = "&H" + ass_color[-6:] + "&"
-            text = f"{{\\fs{size}\\an{alignment}\\c{inline}}}{text}"
+            t_bold = 1 if title.get("bold", True) else 0
+            t_outline = max(0, int(title.get("outline", 3)))
+            tags = (f"\\fs{size}\\an{t_align}\\c{inline}"
+                    f"\\b{t_bold}\\bord{t_outline}")
+            t_anim = str(title.get("animation", "fade") or "fade")
+            if t_anim == "fade":
+                tags += r"\fad(220,220)"
+            elif t_anim == "pop":
+                tags += (r"\fscx55\fscy55"
+                         r"\t(0,200,\fscx100\fscy100)\fad(60,160)")
+            elif t_anim == "slide-up":
+                x = 70 if t_position == "lower-left" else width // 2
+                y = {"top": 90, "center": height // 2}.get(
+                    t_position, height - 110)
+                tags += f"\\move({x},{y + 46},{x},{y},0,320)\\fad(80,180)"
+            text = "{" + tags + "}" + text
+        elif animation == "karaoke" and raw.strip():
+            words = raw.split()
+            span_cs = max(10, int(round(
+                (float(clip.end) - float(clip.start)) * 100)))
+            per_word = max(8, span_cs // max(1, len(words)))
+            text = " ".join(
+                "{\\k%d}%s" % (per_word, _ass_escape(word))
+                for word in words)
+        elif animation == "pop":
+            text = (r"{\fscx60\fscy60\t(0,180,\fscx100\fscy100)}" + text)
         lines.append(
             f"Dialogue: 0,{_ass_time(clip.start)},{_ass_time(clip.end)},"
             f"Default,,0,0,0,,{text}")
@@ -170,21 +231,25 @@ def _video_encode_base(settings: dict):
         else:
             args += ["-rc", "cqp", "-qp_i", str(crf), "-qp_p", str(crf)]
         return args
+    # Preferences > Performance render threads: 0 = encoder auto
+    # (with the historical 2-thread cap at 4K to bound memory);
+    # an explicit user value wins at every size.
+    threads = max(0, int(settings.get("render_threads") or 0))
     if int(settings.get("width", 0)) >= 3840:
-        if bitrate:
-            return ["-c:v", "libx264", "-preset", "ultrafast",
-                    "-b:v", bitrate, "-maxrate", bitrate,
-                    "-bufsize", bitrate, "-pix_fmt", "yuv420p",
-                    "-threads", "2"]
-        return ["-c:v", "libx264", "-preset", "ultrafast",
-                "-crf", str(max(34, crf)), "-pix_fmt", "yuv420p",
-                "-threads", "2"]
-    if bitrate:
-        return ["-c:v", "libx264", "-preset", preset,
-                "-b:v", bitrate, "-maxrate", bitrate,
-                "-bufsize", bitrate, "-pix_fmt", "yuv420p"]
-    return ["-c:v", "libx264", "-preset", preset, "-crf", str(crf),
-            "-pix_fmt", "yuv420p"]
+        args = ["-c:v", "libx264", "-preset", "ultrafast"]
+        args += (["-b:v", bitrate, "-maxrate", bitrate,
+                  "-bufsize", bitrate] if bitrate
+                 else ["-crf", str(max(34, crf))])
+        return args + ["-pix_fmt", "yuv420p",
+                       "-threads", str(threads or 2)]
+    args = ["-c:v", "libx264", "-preset", preset]
+    args += (["-b:v", bitrate, "-maxrate", bitrate,
+              "-bufsize", bitrate] if bitrate
+             else ["-crf", str(crf)])
+    args += ["-pix_fmt", "yuv420p"]
+    if threads:
+        args += ["-threads", str(threads)]
+    return args
 
 
 def _video_encode(settings: dict):
@@ -253,6 +318,8 @@ def _write_manifest(directory: str, manifest: dict) -> None:
 
 def _static_transform(clip, width: int, height: int) -> str:
     """Build a static crop/pad/rotate transform for a base clip."""
+    if not inspector_state(clip)["transform_enabled"]:
+        return ""
     parts = []
     scale = max(0.5, min(2.5, float(getattr(clip, "scale", 1.0) or 1.0)))
     rotation = float(getattr(clip, "rotation", 0.0) or 0.0)
@@ -381,17 +448,104 @@ def _active_source(clip) -> str:
     return _active_angle(clip)[0]
 
 
+def _base_opacity_filter(clip, settings: dict) -> str:
+    """Opacity for base-track clips: RGB scaled toward black.
+
+    Keyframed opacity interpolates linearly via a geq expression in
+    ``T`` (clip-local seconds); static opacity multiplies in. The
+    compositing section toggle bypasses both. Overlay clips use real
+    alpha instead (see render_timeline).
+    """
+    state = inspector_state(clip)
+    if not state["compositing_enabled"]:
+        return ""
+    levels = []
+    animation_off = (state["animation_preset"] != "none"
+                     and not state["animation_enabled"])
+    if clip.opacity_keyframes and not animation_off:
+        levels.append(opacity_expression(
+            clip.opacity_keyframes, clip.duration, 1.0))
+    if abs(float(clip.opacity) - 1.0) > 0.001:
+        levels.append(f"{max(0.0, min(1.0, clip.opacity)):.3f}")
+    if not levels:
+        return ""
+    level = "*".join(f"({item})" for item in levels)
+    return (f",format=rgba,geq=r='r(X,Y)*{level}':g='g(X,Y)*{level}'"
+            f":b='b(X,Y)*{level}',format={settings.get('pix_fmt', 'yuv420p')}")
+
+
+def _render_ramped_clip(clip, index: int, settings: dict,
+                        directory: str, cancel_event=None) -> str:
+    """Speed-ramp render: trim+setpts per segment, then concat.
+
+    Each segment renders through the ordinary normalized path (color,
+    transform, fit all honored); fades/opacity/animation keyframes
+    apply once after concat, not per segment.
+    """
+    width = int(settings.get("width", _W))
+    height = int(settings.get("height", _H))
+    span = source_span(clip)
+    parts = []
+    for seg_index, segment in enumerate(clip.speed_segments):
+        sub = copy.deepcopy(clip)
+        seg_span = (float(segment["end"]) - float(segment["start"])) * span
+        sub.in_point = clip.in_point + float(segment["start"]) * span
+        sub.speed = float(segment["speed"])
+        sub.speed_segments = []
+        sub.source_duration = seg_span
+        sub.duration = max(0.05, seg_span / sub.speed)
+        sub.effects = {k: v for k, v in clip.effects.items()
+                       if k not in ("fade_in", "fade_out")}
+        sub.opacity_keyframes = []
+        sub.scale_keyframes = []
+        sub.position_keyframes = []
+        sub.rotation_keyframes = []
+        sub.inspector = dict(clip.inspector)
+        sub.inspector["animation_preset"] = "none"
+        parts.append(_render_normalized_clip(
+            sub, index, settings, directory, cancel_event=cancel_event,
+            _output_name=f"clip_{index}_seg{seg_index}.mp4"))
+    output = os.path.join(directory, f"clip_{index}.mp4")
+    inputs = []
+    for path in parts:
+        inputs += ["-i", path]
+    fade_effects = _effect_filters(
+        Segment(id=index, analysis_data={"effects": {
+            k: clip.effects[k] for k in ("fade_in", "fade_out")
+            if k in clip.effects}}),
+        clip.duration, width, height)
+    graph = ("".join(f"[{i}:v]" for i in range(len(parts)))
+             + f"concat=n={len(parts)}:v=1:a=0"
+             + fade_effects + _base_opacity_filter(clip, settings)
+             + "[v]")
+    run_ffmpeg(inputs + [
+        "-filter_complex", graph, "-map", "[v]", "-an",
+        *_video_encode(settings), "-t", f"{clip.duration:.3f}",
+        "-y", output], cancel_event=cancel_event)
+    info = probe(output)
+    if abs(float(info.get("duration", 0.0)) - clip.duration) > 0.5:
+        raise RuntimeError(
+            f"Ramped clip {index} has wrong duration: "
+            f"{info.get('duration')} vs {clip.duration}")
+    return output
+
+
 def _render_normalized_clip(clip, index: int, settings: dict,
-                            directory: str, cancel_event=None) -> str:
+                            directory: str, cancel_event=None,
+                            _output_name=None) -> str:
     """Render one base clip to a video-only normalized MP4."""
     width = int(settings.get("width", _W))
     height = int(settings.get("height", _H))
     fps = int(settings.get("fps", 30) or 30)
-    output = os.path.join(directory, f"clip_{index}.mp4")
+    output = os.path.join(directory, _output_name or f"clip_{index}.mp4")
+    if (clip.media_type != "image"
+            and segments_valid(getattr(clip, "speed_segments", []) or [])):
+        return _render_ramped_clip(
+            clip, index, settings, directory, cancel_event=cancel_event)
     effects = _effect_filters(
         Segment(id=index, analysis_data={"effects": clip.effects}),
-        clip.duration)
-    speed = max(0.25, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
+        clip.duration, width, height)
+    speed = max(0.1, min(4.0, float(getattr(clip, "speed", 1.0) or 1.0)))
     source_duration = float(getattr(clip, "source_duration", None)
                             or (clip.duration * speed))
     source_path, angle_offset = _active_angle(clip)
@@ -407,9 +561,14 @@ def _render_normalized_clip(clip, index: int, settings: dict,
                   "-t", f"{source_duration:.3f}"]
     transform = _static_transform(clip, width, height)
     motion = ""
-    if clip.scale_keyframes:
+    _state = inspector_state(clip)
+    _animation_off = (_state["animation_preset"] != "none"
+                      and not _state["animation_enabled"])
+    if (clip.scale_keyframes or clip.position_keyframes) \
+            and not _animation_off:
         zoom = scale_expression(
-            clip.scale_keyframes, clip.duration, fps, 1.0)
+            clip.scale_keyframes, clip.duration, fps, 1.0) \
+            if clip.scale_keyframes else "1.000"
         x_points = [
             {"time": float(k["time"]), "value": float(k.get("x", 0.0))}
             for k in clip.position_keyframes]
@@ -426,32 +585,53 @@ def _render_normalized_clip(clip, index: int, settings: dict,
                 clip.rotation_keyframes, clip.duration, clip.rotation)
             rotate = (
                 f",rotate='({angle})*PI/180:ow=iw:oh=ih:c=black@0'")
+        # loop=size=1 freezes a video clip on its first frame; it is
+        # only correct for still images (Ken Burns). Video clips must
+        # keep flowing through zoompan frame by frame.
+        _loop = (",tpad=stop_mode=clone:stop_duration=2,"
+                 "loop=loop=-1:size=1:start=0"
+                 if clip.media_type == "image" else "")
         motion = (
             f",zoompan=z='{zoom}':x='(iw-iw/zoom)/2+({x_expr})':"
             f"y='(ih-ih/zoom)/2+({y_expr})':"
             f"d=1:s={width}x{height}:fps={fps}{rotate}"
-            ",tpad=stop_mode=clone:stop_duration=2,"
-            "loop=loop=-1:size=1:start=0,setpts=PTS-STARTPTS")
+            f"{_loop},setpts=PTS-STARTPTS")
     speed_filter = (f",setpts=PTS/{speed:.4f}" if speed != 1.0 else "")
     fill = str(settings.get("frame_fill", "blur") or "blur")
     crop_prefix = _crop_prefix(clip)
+    fit_mode = str(_state["fit_mode"] or "fit")
+    if fit_mode == "fill":
+        framing = (f"scale={width}:{height}"
+                   ":force_original_aspect_ratio=increase,"
+                   f"crop={width}:{height},setsar=1,")
+    elif fit_mode == "stretch":
+        framing = f"scale={width}:{height},setsar=1,"
+    else:
+        framing = (
+            f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"format=rgba,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:"
+            "color=black@0,setsar=1,")
     foreground = (
-        f"{crop_prefix}"
-        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
-        f"format=rgba,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:"
-        f"color=black@0,setsar=1,"
+        f"{crop_prefix}{framing}"
         f"fps={fps}{speed_filter}{transform}")
-    if fill == "blur":
+    # Library "Blurred Background" effect forces the blur fill (and a
+    # stronger, darker blur) even when the project fill is black bars.
+    blurred_bg = bool((getattr(clip, "effects", {}) or {}).get(
+        "blurred_background"))
+    if fit_mode == "fit" and (fill == "blur" or blurred_bg):
+        sigma = 44 if blurred_bg else 28
+        darken = ",eq=brightness=-0.08:saturation=1.1" if blurred_bg else ""
         background = (
             f"{crop_prefix}"
             f"scale={width}:{height}:force_original_aspect_ratio=increase,"
-            f"crop={width}:{height},gblur=sigma=28")
+            f"crop={width}:{height},gblur=sigma={sigma}{darken}")
         graph = (
             f"[0:v]{foreground}[fg];"
             f"[0:v]{background}[bg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2:eof_action=repeat,"
             f"setsar=1{motion},tpad=stop_mode=clone:stop_duration=5,"
-            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}[v]")
+            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}"
+            f"{_base_opacity_filter(clip, settings)}[v]")
         args = inputs + [
             "-filter_complex", graph, "-map", "[v]", "-an",
             *_video_encode(settings), "-t", f"{clip.duration:.3f}",
@@ -459,7 +639,8 @@ def _render_normalized_clip(clip, index: int, settings: dict,
     else:
         video_filter = (
             f"{foreground}{motion},tpad=stop_mode=clone:stop_duration=5,"
-            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}")
+            f"format={settings.get('pix_fmt', 'yuv420p')}{effects}"
+            f"{_base_opacity_filter(clip, settings)}")
         args = inputs + [
             "-vf", video_filter, "-an", *_video_encode(settings),
             "-t", f"{clip.duration:.3f}", "-y", output]
@@ -482,17 +663,30 @@ def _render_normalized_clip(clip, index: int, settings: dict,
 
 
 def _transition_plan(base_clips, crossfade: float):
+    """Per-boundary transition plan using canonical transition names.
+
+    Styles resolve through core.render.transitions.normalize_transition
+    (aliases like "crossfade"/"punch" become "dissolve"/"zoomin",
+    unknown styles fall back to "dissolve", "cut" forces duration 0).
+    The legacy default style token "fade" is preserved verbatim in the
+    plan for backward compatibility; the chain builder resolves it to
+    the same xfade=fade dissolve it always rendered.
+    """
     plan = []
     for index in range(1, len(base_clips)):
         clip = base_clips[index]
         requested = crossfade if clip.transition is None else clip.transition
         duration_before = base_clips[index - 1].duration
         duration_after = clip.duration
-        plan.append({
-            "duration": max(0.0, min(requested, duration_before * 0.45,
-                                     duration_after * 0.45)),
-            "style": clip.transition_style or "fade",
-        })
+        raw_style = str(clip.transition_style or "fade")
+        style = normalize_transition(raw_style)
+        if raw_style.strip().lower() == "fade":
+            style = "fade"
+        duration = max(0.0, min(requested, duration_before * 0.45,
+                                duration_after * 0.45))
+        if style == "cut":
+            duration = 0.0
+        plan.append({"duration": duration, "style": style})
     return plan
 
 
@@ -577,6 +771,14 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         inputs += ["-i", path]
     plan = plan if plan is not None else _transition_plan(
         base_clips, crossfade)
+    # Tolerate short/overlong caller plans: missing boundaries are cuts.
+    plan = (list(plan) + [{"duration": 0.0, "style": "cut"}]
+            * len(normalized))[:len(normalized) - 1]
+    if len(normalized) > 100:
+        # FFmpeg's filter graph becomes unreliable with hundreds of chained
+        # xfades. Preserve the story and use hard cuts (concat-copy below)
+        # instead of refusing the preview/export.
+        plan = [{"duration": 0.0, "style": "cut"} for _ in plan]
     if not any(entry["duration"] > 0.01 for entry in plan):
         if len(normalized) > 100:
             list_path = os.path.join(directory, "concat.txt")
@@ -598,37 +800,15 @@ def _render_base_track(base_clips, settings: dict, directory: str,
         run_ffmpeg(args, cancel_event=cancel_event)
         return output
 
-    if len(normalized) > 100:
-        # FFmpeg's filter graph becomes unreliable with hundreds of chained
-        # xfades. Preserve the story and use hard cuts instead of refusing the
-        # preview/export.
-        plan = [{"duration": 0.0, "style": "fade"} for _ in plan]
-
+    # Shared transition engine: normalises styles (fade/crossfade ->
+    # dissolve -> xfade=fade, whip -> smoothleft, ...), clamps each
+    # duration to 45% of the adjacent clips, and chains xfade/concat
+    # with overlap-corrected offsets.
     durations = [c.duration for c in base_clips]
-    filters = ["[0:v]settb=AVTB,setpts=PTS-STARTPTS[v0]"]
-    current = "v0"
-    total = durations[0]
-    for index in range(1, len(normalized)):
-        filters.append(
-            f"[{index}:v]settb=AVTB,setpts=PTS-STARTPTS[v{index}]")
-        entry = plan[index - 1] if index - 1 < len(plan) else {
-            "duration": 0.0, "style": "fade"}
-        transition = entry["duration"]
-        style = entry["style"] or "fade"
-        next_label = f"x{index}"
-        if transition <= 0.01:
-            filters.append(
-                f"[{current}][v{index}]concat=n=2:v=1:a=0[{next_label}]")
-            total += durations[index]
-        else:
-            offset = max(0.0, total - transition)
-            filters.append(
-                f"[{current}][v{index}]xfade=transition={style}:"
-                f"duration={transition:.3f}:offset={offset:.3f}[{next_label}]")
-            total = total + durations[index] - transition
-        current = next_label
+    filter_graph, total, out_label = build_xfade_chain(
+        durations, plan, out_label="vout")
     args = inputs + [
-        "-filter_complex", ";".join(filters), "-map", f"[{current}]",
+        "-filter_complex", filter_graph, "-map", f"[{out_label}]",
         "-an", *_video_encode(settings), "-t", f"{total:.3f}", "-y", output]
     run_ffmpeg(args, cancel_event=cancel_event)
     return output
@@ -837,7 +1017,8 @@ def render_timeline(timeline: Timeline, output_path: str,
     if sequence_map:
         timeline = flatten_sequences(timeline, sequence_map)
     base_clips = [c for c in timeline.clips
-                  if c.role not in ("audio", "caption") and c.track == 0
+                  if c.role not in ("audio", "caption", "adjustment")
+                  and c.track == 0
                   and 0 not in timeline.hidden_tracks]
     if not base_clips:
         raise ValueError("Timeline has no video clips on the Video track.")
@@ -875,18 +1056,22 @@ def render_timeline(timeline: Timeline, output_path: str,
             c for c in timeline.clips
             if c.role == "video" and c.track >= 1
             and c.track not in timeline.hidden_tracks]
+        adjustments = [c for c in timeline.clips
+                       if c.role == "adjustment"
+                       and c.track not in timeline.hidden_tracks]
         captions = [] if (3 in timeline.hidden_tracks
                           or settings.get("caption_mode") == "off") else [
             c for c in timeline.clips if c.role == "caption"]
         audio_clips = [] if 2 in timeline.muted_tracks else [
             c for c in timeline.clips if c.role == "audio"]
-        if not overlays and not captions and not audio_clips:
+        if (not overlays and not captions and not audio_clips
+                and not adjustments):
             shutil.copyfile(base_path, output_path)
             if on_progress:
                 on_progress(100.0)
             return output_path
 
-        if (crossfade <= 0.01 and (
+        if (not adjustments and crossfade <= 0.01 and (
                 (width >= 3840 and base_duration > 300.0)
                 or (base_duration > 900.0 and len(overlays) > 10
                     and all(c.media_type == "image" for c in overlays)))):
@@ -940,11 +1125,32 @@ def render_timeline(timeline: Timeline, output_path: str,
                 bus_gain = 0.0
             if abs(bus_gain - 1.0) > 0.001:
                 gain = f"({gain})*{max(0.0, bus_gain):.3f}"
-            filters.append(
-                f"[{next_input}:a]atrim=start={max(0.0, clip.in_point):.3f}:"
-                f"end={max(0.0, clip.in_point) + audio_duration:.3f},"
-                f"asetpts=PTS-STARTPTS,adelay={delay}|{delay},"
-                f"volume='{gain}':eval=frame[{label}]")
+            # Inspector Audio/Speed: fades, pan, denoise, normalize,
+            # uniform atempo or segment split/atempo/concat. Chain
+            # filters run clip-local (before adelay) so fade times
+            # mean what the inspector shows.
+            chain = audio_chain_filters(clip, audio_duration)
+            chain_text = ("," + ",".join(chain)) if chain else ""
+            if segments_valid(getattr(clip, "speed_segments", []) or []):
+                filters.extend(audio_segment_filters(
+                    clip, f"{next_input}:a", f"{label}_seg",
+                    f"a{index}"))
+                filters.append(
+                    f"[{label}_seg]asetpts=PTS-STARTPTS{chain_text},"
+                    f"adelay={delay}|{delay},"
+                    f"volume='{gain}':eval=frame[{label}]")
+            else:
+                # Source span consumed at this speed (duration is the
+                # output length); atempo in the chain retimes it back.
+                consumed = audio_duration * max(
+                    0.1, min(4.0, float(clip.speed or 1.0)))
+                filters.append(
+                    f"[{next_input}:a]atrim=start="
+                    f"{max(0.0, clip.in_point):.3f}:"
+                    f"end={max(0.0, clip.in_point) + consumed:.3f},"
+                    f"asetpts=PTS-STARTPTS{chain_text},"
+                    f"adelay={delay}|{delay},"
+                    f"volume='{gain}':eval=frame[{label}]")
             if getattr(clip, "duck", False):
                 intervals = [
                     (mapped(other.start), mapped(other.end))
@@ -997,10 +1203,12 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f"y='(ih-ih/zoom)/2':d=1:s={width}x{height}:fps={fps}")
             opacity = ""
             levels = []
-            if clip.opacity_keyframes:
+            _ov_state = inspector_state(clip)
+            if clip.opacity_keyframes and _ov_state["compositing_enabled"]:
                 levels.append(opacity_expression(
                     clip.opacity_keyframes, clip.duration, 1.0))
-            if abs(float(clip.opacity) - 1.0) > 0.001:
+            if (abs(float(clip.opacity) - 1.0) > 0.001
+                    and _ov_state["compositing_enabled"]):
                 levels.append(f"{max(0.0, min(1.0, clip.opacity)):.3f}")
             if levels:
                 level = "*".join(f"({item})" for item in levels)
@@ -1010,10 +1218,21 @@ def render_timeline(timeline: Timeline, output_path: str,
             transform = _static_transform(clip, width, height)
             clip_effects = _effect_filters(
                 Segment(id=0, analysis_data={"effects": clip.effects}),
-                clip.duration)
+                clip.duration, width, height)
+            if _ov_state["fit_mode"] == "fill":
+                _ov_framing = (
+                    f"scale={width}:{height}"
+                    ":force_original_aspect_ratio=increase,"
+                    f"crop={width}:{height},setsar=1")
+            elif _ov_state["fit_mode"] == "stretch":
+                _ov_framing = f"scale={width}:{height},setsar=1"
+            else:
+                _ov_framing = (
+                    f"scale={width}:{height}"
+                    ":force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1")
             filters.append(
-                f"[{next_input}:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
-                f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+                f"[{next_input}:v]{_ov_framing}"
                 f"{scale_filter}{transform}{clip_effects}{opacity},"
                 f"setpts=PTS-STARTPTS+{overlay_start:.3f}/TB[{label}]")
             next_label = f"v{index}"
@@ -1034,7 +1253,8 @@ def render_timeline(timeline: Timeline, output_path: str,
                 position = f"x='{x_expr}':y='{y_expr}':"
             blend_mode = str(getattr(clip, "blend_mode", "normal"))
             can_blend = (
-                blend_mode in {
+                _ov_state["compositing_enabled"]
+                and blend_mode in {
                     "screen", "multiply", "add", "overlay", "softlight",
                     "difference", "darken", "lighten",
                 }
@@ -1055,6 +1275,20 @@ def render_timeline(timeline: Timeline, output_path: str,
                     f"[{next_label}]")
             current = next_label
             next_input += 1
+
+        # Adjustment layers (M3): grade the composite (base + overlays)
+        # inside each layer's range, before captions are burned in.
+        if adjustments:
+            from core.editor.shell import adjustment_grade_chain
+            for adj_index, clip in enumerate(adjustments, 1):
+                chain = adjustment_grade_chain(
+                    clip, width, height,
+                    mapped(clip.start), mapped(clip.end))
+                if not chain:
+                    continue
+                adj_label = f"adj{adj_index}"
+                filters.append(f"[{current}]{chain}[{adj_label}]")
+                current = adj_label
 
         caption_path = os.path.join(tmpdir, "captions.ass")
         if captions:

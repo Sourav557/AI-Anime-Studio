@@ -23,7 +23,8 @@ from PySide6.QtCore import (
     QUrl, Signal,
 )
 from PySide6.QtGui import (
-    QColor, QDrag, QFontMetrics, QIcon, QImage, QKeySequence,
+    QColor, QDesktopServices, QDrag, QFontMetrics, QIcon, QImage,
+    QKeySequence,
     QConicalGradient, QLinearGradient, QPainter, QPainterPath, QPen,
     QPixmap, QPolygon,
     QShortcut,
@@ -55,7 +56,8 @@ from core.editor.commands import (
 
     AddClip, ApplyPlan, DeleteClip, DuplicateClip, ProjectSettingsCommand,
     SetClipEffects,
-    ReplaceTimeline, ReplaceTimelineState, ReplaceVoice, RippleDeleteClip, SetNarration,
+    ReplaceTimeline, ReplaceTimelineState, ReplaceVoice, RippleDeleteClip,
+    RippleDeleteClips, SetNarration,
     SplitClip, UndoStack,
 )
 from core.editor.bin_history import (
@@ -88,9 +90,10 @@ from ui.theme.editor_tokens import EDITOR
 from ui.theme.icons import icon, icon_pixmap
 from core.ffmpeg_utils import probe, run_ffmpeg
 from core.media_engine import MediaCache
+from ui.components.inspector_panel import InspectorTabs
 from ui.components.native_preview import NativePreviewSurface
 from core import telemetry
-from ui.theme.tokens import TOKENS
+from ui.theme.tokens import PAINT, TOKENS, TRACK_COLORS, get_tokens
 
 LEFT_GUTTER = 112
 RULER_H = 24
@@ -193,15 +196,15 @@ class AudioMeter(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0, 1, 0, -1)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#202030"))
+        painter.setBrush(QColor(PAINT["border"]))
         painter.drawRoundedRect(rect, 4, 4)
         if self._level > 0:
             filled = QRectF(rect.left(), rect.top(),
                             rect.width() * self._level, rect.height())
             gradient = QLinearGradient(rect.left(), 0, rect.right(), 0)
-            gradient.setColorAt(0.0, QColor("#34d399"))
-            gradient.setColorAt(0.75, QColor("#fbbf24"))
-            gradient.setColorAt(1.0, QColor("#ef4444"))
+            gradient.setColorAt(0.0, QColor(PAINT["teal"]))
+            gradient.setColorAt(0.75, QColor(PAINT["amber"]))
+            gradient.setColorAt(1.0, QColor(PAINT["danger"]))
             painter.setBrush(gradient)
             painter.drawRoundedRect(filled, 4, 4)
         painter.end()
@@ -312,12 +315,12 @@ class ColorWheel(QWidget):
         center_x, center_y, radius = self._center_radius()
         gradient = QConicalGradient(center_x, center_y, 0)
         for position, color in (
-            (0.0, "#ff4d4d"), (0.17, "#ffd166"), (0.33, "#4ade80"),
-            (0.5, "#22d3ee"), (0.67, "#60a5fa"), (0.83, "#c084fc"),
-            (1.0, "#ff4d4d"),
+            (0.0, PAINT["danger"]), (0.17, PAINT["caption_hi"]), (0.33, PAINT["teal"]),
+            (0.5, PAINT["cyan"]), (0.67, PAINT["accent_text"]), (0.83, PAINT["accent_text"]),
+            (1.0, PAINT["danger"]),
         ):
             gradient.setColorAt(position, QColor(color))
-        painter.setPen(QPen(QColor("#303044"), 1))
+        painter.setPen(QPen(QColor(PAINT["border_strong"]), 1))
         painter.setBrush(gradient)
         painter.drawEllipse(
             center_x - radius, center_y - radius, radius * 2, radius * 2)
@@ -328,10 +331,10 @@ class ColorWheel(QWidget):
             radius, radius)
         marker_x = center_x + self._x * radius * 0.82
         marker_y = center_y + self._y * radius * 0.82
-        painter.setBrush(QColor("#ffffff"))
-        painter.setPen(QPen(QColor("#05050a"), 2))
+        painter.setBrush(QColor(PAINT["paper"]))
+        painter.setPen(QPen(QColor(PAINT["ink"]), 2))
         painter.drawEllipse(QPoint(int(marker_x), int(marker_y)), 5, 5)
-        painter.setPen(QColor("#b8b8cc"))
+        painter.setPen(QColor(PAINT["muted"]))
         painter.drawText(0, 14, self.label)
 
     def _update_from_pos(self, point):
@@ -695,19 +698,19 @@ class ScaleKeyframesDialog(QDialog):
 class CaptionStyleDialog(QDialog):
     PRESETS = {
         "Clean white": {"font_size": 54, "position": "bottom",
-                        "color": "#FFFFFF"},
+                        "color": PAINT["paper"]},
         "Bold yellow": {"font_size": 64, "position": "center",
-                        "color": "#FFD166"},
+                        "color": PAINT["caption_hi"]},
         "Minimal top": {"font_size": 44, "position": "top",
-                        "color": "#E8E8F2"},
+                        "color": PAINT["text"]},
         "High contrast": {"font_size": 58, "position": "bottom",
-                          "color": "#FFFFFF"},
+                          "color": PAINT["paper"]},
     }
 
     def __init__(self, style, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Caption style")
-        self._color = style.get("color", "#FFFFFF")
+        self._color = style.get("color", PAINT["paper"])
         form = QFormLayout(self)
         self.preset = QComboBox()
         self.preset.addItem("Custom", "")
@@ -758,11 +761,11 @@ class CaptionStyleDialog(QDialog):
 class TitleDialog(QDialog):
     PRESETS = {
         "Lower third": {"font_size": 46, "position": "bottom",
-                        "color": "#FFFFFF"},
+                        "color": PAINT["paper"]},
         "Big center": {"font_size": 72, "position": "center",
-                       "color": "#FFD166"},
+                       "color": PAINT["caption_hi"]},
         "Minimal top": {"font_size": 42, "position": "top",
-                        "color": "#E8E8F2"},
+                        "color": PAINT["text"]},
     }
 
     def __init__(self, parent=None):
@@ -805,7 +808,7 @@ class CurveCanvas(QWidget):
         self.maximum = maximum
         self.selected = -1
         self.setObjectName("curveCanvas")
-        self.setStyleSheet("QWidget#curveCanvas { background:#101018; }")
+        self.setStyleSheet(('QWidget#curveCanvas { background:' + PAINT["inset"] + '; }'))
         self.setMinimumSize(420, 210)
         self.setMouseTracking(True)
 
@@ -823,22 +826,22 @@ class CurveCanvas(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
-        painter.fillRect(self.rect(), QColor("#101018"))
-        painter.setPen(QPen(QColor("#262636"), 1))
+        painter.fillRect(self.rect(), QColor(PAINT["inset"]))
+        painter.setPen(QPen(QColor(PAINT["border"]), 1))
         for index in range(1, 5):
             y = int(self.height() * index / 5)
             painter.drawLine(18, y, self.width() - 18, y)
-        painter.setPen(QPen(QColor("#7c5cff"), 2))
+        painter.setPen(QPen(QColor(PAINT["accent"]), 2))
         if len(self.points) > 1:
             painter.drawPolyline(QPolygon([
                 self._position(point) for point in self.points]))
         for index, point in enumerate(self.points):
             position = self._position(point)
-            painter.setBrush(QColor("#22d3ee" if index == self.selected
-                                    else "#7c5cff"))
-            painter.setPen(QPen(QColor("#ffffff"), 1))
+            painter.setBrush(QColor(PAINT["cyan"] if index == self.selected
+                                    else PAINT["accent"]))
+            painter.setPen(QPen(QColor(PAINT["paper"]), 1))
             painter.drawEllipse(position, 5, 5)
-        painter.setPen(QColor("#77778f"))
+        painter.setPen(QColor(PAINT["faint"]))
         painter.drawText(20, self.height() - 4,
                          f"{self.minimum:g} to {self.maximum:g}")
 
@@ -892,11 +895,11 @@ class CurveEditorDialog(QDialog):
         self.setWindowTitle("Keyframe curve editor")
         self.resize(620, 430)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QComboBox { background:#151520; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 14px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QComboBox { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:5px; padding:4px 8px; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 14px; }'))
         self.fields = {
             "Volume": ("volume_keyframes", 0.0, 2.0),
             "Opacity": ("opacity_keyframes", 0.0, 1.0),
@@ -1017,31 +1020,31 @@ class AssembleTourDialog(QDialog):
         self.setWindowTitle("Assemble quick tour")
         self.resize(600, 430)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:7px 16px; font-weight:600; }"
-            "QPushButton#tourPrimary { background:#7c5cff; border:none; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:7px 16px; font-weight:600; }" +
+            ('QPushButton#tourPrimary { background:' + PAINT["accent"] + '; border:none; }'))
         self.stack = QStackedWidget()
         for title, icon_name, body, tip in self.PAGES:
             page = QWidget()
             layout = QVBoxLayout(page)
             layout.setContentsMargins(24, 20, 24, 20)
             icon_label = QLabel()
-            icon_label.setPixmap(icon(icon_name, "#7c5cff", 42).pixmap(42, 42))
+            icon_label.setPixmap(icon(icon_name, PAINT["accent"], 42).pixmap(42, 42))
             layout.addWidget(icon_label)
             heading = QLabel(title)
             heading.setStyleSheet(
-                "font-size:20px; font-weight:700; color:#f2f2f8;")
+                ('font-size:20px; font-weight:700; color:' + PAINT["text"] + ';'))
             layout.addWidget(heading)
             text = QLabel(body)
             text.setWordWrap(True)
-            text.setStyleSheet("color:#c9c9d8; font-size:13px;")
+            text.setStyleSheet(('color:' + PAINT["muted"] + '; font-size:13px;'))
             layout.addWidget(text)
             hint = QLabel(tip)
             hint.setWordWrap(True)
             hint.setStyleSheet(
-                "color:#8d8da6; font-size:12px; padding-top:10px;")
+                ('color:' + PAINT["muted"] + '; font-size:12px; padding-top:10px;'))
             layout.addWidget(hint)
             layout.addStretch()
             self.stack.addWidget(page)
@@ -1049,7 +1052,7 @@ class AssembleTourDialog(QDialog):
         root.addWidget(self.stack, 1)
         nav = QHBoxLayout()
         self.step_label = QLabel()
-        self.step_label.setStyleSheet("color:#77778f;")
+        self.step_label.setStyleSheet(('color:' + PAINT["faint"] + ';'))
         nav.addWidget(self.step_label)
         nav.addStretch()
         self.back = QPushButton("Back")
@@ -1119,24 +1122,24 @@ class AssembleHelpDialog(QDialog):
         self.setWindowTitle("Assemble help")
         self.resize(580, 560)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLineEdit { background:#151520; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:7px 10px; }"
-            "QListWidget { background:#101018; color:#c9c9d8;"
-            " border:1px solid #262636; border-radius:6px; }"
-            "QListWidget::item { padding:6px 8px; }"
-            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLineEdit { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:7px 10px; }" +
+            ('QListWidget { background:' + PAINT["inset"] + '; color:' + PAINT["muted"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:6px; }') +
+            "QListWidget::item { padding:6px 8px; }" +
+            ('QListWidget::item:selected { background:' + PAINT["clip_video"] + '; color:#fff; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
             " padding:6px 14px; }")
         layout = QVBoxLayout(self)
         title = QLabel("Assemble help")
-        title.setStyleSheet("font-size:17px; font-weight:700;")
+        title.setObjectName("title")
         layout.addWidget(title)
         subtitle = QLabel(
             "Search a shortcut or action. Hover controls for the same hints.")
-        subtitle.setStyleSheet("color:#8d8da6;")
+        subtitle.setStyleSheet(('color:' + PAINT["muted"] + ';'))
         layout.addWidget(subtitle)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search shortcuts and actions...")
@@ -1147,7 +1150,7 @@ class AssembleHelpDialog(QDialog):
             if not description:
                 item = QListWidgetItem(keys)
                 item.setFlags(Qt.NoItemFlags)
-                item.setForeground(QColor("#7c5cff"))
+                item.setForeground(QColor(PAINT["accent"]))
                 font = item.font()
                 font.setBold(True)
                 item.setFont(font)
@@ -1169,42 +1172,43 @@ class AssembleHelpDialog(QDialog):
 
 
 class AutoEditWorker(QThread):
-    """Background AI Auto Edit: story agent then assembly polish."""
+    """Background Auto Edit: deterministic pro orchestrator, offline-first.
+
+    Builds a typed edit plan (ops grouped by editing skill, transition
+    grammar per boundary) without blocking the UI thread. The plan is
+    reviewed in a summary dialog before anything is applied, and the
+    apply is a single undo step.
+    """
     progress = Signal(str)
-    done = Signal(object, str)
+    done = Signal(object, object)  # (new_timeline, EditPlan)
     failed = Signal(str)
+    cancelled = Signal()
 
     def __init__(self, project, timeline, project_path, parent=None):
         super().__init__(parent)
         self.project = project
         self.timeline = copy.deepcopy(timeline)
         self.project_path = project_path
+        self._cancel_event = threading.Event()
+
+    def cancel(self):
+        self._cancel_event.set()
 
     def run(self):
         try:
-            from core.agent.agent import RecapAgent
-            from core.agent.session import AgentSession
-            from core.agent.autopilot import polish_timeline
-            from core.ai.native_provider import NativeEditorProvider
-            self.progress.emit("AI Auto Edit: planning story pass...")
-            result = RecapAgent(
-                NativeEditorProvider(),
-                AgentSession(self.project_path)).run(
-                    "Professional first pass: open on the strongest hook, "
-                    "preserve reaction shots, tighten weak pacing, add clear "
-                    "captions across the sequence, and add one restrained "
-                    "opening title.",
-                    self.project, self.timeline,
-                    project_path=self.project_path,
-                    max_rounds=1, max_candidates=1)
-            if (not result.changes or any(
-                    issue.get("severity") == "error"
-                    for issue in result.issues)):
-                self.done.emit(None, result.summary or "no agent changes")
+            from core.agent.auto_edit import apply_auto_edit
+            self.progress.emit("Auto Edit: analyzing story beats...")
+            new_timeline, plan = apply_auto_edit(
+                self.timeline, self.project,
+                progress=lambda stage: self.progress.emit(
+                    f"Auto Edit: {stage}..."),
+                cancel_event=self._cancel_event)
+            if self._cancel_event.is_set():
+                self.cancelled.emit()
                 return
-            self.progress.emit("AI Auto Edit: assembly polish...")
-            polished = polish_timeline(result.timeline, self.project)
-            self.done.emit(polished, result.summary)
+            self.done.emit(new_timeline, plan)
+        except InterruptedError:
+            self.cancelled.emit()
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")
 
@@ -1232,12 +1236,21 @@ class AgentWorker(QThread):
             from core.agent.heuristic import critique_heuristic
             from core.agent.session import AgentSession
             from core.ai.script import get_provider
-            provider_name = str(self.settings.get("llm", "mock"))
-            key = None
-            if provider_name == "openrouter":
-                key = self.settings.get("openrouter_key")
-            elif provider_name == "openai":
-                key = self.settings.get("openai_key")
+            provider_name = str(self.settings.get("llm") or "ollama")
+            key_names = {
+                "anthropic": ("anthropic_key", "anthropic_api_key"),
+                "openai": ("openai_key", "openai_api_key"),
+                "openrouter": ("openrouter_key", "openrouter_api_key"),
+                "deepseek": ("deepseek_key", "deepseek_api_key"),
+                "gemini": ("gemini_key", "gemini_api_key", "google_api_key"),
+                "omniroute": ("omniroute_api_key", "omniroute_key"),
+            }
+            key = next(
+                (self.settings.get(name)
+                 for name in key_names.get(provider_name, ())
+                 if self.settings.get(name)),
+                None,
+            )
             provider = get_provider(
                 provider_name,
                 model=self.settings.get("model"),
@@ -1272,18 +1285,6 @@ class AgentDialog(QDialog):
         self._applied = False
         self.setWindowTitle("Recap Copilot")
         self.resize(760, 660)
-        self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel#agentHint { color:#9a9ab2; font-size:12px; }"
-            "QTextEdit, QPlainTextEdit, QLineEdit, QComboBox,"
-            " QDoubleSpinBox { background:#151520; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:6px 8px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:7px 14px; }"
-            "QPushButton#agentPrimary { background:#7c5cff;"
-            " border:none; font-weight:600; }")
         layout = QVBoxLayout(self)
         title = QLabel("RECAP COPILOT")
         title.setStyleSheet("font-size:17px; font-weight:700;")
@@ -1394,7 +1395,7 @@ class AgentDialog(QDialog):
         prompt = self.input.toPlainText().strip()
         if not prompt:
             return
-        provider = str(self.view.project.settings.get("llm", "mock"))
+        provider = str(self.view.project.settings.get("llm", "ollama"))
         if provider == "mock":
             QMessageBox.information(
                 self, "Recap Copilot",
@@ -1441,6 +1442,9 @@ class AgentDialog(QDialog):
     def _done(self, result):
         self._result = result
         self._applied = False
+        # Every new plan needs its own diff review; a confirmation for a
+        # previous plan must never carry over.
+        self._review_confirmed = False
         self._append("Agent: " + (result.message or result.summary or "Plan ready"))
         if result.summary:
             self._append("\nPlan: " + result.summary)
@@ -1529,6 +1533,15 @@ class AgentDialog(QDialog):
 
     def apply_result(self):
         if self._result is None or self._applied:
+            return
+        errors = [issue for issue in (self._result.issues or [])
+                  if isinstance(issue, dict)
+                  and issue.get("severity") == "error"]
+        if errors:
+            QMessageBox.warning(
+                self, "Recap Copilot",
+                "This plan has errors and cannot be applied:\n"
+                + "\n".join(str(e.get("message", e)) for e in errors[:5]))
             return
         if not bool(self.mode.currentData()) and not getattr(
                 self, "_review_confirmed", False):
@@ -1638,7 +1651,7 @@ class TeachSkillDialog(QDialog):
         layout.addWidget(title)
         hint = QLabel(
             "The rule is added to this project and used in every future agent plan.")
-        hint.setStyleSheet("color:#9a9ab2;")
+        hint.setStyleSheet(('color:' + PAINT["muted"] + ';'))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         form = QFormLayout()
@@ -1694,16 +1707,16 @@ class SkillTrainerDialog(QDialog):
         self.setWindowTitle("Editor skills")
         self.resize(860, 560)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QTableWidget { background:#12121a; color:#e8e8f2;"
-            " border:1px solid #262636; gridline-color:#242432; }"
-            "QHeaderView::section { background:#171722; color:#9a9ab2;"
-            " border:none; padding:6px; }"
-            "QPushButton { background:#1e1e2c; color:#e8e8f2;"
-            " border:1px solid #2e2e42; border-radius:6px; padding:7px 12px; }"
-            "QPushButton:hover { border-color:#7c5cff; }"
-            "QPushButton#agentPrimary { background:#7c5cff; color:#ffffff;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            ('QTableWidget { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; gridline-color:' + PAINT["raised"] + '; }') +
+            ('QHeaderView::section { background:' + PAINT["card"] + '; color:' + PAINT["muted"] + ';') +
+            " border:none; padding:6px; }" +
+            ('QPushButton { background:' + PAINT["raised"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["clip_video"] + '; border-radius:6px; padding:7px 12px; }') +
+            ('QPushButton:hover { border-color:' + PAINT["accent"] + '; }') +
+            ('QPushButton#agentPrimary { background:' + PAINT["accent"] + '; color:' + PAINT["paper"] + ';') +
             " border:none; font-weight:600; }")
         layout = QVBoxLayout(self)
         title = QLabel("Professional editing skills")
@@ -1712,7 +1725,7 @@ class SkillTrainerDialog(QDialog):
         hint = QLabel(
             "Weights move when you Apply or Discard an agent plan. "
             "Higher weight means the planner receives that rule earlier.")
-        hint.setStyleSheet("color:#9a9ab2;")
+        hint.setStyleSheet(('color:' + PAINT["muted"] + ';'))
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.table = QTableWidget(0, 4)
@@ -1797,16 +1810,16 @@ class SeriesMemoryDialog(QDialog):
         self.setWindowTitle("Series memory")
         self.resize(760, 620)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QLineEdit, QPlainTextEdit, QListWidget {"
-            " background:#151520; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:6px 8px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:7px 14px; }"
-            "QPushButton#memoryPrimary { background:#7c5cff;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            "QLineEdit, QPlainTextEdit, QListWidget {" +
+            (' background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:6px 8px; }" +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:7px 14px; }" +
+            ('QPushButton#memoryPrimary { background:' + PAINT["accent"] + ';') +
             " border:none; font-weight:600; }")
         layout = QVBoxLayout(self)
         title = QLabel("SERIES MEMORY")
@@ -1930,13 +1943,13 @@ class SequenceSettingsDialog(QDialog):
         self.setWindowTitle("Sequence Settings")
         self.resize(420, 300)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox {"
-            " background:#151520; color:#e8e8f2; border:1px solid #303044;"
-            " border-radius:5px; padding:4px 7px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 14px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            "QLineEdit, QSpinBox, QComboBox, QDoubleSpinBox {" +
+            (' background:' + PAINT["panel"] + '; color:' + PAINT["text"] + '; border:1px solid ' + PAINT["border_strong"] + ';') +
+            " border-radius:5px; padding:4px 7px; }" +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 14px; }'))
         layout = QVBoxLayout(self)
         form = QFormLayout()
         self.name = QLineEdit(name)
@@ -1977,7 +1990,7 @@ class SequenceSettingsDialog(QDialog):
             "Output width, height, frame rate and crossfade are saved with "
             "this sequence. Switching sequences loads its own format.")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#77778f; font-size:11px;")
+        note.setStyleSheet(('color:' + PAINT["faint"] + '; font-size:11px;'))
         layout.addWidget(note)
         buttons = QDialogButtonBox(
             QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -2005,10 +2018,10 @@ class MulticamViewerDialog(QDialog):
         self.setWindowTitle("Multicam Viewer")
         self.resize(720, 500)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#d8d8e6; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["text"] + '; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }'))
         self.start = max(0.0, float(start))
         self.paths = list(paths)
         self.selected_index = -1
@@ -2029,7 +2042,7 @@ class MulticamViewerDialog(QDialog):
             preview.setAlignment(Qt.AlignCenter)
             preview.setMinimumSize(300, 150)
             preview.setStyleSheet(
-                "background:#05050a; border:1px solid #24243a;"
+                ('background:' + PAINT["ink"] + '; border:1px solid ' + PAINT["border"] + ';') +
                 " border-radius:4px; color:#777;")
             button = QPushButton(f"Angle {index + 1}")
             button.clicked.connect(
@@ -2120,16 +2133,16 @@ class SourceMonitorDialog(QDialog):
         self.setWindowTitle("Source Monitor")
         self.resize(760, 620)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#d8d8e6; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }"
-            "QPushButton#assemblePrimary { background:#7c5cff;"
-            " border:none; color:#ffffff; }"
-            "QSlider::groove:horizontal { height:4px; background:#24243a;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["text"] + '; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }') +
+            ('QPushButton#assemblePrimary { background:' + PAINT["accent"] + ';') +
+            (' border:none; color:' + PAINT["paper"] + '; }') +
+            ('QSlider::groove:horizontal { height:4px; background:' + PAINT["border"] + ';') +
             " border-radius:2px; }"
-            "QSlider::handle:horizontal { width:12px; margin:-5px 0;"
-            " background:#9b82ff; border-radius:6px; }")
+            "QSlider::handle:horizontal { width:12px; margin:-5px 0;" +
+            (' background:' + PAINT["accent_text"] + '; border-radius:6px; }'))
         self.path = path
         self.mode = "insert"
         try:
@@ -2147,7 +2160,7 @@ class SourceMonitorDialog(QDialog):
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
         name = QLabel(os.path.basename(path))
-        name.setStyleSheet("font-size:14px; font-weight:700; color:#f2f2f8;")
+        name.setStyleSheet(('font-size:14px; font-weight:700; color:' + PAINT["text"] + ';'))
         header.addWidget(name)
         header.addStretch()
         header.addWidget(QLabel(
@@ -2158,7 +2171,7 @@ class SourceMonitorDialog(QDialog):
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(360)
         self.preview.setStyleSheet(
-            "background:#05050a; color:#888; border:1px solid #24243a;"
+            ('background:' + PAINT["ink"] + '; color:#888; border:1px solid ' + PAINT["border"] + ';') +
             " border-radius:4px;")
         layout.addWidget(self.preview, 1)
         self.slider = QSlider(Qt.Horizontal)
@@ -2189,7 +2202,7 @@ class SourceMonitorDialog(QDialog):
         self.time_label = QLabel("00:00:00:00")
         self.time_label.setAlignment(Qt.AlignRight)
         self.time_label.setStyleSheet(
-            "font-family:Consolas,monospace; color:#c9c9dc;")
+            ('font-family:Consolas,monospace; color:' + PAINT["text"] + ';'))
         layout.addWidget(self.time_label)
         buttons = QHBoxLayout()
         buttons.addStretch()
@@ -2305,14 +2318,14 @@ class ExportDialog(QDialog):
         self.deleted_presets = set()
         self._applying_preset = False
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLineEdit, QComboBox, QSpinBox { background:#151520;"
-            " color:#e8e8f2; border:1px solid #303044;"
-            " border-radius:5px; padding:5px 8px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:7px 14px; }"
-            "QPushButton#exportPrimary { background:#7c5cff;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLineEdit, QComboBox, QSpinBox { background:' + PAINT["panel"] + ';') +
+            (' color:' + PAINT["text"] + '; border:1px solid ' + PAINT["border_strong"] + ';') +
+            " border-radius:5px; padding:5px 8px; }" +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:7px 14px; }" +
+            ('QPushButton#exportPrimary { background:' + PAINT["accent"] + ';') +
             " border:none; font-weight:600; }")
         form = QFormLayout(self)
         self.output = QLineEdit(default_output)
@@ -2474,10 +2487,10 @@ class ExportDialog(QDialog):
             bool(settings.get("normalize_loudness", False)))
         form.addRow("Audio", self.normalize)
         note = QLabel("H.264 MP4 -- AAC -- timeline duration")
-        note.setStyleSheet("color:#77778f;")
+        note.setStyleSheet(('color:' + PAINT["faint"] + ';'))
         form.addRow("Format", note)
         self.estimate = QLabel("Estimated size: -")
-        self.estimate.setStyleSheet("color:#9a9ab2;")
+        self.estimate.setStyleSheet(('color:' + PAINT["muted"] + ';'))
         self.estimate.setToolTip(
             "Rough estimate from resolution, frame rate and quality. "
             "Actual size depends on the source content.")
@@ -2717,12 +2730,12 @@ class PresetConflictDialog(QDialog):
         self.incoming = dict(incoming)
         self.modes = {}
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QComboBox { background:#151522; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:5px; padding:4px; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            ('QComboBox { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:5px; padding:4px; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }'))
         layout = QVBoxLayout(self)
         title = QLabel("SYNCED PRESET CONFLICTS")
         title.setObjectName("panelTitle")
@@ -2768,14 +2781,14 @@ class ExportPresetLibraryDialog(QDialog):
         self.resize(620, 450)
         self.sync_dir = sync_dir or ""
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QListWidget { background:#101018; color:#d8d8e6;"
-            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
-            "QListWidget::item { padding:6px; }"
-            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            ('QListWidget { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px; padding:3px; }') +
+            "QListWidget::item { padding:6px; }" +
+            ('QListWidget::item:selected { background:' + PAINT["clip_video"] + '; color:#fff; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }'))
         self.presets = copy.deepcopy(presets or {})
         self.deleted = set()
         self._pruned_backup = {}
@@ -2788,7 +2801,7 @@ class ExportPresetLibraryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.details = QLabel("")
         self.details.setWordWrap(True)
-        self.details.setStyleSheet("color:#8d8da6; font-size:11px;")
+        self.details.setObjectName("mutedLabel11")
         layout.addWidget(self.details)
         row = QHBoxLayout()
         rename = QPushButton("Rename...")
@@ -2977,7 +2990,7 @@ class BatchExportDialog(QDialog):
             "Jobs render sequentially. Pause, cancel and clip cache apply "
             "to each job.")
         note.setWordWrap(True)
-        note.setStyleSheet("color:#77778f; font-size:11px;")
+        note.setStyleSheet(('color:' + PAINT["faint"] + '; font-size:11px;'))
         layout.addWidget(note)
         retry_row = QHBoxLayout()
         retry_row.addWidget(QLabel("Retries per job"))
@@ -3139,7 +3152,7 @@ class RenderFarmDialog(QDialog):
             + (f"\nTLS cert: {coordinator.cert_path}" if coordinator.cert_path
                else "\nTLS: off"))
         hint.setWordWrap(True)
-        hint.setStyleSheet("color:#8d8da6;")
+        hint.setStyleSheet(('color:' + PAINT["muted"] + ';'))
         layout.addWidget(hint)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(
@@ -3600,14 +3613,14 @@ class SettingsHistoryDialog(QDialog):
         self.entries = list(entries)
         self.selected_index = -1
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QListWidget { background:#101018; color:#d8d8e6;"
-            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
-            "QListWidget::item { padding:6px; }"
-            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            ('QListWidget { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px; padding:3px; }') +
+            "QListWidget::item { padding:6px; }" +
+            ('QListWidget::item:selected { background:' + PAINT["clip_video"] + '; color:#fff; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }'))
         layout = QVBoxLayout(self)
         title = QLabel("PROJECT SETTINGS HISTORY")
         title.setObjectName("panelTitle")
@@ -3617,7 +3630,7 @@ class SettingsHistoryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
-        self.detail.setStyleSheet("color:#8d8da6; font-size:11px;")
+        self.detail.setObjectName("mutedLabel11")
         layout.addWidget(self.detail)
         row = QHBoxLayout()
         restore = QPushButton("Restore Selected")
@@ -3659,14 +3672,14 @@ class BinHistoryDialog(QDialog):
         self.entries = list(entries)
         self.selected_index = -1
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QLabel { color:#c9c9d8; }"
-            "QListWidget { background:#101018; color:#d8d8e6;"
-            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
-            "QListWidget::item { padding:6px; }"
-            "QListWidget::item:selected { background:#2b2448; color:#fff; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px; padding:6px 12px; }")
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QLabel { color:' + PAINT["muted"] + '; }') +
+            ('QListWidget { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px; padding:3px; }') +
+            "QListWidget::item { padding:6px; }" +
+            ('QListWidget::item:selected { background:' + PAINT["clip_video"] + '; color:#fff; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px; padding:6px 12px; }'))
         layout = QVBoxLayout(self)
         title = QLabel("BIN OPERATION HISTORY")
         title.setObjectName("panelTitle")
@@ -3676,7 +3689,7 @@ class BinHistoryDialog(QDialog):
         layout.addWidget(self.list, 1)
         self.detail = QLabel("")
         self.detail.setWordWrap(True)
-        self.detail.setStyleSheet("color:#8d8da6; font-size:11px;")
+        self.detail.setObjectName("mutedLabel11")
         layout.addWidget(self.detail)
         row = QHBoxLayout()
         restore = QPushButton("Restore Selected")
@@ -3721,42 +3734,42 @@ class PresetLibraryDialog(QDialog):
         self.setWindowTitle("Preset library")
         self.resize(660, 420)
         self.setStyleSheet(
-            "QDialog { background:#0d0d14; color:#e8e8f2; }"
-            "QTabWidget::pane { border:1px solid #262636; }"
-            "QTabBar::tab { background:#151520; color:#8d8da6;"
-            " padding:7px 18px; }"
-            "QTabBar::tab:selected { color:#fff; background:#24243a; }"
-            "QToolButton#presetCard { background:#151520; color:#e8e8f2;"
-            " border:1px solid #2b2b40; border-radius:9px;"
-            " padding:7px; font-weight:600; }"
-            "QToolButton#presetCard:hover { background:#222238;"
-            " border-color:#7c5cff; }"
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
+            ('QDialog { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + '; }') +
+            ('QTabWidget::pane { border:1px solid ' + PAINT["border"] + '; }') +
+            ('QTabBar::tab { background:' + PAINT["panel"] + '; color:' + PAINT["muted"] + ';') +
+            " padding:7px 18px; }" +
+            ('QTabBar::tab:selected { color:#fff; background:' + PAINT["border"] + '; }') +
+            ('QToolButton#presetCard { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:9px;') +
+            " padding:7px; font-weight:600; }" +
+            ('QToolButton#presetCard:hover { background:' + PAINT["raised"] + ';') +
+            (' border-color:' + PAINT["accent"] + '; }') +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
             " padding:6px 14px; }")
 
         tabs = QTabWidget()
         tabs.addTab(self._page([
-            ("Brighten", "Brighten", "#f6bd60", "#f28482"),
-            ("Cinematic", "Cinematic", "#5e548e", "#9f86c0"),
-            ("Soft fade", "Soft fade", "#52796f", "#84a98c"),
-            ("Punchy", "Punchy", "#e76f51", "#f4a261"),
-            ("Reset", "Reset effects", "#3a3a4a", "#55556a"),
+            ("Brighten", "Brighten", PAINT["caption_hi"], PAINT["rose"]),
+            ("Cinematic", "Cinematic", PAINT["faint"], PAINT["muted"]),
+            ("Soft fade", "Soft fade", PAINT["faint"], PAINT["faint"]),
+            ("Punchy", "Punchy", PAINT["danger"], PAINT["amber"]),
+            ("Reset", "Reset effects", PAINT["border_strong"], PAINT["border_strong"]),
         ], effect=True, preview=self.preview), "Effects")
         tabs.addTab(self._page([
-            ("Fade", "fade", "#457b9d", "#a8dadc"),
-            ("Wipe left", "wipeleft", "#6a4c93", "#8ac926"),
-            ("Wipe right", "wiperight", "#6a4c93", "#ffca3a"),
-            ("Slide left", "slideleft", "#1982c4", "#8ac926"),
-            ("Circle", "circleopen", "#ff595e", "#ffca3a"),
+            ("Fade", "fade", PAINT["faint"], PAINT["text"]),
+            ("Wipe left", "wipeleft", PAINT["faint"], PAINT["amber"]),
+            ("Wipe right", "wiperight", PAINT["faint"], PAINT["amber"]),
+            ("Slide left", "slideleft", PAINT["teal"], PAINT["amber"]),
+            ("Circle", "circleopen", PAINT["danger"], PAINT["amber"]),
         ], effect=False, preview=self.preview), "Transitions")
         layout = QVBoxLayout(self)
         layout.addWidget(tabs)
         buttons = QDialogButtonBox(QDialogButtonBox.Close)
         buttons.rejected.connect(self.reject)
         buttons.setStyleSheet(
-            "QPushButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
             " padding:6px 14px; }")
         layout.addWidget(buttons)
 
@@ -3821,10 +3834,68 @@ class PresetLibraryDialog(QDialog):
 class MediaCardDelegate(QStyledItemDelegate):
     """Premium asset card: thumbnail, type, duration and resolution."""
 
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.view_mode = "grid"
+
     def sizeHint(self, option, index):
+        if self.view_mode == "list":
+            return QSize(280, 48)
         return QSize(EDITOR.media_card_w, EDITOR.media_card_h)
 
+    def _paint_list(self, painter, option, index):
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
+        selected = bool(option.state & QStyle.State_Selected)
+        painter.fillRect(rect, QColor(
+            PAINT["raised"] if selected else EDITOR.panel_raised))
+        painter.setPen(QPen(QColor(
+            EDITOR.accent if selected else EDITOR.border), 1))
+        painter.drawRoundedRect(rect, 5, 5)
+        thumb_rect = QRectF(rect.left() + 5, rect.top() + 4, 58,
+                            rect.height() - 8)
+        icon = index.data(Qt.DecorationRole)
+        pixmap = None
+        if isinstance(icon, QIcon):
+            pixmap = icon.pixmap(thumb_rect.size().toSize())
+        if pixmap is None or pixmap.isNull():
+            meta = index.data(Qt.UserRole + 1) or {}
+            kind = meta.get("kind", "video")
+            name = "waveform" if kind == "audio" else (
+                "image" if kind in ("image", "images") else "film")
+            pixmap = icon_pixmap(name, EDITOR.text_muted, 22)
+        painter.drawPixmap(thumb_rect, pixmap, QRectF(pixmap.rect()))
+        meta = index.data(Qt.UserRole + 1) or {}
+        painter.setPen(QColor(EDITOR.text))
+        font = painter.font()
+        font.setPointSize(9)
+        painter.setFont(font)
+        metrics = QFontMetrics(font)
+        name = index.data(Qt.DisplayRole) or ""
+        painter.drawText(
+            QRectF(thumb_rect.right() + 8, rect.top() + 5,
+                   rect.width() - 150, 16),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            metrics.elidedText(name, Qt.ElideRight,
+                               int(rect.width() - 150)))
+        detail = "  ".join(str(v) for v in (
+            str(meta.get("kind", "")).title(), meta.get("resolution"),
+            self._format_duration(meta["duration"])
+            if meta.get("duration") else None) if v)
+        painter.setPen(QColor(EDITOR.text_muted))
+        font.setPointSize(8)
+        painter.setFont(font)
+        painter.drawText(
+            QRectF(thumb_rect.right() + 8, rect.top() + 23,
+                   rect.width() - 80, 14),
+            Qt.AlignLeft | Qt.AlignVCenter, detail)
+        painter.restore()
+
     def paint(self, painter, option, index):
+        if self.view_mode == "list":
+            self._paint_list(painter, option, index)
+            return
         painter.save()
         painter.setRenderHint(QPainter.Antialiasing)
         rect = QRectF(option.rect).adjusted(3, 3, -3, -3)
@@ -3832,7 +3903,7 @@ class MediaCardDelegate(QStyledItemDelegate):
         path = QPainterPath()
         path.addRoundedRect(rect, EDITOR.radius_md, EDITOR.radius_md)
         painter.fillPath(
-            path, QColor("#222238" if selected else EDITOR.panel_raised))
+            path, QColor(PAINT["raised"] if selected else EDITOR.panel_raised))
         painter.setPen(QPen(
             QColor(EDITOR.accent if selected else EDITOR.border),
             1.5 if selected else 1))
@@ -3883,7 +3954,7 @@ class MediaCardDelegate(QStyledItemDelegate):
             painter.setPen(Qt.NoPen)
             painter.setBrush(QColor(0, 0, 0, 175))
             painter.drawRoundedRect(badge, 4, 4)
-            painter.setPen(QColor("#ffffff"))
+            painter.setPen(QColor(PAINT["paper"]))
             painter.drawText(
                 badge, Qt.AlignCenter, self._format_duration(duration))
 
@@ -3928,10 +3999,10 @@ class BinDropList(QTreeWidget):
         self.setDragDropMode(QAbstractItemView.DropOnly)
         self.setFixedHeight(104)
         self.setStyleSheet(
-            "QTreeWidget { background:#101018; color:#d8d8e6;"
-            " border:1px solid #24243a; border-radius:5px; }"
-            "QTreeWidget::item { padding:3px; }"
-            "QTreeWidget::item:selected { background:#2b2448; }")
+            ('QTreeWidget { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px; }') +
+            "QTreeWidget::item { padding:3px; }" +
+            ('QTreeWidget::item:selected { background:' + PAINT["clip_video"] + '; }'))
 
     def set_bins(self, names):
         self.clear()
@@ -3996,6 +4067,26 @@ class MediaBin(QListWidget):
         self.used_paths = set()
         self.bin_filter = "all"
         self.bin_map = {}
+        self.view_mode = "grid"
+
+    def set_view_mode(self, mode: str):
+        """Grid cards or compact list rows (same items/filters)."""
+        self.view_mode = "list" if mode == "list" else "grid"
+        delegate = self.itemDelegate()
+        if isinstance(delegate, MediaCardDelegate):
+            delegate.view_mode = self.view_mode
+        if self.view_mode == "list":
+            self.setViewMode(QListWidget.ListMode)
+            self.setGridSize(QSize(0, 48))
+            hint = QSize(280, 48)
+        else:
+            self.setViewMode(QListWidget.IconMode)
+            self.setGridSize(QSize(EDITOR.media_card_w,
+                                   EDITOR.media_card_h))
+            hint = QSize(EDITOR.media_card_w, EDITOR.media_card_h)
+        for row in range(self.count()):
+            self.item(row).setSizeHint(hint)
+        self.viewport().update()
 
     @staticmethod
     def _category(path: str) -> str:
@@ -4093,7 +4184,9 @@ class MediaBin(QListWidget):
         else:
             meta["probed"] = False
         item.setData(Qt.UserRole + 1, meta)
-        item.setSizeHint(QSize(EDITOR.media_card_w, EDITOR.media_card_h))
+        item.setSizeHint(QSize(280, 48) if self.view_mode == "list"
+                         else QSize(EDITOR.media_card_w,
+                                    EDITOR.media_card_h))
         item.setToolTip(
             f"{os.path.basename(path)}\n{kind.title()}"
             + (f"\n{meta['resolution']}" if meta["resolution"] else "")
@@ -4240,10 +4333,21 @@ class FrameExtractor(QThread):
     ready = Signal(str, float)
     failed = Signal(str)
 
-    def __init__(self, source: str, seconds: float, parent=None):
+    def __init__(self, source: str, seconds: float, parent=None,
+                 generation=0):
         super().__init__(parent)
         self.source = source
         self.seconds = seconds
+        self.generation = generation
+        self._process = None
+
+    def cancel(self):
+        self.requestInterruption()
+        if self._process is not None:
+            try:
+                self._process.kill()
+            except Exception:
+                pass
 
     def run(self):
         try:
@@ -4253,12 +4357,18 @@ class FrameExtractor(QThread):
                 return
             fd, path = tempfile.mkstemp(suffix=".png", prefix="assemble_")
             os.close(fd)
-            result = subprocess.run(
+            # Frame-accurate seek: -ss before -i with re-encode of one
+            # frame is exact for the requested timestamp.
+            self._process = subprocess.Popen(
                 [tool_path("ffmpeg"), "-ss", f"{max(0, self.seconds):.3f}", "-i",
                  self.source, "-frames:v", "1", "-q:v", "2", "-y", path],
-                capture_output=True, text=True, timeout=30,
+                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                text=True,
                 creationflags=(subprocess.CREATE_NO_WINDOW
                                if os.name == "nt" else 0))
+            _out, err = self._process.communicate(timeout=30)
+            result = type("R", (), {"returncode": self._process.returncode,
+                                    "stderr": err or ""})()
             if result.returncode != 0 or not os.path.exists(path):
                 raise RuntimeError(result.stderr[-300:])
             self.ready.emit(path, self.seconds)
@@ -4556,7 +4666,7 @@ class MpvPreview(QWidget):
         super().__init__(parent)
         self.setAttribute(Qt.WA_NativeWindow, True)
         self.setAttribute(Qt.WA_StyledBackground, True)
-        self.setStyleSheet("background:#05050a;")
+        self.setStyleSheet(('background:' + PAINT["ink"] + ';'))
         self.player = None
         self.path = ""
 
@@ -4600,7 +4710,7 @@ class MpvPreview(QWidget):
         if start > 0.05:
             try:
                 self.player.seek(start, reference="absolute",
-                                 precision="keyframes")
+                                 precision="exact")
             except Exception:
                 pass
         self.player.pause = False
@@ -4631,8 +4741,10 @@ class ProgramMonitor(QLabel):
         super().__init__(text, parent)
         self._frame = None
         self._background = None
-        self._background_size = QSize()
-        self._surface = QColor("#05050A")
+        self._background_key = None
+        self._foreground = None
+        self._foreground_key = None
+        self._surface = QColor(PAINT["ink"])
         self.setAlignment(Qt.AlignCenter)
 
     def set_surface(self, color):
@@ -4642,41 +4754,51 @@ class ProgramMonitor(QLabel):
     def setText(self, text):
         self._frame = None
         self._background = None
+        self._background_key = None
+        self._foreground = None
+        self._foreground_key = None
         super().setText(text)
 
     def set_frame(self, pixmap):
+        # Keep cached background/foreground: paintEvent keys them by the
+        # frame's cacheKey + widget size, so a new frame recomputes cheaply
+        # and repaints of the same frame are pure pixmap blits.
         self._frame = pixmap if pixmap and not pixmap.isNull() else None
-        self._background = None
-        self._background_size = QSize()
         self.update()
 
     def _blurred_cover(self):
-        if self._frame is None:
+        """Blurred backdrop, cached per frame+size.
+
+        Previously this PNG-encoded the full-size frame, ran a PIL
+        GaussianBlur, PNG-encoded again and decoded — on every frame,
+        because set_frame() cleared the cache. Playback could not hold
+        30 fps. Now the blur is faked with a tiny downscale/upscale
+        (visually equivalent for a dimmed backdrop) and cached, so a
+        repaint is a blit and a new frame costs two small scales.
+        """
+        if self._frame is None or self.width() <= 0 or self.height() <= 0:
             return None
-        if (self._background is not None
-                and self._background_size == self.size()):
+        key = (self._frame.cacheKey(), self.width(), self.height())
+        if self._background is not None and self._background_key == key:
             return self._background
-        cover = self._frame.scaled(
+        tiny = self._frame.scaled(
+            96, 96, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self._background = tiny.scaled(
             self.size(), Qt.KeepAspectRatioByExpanding,
             Qt.SmoothTransformation)
-        try:
-            from io import BytesIO
-
-            from PIL import Image, ImageFilter
-
-            buffer = QBuffer()
-            buffer.open(QBuffer.WriteOnly)
-            cover.save(buffer, "PNG")
-            image = Image.open(BytesIO(bytes(buffer.data()))).convert("RGB")
-            image = image.filter(ImageFilter.GaussianBlur(24))
-            data = BytesIO()
-            image.save(data, format="PNG")
-            self._background = QPixmap.fromImage(
-                QImage.fromData(data.getvalue(), "PNG"))
-        except Exception:
-            self._background = cover
-        self._background_size = QSize(self.size())
+        self._background_key = key
         return self._background
+
+    def _fitted_foreground(self):
+        if self._frame is None or self.width() <= 0 or self.height() <= 0:
+            return None
+        key = (self._frame.cacheKey(), self.width(), self.height())
+        if self._foreground is not None and self._foreground_key == key:
+            return self._foreground
+        self._foreground = self._frame.scaled(
+            self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self._foreground_key = key
+        return self._foreground
 
     def paintEvent(self, event):
         if self._frame is None:
@@ -4692,13 +4814,201 @@ class ProgramMonitor(QLabel):
             y = (self.height() - background.height()) // 2
             painter.drawPixmap(x, y, background)
         painter.fillRect(self.rect(), QColor(0, 0, 0, 45))
-        foreground = self._frame.scaled(
-            self.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        painter.drawPixmap(
-            (self.width() - foreground.width()) // 2,
-            (self.height() - foreground.height()) // 2,
-            foreground)
+        foreground = self._fitted_foreground()
+        if foreground is not None:
+            painter.drawPixmap(
+                (self.width() - foreground.width()) // 2,
+                (self.height() - foreground.height()) // 2,
+                foreground)
         painter.end()
+
+
+class KeyframeLane(QWidget):
+    """Dedicated keyframe lane for the selected clip (v9 basics).
+
+    One row per animated parameter (opacity/scale/rotation/position/
+    volume), clip-local time across the lane width. Click empty row
+    space to add a keyframe at the interpolated value, drag a diamond
+    to retime it, right-click or Delete removes the selected diamond,
+    click also seeks the playhead. Edits emit the same
+    editFinished(before, after, label) contract as the canvas, so
+    undo/autosave behave identically.
+    """
+
+    editFinished = Signal(object, object, str)
+    seekRequested = Signal(float)
+
+    ROW_H = 18
+    LABEL_W = 76
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.timeline = None
+        self.clip_id = None
+        self.playhead = 0.0
+        self._selected = None      # (param, index)
+        self._drag = None          # (param, index, before)
+        self.setMinimumHeight(self.ROW_H * 5 + 6)
+        self.setFocusPolicy(Qt.StrongFocus)
+        self.setAccessibleName("Keyframe lane")
+        self.setToolTip(
+            "Keyframe lane: click a row to add, drag a diamond to "
+            "retime, right-click/Delete removes")
+
+    def set_context(self, timeline, clip_id, playhead=0.0):
+        self.timeline = timeline
+        self.clip_id = clip_id
+        self.playhead = float(playhead or 0.0)
+        self._selected = None
+        self.update()
+
+    def set_playhead(self, seconds):
+        self.playhead = float(seconds or 0.0)
+        self.update()
+
+    def _clip(self):
+        if self.timeline is None or self.clip_id is None:
+            return None
+        return self.timeline.find(self.clip_id)
+
+    def _x_at(self, clip, local_time):
+        span = max(1, self.width() - self.LABEL_W - 12)
+        frac = max(0.0, min(1.0, local_time / max(0.05, clip.duration)))
+        return self.LABEL_W + frac * span
+
+    def _time_at(self, clip, x):
+        span = max(1, self.width() - self.LABEL_W - 12)
+        frac = max(0.0, min(1.0, (x - self.LABEL_W) / span))
+        return frac * max(0.05, clip.duration)
+
+    def _row_at(self, y):
+        from core.editor.keyframe_lane import LANE_PARAMS
+        index = int((y - 3) // self.ROW_H)
+        if 0 <= index < len(LANE_PARAMS):
+            return LANE_PARAMS[index][0]
+        return None
+
+    def _hit(self, clip, pos):
+        from core.editor.keyframe_lane import lane_rows
+        param = self._row_at(pos.y())
+        if param is None:
+            return None
+        for row in lane_rows(clip):
+            if row["param"] != param:
+                continue
+            for index, point in enumerate(row["points"]):
+                x = self._x_at(clip, float(point.get("time", 0.0)))
+                if abs(pos.x() - x) <= 7:
+                    return param, index
+        return None
+
+    def paintEvent(self, event):
+        from core.editor.keyframe_lane import lane_rows
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillRect(self.rect(), QColor(PAINT["inset"]))
+        clip = self._clip()
+        if clip is None:
+            painter.setPen(QColor(PAINT["muted"]))
+            painter.drawText(8, 16, "Keyframes: select a clip")
+            painter.end()
+            return
+        for row_index, row in enumerate(lane_rows(clip)):
+            y = 3 + row_index * self.ROW_H
+            mid = y + self.ROW_H // 2
+            painter.setPen(QColor(PAINT["muted"]))
+            painter.drawText(6, mid + 4, row["label"])
+            painter.setPen(QPen(QColor(PAINT["border"]), 1))
+            painter.drawLine(self.LABEL_W, mid,
+                             self.width() - 12, mid)
+            for index, point in enumerate(row["points"]):
+                x = self._x_at(clip, float(point.get("time", 0.0)))
+                selected = self._selected == (row["param"], index)
+                painter.setBrush(QColor(
+                    PAINT["amber"] if selected else PAINT["teal"]))
+                painter.setPen(QPen(QColor(PAINT["ink"]), 1))
+                diamond = QPolygon([
+                    QPoint(int(x), mid - 6), QPoint(int(x) + 6, mid),
+                    QPoint(int(x), mid + 6), QPoint(int(x) - 6, mid)])
+                painter.drawPolygon(diamond)
+        local = self.playhead - clip.start
+        if 0.0 <= local <= clip.duration:
+            x = self._x_at(clip, local)
+            painter.setPen(QPen(QColor(PAINT["accent_text"]), 1))
+            painter.drawLine(int(x), 0, int(x), self.height())
+        painter.end()
+
+    def mousePressEvent(self, event):
+        clip = self._clip()
+        if clip is None:
+            return
+        self.setFocus()
+        pos = event.position()
+        hit = self._hit(clip, pos)
+        if event.button() == Qt.RightButton:
+            if hit is not None:
+                self._delete(clip, hit)
+            return
+        if event.button() != Qt.LeftButton:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        if hit is not None:
+            self._selected = hit
+            self._drag = (hit[0], hit[1], before)
+        else:
+            param = self._row_at(pos.y())
+            if param is None or pos.x() < self.LABEL_W:
+                return
+            from core.editor.keyframe_lane import add_keyframe
+            index = add_keyframe(
+                clip, param, self._time_at(clip, pos.x()))
+            self._selected = (param, index)
+            self._drag = (param, index, before)
+        self.seekRequested.emit(
+            clip.start + self._time_at(clip, pos.x()))
+        self.update()
+
+    def mouseMoveEvent(self, event):
+        clip = self._clip()
+        if clip is None or self._drag is None:
+            return
+        from core.editor.keyframe_lane import move_keyframe
+        param, index, before = self._drag
+        index = move_keyframe(
+            clip, param, index,
+            self._time_at(clip, event.position().x()))
+        self._drag = (param, index, before)
+        self._selected = (param, index)
+        self.update()
+
+    def mouseReleaseEvent(self, event):
+        if self._drag is None:
+            return
+        _param, _index, before = self._drag
+        self._drag = None
+        after = copy.deepcopy(self.timeline.clips)
+        if before != after:
+            self.editFinished.emit(before, after, "Keyframe lane edit")
+        self.update()
+
+    def _delete(self, clip, hit):
+        from core.editor.keyframe_lane import delete_keyframe
+        before = copy.deepcopy(self.timeline.clips)
+        if delete_keyframe(clip, hit[0], hit[1]):
+            self._selected = None
+            self.editFinished.emit(
+                before, copy.deepcopy(self.timeline.clips),
+                "Delete keyframe")
+        self.update()
+
+    def keyPressEvent(self, event):
+        clip = self._clip()
+        if (clip is not None and self._selected is not None
+                and event.key() in (Qt.Key_Delete, Qt.Key_Backspace)):
+            self._delete(clip, self._selected)
+            event.accept()
+            return
+        super().keyPressEvent(event)
 
 
 class TimelineCanvas(QWidget):
@@ -4707,10 +5017,13 @@ class TimelineCanvas(QWidget):
     editFinished = Signal(object, object, str)
     mediaDropped = Signal(str, float, int)
     assetDropped = Signal(str, float, int)
+    libraryDropped = Signal(str, float, int)
     trackStateChanged = Signal()
     actionRequested = Signal(str)
     statusMessage = Signal(str)
     trackHeightsChanged = Signal()
+    zoomRequested = Signal(float, float)   # factor, cursor x in canvas px
+    scrollRequested = Signal(int)          # horizontal scroll delta px
 
     def __init__(self, theme="dark", parent=None):
         super().__init__(parent)
@@ -4722,6 +5035,7 @@ class TimelineCanvas(QWidget):
         self.playhead = 0.0
         self.zoom = 1.0
         self.snap_enabled = True
+        self.clipboard_available = False
         self._drag = None
         self._drag_keyframe = None
         self._before = None
@@ -4743,6 +5057,13 @@ class TimelineCanvas(QWidget):
         self._multi_origins = {}
         self._transition_drag = None
         self._scrubbing = False
+        self._tile_cache = {}
+        self._hover_edge = None      # (clip_id, "left"/"right")
+        self._select_anchor = None
+        self.in_point = None         # in/out range (seconds) or None
+        self.out_point = None
+        self.linked_selection = True
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumHeight(168)
         self.setMouseTracking(True)
         self.setAcceptDrops(True)
@@ -4779,8 +5100,7 @@ class TimelineCanvas(QWidget):
                 self.track_heights[index] = 0
             elif self.track_heights[index] <= 0:
                 self.track_heights[index] = TRACK_H
-        self.setMinimumWidth(
-            int(LEFT_GUTTER + max(30, timeline.duration + 5) * self.pps))
+        self._sync_width()
         self.setMinimumHeight(
             RULER_H + sum(self.track_heights)
             + TRACK_GAP * (len(self.track_heights) - 1) + 8)
@@ -4788,7 +5108,53 @@ class TimelineCanvas(QWidget):
         self.update()
 
     def set_zoom(self, value):
-        self.zoom = max(0.3, value / 100.0)
+        # value is percent; 5% fits a 20-minute sequence, 800% is frame work.
+        self.zoom = max(0.05, min(8.0, value / 100.0))
+        self._sync_width()
+        self._sync_thumbnail_labels()
+        self.update()
+
+    def _sync_width(self):
+        self.setMinimumWidth(
+            int(LEFT_GUTTER + max(30, self.timeline.duration + 5) * self.pps))
+        # Grow/shrink the widget itself so the scroll area range is exact
+        # at every zoom (previously the range never resized on zoom).
+        parent = self.parentWidget()
+        viewport_w = parent.width() if parent is not None else 0
+        self.resize(max(self.minimumWidth(), viewport_w), self.height())
+
+    def time_at_x(self, x):
+        return max(0.0, (x - LEFT_GUTTER) / self.pps)
+
+    def x_at_time(self, seconds):
+        return LEFT_GUTTER + seconds * self.pps
+
+    def wheelEvent(self, event):
+        """Premiere-style: Ctrl+wheel zooms to the cursor, plain wheel
+        scrolls the timeline horizontally, Shift+wheel scrolls faster."""
+        delta = event.angleDelta().y() or event.angleDelta().x()
+        if not delta:
+            return
+        if event.modifiers() & Qt.ControlModifier:
+            factor = 1.25 if delta > 0 else 0.8
+            self.zoomRequested.emit(factor, event.position().x())
+        else:
+            step = 3 if event.modifiers() & Qt.ShiftModifier else 1
+            self.scrollRequested.emit(int(-delta / 120 * 90 * step))
+        event.accept()
+
+    def set_in_out(self, which, seconds=None):
+        value = self.playhead if seconds is None else max(0.0, seconds)
+        if which == "in":
+            self.in_point = value
+            if self.out_point is not None and self.out_point <= value:
+                self.out_point = None
+        elif which == "out":
+            self.out_point = value
+            if self.in_point is not None and self.in_point >= value:
+                self.in_point = None
+        else:
+            self.in_point = self.out_point = None
         self.update()
 
     @property
@@ -4829,12 +5195,17 @@ class TimelineCanvas(QWidget):
             if (rect.right() < viewport.left() - 40
                     or rect.left() > viewport.right() + 40):
                 continue
+            if rect.width() < 46 or len(visible_ids) >= 100:
+                # Virtualized: at fit-zoom on a long sequence clips are
+                # too narrow for thumbnails; never spawn hundreds of
+                # label widgets (paint draws filmstrips instead).
+                continue
             label = self.thumb_labels.get(clip.id)
             if label is None:
                 label = QLabel(self)
                 label.setAttribute(Qt.WA_TransparentForMouseEvents)
                 label.setStyleSheet(
-                    "background:#0b0b14; border:1px solid #202030;"
+                    ('background:' + PAINT["inset"] + '; border:1px solid ' + PAINT["border"] + ';') +
                     " border-radius:3px;")
                 self.thumb_labels[clip.id] = label
             height = max(18, int(rect.height()) - 8)
@@ -4846,9 +5217,9 @@ class TimelineCanvas(QWidget):
             label.show()
             label.raise_()
             visible_ids.add(clip.id)
-        for clip_id, label in self.thumb_labels.items():
+        for clip_id in list(self.thumb_labels):
             if clip_id not in visible_ids:
-                label.hide()
+                self.thumb_labels.pop(clip_id).deleteLater()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -4898,7 +5269,8 @@ class TimelineCanvas(QWidget):
         painter.setPen(QColor(c["border"]))
         painter.drawLine(0, RULER_H, self.width(), RULER_H)
 
-        track_colors = ("#7c5cff", "#22d3ee", "#14b8a6", "#f59e0b")
+        track_colors = (TRACK_COLORS["video"], TRACK_COLORS["overlay"],
+                        TRACK_COLORS["narration"], TRACK_COLORS["captions"])
         track_icons = ("film", "layers", "music", "captions")
         track_names = ["Video", "Layer", "Audio", "Text"]
         track_codes = ["V1", "O1", "A1", "C1"]
@@ -4912,7 +5284,7 @@ class TimelineCanvas(QWidget):
             color = track_colors[min(track, len(track_colors) - 1)]
             icon_name = track_icons[min(track, len(track_icons) - 1)]
             if track >= 4:
-                color = "#38bdf8"
+                color = TRACK_COLORS["overlay"]
                 icon_name = "layers"
                 track_names.append(f"Layer {track - 2}")
                 track_codes.append(f"O{track - 2}")
@@ -4920,34 +5292,43 @@ class TimelineCanvas(QWidget):
             height = self.track_heights[track]
             painter.fillRect(event.rect().left(), y, event.rect().width(),
                              height, QColor(c["bg_elevated"]))
-            painter.fillRect(0, y, LEFT_GUTTER, height, QColor("#101018"))
+            painter.fillRect(0, y, LEFT_GUTTER, height, QColor(PAINT["inset"]))
             painter.fillRect(0, y, 3, height, QColor(color))
             painter.drawPixmap(
-                9, y + (height - 14) // 2,
-                icon_pixmap(icon_name, color, 14))
+                8, y + 4, icon_pixmap(icon_name, color, 14))
             painter.setPen(QColor(c["text_primary"]))
-            painter.drawText(28, y + height // 2 - 2, track_names[track])
+            painter.drawText(26, y + 15, track_names[track])
             painter.setPen(QColor(c["text_secondary"]))
-            painter.drawText(28, y + height // 2 + 12, track_codes[track])
-            painter.setPen(QPen(QColor("#202030"), 1))
+            painter.drawText(84, y + 15, track_codes[track])
+            painter.setPen(QPen(QColor(PAINT["border"]), 1))
             painter.drawLine(0, y + height, self.width(), y + height)
             muted = track in (self.timeline.muted_tracks if track == 2
                               else self.timeline.hidden_tracks)
             locked = track in self.timeline.locked_tracks
+            solo = track in getattr(self.timeline, "solo_tracks", set())
             controls = (
                 ("volume" if track == 2 and muted else
                  ("volume-x" if track == 2 else
                   ("eye-off" if muted else "eye")), muted),
                 ("lock" if locked else "unlock", locked),
             )
+            # Solo "S" toggle left of mute/hide + lock.
+            sx = 8
+            cy = y + height - 20
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(PAINT["amber"] if solo else PAINT["border"]))
+            painter.drawRoundedRect(QRectF(sx, cy, 18, 16), 4, 4)
+            painter.setPen(QColor(PAINT["inset"] if solo else c["text_secondary"]))
+            painter.drawText(QRectF(sx, cy, 18, 16),
+                             Qt.AlignCenter, "S")
             for index, (name, active) in enumerate(controls):
-                x = LEFT_GUTTER - 44 + index * 22
+                x = 30 + index * 22
                 painter.setPen(Qt.NoPen)
-                painter.setBrush(QColor(c["accent"] if active else "#202030"))
-                painter.drawRoundedRect(QRectF(x, y + 12, 18, 18), 4, 4)
+                painter.setBrush(QColor(c["accent"] if active else PAINT["border"]))
+                painter.drawRoundedRect(QRectF(x, cy, 18, 16), 4, 4)
                 painter.drawPixmap(
-                    x + 3, y + 15,
-                    icon_pixmap(name, "#ffffff" if active
+                    x + 3, cy + 2,
+                    icon_pixmap(name, PAINT["paper"] if active
                                 else c["text_secondary"], 12))
 
         painter.setFont(original_font)
@@ -4962,27 +5343,50 @@ class TimelineCanvas(QWidget):
                 Qt.AlignCenter,
                 "Drop media here or use Add Clip")
 
-        # ruler
+        # Ruler with adaptive ticks: frames at high zoom, seconds, then
+        # minutes when zoomed out, like Premiere. Only the exposed
+        # region is painted.
         painter.setPen(QColor(c["text_secondary"]))
-        max_seconds = max(30, int(self.timeline.duration) + 10)
-        first_second = max(0, int((event.rect().left() - LEFT_GUTTER)
-                                  / self.pps) - 1)
-        last_second = int((event.rect().right() - LEFT_GUTTER) / self.pps) + 2
-        for second in range(first_second, min(max_seconds, last_second) + 1):
-            x = LEFT_GUTTER + second * self.pps
-            if x > self.width():
-                break
-            major = second % 5 == 0
-            painter.drawLine(int(x), RULER_H - (9 if major else 4), int(x), RULER_H)
+        steps = (1/30, 0.1, 0.5, 1, 5, 10, 30, 60, 300, 600)
+        step = next((v for v in steps if v * self.pps >= 72), 600)
+        minor = step / 5
+        t0 = max(0.0, (event.rect().left() - LEFT_GUTTER) / self.pps)
+        t1 = (event.rect().right() - LEFT_GUTTER) / self.pps
+        tick = int(t0 / minor) * minor
+        ruler_font = painter.font(); ruler_font.setPixelSize(10)
+        painter.setFont(ruler_font)
+        while tick <= t1:
+            x = LEFT_GUTTER + tick * self.pps
+            major = abs(tick / step - round(tick / step)) < 1e-6
+            painter.drawLine(int(x), RULER_H - (9 if major else 4),
+                             int(x), RULER_H)
             if major:
-                painter.drawText(int(x) + 3, 14, f"{second}s")
+                if step < 1:
+                    label = f"{tick:.1f}s"
+                elif tick < 60:
+                    label = f"{int(round(tick))}s"
+                else:
+                    label = f"{int(tick)//60}:{int(round(tick))%60:02d}"
+                painter.drawText(int(x) + 3, 14, label)
+            tick += minor
+        # In/out range highlight across ruler + tracks.
+        if self.in_point is not None or self.out_point is not None:
+            rx0 = self.x_at_time(self.in_point or 0.0)
+            rx1 = self.x_at_time(
+                self.out_point if self.out_point is not None
+                else self.timeline.duration)
+            painter.fillRect(QRectF(rx0, 0, max(2, rx1 - rx0), RULER_H),
+                             QColor(124, 92, 255, 90))
+            painter.fillRect(QRectF(rx0, RULER_H, max(2, rx1 - rx0),
+                                    self.height() - RULER_H),
+                             QColor(124, 92, 255, 26))
 
-        viewport = self._visible_canvas_rect()
+        viewport = event.rect().adjusted(-60, 0, 60, 0)
         for marker in self.timeline.markers:
             x = LEFT_GUTTER + float(marker.get("time", 0.0)) * self.pps
             if x < viewport.left() - 20 or x > viewport.right() + 20:
                 continue
-            color = QColor(marker.get("color", "#ffd166"))
+            color = QColor(marker.get("color", PAINT["caption_hi"]))
             painter.setPen(QPen(color, 1, Qt.DashLine))
             painter.drawLine(int(x), RULER_H,
                              int(x), self.height())
@@ -5003,18 +5407,18 @@ class TimelineCanvas(QWidget):
                     or rect.left() > viewport.right() + 40):
                 continue
             selected = clip.id in self.selected_ids
-            base_color = QColor("#7c5cff" if clip.track == 0 else
-                                ("#0ea5a4" if clip.track == 2 else "#0e7490"))
+            _identity = (TRACK_COLORS["video"], TRACK_COLORS["overlay"],
+                         TRACK_COLORS["narration"], TRACK_COLORS["captions"])
+            base_color = QColor(_identity[min(clip.track, 3)]).darker(135)
             gradient = QLinearGradient(rect.topLeft(), rect.bottomRight())
             gradient.setColorAt(0.0, base_color.lighter(125))
             gradient.setColorAt(1.0, base_color.darker(145))
             painter.setBrush(gradient)
-            painter.setPen(QPen(QColor("#a78bfa" if selected else c["border"]),
+            painter.setPen(QPen(QColor(get_tokens(self.theme_name)["accent_text"] if selected else c["border"]),
                                 2 if selected else 1))
             painter.drawRoundedRect(rect, 4, 4)
             painter.fillRect(QRectF(rect.left(), rect.top(), rect.width(), 3),
-                             QColor(c["accent"] if clip.track == 0 else
-                                    ("#2dd4bf" if clip.track == 2 else "#22d3ee")))
+                             QColor(_identity[min(clip.track, 3)]))
             if clip.role == "audio":
                 self._paint_waveform(painter, clip, rect)
             text_left = rect.left() + 8
@@ -5034,13 +5438,13 @@ class TimelineCanvas(QWidget):
                 else:
                     tile = QRectF(rect.left() + 4, rect.top() + 5, 34,
                                   rect.height() - 10)
-                    painter.setBrush(QColor("#0b0b14"))
-                    painter.setPen(QPen(QColor("#2b2b40"), 1))
+                    painter.setBrush(QColor(PAINT["inset"]))
+                    painter.setPen(QPen(QColor(PAINT["border"]), 1))
                     painter.drawRoundedRect(tile, 3, 3)
                     painter.drawPixmap(
                         int(tile.center().x()) - 7,
                         int(tile.center().y()) - 7,
-                        icon_pixmap("film", "#a78bfa", 14))
+                        icon_pixmap("film", PAINT["accent_text"], 14))
                 text_left = rect.left() + 46
             label_text = (clip.text if clip.role == "caption" else
                           (clip.name or os.path.basename(clip.source_path)))
@@ -5055,16 +5459,22 @@ class TimelineCanvas(QWidget):
             font.setPixelSize(11)
             font.setBold(True)
             painter.setFont(font)
-            painter.setPen(QColor("#F5F6FA"))
+            painter.setPen(QColor(PAINT["paper"]))
             painter.drawText(
                 QRectF(text_left, rect.top() + 4,
                        rect.width() - (text_left - rect.left()) - 6, 20),
                 Qt.AlignLeft | Qt.AlignVCenter, label_text)
-            painter.setPen(QColor("#C5CAD6"))
+            painter.setPen(QColor(PAINT["text"]))
             painter.drawText(
                 QRectF(text_left, rect.bottom() - 18,
                        rect.width() - (text_left - rect.left()) - 6, 14),
-                Qt.AlignLeft | Qt.AlignVCenter, f"{clip.duration:.1f}s")
+                Qt.AlignLeft | Qt.AlignVCenter,
+                f"{clip.duration:.1f}s"
+                + (f"  {clip.speed:g}x" if abs(clip.speed - 1.0) > 0.01 else "")
+                + ("  CC" if clip.role == "caption" else "")
+                + ("  ADJ" if clip.role == "adjustment" else "")
+                + ("  COMPOUND" if clip.media_type == "sequence"
+                   else ""))
             handle_color = QColor(255, 255, 255, 210 if selected else 110)
             painter.fillRect(QRectF(rect.left(), rect.top(), 4, rect.height()),
                              handle_color)
@@ -5072,10 +5482,10 @@ class TimelineCanvas(QWidget):
                              handle_color)
             # keyframe markers
             marker_sets = (
-                (clip.volume_keyframes, QColor("#ffd166")),
-                (clip.opacity_keyframes, QColor("#06d6a0")),
-                (clip.position_keyframes, QColor("#ef476f")),
-                (clip.scale_keyframes, QColor("#8ecae6")),
+                (clip.volume_keyframes, QColor(PAINT["caption_hi"])),
+                (clip.opacity_keyframes, QColor(PAINT["teal"])),
+                (clip.position_keyframes, QColor(PAINT["danger"])),
+                (clip.scale_keyframes, QColor(PAINT["muted"])),
             )
             for points, color in marker_sets:
                 painter.setBrush(color)
@@ -5087,15 +5497,15 @@ class TimelineCanvas(QWidget):
                           else self.default_transition)
             if clip.track == 0 and transition and clip.start > 0:
                 x = LEFT_GUTTER + clip.start * self.pps
-                painter.setPen(QPen(QColor("#fbbf24"), 2))
+                painter.setPen(QPen(QColor(PAINT["amber"]), 2))
                 painter.drawLine(int(x), int(rect.top()), int(x),
                                  int(rect.bottom()))
-                painter.setBrush(QColor("#fbbf24"))
+                painter.setBrush(QColor(PAINT["amber"]))
                 painter.setPen(Qt.NoPen)
                 painter.drawEllipse(QPoint(int(x), int(rect.top() + 5)), 3, 3)
                 handle_x = x + 8 + transition * self.pps
-                painter.setPen(QPen(QColor("#0b0b14"), 1))
-                painter.setBrush(QColor("#fbbf24"))
+                painter.setPen(QPen(QColor(PAINT["inset"]), 1))
+                painter.setBrush(QColor(PAINT["amber"]))
                 painter.drawPolygon([
                     QPoint(int(handle_x), int(rect.center().y()) - 5),
                     QPoint(int(handle_x) + 5, int(rect.center().y())),
@@ -5103,6 +5513,13 @@ class TimelineCanvas(QWidget):
                     QPoint(int(handle_x) - 5, int(rect.center().y())),
                 ])
 
+        if self._hover_edge is not None and self._drag is None:
+            hover_clip = self.timeline.find(self._hover_edge[0])
+            if hover_clip is not None:
+                hr = self._clip_rect(hover_clip)
+                hx = hr.left() if self._hover_edge[1] == "left" else hr.right()
+                painter.fillRect(QRectF(hx - 2, hr.top(), 4, hr.height()),
+                                 QColor(PAINT["cyan"]))
         if self._ghost_rect is not None:
             painter.setBrush(QColor(124, 92, 255, 38))
             painter.setPen(QPen(QColor(167, 139, 250, 180), 1,
@@ -5110,7 +5527,7 @@ class TimelineCanvas(QWidget):
             painter.drawRoundedRect(self._ghost_rect, 4, 4)
         if self.snap_guide is not None:
             sx = LEFT_GUTTER + self.snap_guide * self.pps
-            painter.setPen(QPen(QColor("#22d3ee"), 1, Qt.DashLine))
+            painter.setPen(QPen(QColor(PAINT["cyan"]), 1, Qt.DashLine))
             painter.drawLine(int(sx), 0, int(sx), self.height())
 
         x = LEFT_GUTTER + self.playhead * self.pps
@@ -5147,14 +5564,58 @@ class TimelineCanvas(QWidget):
                 lambda: self.actionRequested.emit("ripple_delete"))
             menu.addAction(
                 "Delete", lambda: self.actionRequested.emit("delete_selected"))
+            if clip.role in ("video", "audio"):
+                speed_menu = menu.addMenu("Speed")
+                for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0):
+                    action = speed_menu.addAction(f"{value:g}x")
+                    action.setCheckable(True)
+                    action.setChecked(abs(clip.speed - value) < 0.01)
+                    action.triggered.connect(
+                        lambda checked=False, v=value:
+                        self.actionRequested.emit(f"speed:{v}"))
             if clip.role == "video":
                 menu.addSeparator()
                 menu.addAction(
                     "Edit Effects",
                     lambda: self.actionRequested.emit("effects"))
                 menu.addAction(
-                    "Add Transition",
+                    "Effects Library...",
+                    lambda: self.actionRequested.emit(
+                        "open_library:effect"))
+                transition_menu = menu.addMenu("Transition")
+                for label, style in (
+                        ("Fade", "fade"), ("Wipe Left", "wipeleft"),
+                        ("Wipe Right", "wiperight"),
+                        ("Slide Left", "slideleft"),
+                        ("Circle Open", "circleopen")):
+                    transition_menu.addAction(
+                        label,
+                        lambda checked=False, st=style:
+                        self.actionRequested.emit(
+                            f"transition_style:{st}"))
+                transition_menu.addSeparator()
+                transition_menu.addAction(
+                    "Transitions Library...",
+                    lambda: self.actionRequested.emit(
+                        "open_library:transition"))
+                transition_menu.addAction(
+                    "Transition Duration...",
                     lambda: self.actionRequested.emit("transition"))
+            menu.addSeparator()
+            menu.addAction(
+                "Add Adjustment Layer",
+                lambda: self.actionRequested.emit("add_adjustment"))
+            if clip.media_type == "sequence" and clip.sequence_id:
+                menu.addAction(
+                    "Expand Compound Clip",
+                    lambda: self.actionRequested.emit("compound_expand"))
+                menu.addAction(
+                    "Open Compound Clip",
+                    lambda: self.actionRequested.emit("compound_open"))
+            else:
+                menu.addAction(
+                    "Create Compound Clip",
+                    lambda: self.actionRequested.emit("compound_create"))
         else:
             if point.x() < LEFT_GUTTER and point.y() > RULER_H:
                 track = self._track_at(point.y())
@@ -5191,14 +5652,26 @@ class TimelineCanvas(QWidget):
                     lambda: self._set_playhead(point.x()))
                 menu.addAction(
                     "Add Marker", lambda: self.actionRequested.emit("add_marker"))
+                menu.addAction(
+                    "Close Gap Here",
+                    lambda: self.actionRequested.emit("close_gap"))
                 marker = self._marker_at(point)
                 if marker is not None:
                     menu.addAction(
                         f"Delete Marker ------{marker.get('name', 'Marker')}-----",
                         lambda: self.actionRequested.emit("delete_marker"))
-                menu.addSeparator()
                 menu.addAction(
+                    "Add Adjustment Layer Here",
+                    lambda: self.actionRequested.emit("add_adjustment"))
+                menu.addSeparator()
+                paste = menu.addAction(
                     "Paste", lambda: self.actionRequested.emit("paste"))
+                paste.setEnabled(bool(self.clipboard_available))
+                if not self.clipboard_available:
+                    paste.setToolTip("Copy a clip first")
+                menu.addAction(
+                    "Zoom to Fit",
+                    lambda: self.actionRequested.emit("zoom_fit"))
         menu.exec(event.globalPos())
 
     def _marker_at(self, point):
@@ -5244,8 +5717,8 @@ class TimelineCanvas(QWidget):
             int(rect.left() + 8), int(rect.top() + 5),
             max(100, int(rect.width()) - 16), 24)
         editor.setStyleSheet(
-            "QLineEdit { background:#0b0b14; color:#fff;"
-            " border:1px solid #7c5cff; border-radius:4px;"
+            ('QLineEdit { background:' + PAINT["inset"] + '; color:#fff;') +
+            (' border:1px solid ' + PAINT["accent"] + '; border-radius:4px;') +
             " padding:2px 6px; }")
         editor.selectAll()
         editor.show()
@@ -5288,30 +5761,55 @@ class TimelineCanvas(QWidget):
         step = tile_w + 2
         top = int(rect.top() + 4)
         height = max(20, int(rect.height()) - 8)
-        painter.save()
-        painter.setClipRect(rect.adjusted(4, 4, -4, -4))
-        x = int(rect.left() + 4)
-        while x + tile_w <= int(rect.right() - 4):
+        # One cached scaled tile per source+height; previously every tile
+        # was re-scaled on every repaint (~720 scales for a 10-min clip).
+        key = (pixmap.cacheKey(), height)
+        tile = self._tile_cache.get(key)
+        if tile is None:
+            if len(self._tile_cache) > 256:
+                self._tile_cache.clear()
             tile = pixmap.scaled(
                 tile_w, height, Qt.KeepAspectRatioByExpanding,
                 Qt.SmoothTransformation)
+            self._tile_cache[key] = tile
+        clip_rect = painter.clipRegion().boundingRect()
+        painter.save()
+        painter.setClipRect(rect.adjusted(4, 4, -4, -4))
+        # Start at the first tile intersecting the exposed region.
+        start_x = int(rect.left() + 4)
+        if clip_rect.left() > start_x:
+            skip = int((clip_rect.left() - start_x) // step)
+            start_x += skip * step
+        x = start_x
+        right = min(int(rect.right() - 4), clip_rect.right() + step)
+        painter.setPen(QPen(QColor(PAINT["inset"]), 1))
+        while x + tile_w <= int(rect.right() - 4) and x < right:
             painter.drawPixmap(x, top, tile)
-            painter.setPen(QPen(QColor("#0b0b14"), 1))
             painter.drawRect(x, top, tile_w, height)
             x += step
         painter.restore()
 
     def _paint_waveform(self, painter, clip, rect):
-        key = (clip.source_path, int(rect.width()))
+        # Bucket widths so zooming reuses peaks instead of re-decoding.
+        bucket = max(32, int(rect.width()) // 32 * 32)
+        key = (clip.source_path, bucket)
         peaks = self._wave_cache.get(key)
         if peaks is None:
-            self._request_waveform(clip, int(rect.width()))
+            self._request_waveform(clip, bucket)
             return
         if not peaks:
             return
-        painter.setPen(QPen(QColor("#E8FBFF"), 1.2))
+        painter.setPen(QPen(QColor(PAINT["text"]), 1.2))
         center = rect.center().y()
-        for index, peak in enumerate(peaks[:int(rect.width())]):
+        clip_rect = painter.clipRegion().boundingRect()
+        first = max(0, int(clip_rect.left() - rect.left()) - 2)
+        last = min(int(rect.width()),
+                   int(clip_rect.right() - rect.left()) + 2)
+        for index in range(first, max(first, last)):
+            peak_index = int(index / max(1.0, rect.width()) * len(peaks))
+            if peak_index >= len(peaks):
+                break
+            peak = peaks[peak_index]
             x = rect.left() + index
             half = max(1, peak * rect.height() * 0.35)
             painter.drawLine(int(x), int(center - half), int(x), int(center + half))
@@ -5354,10 +5852,11 @@ class TimelineCanvas(QWidget):
             self.snap_guide = None
             return seconds
         candidates = [0.0, self.playhead]
-        for other in self.timeline.clips:
-            if clip is not None and other.id == clip.id:
-                continue
-            candidates.extend([other.start, other.end])
+        candidates.extend(self.timeline.snap_candidates(
+            exclude_ids={clip.id} if clip is not None else ()))
+        for value in (self.in_point, self.out_point):
+            if value is not None:
+                candidates.append(value)
         threshold = 8.0 / max(1.0, self.pps)
         nearest = min(candidates, key=lambda value: abs(value - seconds))
         if abs(nearest - seconds) <= threshold:
@@ -5367,7 +5866,9 @@ class TimelineCanvas(QWidget):
         return seconds
 
     def dragEnterEvent(self, event):
-        if (event.mimeData().hasFormat("application/x-anime-ai-asset")
+        if (event.mimeData().hasFormat("application/x-anime-ai-library")
+                or event.mimeData().hasFormat(
+                    "application/x-anime-ai-asset")
                 or event.mimeData().hasUrls()
                 or event.mimeData().hasText()):
             event.acceptProposedAction()
@@ -5375,6 +5876,19 @@ class TimelineCanvas(QWidget):
             event.ignore()
 
     def dropEvent(self, event):
+        if event.mimeData().hasFormat("application/x-anime-ai-library"):
+            try:
+                payload = bytes(event.mimeData().data(
+                    "application/x-anime-ai-library")).decode("utf-8")
+                start = self._snap(max(
+                    0.0, (event.position().x() - LEFT_GUTTER) / self.pps))
+                self.libraryDropped.emit(
+                    payload, start,
+                    self._track_at(event.position().y()))
+                event.acceptProposedAction()
+            except Exception:
+                event.ignore()
+            return
         if event.mimeData().hasFormat("application/x-anime-ai-asset"):
             try:
                 import json
@@ -5420,7 +5934,12 @@ class TimelineCanvas(QWidget):
                 return
         if point.x() < LEFT_GUTTER:
             track = self._track_at(point.y())
-            if LEFT_GUTTER - 44 <= point.x() <= LEFT_GUTTER - 24:
+            if 8 <= point.x() <= 26:
+                self.timeline.solo_tracks ^= {track}
+                self.trackStateChanged.emit()
+                self.update()
+                return
+            if 30 <= point.x() <= 48:
                 if track == 2:
                     self.timeline.muted_tracks ^= {2}
                 else:
@@ -5428,7 +5947,7 @@ class TimelineCanvas(QWidget):
                 self.trackStateChanged.emit()
                 self.update()
                 return
-            if LEFT_GUTTER - 22 <= point.x() <= LEFT_GUTTER - 2:
+            if 52 <= point.x() <= 70:
                 self.timeline.locked_tracks ^= {track}
                 self.trackStateChanged.emit()
                 self.update()
@@ -5443,19 +5962,42 @@ class TimelineCanvas(QWidget):
             self.selected.emit(None)
             self.update()
             return
-        if event.modifiers() & Qt.ShiftModifier:
+        mods = event.modifiers()
+        if mods & Qt.ShiftModifier and self._select_anchor is not None:
+            # Range select on the same track between anchor and click.
+            anchor = self.timeline.find(self._select_anchor)
+            if anchor is not None and anchor.track == clip.track:
+                lo, hi = sorted((anchor.start, clip.start))
+                self.selected_ids = {
+                    item.id for item in self.timeline.clips
+                    if item.track == clip.track
+                    and lo - 1e-9 <= item.start <= hi + 1e-9}
+                self.selected_id = clip.id
+            else:
+                self.selected_ids = {clip.id}
+                self.selected_id = clip.id
+        elif mods & (Qt.ControlModifier | Qt.MetaModifier):
             if clip.id in self.selected_ids:
-                self.selected_ids.remove(clip.id)
+                self.selected_ids.discard(clip.id)
             else:
                 self.selected_ids.add(clip.id)
-            if clip.id not in self.selected_ids and self.selected_ids:
-                self.selected_id = next(iter(self.selected_ids))
-            else:
-                self.selected_id = clip.id if clip.id in self.selected_ids else None
+            self.selected_id = clip.id if clip.id in self.selected_ids else (
+                next(iter(self.selected_ids)) if self.selected_ids else None)
+            self._select_anchor = clip.id
         else:
             self.selected_id = clip.id
+            self._select_anchor = clip.id
             if clip.id not in self.selected_ids:
                 self.selected_ids = {clip.id}
+                if self.linked_selection and clip.track == 0:
+                    # Linked selection: narration + captions that belong
+                    # to this scene move/delete with it, Premiere-style.
+                    for item in self.timeline.clips:
+                        if (item.role in ("audio", "caption")
+                                and item.start < clip.end
+                                and clip.start < item.end
+                                and abs(item.start - clip.start) < 0.6):
+                            self.selected_ids.add(item.id)
         self.selected.emit(clip)
         if clip.track in self.timeline.locked_tracks:
             self.update()
@@ -5529,6 +6071,7 @@ class TimelineCanvas(QWidget):
                 self.update()
             return
         if self._drag is None:
+            self._update_hover(event.position())
             return
         mode, clip, original_x = self._drag
         delta = (event.position().x() - original_x) / self.pps
@@ -5540,19 +6083,57 @@ class TimelineCanvas(QWidget):
                 if item.id in self._multi_origins:
                     item.start = max(
                         0.0, self._multi_origins[item.id] + actual)
+            self._ghost_rect = QRectF(self._clip_rect(clip))
             self._drag = (mode, clip, event.position().x())
         elif mode == "move":
             clip.start = self._snap(max(0.0, clip.start + delta), clip)
             track = self._track_at(event.position().y())
-            clip.track = max(0, min(2, track))
+            clip.track = Timeline.allowed_track(clip, track)
+            self._ghost_rect = QRectF(self._clip_rect(clip))
             self._drag = (mode, clip, event.position().x())
         elif mode == "trim-left":
-            clip.trim_start(self._snap(clip.start + delta, clip))
+            target = self._snap(clip.start + delta, clip)
+            if event.modifiers() & Qt.ShiftModifier:
+                self.timeline.ripple_trim(clip.id, start=target)
+            else:
+                clip.trim_start(target)
+            self._ghost_rect = QRectF(self._clip_rect(clip))
             self._drag = (mode, clip, event.position().x())
         else:
-            clip.trim_end(self._snap(clip.end + delta, clip))
+            target = self._snap(clip.end + delta, clip)
+            if event.modifiers() & Qt.ShiftModifier:
+                self.timeline.ripple_trim(clip.id, end=target)
+            else:
+                clip.trim_end(target)
+            self._ghost_rect = QRectF(self._clip_rect(clip))
             self._drag = (mode, clip, event.position().x())
         self.update()
+
+    def _update_hover(self, point):
+        clip = self._clip_at(point) if point.y() > RULER_H else None
+        edge = None
+        if clip is not None:
+            rect = self._clip_rect(clip)
+            if abs(point.x() - rect.left()) < 8:
+                edge = (clip.id, "left")
+            elif abs(point.x() - rect.right()) < 8:
+                edge = (clip.id, "right")
+        if edge != self._hover_edge:
+            self._hover_edge = edge
+            self.update()
+        if edge is not None:
+            self.setCursor(Qt.SizeHorCursor)
+        elif clip is not None:
+            self.setCursor(Qt.OpenHandCursor)
+        elif point.y() <= RULER_H:
+            self.setCursor(Qt.SizeHorCursor)
+        else:
+            self.unsetCursor()
+
+    def leaveEvent(self, event):
+        self._hover_edge = None
+        self.unsetCursor()
+        super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event):
         if self._scrubbing:
@@ -5648,6 +6229,8 @@ class TimelineEditorView(QWidget):
         self._stream_disabled = False
         self._overlay_images = {}
         self._peak_cache = {}
+        self._peak_pending = set()
+        self._peak_lock = threading.Lock()
         self._meter_values = {}
         self._preview_timeline_cache = None
         self._preset_sync_mtime = None
@@ -5697,7 +6280,9 @@ class TimelineEditorView(QWidget):
         self._autosave_count = 0
         self._autosave_failures = 0
         self._autosave_timer = QTimer(self)
-        self._autosave_timer.setInterval(1000)
+        self._autosave_timer.setInterval(max(1, int(
+            self.project.settings.get("autosave_interval_s", 1) or 1))
+            * 1000)
         self._autosave_timer.timeout.connect(self.autosave)
         self._autosave_timer.start()
         self.timer = QTimer(self)
@@ -5718,69 +6303,69 @@ class TimelineEditorView(QWidget):
 
         self.setObjectName("assembleRoot")
         self.setStyleSheet(
-            "QWidget#assembleRoot { background:#0B0D12; }"
-            "QFrame#assemblePanel { background:#12151D;"
-            " border:1px solid #2A3040; border-radius:10px; }"
-            "QFrame#assemblePanel QLabel { color:#E7EAF0; }"
-            "QLabel#assembleTitle { font-size:16px; font-weight:700;"
-            " letter-spacing:1px; color:#F2F5FA; }"
-            "QLabel#panelTitle { font-size:12px; font-weight:700;"
-            " letter-spacing:1px; color:#9AA4B2; }"
-            "QLabel#assembleHint { color:#9AA4B2; font-size:13px; }"
-            "QLabel#formatBadge { color:#C7B9FF; background:#1B1730;"
-            " border:1px solid #3D2F68; border-radius:9px;"
-            " padding:2px 8px; font-size:11px; font-weight:600; }"
-            "QLabel#projectBadge { color:#F2F5FA; background:#181C26;"
-            " border:1px solid #2A3040; border-radius:9px;"
-            " padding:3px 10px; font-size:12px; font-weight:600; }"
-            "QLabel#saveBadge { color:#34D399; font-size:12px;"
-            " font-weight:600; padding:2px 4px; }"
-            "QPushButton { background:#181C26; color:#E7EAF0;"
-            " border:1px solid #2A3040; border-radius:6px;"
-            " padding:6px 11px; font-size:12px; min-height:20px; }"
-            "QPushButton:hover { background:#202635; border-color:#3A4358; }"
-            "QPushButton:pressed { background:#151922; }"
-            "QPushButton:focus, QToolButton:focus, QComboBox:focus,"
-            " QLineEdit:focus, QSlider:focus { border:2px solid #a78bfa;"
-            " outline:none; }"
-            "QToolButton { background:#1b1b28; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:6px;"
-            " padding:6px 11px; }"
-            "QToolButton:hover { background:#27273a; }"
-            "QComboBox { background:#151520; color:#e8e8f2;"
-            " border:1px solid #303044; border-radius:5px; padding:4px 8px; }"
-            "QLineEdit#mediaSearch { background:#101018; color:#e8e8f2;"
-            " border:1px solid #262636; border-radius:5px;"
+            ('QWidget#assembleRoot { background:' + PAINT["inset"] + '; }') +
+            ('QFrame#assemblePanel { background:' + PAINT["panel"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:10px; }') +
+            ('QFrame#assemblePanel QLabel { color:' + PAINT["text"] + '; }') +
+            "QLabel#assembleTitle { font-size:16px; font-weight:700;" +
+            (' letter-spacing:1px; color:' + PAINT["text"] + '; }') +
+            "QLabel#panelTitle { font-size:12px; font-weight:700;" +
+            (' letter-spacing:1px; color:' + PAINT["muted"] + '; }') +
+            ('QLabel#assembleHint { color:' + PAINT["muted"] + '; font-size:13px; }') +
+            ('QLabel#formatBadge { color:' + PAINT["text"] + '; background:' + PAINT["raised"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:9px;') +
+            " padding:2px 8px; font-size:11px; font-weight:600; }" +
+            ('QLabel#projectBadge { color:' + PAINT["text"] + '; background:' + PAINT["card"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:9px;') +
+            " padding:3px 10px; font-size:12px; font-weight:600; }" +
+            ('QLabel#saveBadge { color:' + PAINT["teal"] + '; font-size:12px;') +
+            " font-weight:600; padding:2px 4px; }" +
+            ('QPushButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:6px;') +
+            " padding:6px 11px; font-size:12px; min-height:20px; }" +
+            ('QPushButton:hover { background:' + PAINT["raised"] + '; border-color:' + PAINT["border_strong"] + '; }') +
+            ('QPushButton:pressed { background:' + PAINT["card"] + '; }') +
+            "QPushButton:focus, QToolButton:focus, QComboBox:focus," +
+            (' QLineEdit:focus, QSlider:focus { border:2px solid ' + PAINT["accent_text"] + ';') +
+            " outline:none; }" +
+            ('QToolButton { background:' + PAINT["card"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:6px;') +
+            " padding:6px 11px; }" +
+            ('QToolButton:hover { background:' + PAINT["border"] + '; }') +
+            ('QComboBox { background:' + PAINT["panel"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border_strong"] + '; border-radius:5px; padding:4px 8px; }') +
+            ('QLineEdit#mediaSearch { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:5px;') +
             " padding:5px 8px; }"
-            "QTabBar { background:transparent; }"
-            "QTabBar::tab { background:transparent; color:#77778f;"
-            " padding:5px 9px; border-bottom:2px solid transparent; }"
-            "QTabBar::tab:selected { color:#f2f2f8;"
-            " border-bottom:2px solid #7c5cff; }"
-            "QTabBar::tab:hover { color:#e8e8f2; }"
-            "QListWidget#mediaBin { background:#101018; color:#d8d8e6;"
+            "QTabBar { background:transparent; }" +
+            ('QTabBar::tab { background:transparent; color:' + PAINT["faint"] + ';') +
+            " padding:5px 9px; border-bottom:2px solid transparent; }" +
+            ('QTabBar::tab:selected { color:' + PAINT["text"] + ';') +
+            (' border-bottom:2px solid ' + PAINT["accent"] + '; }') +
+            ('QTabBar::tab:hover { color:' + PAINT["text"] + '; }') +
+            ('QListWidget#mediaBin { background:' + PAINT["inset"] + '; color:' + PAINT["text"] + ';') +
             " border:none; border-radius:6px; }"
-            "QListWidget#mediaBin::item { border-radius:4px; padding:3px; }"
-            "QListWidget#mediaBin::item:selected { background:#2b2448;"
-            " color:#ffffff; }"
-            "QPushButton#assemblePrimary { background:#7C5CFF; color:#fff;"
+            "QListWidget#mediaBin::item { border-radius:4px; padding:3px; }" +
+            ('QListWidget#mediaBin::item:selected { background:' + PAINT["clip_video"] + ';') +
+            (' color:' + PAINT["paper"] + '; }') +
+            ('QPushButton#assemblePrimary { background:' + PAINT["accent"] + '; color:#fff;') +
             " border:none; border-radius:6px; padding:7px 14px;"
-            " font-size:13px; font-weight:700; }"
-            "QPushButton#assemblePrimary:hover { background:#8d73ff; }"
-            "QTabBar#workspaceTabs::tab { color:#8d8da6; background:transparent;"
-            " padding:7px 13px; margin-right:2px; border-radius:6px; }"
-            "QTabBar#workspaceTabs::tab:selected { color:#ffffff;"
-            " background:#241d3d; }"
-            "QTabBar#workspaceTabs::tab:hover { color:#d8d8e6; }"
-            "QTabBar#sequenceTabs::tab { color:#8d8da6; background:transparent;"
+            " font-size:13px; font-weight:700; }" +
+            ('QPushButton#assemblePrimary:hover { background:' + PAINT["accent_text"] + '; }') +
+            ('QTabBar#workspaceTabs::tab { color:' + PAINT["muted"] + '; background:transparent;') +
+            " padding:7px 13px; margin-right:2px; border-radius:6px; }" +
+            ('QTabBar#workspaceTabs::tab:selected { color:' + PAINT["paper"] + ';') +
+            (' background:' + PAINT["border"] + '; }') +
+            ('QTabBar#workspaceTabs::tab:hover { color:' + PAINT["text"] + '; }') +
+            ('QTabBar#sequenceTabs::tab { color:' + PAINT["muted"] + '; background:transparent;') +
             " padding:4px 9px; border-bottom:2px solid transparent; }"
-            "QTabBar#sequenceTabs::tab:selected { color:#fff;"
-            " border-bottom:2px solid #22d3ee; }"
-            "QTabBar#monitorTabs::tab { color:#9AA4B2; background:transparent;"
+            "QTabBar#sequenceTabs::tab:selected { color:#fff;" +
+            (' border-bottom:2px solid ' + PAINT["cyan"] + '; }') +
+            ('QTabBar#monitorTabs::tab { color:' + PAINT["muted"] + '; background:transparent;') +
             " padding:3px 5px; font-size:11px;"
-            " border-bottom:2px solid transparent; }"
-            "QTabBar#monitorTabs::tab:selected { color:#F2F5FA;"
-            " border-bottom:2px solid #22d3ee; }")
+            " border-bottom:2px solid transparent; }" +
+            ('QTabBar#monitorTabs::tab:selected { color:' + PAINT["text"] + ';') +
+            (' border-bottom:2px solid ' + PAINT["cyan"] + '; }'))
         if self.theme_name == "light":
             from ui.theme.editor_light import LIGHT_EDITOR_QSS
             self.setStyleSheet(self.styleSheet() + LIGHT_EDITOR_QSS)
@@ -5849,7 +6434,7 @@ class TimelineEditorView(QWidget):
         header.addWidget(self.btn_inspector)
         help_btn = QPushButton("?")
         help_btn.setFixedWidth(32)
-        help_btn.setIcon(icon("help", "#d8d8e6", 15))
+        help_btn.setIcon(icon("help", PAINT["text"], 15))
         help_btn.setToolTip("Assemble help and shortcuts (F1)")
         help_btn.clicked.connect(self.open_help)
         header.addWidget(help_btn)
@@ -5859,7 +6444,7 @@ class TimelineEditorView(QWidget):
             ("Apply", self.apply_edits, "check",
              "Apply the Video track back to the project")):
             button = QPushButton(label)
-            button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.setIcon(icon(icon_name, PAINT["text"], 15))
             button.setToolTip(tip)
             button.clicked.connect(slot)
             if label == "Undo":
@@ -5868,13 +6453,13 @@ class TimelineEditorView(QWidget):
                 self.btn_redo = button
             header.addWidget(button)
         self.btn_agent = QPushButton("Agent")
-        self.btn_agent.setIcon(icon("sparkles", "#d8d8e6", 15))
+        self.btn_agent.setIcon(icon("sparkles", PAINT["text"], 15))
         self.btn_agent.setToolTip(
             "Recap Copilot: chat instructions and autopilot editing")
         self.btn_agent.clicked.connect(self.open_agent)
         header.addWidget(self.btn_agent)
         self.btn_export = QPushButton("Export")
-        self.btn_export.setIcon(icon("external", "#ffffff", 15))
+        self.btn_export.setIcon(icon("external", PAINT["paper"], 15))
         self.btn_export.setToolTip("Choose resolution, frame rate and quality")
         self.btn_export.setObjectName("assemblePrimary")
         self.btn_export.setAccessibleName("Export video")
@@ -5952,11 +6537,11 @@ class TimelineEditorView(QWidget):
         self.bin_list.setMaximumHeight(74)
         if self.theme_name == "light":
             self.bin_list.setStyleSheet(
-                "QTreeWidget { background:#FFFFFF; color:#14141F;"
-                " border:1px solid #E1E1EC; border-radius:5px; }"
-                "QTreeWidget::item { padding:3px; }"
-                "QTreeWidget::item:selected { background:#EDE8FF;"
-                " color:#14141F; }")
+                ('QTreeWidget { background:' + PAINT["paper"] + '; color:' + PAINT["panel"] + ';') +
+                (' border:1px solid ' + PAINT["text"] + '; border-radius:5px; }') +
+                "QTreeWidget::item { padding:3px; }" +
+                ('QTreeWidget::item:selected { background:' + PAINT["text"] + ';') +
+                (' color:' + PAINT["panel"] + '; }'))
         self.bin_list.setToolTip("Drag media here to assign it to a bin")
         self.bin_list.mediaDropped.connect(self.assign_media_bin)
         self.bin_list.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -5967,17 +6552,32 @@ class TimelineEditorView(QWidget):
             self.library_tabs.addTab(label)
         self.library_tabs.setExpanding(False)
         self.library_tabs.setDrawBase(False)
-        ll.addWidget(self.library_tabs)
+        media_view_row = QHBoxLayout()
+        media_view_row.addWidget(self.library_tabs)
+        media_view_row.addStretch()
+        self.btn_media_grid = QPushButton("Grid")
+        self.btn_media_list = QPushButton("List")
+        for button, mode in ((self.btn_media_grid, "grid"),
+                             (self.btn_media_list, "list")):
+            button.setCheckable(True)
+            button.setAccessibleName(f"Media {mode} view")
+            button.setToolTip(f"Show media as {mode}")
+            button.clicked.connect(
+                lambda _checked=False, m=mode:
+                self._set_media_view_mode(m))
+            media_view_row.addWidget(button)
+        self.btn_media_grid.setChecked(True)
+        ll.addLayout(media_view_row)
         self.media_bin = MediaBin()
         self.media_bin.setObjectName("mediaBin")
         self.media_bin.setAccessibleName("Media library")
         self.media_bin.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         if self.theme_name == "light":
             self.media_bin.setStyleSheet(
-                "QListWidget#mediaBin { background:#FFFFFF; color:#14141F;"
-                " border:1px solid #E1E1EC; }"
-                "QListWidget#mediaBin::item:selected {"
-                " background:#EDE8FF; color:#14141F; }")
+                ('QListWidget#mediaBin { background:' + PAINT["paper"] + '; color:' + PAINT["panel"] + ';') +
+                (' border:1px solid ' + PAINT["text"] + '; }') +
+                "QListWidget#mediaBin::item:selected {" +
+                (' background:' + PAINT["text"] + '; color:' + PAINT["panel"] + '; }'))
         self.media_bin.setContextMenuPolicy(Qt.CustomContextMenu)
         self.media_bin.customContextMenuRequested.connect(
             self.media_bin_menu)
@@ -5994,11 +6594,11 @@ class TimelineEditorView(QWidget):
                            self._update_media_empty()))
         import_row = QHBoxLayout()
         import_btn = QPushButton("Import")
-        import_btn.setIcon(icon("folder", "#d8d8e6", 15))
+        import_btn.setIcon(icon("folder", PAINT["text"], 15))
         import_btn.setToolTip("Import video, audio or comic images")
         import_btn.clicked.connect(self.import_media)
         add_btn = QPushButton("Add")
-        add_btn.setIcon(icon("plus", "#d8d8e6", 15))
+        add_btn.setIcon(icon("plus", PAINT["text"], 15))
         add_btn.setToolTip("Add the selected media at the playhead")
         add_btn.clicked.connect(lambda: self.add_media_to_timeline(
             self.media_bin.currentItem().data(Qt.UserRole)
@@ -6078,12 +6678,34 @@ class TimelineEditorView(QWidget):
         from ui.components.asset_workspace import AssetWorkspace
         left_tabs = QTabWidget()
         left_tabs.setDocumentMode(True)
+        left_tabs.setAccessibleName("Library workspaces")
+        left_tabs.tabBar().setUsesScrollButtons(True)
+        left_tabs.tabBar().setStyleSheet(
+            "QTabBar::tab { padding:6px 6px; font-size:11px; }")
         left_tabs.addTab(left_scroll, "Media")
+        # M1 library workspaces: shared rail/search/card grammar over
+        # native presets (transitions/titles/captions/effects/audio).
+        self.library_panels = {}
+        for label, kind, hint in (
+                ("Transitions", "transition",
+                 "Drag onto a clip boundary, or Apply to the selected "
+                 "or playhead boundary."),
+                ("Titles", "title",
+                 "Drag to the timeline, or Apply at the playhead."),
+                ("Captions", "caption",
+                 "Apply a caption style to the whole project. "
+                 "Export-real via ASS."),
+                ("Effects", "effect",
+                 "Drag onto a clip, or Apply to the selected clip."),
+                ("Audio", "audio",
+                 "Bundled CC0 SFX and music. Drag or Apply at the "
+                 "playhead; music ducks under narration.")):
+            panel = self._build_library_panel(label, kind, hint)
+            left_tabs.addTab(panel, label)
+            self.library_panels[kind] = panel
         self.asset_panels = []
         self.asset_workspace = None
-        for label, kind in (("Titles", "title"),
-                            ("Transitions", "transition"),
-                            ("Overlays", "overlay"),
+        for label, kind in (("Overlays", "overlay"),
                             ("LUTs", "lut")):
             panel = AssetWorkspace(parent=self)
             panel.set_kind(kind)
@@ -6093,7 +6715,7 @@ class TimelineEditorView(QWidget):
             self.asset_panels.append(panel)
             if self.asset_workspace is None:
                 self.asset_workspace = panel
-        left_tabs.setMinimumWidth(300)
+        left_tabs.setMinimumWidth(340)
         upper.addWidget(left_tabs)
         left_scroll.setMinimumWidth(280)
         self.library_panel = left
@@ -6147,9 +6769,7 @@ class TimelineEditorView(QWidget):
         self.lbl_aspect.setObjectName("formatBadge")
         monitor_row.addWidget(self.lbl_aspect)
         self.lbl_nested = QLabel("NESTED")
-        self.lbl_nested.setStyleSheet(
-            "color:#22d3ee; background:#102b30; border:1px solid #1c5963;"
-            " border-radius:6px; padding:2px 7px; font-size:10px;")
+        self.lbl_nested.setObjectName("nestedBadge")
         self.lbl_nested.setToolTip("This clip references another sequence")
         self.lbl_nested.hide()
         monitor_row.addWidget(self.lbl_nested)
@@ -6161,17 +6781,23 @@ class TimelineEditorView(QWidget):
         self.preview.setAccessibleName("Program monitor")
         self.preview.setAlignment(Qt.AlignCenter)
         self.preview.setMinimumHeight(220)
-        _preview_bg = "#05050A" if self.theme_name == "dark" else "#FFFFFF"
-        _preview_fg = "#888" if self.theme_name == "dark" else "#5D5D73"
+        _preview_bg = PAINT["ink"] if self.theme_name == "dark" else PAINT["paper"]
+        _preview_fg = "#888" if self.theme_name == "dark" else PAINT["faint"]
         self.preview.setStyleSheet(
-            f"background:{_preview_bg}; color:{_preview_fg};"
-            " border:1px solid #24243a; border-radius:4px;")
+            f"background:{_preview_bg}; color:{_preview_fg};" +
+            (' border:1px solid ' + PAINT["border"] + '; border-radius:4px;'))
         self.preview.set_surface(_preview_bg)
         self.preview.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.preview.setAttribute(Qt.WA_NoSystemBackground, False)
         self.preview.setAutoFillBackground(True)
         self.native_preview = NativePreviewSurface(self.preview)
         self.native_preview.hide()
+        self._compare_before = False
+        self.compare_badge = QLabel("BEFORE", self.preview)
+        self.compare_badge.setGeometry(10, 10, 72, 22)
+        self.compare_badge.setAlignment(Qt.AlignCenter)
+        self.compare_badge.setObjectName("compareBadge")
+        self.compare_badge.hide()
         self.preview.installEventFilter(self)
         self.mpv_preview = MpvPreview(self.preview)
         self.mpv_preview.setGeometry(self.preview.rect())
@@ -6203,10 +6829,10 @@ class TimelineEditorView(QWidget):
         self.scrub.setToolTip("Scrub the sequence")
         if self.theme_name == "light":
             self.scrub.setStyleSheet(
-                "QSlider::groove:horizontal { height:4px;"
-                " background:#E1E1EC; border-radius:2px; }"
-                "QSlider::handle:horizontal { width:12px; margin:-4px 0;"
-                " background:#7C5CFF; border-radius:6px; }")
+                "QSlider::groove:horizontal { height:4px;" +
+                (' background:' + PAINT["text"] + '; border-radius:2px; }') +
+                "QSlider::handle:horizontal { width:12px; margin:-4px 0;" +
+                (' background:' + PAINT["accent"] + '; border-radius:6px; }'))
         self.scrub.sliderMoved.connect(self.scrub_to)
         cl.addWidget(self.scrub)
         transport = QHBoxLayout()
@@ -6223,7 +6849,7 @@ class TimelineEditorView(QWidget):
         self.btn_play = QPushButton("Play")
         self.btn_play.setMinimumWidth(68)
         self.btn_play.setAccessibleName("Play or pause")
-        self.btn_play.setIcon(icon("play", "#d8d8e6", 15))
+        self.btn_play.setIcon(icon("play", PAINT["text"], 15))
         self.btn_play.setToolTip("Play or pause the sequence (Space)")
         self.btn_play.clicked.connect(self.toggle_playback)
         transport.addWidget(self.btn_play)
@@ -6261,12 +6887,10 @@ class TimelineEditorView(QWidget):
         transport.addWidget(self.master_meter)
         self.lbl_time = QLabel("00:00:00:00")
         self.lbl_time.setObjectName("timecode")
-        self.lbl_time.setStyleSheet(
-            "font-family:Consolas,monospace; font-weight:600;")
         transport.addWidget(self.lbl_time)
         cl.addLayout(transport)
         upper.addWidget(center)
-        center.setMinimumWidth(420)
+        center.setMinimumWidth(380)
         self.monitor_panel = center
 
         right = QFrame()
@@ -6275,7 +6899,7 @@ class TimelineEditorView(QWidget):
         right_outer = QVBoxLayout(right)
         right_outer.setContentsMargins(0, 0, 0, 0)
         inspector_body = QWidget()
-        inspector_body.setStyleSheet("background:transparent;")
+        inspector_body.setObjectName("transparentPage")
         rl = QVBoxLayout(inspector_body)
         rl.setContentsMargins(12, 10, 12, 10)
         rl.setSpacing(8)
@@ -6283,8 +6907,7 @@ class TimelineEditorView(QWidget):
         inspector_title.setObjectName("panelTitle")
         rl.addWidget(inspector_title)
         self.lbl_inspector_name = QLabel("Nothing selected")
-        self.lbl_inspector_name.setStyleSheet(
-            "font-size:13px; font-weight:700;")
+        self.lbl_inspector_name.setObjectName("inspectorName")
         rl.addWidget(self.lbl_inspector_name)
         self.lbl_inspector_details = QLabel(
             "Select a clip to edit effects, transitions and keyframes.")
@@ -6295,39 +6918,48 @@ class TimelineEditorView(QWidget):
         self.lbl_inspector_details.setMaximumWidth(292)
         rl.addWidget(self.lbl_inspector_details)
 
-        self.inspector_tabs = QTabWidget()
+        # M2: Video / Color / Speed / Audio first; legacy Clip /
+        # Effects / Motion / Mixer / AI pages follow in the same tab
+        # widget so no existing control is lost.
+        self.inspector_tabs = InspectorTabs()
+        self.inspector_tabs.on_edit = self.on_inspector_edit
+        self.inspector_tabs.compare_changed.connect(
+            self.on_compare_changed)
         self.inspector_tabs.setObjectName("inspectorTabs")
+        self.inspector_tabs.setSizePolicy(
+            QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.inspector_tabs.setMinimumWidth(0)
         self.inspector_tabs.setAccessibleName("Inspector tabs")
         self.inspector_tabs.setStyleSheet(
-            "QTabWidget::pane { border:none; background:transparent; }"
-            "QTabBar::tab { background:transparent; color:#8d8da6;"
+            "QTabWidget::pane { border:none; background:transparent; }" +
+            ('QTabBar::tab { background:transparent; color:' + PAINT["muted"] + ';') +
             " padding:5px 8px; font-size:11px;"
-            " border-bottom:2px solid transparent; }"
-            "QTabBar::tab:selected { color:#f2f2f8;"
-            " border-bottom:2px solid #7c5cff; }"
-            "QTabBar::tab:hover { color:#d8d8e6; }")
+            " border-bottom:2px solid transparent; }" +
+            ('QTabBar::tab:selected { color:' + PAINT["text"] + ';') +
+            (' border-bottom:2px solid ' + PAINT["accent"] + '; }') +
+            ('QTabBar::tab:hover { color:' + PAINT["text"] + '; }'))
         edit_page = QWidget()
-        edit_page.setStyleSheet("background:transparent;")
+        edit_page.setObjectName("transparentPage")
         edit_layout = QVBoxLayout(edit_page)
         edit_layout.setContentsMargins(0, 8, 0, 0)
         edit_layout.setSpacing(6)
         motion_page = QWidget()
-        motion_page.setStyleSheet("background:transparent;")
+        motion_page.setObjectName("transparentPage")
         motion_layout = QVBoxLayout(motion_page)
         motion_layout.setContentsMargins(0, 8, 0, 0)
         motion_layout.setSpacing(6)
         effects_page = QWidget()
-        effects_page.setStyleSheet("background:transparent;")
+        effects_page.setObjectName("transparentPage")
         effects_layout = QVBoxLayout(effects_page)
         effects_layout.setContentsMargins(0, 8, 0, 0)
         effects_layout.setSpacing(6)
         info_page = QWidget()
-        info_page.setStyleSheet("background:transparent;")
+        info_page.setObjectName("transparentPage")
         info_layout = QVBoxLayout(info_page)
         info_layout.setContentsMargins(0, 8, 0, 0)
         info_layout.setSpacing(6)
         mixer_page = QWidget()
-        mixer_page.setStyleSheet("background:transparent;")
+        mixer_page.setObjectName("transparentPage")
         mixer_layout = QVBoxLayout(mixer_page)
         mixer_layout.setContentsMargins(0, 8, 0, 0)
         mixer_layout.setSpacing(6)
@@ -6341,7 +6973,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             name = QLabel(label)
             name.setFixedWidth(58)
-            name.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            name.setObjectName("mutedLabel11")
             slider = QSlider(Qt.Horizontal)
             slider.setRange(0, 200)
             slider.setValue(int(float(
@@ -6352,10 +6984,7 @@ class TimelineEditorView(QWidget):
             meter.setValue(0)
             meter.setTextVisible(False)
             meter.setFixedWidth(52)
-            meter.setStyleSheet(
-                "QProgressBar { background:#11111b; border:1px solid #2a2a3d;"
-                " border-radius:3px; }"
-                "QProgressBar::chunk { background:#22d3ee; border-radius:2px; }")
+            meter.setObjectName("mixerMeter")
             slider.valueChanged.connect(
                 lambda value, key=key: self.apply_bus_gain(key, value))
             mute = QPushButton("M")
@@ -6383,7 +7012,7 @@ class TimelineEditorView(QWidget):
             self.mixer_rows[key] = (slider, meter, mute, solo)
         mixer_layout.addStretch()
         captions_page = QWidget()
-        captions_page.setStyleSheet("background:transparent;")
+        captions_page.setObjectName("transparentPage")
         captions_layout = QVBoxLayout(captions_page)
         captions_layout.setContentsMargins(0, 8, 0, 0)
         captions_layout.setSpacing(6)
@@ -6392,11 +7021,7 @@ class TimelineEditorView(QWidget):
         captions_layout.addWidget(captions_title)
         self.caption_list = QListWidget()
         self.caption_list.setAlternatingRowColors(True)
-        self.caption_list.setStyleSheet(
-            "QListWidget { background:#101018; color:#d8d8e6;"
-            " border:1px solid #24243a; border-radius:5px; padding:3px; }"
-            "QListWidget::item { padding:5px; }"
-            "QListWidget::item:selected { background:#2b2448; color:#fff; }")
+        self.caption_list.setObjectName("captionList")
         self.caption_list.itemDoubleClicked.connect(
             lambda item: self.edit_caption_from_list(item))
         self.caption_list.itemClicked.connect(
@@ -6414,7 +7039,7 @@ class TimelineEditorView(QWidget):
         caption_buttons.addWidget(remove_caption)
         captions_layout.addLayout(caption_buttons)
         ai_page = QWidget()
-        ai_page.setStyleSheet("background:transparent;")
+        ai_page.setObjectName("transparentPage")
         ai_layout = QVBoxLayout(ai_page)
         ai_layout.setContentsMargins(0, 8, 0, 0)
         ai_layout.setSpacing(8)
@@ -6529,7 +7154,7 @@ class TimelineEditorView(QWidget):
         ai_hint = QLabel(
             "AI operations are reversible. Review the result before export.")
         ai_hint.setWordWrap(True)
-        ai_hint.setStyleSheet("color:#8d8da6; font-size:11px;")
+        ai_hint.setObjectName("mutedLabel11")
         ai_layout.addWidget(ai_hint)
         ai_layout.addStretch()
         self._captions_page = captions_page
@@ -6537,7 +7162,7 @@ class TimelineEditorView(QWidget):
         self.inspector_tabs.addTab(edit_page, "Clip")
         self.inspector_tabs.addTab(effects_page, "Effects")
         self.motion_tab_index = self.inspector_tabs.addTab(motion_page, "Motion")
-        self.inspector_tabs.addTab(mixer_page, "Audio")
+        self.inspector_tabs.addTab(mixer_page, "Mixer")
         self.inspector_tabs.addTab(ai_page, "AI")
         edit_page.setMinimumHeight(280)
         motion_page.setMinimumHeight(280)
@@ -6562,7 +7187,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             label = QLabel(name)
             label.setFixedWidth(68)
-            label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            label.setObjectName("mutedLabel11")
             spin = QDoubleSpinBox()
             spin.setRange(minimum, maximum)
             spin.setSingleStep(step)
@@ -6590,7 +7215,7 @@ class TimelineEditorView(QWidget):
         speed_row = QHBoxLayout()
         speed_label = QLabel("Speed")
         speed_label.setFixedWidth(68)
-        speed_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        speed_label.setObjectName("mutedLabel11")
         self.speed_spin = QDoubleSpinBox()
         self.speed_spin.setRange(0.25, 4.0)
         self.speed_spin.setSingleStep(0.25)
@@ -6604,7 +7229,7 @@ class TimelineEditorView(QWidget):
         blend_row = QHBoxLayout()
         blend_label = QLabel("Blend")
         blend_label.setFixedWidth(68)
-        blend_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        blend_label.setObjectName("mutedLabel11")
         self.blend_combo = QComboBox()
         self.blend_combo.addItems([
             "normal", "screen", "multiply", "add", "overlay",
@@ -6632,7 +7257,7 @@ class TimelineEditorView(QWidget):
         angle_layout.setContentsMargins(0, 0, 0, 0)
         angle_label = QLabel("Angle cut")
         angle_label.setFixedWidth(68)
-        angle_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        angle_label.setObjectName("mutedLabel11")
         self.angle_combo = QComboBox()
         self.angle_combo.setToolTip(
             "Choose an angle to cut at the playhead; earlier footage keeps "
@@ -6677,7 +7302,7 @@ class TimelineEditorView(QWidget):
             row = QHBoxLayout()
             label = QLabel(name.title())
             label.setFixedWidth(68)
-            label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+            label.setObjectName("mutedLabel11")
             slider = QSlider(Qt.Horizontal)
             slider.setRange(minimum, maximum)
             slider.setValue(initial)
@@ -6685,7 +7310,7 @@ class TimelineEditorView(QWidget):
             value = QLabel(f"{initial}")
             value.setFixedWidth(30)
             value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-            value.setStyleSheet("color:#c9c9d8; font-size:11px;")
+            value.setObjectName("mutedLabel11")
             slider.valueChanged.connect(
                 lambda v, lbl=value: lbl.setText(str(v)))
             slider.sliderReleased.connect(
@@ -6730,7 +7355,7 @@ class TimelineEditorView(QWidget):
         audio_row.setContentsMargins(0, 0, 0, 0)
         audio_label = QLabel("Volume")
         audio_label.setFixedWidth(68)
-        audio_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        audio_label.setObjectName("mutedLabel11")
         self.audio_volume = QSlider(Qt.Horizontal)
         self.audio_volume.setRange(0, 200)
         self.audio_volume.setValue(100)
@@ -6751,7 +7376,7 @@ class TimelineEditorView(QWidget):
         bus_layout.setContentsMargins(0, 0, 0, 0)
         bus_label = QLabel("Bus")
         bus_label.setFixedWidth(68)
-        bus_label.setStyleSheet("color:#9a9ab0; font-size:11px;")
+        bus_label.setObjectName("mutedLabel11")
         self.audio_bus = QComboBox()
         for name, label in (("dialogue", "Dialogue"),
                             ("music", "Music"),
@@ -6804,7 +7429,7 @@ class TimelineEditorView(QWidget):
              "Choose a transition from the previous clip"),
         ):
             button = QPushButton(label)
-            button.setIcon(icon(icon_name, "#d8d8e6", 15))
+            button.setIcon(icon(icon_name, PAINT["text"], 15))
             button.setToolTip(tip)
             button.clicked.connect(slot)
             if label == "Edit Effects":
@@ -6843,9 +7468,9 @@ class TimelineEditorView(QWidget):
         inspector_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         inspector_scroll.setStyleSheet(
             "QScrollArea { background:transparent; border:none; }"
-            "QScrollArea#mediaScroll QScrollBar:horizontal { height:0; max-height:0; }"
-            "QScrollBar:vertical { background:#101018; width:7px; }"
-            "QScrollBar::handle:vertical { background:#303044;"
+            "QScrollArea#mediaScroll QScrollBar:horizontal { height:0; max-height:0; }" +
+            ('QScrollBar:vertical { background:' + PAINT["inset"] + '; width:7px; }') +
+            ('QScrollBar::handle:vertical { background:' + PAINT["border_strong"] + ';') +
             " border-radius:3px; min-height:24px; }")
         inspector_scroll.setWidget(inspector_body)
         right_outer.addWidget(inspector_scroll)
@@ -6854,7 +7479,7 @@ class TimelineEditorView(QWidget):
         right.setMaximumWidth(380)
         self.inspector_panel = right
         self.upper_splitter = upper
-        upper.setSizes([380, 760, 320])
+        upper.setSizes([508, 660, 320])
         upper.splitterMoved.connect(self._save_splitter_sizes)
         upper.setStretchFactor(0, 0)
         upper.setStretchFactor(1, 1)
@@ -6947,6 +7572,12 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Ripple Delete", self.ripple_delete)
         more_menu.addSeparator()
         more_menu.addAction("Nest Sequence...", self.insert_nested_sequence)
+        more_menu.addAction("Add Adjustment Layer",
+                            self.add_adjustment_layer)
+        more_menu.addAction("Create Compound Clip",
+                            self.create_compound_clip)
+        more_menu.addAction("Expand Compound Clip",
+                            self.expand_compound_clip)
         more_menu.addAction("Sequence Settings...", self.open_sequence_settings)
         more_menu.addAction("Add Overlay Track", self.add_overlay_track)
         more_menu.addSeparator()
@@ -6998,6 +7629,19 @@ class TimelineEditorView(QWidget):
         more_menu.addAction("Split into 5-minute sequences...", self.split_into_sequences)
         more_menu.addAction("Relink Missing Media...", self.relink_media)
         more_menu.addAction("Curve Editor...", self.edit_curve)
+        trim_menu = more_menu.addMenu("Roll / Slip / Slide")
+        for text, kind, delta in (
+                ("Roll edit point -0.1s  ([)", "roll", -0.1),
+                ("Roll edit point +0.1s  (])", "roll", 0.1),
+                ("Roll head -0.1s", "roll_head", -0.1),
+                ("Roll head +0.1s", "roll_head", 0.1),
+                ("Slip source -0.1s  (Alt+[)", "slip", -0.1),
+                ("Slip source +0.1s  (Alt+])", "slip", 0.1),
+                ("Slide clip -0.1s  (Shift+[)", "slide", -0.1),
+                ("Slide clip +0.1s  (Shift+])", "slide", 0.1)):
+            trim_menu.addAction(
+                text, lambda checked=False, k=kind, d=delta:
+                self.apply_edit_op(k, d))
         more_menu.addSeparator()
         more_menu.addAction("Character voices...", self.edit_character_voices)
         more_menu.addAction("Set music bed...", self.choose_music_bed)
@@ -7010,13 +7654,21 @@ class TimelineEditorView(QWidget):
         self.btn_more.setMenu(more_menu)
         tl_header.addWidget(self.btn_more)
         tl_header.addSpacing(8)
+        self.btn_keyframes = QPushButton("Keys")
+        self.btn_keyframes.setCheckable(True)
+        self.btn_keyframes.setToolTip(
+            "Show the keyframe lane for the selected clip "
+            "(click row to add, drag diamond to retime)")
+        self.btn_keyframes.toggled.connect(
+            lambda checked: self.keyframe_lane.setVisible(bool(checked))
+            if hasattr(self, "keyframe_lane") else None)
+        tl_header.addWidget(self.btn_keyframes)
         self.btn_snap = QPushButton("Snap")
         self.btn_snap.setCheckable(True)
         self.btn_snap.setChecked(True)
         self.btn_snap.setToolTip("Snap edits to clip edges, markers and playhead")
         self.btn_snap.toggled.connect(self.set_snap)
         tl_header.addWidget(self.btn_snap)
-        self.btn_snap.hide()
         self.btn_timeline_play = QPushButton("Play")
         self.btn_timeline_play.setToolTip("Play from the playhead")
         self.btn_timeline_play.clicked.connect(self.toggle_playback)
@@ -7025,7 +7677,6 @@ class TimelineEditorView(QWidget):
         self.btn_fit.setToolTip("Fit the whole sequence in the timeline")
         self.btn_fit.clicked.connect(self.fit_timeline)
         tl_header.addWidget(self.btn_fit)
-        self.btn_fit.hide()
         self.btn_overflow = QToolButton()
         self.btn_overflow.setAccessibleName("More timeline actions")
         self.btn_overflow.setText("\u22ef")
@@ -7041,7 +7692,10 @@ class TimelineEditorView(QWidget):
         overflow.addAction("Add overlay track", self.add_overlay_track)
         overflow.addAction("Show/hide empty tracks",
                            self._toggle_empty_tracks)
-        overflow.addAction("Fit sequence", self.fit_timeline)
+        overflow.addAction("Fit sequence (\\)", self.fit_timeline)
+        overflow.addAction("Zoom to selection", self.zoom_to_selection)
+        overflow.addAction("Close gap at playhead",
+                           self.close_gap_at_playhead)
         overflow.addAction("Zoom in", lambda: self.zoom.setValue(
             self.zoom.value() + 15))
         overflow.addAction("Zoom out", lambda: self.zoom.setValue(
@@ -7054,27 +7708,23 @@ class TimelineEditorView(QWidget):
         zoom_out = QPushButton("-")
         zoom_out.setFixedWidth(26)
         zoom_out.setToolTip("Zoom out")
-        zoom_out.clicked.connect(lambda: self.zoom.setValue(self.zoom.value() - 15))
+        zoom_out.clicked.connect(lambda: self.zoom.setValue(int(self.zoom.value() * 0.8)))
         tl_header.addWidget(zoom_out)
-        zoom_out.hide()
         zoom_in = QPushButton("+")
         zoom_in.setFixedWidth(26)
         zoom_in.setToolTip("Zoom in")
-        zoom_in.clicked.connect(lambda: self.zoom.setValue(self.zoom.value() + 15))
+        zoom_in.clicked.connect(lambda: self.zoom.setValue(int(self.zoom.value() * 1.25) + 1))
         tl_header.addWidget(zoom_in)
-        zoom_in.hide()
         zoom_label = QLabel("Zoom")
         tl_header.addWidget(zoom_label)
-        zoom_label.hide()
         self.zoom = QSlider(Qt.Horizontal)
         self.zoom.setAccessibleName("Timeline zoom")
-        self.zoom.setRange(40, 220)
+        self.zoom.setRange(5, 800)
         self.zoom.setValue(100)
         self.zoom.setFixedWidth(120)
-        self.zoom.setToolTip("Timeline zoom")
+        self.zoom.setToolTip("Timeline zoom (Ctrl+wheel zooms to cursor, \\ fits)")
         self.zoom.valueChanged.connect(self.on_zoom)
         tl_header.addWidget(self.zoom)
-        self.zoom.hide()
         track_down = QPushButton("V\u2212")
         track_down.setFixedWidth(38)
         track_down.setToolTip("Shorter track rows")
@@ -7102,12 +7752,17 @@ class TimelineEditorView(QWidget):
         tl.addLayout(tl_header)
 
         self.canvas = TimelineCanvas(theme=self.theme_name)
+        self.canvas.snap_enabled = bool(
+            self.project.settings.get("snap_enabled", True))
+        if hasattr(self, "btn_snap"):
+            self.btn_snap.setChecked(self.canvas.snap_enabled)
         self.canvas.setAccessibleName("Timeline")
         self.canvas.selected.connect(self.on_selected)
         self.canvas.playheadMoved.connect(self.on_playhead)
         self.canvas.editFinished.connect(self.on_canvas_edit)
         self.canvas.mediaDropped.connect(self.on_media_dropped)
         self.canvas.assetDropped.connect(self.on_asset_dropped)
+        self.canvas.libraryDropped.connect(self.on_library_dropped)
         self.canvas.trackStateChanged.connect(self.on_track_state)
         self.canvas.trackHeightsChanged.connect(self._fit_timeline_frame)
         for shortcut, slot in (
@@ -7116,6 +7771,14 @@ class TimelineEditorView(QWidget):
             ("K", self.transport_stop),
             ("L", self.transport_play),
             ("S", self.split_clip),
+            ("Ctrl+K", self.split_clip),
+            ("\\", self.fit_timeline),
+            ("Shift+\\", self.zoom_to_selection),
+            ("I", lambda: self.set_in_out("in")),
+            ("O", lambda: self.set_in_out("out")),
+            ("Alt+X", lambda: self.set_in_out("clear")),
+            ("Q", lambda: self.ripple_trim_to_playhead("head")),
+            ("W", lambda: self.ripple_trim_to_playhead("tail")),
             ("Delete", self.delete_clip),
             ("Shift+Delete", self.ripple_delete),
             ("Ctrl+Z", self.undo),
@@ -7130,6 +7793,14 @@ class TimelineEditorView(QWidget):
             (",", lambda: self.step_frame(-1)),
             (".", lambda: self.step_frame(1)),
             ("F1", self.open_help),
+            ("[", lambda: self.apply_edit_op("roll", -0.1)),
+            ("]", lambda: self.apply_edit_op("roll", 0.1)),
+            ("Shift+[", lambda: self.apply_edit_op("slide", -0.1)),
+            ("Shift+]", lambda: self.apply_edit_op("slide", 0.1)),
+            ("Alt+[", lambda: self.apply_edit_op("slip", -0.1)),
+            ("Alt+]", lambda: self.apply_edit_op("slip", 0.1)),
+            ("Alt+,", lambda: self.goto_adjacent_keyframe(-1)),
+            ("Alt+.", lambda: self.goto_adjacent_keyframe(1)),
         ):
             QShortcut(QKeySequence(shortcut), self,
                       context=Qt.WidgetWithChildrenShortcut,
@@ -7144,9 +7815,18 @@ class TimelineEditorView(QWidget):
         scroll.setWidget(self.canvas)
         scroll.horizontalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())
+        self.canvas.zoomRequested.connect(self._zoom_to_cursor)
+        self.canvas.scrollRequested.connect(
+            lambda dx: scroll.horizontalScrollBar().setValue(
+                scroll.horizontalScrollBar().value() + dx))
         scroll.verticalScrollBar().valueChanged.connect(
             lambda _value: self.canvas._sync_thumbnail_labels())
         tl.addWidget(scroll, 1)
+        self.keyframe_lane = KeyframeLane()
+        self.keyframe_lane.setVisible(False)
+        self.keyframe_lane.editFinished.connect(self.on_canvas_edit)
+        self.keyframe_lane.seekRequested.connect(self._seek_to)
+        tl.addWidget(self.keyframe_lane)
         self.timeline_frame = timeline_panel
         layout.addWidget(timeline_panel, 3)
 
@@ -7156,7 +7836,7 @@ class TimelineEditorView(QWidget):
         footer.addWidget(self.lbl_status_msg)
         footer.addSpacing(18)
         shortcuts = QLabel(
-            "Space Play | J/K/L Shuttle | S Split | Del Delete | "
+            "Space Play | J/K/L | S/Ctrl+K Split | Ctrl+wheel Zoom | \\ Fit | I/O Range | "
             "Shift+Del Ripple | Ctrl+Alt+1-4 Workspaces | F1 Help")
         shortcuts.setObjectName("assembleHint")
         footer.addWidget(shortcuts)
@@ -8027,15 +8707,16 @@ class TimelineEditorView(QWidget):
             QMessageBox.information(
                 self, "Relink media", "No missing media in this timeline.")
             return
-        folder = QFileDialog.getExistingDirectory(
-            self, "Choose folder containing missing media")
-        if not folder:
+        from ui.dialogs.shell_dialogs import RelinkDialog
+        dialog = RelinkDialog(missing, theme=self.theme_name, parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            self.lbl_status_msg.setText(
+                f"{len(missing)} media file(s) kept offline")
             return
-        mapping = build_mapping(missing, folder)
+        mapping = dialog.mapping()
         if not mapping:
-            QMessageBox.warning(
-                self, "Relink media",
-                "No matching filenames were found in that folder.")
+            self.lbl_status_msg.setText(
+                f"{len(missing)} media file(s) still offline")
             return
         before = copy.deepcopy(self.timeline.clips)
         changed = apply_mapping(self.timeline, mapping)
@@ -8293,7 +8974,7 @@ class TimelineEditorView(QWidget):
     def add_marker(self):
         before_clips = copy.deepcopy(self.timeline.clips)
         before = copy.deepcopy(self.timeline.markers)
-        colors = ("#ffd166", "#22d3ee", "#f472b6", "#a3e635")
+        colors = (PAINT["caption_hi"], PAINT["cyan"], PAINT["rose"], PAINT["amber"])
         time_value = round(max(0.0, self.canvas.playhead), 3)
         marker = {
             "time": time_value,
@@ -8344,13 +9025,28 @@ class TimelineEditorView(QWidget):
             _, source, direction = action.split(":")
             self.move_track(int(source), int(direction))
             return
+        if action.startswith("speed:"):
+            self.set_clip_speed(float(action.split(":", 1)[1]))
+            return
+        if action.startswith("transition_style:"):
+            self.apply_transition_preset(action.split(":", 1)[1])
+            return
+        if action.startswith("open_library:"):
+            self.show_library(action.split(":", 1)[1])
+            return
         actions = {
+            "add_adjustment": self.add_adjustment_layer,
+            "compound_create": self.create_compound_clip,
+            "compound_expand": self.expand_compound_clip,
+            "compound_open": self.open_nested_sequence,
+            "zoom_fit": self.fit_timeline,
             "add_marker": self.add_marker,
             "delete_marker": self.delete_marker,
             "split": self.split_clip,
             "delete": self.delete_clip,
             "delete_selected": self.delete_selected,
             "ripple_delete": self.ripple_delete,
+            "close_gap": self.close_gap_at_playhead,
             "copy": self.copy_clip,
             "duplicate": self.duplicate_clip,
             "paste": self.paste_clip,
@@ -8412,10 +9108,13 @@ class TimelineEditorView(QWidget):
                 f"Duration {self._format(self.timeline.duration)} | "
                 f"{len(self.timeline.clips)} clips\n\n"
                 "Select a clip to edit effects, transitions and keyframes.")
+            self.inspector_tabs.set_playhead(self.canvas.playhead)
+            self.inspector_tabs.set_clip(None)
             return
         self.btn_inspector_effects.setVisible(clip.role == "video")
         self.btn_inspector_transition.setVisible(clip.role == "video")
-        self.adjust_container.setVisible(clip.role == "video")
+        self.adjust_container.setVisible(
+            clip.role in ("video", "adjustment"))
         self.btn_color_balance.setVisible(clip.role == "video")
         self.btn_color_wheels.setVisible(clip.role == "video")
         self.btn_lut.setVisible(clip.role == "video")
@@ -8445,7 +9144,8 @@ class TimelineEditorView(QWidget):
             if clip.role != "video" and (
                     self.inspector_tabs.currentIndex()
                     == self.motion_tab_index):
-                self.inspector_tabs.setCurrentIndex(0)
+                self.inspector_tabs.setCurrentIndex(
+                    3 if clip.role == "audio" else 4)
         if clip.role == "video":
             self.speed_spin.blockSignals(True)
             self.speed_spin.setValue(clip.speed)
@@ -8486,7 +9186,7 @@ class TimelineEditorView(QWidget):
             self.duck_depth.setValue(clip.duck_level)
             self.duck_check.blockSignals(False)
             self.duck_depth.blockSignals(False)
-        if clip.role == "video":
+        if clip.role in ("video", "adjustment"):
             values = {
                 "brightness": int(round(
                     float(clip.effects.get("brightness", 0.0)) * 100)),
@@ -8506,7 +9206,9 @@ class TimelineEditorView(QWidget):
                 label.setText(str(values[name]))
                 slider.setEnabled(True)
         role = {"video": "Video", "caption": "Caption",
-                "audio": "Audio"}.get(clip.role, clip.role.title())
+                "audio": "Audio",
+                "adjustment": "Adjustment"}.get(
+                    clip.role, clip.role.title())
         self.lbl_inspector_name.setText(clip.name or role)
         keys = (len(clip.volume_keyframes) + len(clip.opacity_keyframes)
                 + len(clip.position_keyframes) + len(clip.scale_keyframes))
@@ -8514,6 +9216,32 @@ class TimelineEditorView(QWidget):
             f"{role} | Track {clip.track}\n"
             f"Start {self._format(clip.start)} | Duration {clip.duration:.2f}s\n"
             f"Keyframes: {keys}")
+        self.inspector_tabs.set_playhead(self.canvas.playhead)
+        self.inspector_tabs.set_clip(clip)
+
+    def on_inspector_edit(self, label, mutator):
+        """Undoable inspector edit (M2 tabs) on the selected clip."""
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        mutator(clip)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, label), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+
+    def on_compare_changed(self, before):
+        """Before/after: bypass preview grade + show BEFORE badge."""
+        self._compare_before = bool(before)
+        if hasattr(self, "compare_badge"):
+            self.compare_badge.setVisible(bool(before))
+            self.compare_badge.raise_()
+        self.refresh_preview()
 
     def on_selected(self, clip):
         self.selected_id = clip.id if clip else None
@@ -8526,6 +9254,9 @@ class TimelineEditorView(QWidget):
                 button.blockSignals(False)
         self._apply_responsive_layout()
         self._refresh_inspector()
+        if hasattr(self, "keyframe_lane"):
+            self.keyframe_lane.set_context(
+                self.timeline, self.selected_id, self.canvas.playhead)
 
     def apply_bus_gain(self, key, value):
         if self.project is not None:
@@ -8545,35 +9276,53 @@ class TimelineEditorView(QWidget):
             self._touch()
         self.update_mixer_meters()
 
-    def _peak_at(self, clip, seconds):
-        path = clip.source_path or ""
-        if not path or not os.path.exists(path):
-            return 0.0
-        if not path.lower().endswith(".wav"):
-            bucket = int(max(0.0, seconds) * 4)
-            key = (path, bucket)
-            if key in self._peak_cache:
-                return self._peak_cache[key]
-            try:
-                ffmpeg = tool_path("ffmpeg")
-                if not ffmpeg:
-                    return 0.0
+    def _compute_peak_async(self, path, bucket, seconds):
+        """Background ffmpeg peak probe; fills _peak_cache for _peak_at."""
+        level = 0.0
+        try:
+            ffmpeg = tool_path("ffmpeg")
+            if ffmpeg:
                 result = subprocess.run(
                     [ffmpeg, "-hide_banner", "-loglevel", "error",
-                     "-ss", f"{max(0.0, seconds):.3f}", "-t", "0.4",
+                     "-ss", f"{seconds:.3f}", "-t", "0.4",
                      "-i", path, "-vn", "-ac", "1", "-ar", "8000",
                      "-f", "s16le", "-"],
                     capture_output=True, timeout=3)
                 samples = array.array("h", result.stdout)
                 level = max((abs(value) for value in samples),
                             default=0) / 32768.0
-                self._peak_cache[key] = level
-                if len(self._peak_cache) > 800:
-                    for old_key in list(self._peak_cache)[:200]:
-                        self._peak_cache.pop(old_key, None)
-                return level
-            except (OSError, subprocess.SubprocessError, ValueError):
-                return 0.0
+        except (OSError, subprocess.SubprocessError, ValueError):
+            level = 0.0
+        with self._peak_lock:
+            self._peak_cache[(path, bucket)] = level
+            self._peak_pending.discard((path, bucket))
+            if len(self._peak_cache) > 800:
+                for old_key in list(self._peak_cache)[:200]:
+                    self._peak_cache.pop(old_key, None)
+
+    def _peak_at(self, clip, seconds):
+        path = clip.source_path or ""
+        if not path or not os.path.exists(path):
+            return 0.0
+        if not path.lower().endswith(".wav"):
+            # Never spawn ffmpeg on the UI thread for a meter tick: return
+            # the cached peak (or the nearest earlier bucket) immediately
+            # and compute missing buckets on a background thread. The
+            # meter picks the value up on a later tick.
+            bucket = int(max(0.0, seconds) * 4)
+            key = (path, bucket)
+            with self._peak_lock:
+                if key in self._peak_cache:
+                    return self._peak_cache[key]
+                fallback = self._peak_cache.get((path, bucket - 1), 0.0)
+                if key in self._peak_pending:
+                    return fallback
+                self._peak_pending.add(key)
+            threading.Thread(
+                target=self._compute_peak_async,
+                args=(path, bucket, max(0.0, seconds)),
+                daemon=True, name="peak-meter").start()
+            return fallback
         bucket = int(max(0.0, seconds) * 10)
         key = (path, bucket)
         if key in self._peak_cache:
@@ -8665,6 +9414,8 @@ class TimelineEditorView(QWidget):
 
     def on_playhead(self, seconds):
         self.lbl_time.setText(self._format(seconds))
+        if hasattr(self, "inspector_tabs"):
+            self.inspector_tabs.set_playhead(seconds)
         duration = float(self.timeline.duration or 0.0)
         if duration > 0 and not self.scrub.isSliderDown():
             self.scrub.blockSignals(True)
@@ -9176,16 +9927,271 @@ class TimelineEditorView(QWidget):
         self.btn_inspector.setChecked(checked)
         self.toggle_inspector(checked)
 
+    def _viewport_width(self):
+        scroll = getattr(self, "timeline_scroll", None)
+        if scroll is not None and scroll.viewport().width() > 50:
+            return scroll.viewport().width()
+        return max(400, self.canvas.width())
+
     def fit_timeline(self):
+        """Fit the WHOLE sequence in the viewport (Premiere \\ key)."""
         duration = max(0.5, float(self.timeline.duration))
-        # Fit a readable window, not the whole 30+ minute sequence.
-        window = min(duration, 60.0)
-        available = max(200.0, self.canvas.width() - LEFT_GUTTER - 24)
-        value = int((available / (window * PPS)) * 100)
-        self.zoom.setValue(max(50, min(160, value)))
+        available = max(200.0, self._viewport_width() - LEFT_GUTTER - 24)
+        value = int((available / (duration * PPS)) * 100)
+        self.zoom.setValue(max(5, min(800, value)))
         scroll = getattr(self, "timeline_scroll", None)
         if scroll is not None:
             scroll.horizontalScrollBar().setValue(0)
+        self.lbl_status_msg.setText(f"Fit {duration:.1f}s sequence")
+
+    def zoom_to_selection(self):
+        clips = [c for c in self.timeline.clips
+                 if c.id in self.canvas.selected_ids]
+        if not clips:
+            self.fit_timeline()
+            return
+        start = min(c.start for c in clips)
+        span = max(0.2, max(c.end for c in clips) - start)
+        available = max(200.0, self._viewport_width() - LEFT_GUTTER - 24)
+        self.zoom.setValue(max(5, min(800, int(available / (span * PPS) * 100))))
+        self._scroll_to_time(start, align="left")
+
+    # ------------------------------------------------ M3 shell actions
+    def show_library(self, kind):
+        """Open a library workspace tab by kind (Tools menu)."""
+        labels = {"transition": "Transitions", "title": "Titles",
+                  "caption": "Captions", "effect": "Effects",
+                  "audio": "Audio", "media": "Media"}
+        label = labels.get(kind, kind)
+        if hasattr(self, "workspace_tabs"):
+            self.workspace_tabs.setCurrentIndex(0)
+        if hasattr(self, "left_tabs"):
+            self.left_tabs.show()
+            for index in range(self.left_tabs.count()):
+                if self.left_tabs.tabText(index) == label:
+                    self.left_tabs.setCurrentIndex(index)
+                    break
+        self.lbl_status_msg.setText(f"{label} library")
+
+    def show_inspector_tab(self, name):
+        """Open an inspector tab by name (Tools > Color / Speed)."""
+        if hasattr(self, "btn_inspector"):
+            self.btn_inspector.setChecked(True)
+            self.toggle_inspector(True)
+        for index in range(self.inspector_tabs.count()):
+            if self.inspector_tabs.tabText(index) == name:
+                self.inspector_tabs.setCurrentIndex(index)
+                break
+        self.lbl_status_msg.setText(f"Inspector: {name}")
+
+    def add_adjustment_layer(self, start=None, duration=None):
+        """Adjustment layer over the selected clip or at the playhead."""
+        from core.editor.shell import make_adjustment_clip
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if start is None:
+            start = clip.start if clip is not None else self.canvas.playhead
+        if duration is None:
+            duration = clip.duration if clip is not None else 5.0
+        layer = make_adjustment_clip(start, duration, track=1)
+        # Find a free overlay track for this range.
+        track = 1
+        while self.timeline.overlap_for(layer, start, track) is not None:
+            track += 1
+            if track in (2, 3):
+                track += 1
+            if track > 8:
+                self.lbl_status_msg.setText(
+                    "No free overlay track for an adjustment layer")
+                return None
+        layer.track = track
+        if track >= len(self.canvas.track_heights):
+            self.add_overlay_track()
+        self.undo_stack.do(AddClip(layer), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = layer.id
+        self.canvas.selected_id = layer.id
+        self.canvas.selected_ids = {layer.id}
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            "Adjustment layer added - grade it in Inspector > Color")
+        return layer
+
+    def create_compound_clip(self):
+        """Group selected clips into one compound (nested sequence) clip."""
+        from core.editor.shell import make_compound
+        ids = set(getattr(self.canvas, "selected_ids", set()) or set())
+        if self.selected_id:
+            ids.add(self.selected_id)
+        clips = [c for c in self.timeline.clips if c.id in ids]
+        if not clips:
+            self.lbl_status_msg.setText(
+                "Select clips first, then Create Compound Clip")
+            return None
+        if not any(c.role in ("video", "adjustment") for c in clips):
+            self.lbl_status_msg.setText(
+                "A compound clip needs at least one picture clip")
+            return None
+        while f"seq{self._sequence_counter}" in self.sequence_store:
+            self._sequence_counter += 1
+        sequence_id = f"seq{self._sequence_counter}"
+        self._sequence_counter += 1
+        name = f"Compound {sequence_id[3:]}"
+        child_data, compound = make_compound(clips, name, sequence_id)
+        self.sequence_store[sequence_id] = {
+            "name": name, "timeline": child_data,
+            "settings": dict(
+                self.sequence_store.get(
+                    self.active_sequence_id, {}).get("settings", {}))}
+        before = copy.deepcopy(self.timeline.clips)
+        remaining = [c for c in self.timeline.clips if c.id not in ids]
+        self.timeline.clips = remaining + [compound]
+        self.timeline._sort()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Create compound clip"),
+            self.timeline)
+        self._store_active_sequence()
+        self._refresh_sequence_tabs()
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self.selected_id = compound.id
+        self.canvas.selected_id = compound.id
+        self.canvas.selected_ids = {compound.id}
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"{name}: {len(clips)} clips grouped. "
+            "Right-click > Expand Compound Clip to undo the grouping.")
+        return compound
+
+    def expand_compound_clip(self):
+        from core.editor.shell import expand_compound
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if (clip is None or clip.media_type != "sequence"
+                or clip.sequence_id not in self.sequence_store):
+            self.lbl_status_msg.setText(
+                "Select a compound clip first")
+            return None
+        child_data = self.sequence_store[clip.sequence_id].get(
+            "timeline", {})
+        expanded = expand_compound(clip, child_data)
+        before = copy.deepcopy(self.timeline.clips)
+        self.timeline.clips = [
+            c for c in self.timeline.clips if c.id != clip.id] + expanded
+        self.timeline._sort()
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, "Expand compound clip"),
+            self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        ids = {c.id for c in expanded}
+        self.canvas.selected_ids = ids
+        self.selected_id = next(iter(ids), None)
+        self.canvas.selected_id = self.selected_id
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(
+            f"Expanded into {len(expanded)} clips")
+        return expanded
+
+    def set_clip_speed(self, speed):
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id else None)
+        if clip is None or clip.role not in ("video", "audio"):
+            self.lbl_status_msg.setText("Select a clip to change speed")
+            return
+        if hasattr(self, "speed_spin"):
+            self.speed_spin.setValue(float(speed))
+        if clip.role == "video":
+            self.apply_speed()
+        else:
+            before = copy.deepcopy(self.timeline.clips)
+            source_duration = clip.duration * clip.speed
+            clip.speed = max(0.25, min(4.0, float(speed)))
+            clip.duration = max(0.1, source_duration / clip.speed)
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(
+                ReplaceTimeline(before, after, "Change clip speed"),
+                self.timeline)
+            self._touch()
+            self.canvas.set_timeline(self.timeline)
+
+    def _zoom_to_cursor(self, factor, cursor_x):
+        """Zoom keeping the time under the cursor fixed on screen."""
+        scroll = getattr(self, "timeline_scroll", None)
+        bar = scroll.horizontalScrollBar() if scroll is not None else None
+        anchor_time = self.canvas.time_at_x(cursor_x)
+        viewport_x = cursor_x - (bar.value() if bar else 0)
+        self.zoom.setValue(max(5, min(800, int(self.zoom.value() * factor))))
+        if bar is not None:
+            bar.setValue(max(0, int(self.canvas.x_at_time(anchor_time)
+                                    - viewport_x)))
+        self.canvas._sync_thumbnail_labels()
+
+    def _scroll_to_time(self, seconds, align="left"):
+        scroll = getattr(self, "timeline_scroll", None)
+        if scroll is None:
+            return
+        bar = scroll.horizontalScrollBar()
+        x = self.canvas.x_at_time(seconds)
+        if align == "left":
+            bar.setValue(max(0, int(x - LEFT_GUTTER - 12)))
+        else:
+            bar.setValue(max(0, int(x - self._viewport_width() * 0.15)))
+
+    def follow_playhead(self):
+        """Page the timeline so the playhead stays visible in playback."""
+        scroll = getattr(self, "timeline_scroll", None)
+        if scroll is None:
+            return
+        bar = scroll.horizontalScrollBar()
+        x = self.canvas.x_at_time(self.canvas.playhead)
+        left, right = bar.value(), bar.value() + self._viewport_width()
+        if x < left + LEFT_GUTTER or x > right - 40:
+            bar.setValue(max(0, int(x - LEFT_GUTTER - 24)))
+
+    def set_in_out(self, which):
+        self.canvas.set_in_out(which)
+        if which == "clear":
+            self.lbl_status_msg.setText("In/out range cleared")
+        else:
+            self.lbl_status_msg.setText(
+                f"{which.capitalize()} point {self._format(self.canvas.playhead)}")
+
+    def ripple_trim_to_playhead(self, edge):
+        clip = (self.timeline.find(self.selected_id)
+                if self.selected_id is not None else None)
+        if clip is None or not (clip.start < self.canvas.playhead < clip.end):
+            self.lbl_status_msg.setText(
+                "Select a clip and place the playhead inside it")
+            return
+        before = copy.deepcopy(self.timeline.clips)
+        if edge == "head":
+            self.timeline.ripple_trim(clip.id, start=self.canvas.playhead)
+        else:
+            self.timeline.ripple_trim(clip.id, end=self.canvas.playhead)
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(
+            before, after, f"Ripple trim {edge}"), self.timeline)
+        self._touch(); self.canvas.set_timeline(self.timeline)
+        self.refresh_preview()
+
+    def close_gap_at_playhead(self):
+        before = copy.deepcopy(self.timeline.clips)
+        width = self.timeline.close_gap(self.canvas.playhead)
+        if width <= 0:
+            self.lbl_status_msg.setText("No gap at the playhead")
+            return
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(ReplaceTimeline(
+            before, after, "Close gap"), self.timeline)
+        self._touch(); self.canvas.set_timeline(self.timeline)
+        self.lbl_status_msg.setText(f"Closed {width:.2f}s gap")
 
     def apply_workspace(self, index):
         if getattr(self, "_focus_mode", False):
@@ -9194,6 +10200,8 @@ class TimelineEditorView(QWidget):
         self._workspace = name
         if self.project is not None:
             self.project.settings["assemble_workspace"] = name
+        if hasattr(self, "left_tabs"):
+            self.left_tabs.setVisible(name == "Edit")
         if name == "Color":
             self.library_panel.hide()
             self.inspector_panel.show()
@@ -9217,22 +10225,27 @@ class TimelineEditorView(QWidget):
             self.library_panel.show()
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([360, 760, 300])
+            self.upper_splitter.setSizes([508, 700, 320])
         self.lbl_status_msg.setText(f"{name} workspace")
 
     def toggle_focus_monitor(self, checked):
         self._focus_mode = bool(checked)
         if checked:
             self.library_panel.hide()
+            if hasattr(self, "left_tabs"):
+                self.left_tabs.hide()
             self.inspector_panel.hide()
             self.timeline_frame.hide()
             self.upper_splitter.setSizes([0, 1400, 0])
             self.btn_focus.setText("Exit Focus")
         else:
             self.library_panel.show()
+            if hasattr(self, "left_tabs"):
+                self.left_tabs.setVisible(
+                    getattr(self, "_workspace", "Edit") == "Edit")
             self.inspector_panel.show()
             self.timeline_frame.show()
-            self.upper_splitter.setSizes([360, 760, 300])
+            self.upper_splitter.setSizes([508, 700, 320])
             self.btn_focus.setText("Focus")
 
     def _toggle_empty_tracks(self):
@@ -9267,6 +10280,74 @@ class TimelineEditorView(QWidget):
         self.canvas._sync_thumbnail_labels()
         self._refresh_inspector()
         self.refresh_preview()
+
+    def _seek_to(self, seconds):
+        self.canvas.playhead = max(0.0, float(seconds))
+        self.on_playhead(self.canvas.playhead)
+        self.canvas.update()
+        self.refresh_preview()
+
+    def apply_edit_op(self, kind, delta):
+        """Roll/slip/slide the selected clip (undoable, clamped).
+
+        kind: "roll" | "roll_head" | "slip" | "slide". The status
+        line reports the delta actually applied, including refusal.
+        """
+        from core.editor.edit_ops import roll_edit, slide_edit, slip_edit
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            self.lbl_status_msg.setText("Select a clip first")
+            return 0.0
+        before = copy.deepcopy(self.timeline.clips)
+        if kind == "roll":
+            applied = roll_edit(self.timeline, clip.id, delta)
+            label = "Roll edit"
+        elif kind == "roll_head":
+            applied = roll_edit(
+                self.timeline, clip.id, delta, edge="head")
+            label = "Roll edit (head)"
+        elif kind == "slip":
+            source_total = None
+            if clip.source_path and os.path.exists(clip.source_path):
+                try:
+                    source_total = float(
+                        probe(clip.source_path).get("duration") or 0) or None
+                except Exception:
+                    source_total = None
+            applied = slip_edit(
+                self.timeline, clip.id, delta, source_total=source_total)
+            label = "Slip edit"
+        else:
+            applied = slide_edit(self.timeline, clip.id, delta)
+            label = "Slide edit"
+        if not applied:
+            self.lbl_status_msg.setText(
+                f"{label}: no room (needs adjacent clip / source headroom)")
+            return 0.0
+        after = copy.deepcopy(self.timeline.clips)
+        self.undo_stack.do(
+            ReplaceTimeline(before, after, label), self.timeline)
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(f"{label}: {applied:+.2f}s")
+        return applied
+
+    def goto_adjacent_keyframe(self, direction):
+        """Jump playhead to prev/next keyframe of the selected clip."""
+        from core.editor.keyframe_lane import adjacent_keyframe_time
+        clip = self.timeline.find(self.selected_id) \
+            if self.selected_id else None
+        if clip is None:
+            return
+        local = self.canvas.playhead - clip.start
+        target = adjacent_keyframe_time(clip, local, direction)
+        if target is None:
+            self.lbl_status_msg.setText("No more keyframes that way")
+            return
+        self._seek_to(clip.start + target)
 
     def on_canvas_edit(self, before, after, label):
         self.undo_stack.do(ReplaceTimeline(before, after, label), self.timeline)
@@ -9697,7 +10778,15 @@ class TimelineEditorView(QWidget):
         if item is None:
             return
         path = item.data(Qt.UserRole)
+        self.media_bin.setCurrentItem(item)
         menu = QMenu(self)
+        menu.addAction(
+            "Add to Timeline at Playhead",
+            lambda: self.add_media_to_timeline(path))
+        menu.addAction(
+            "Open in Source Monitor",
+            lambda: self.open_source_monitor(path))
+        menu.addSeparator()
         assign = menu.addMenu("Move to Bin")
         for name in self._bin_names():
             assign.addAction(
@@ -9706,7 +10795,58 @@ class TimelineEditorView(QWidget):
         assign.addAction("New Bin...", lambda: self._new_bin_for(path))
         menu.addAction(
             "Remove from Bin", lambda: self.assign_media_bin(path, ""))
+        menu.addSeparator()
+        reveal = menu.addAction(
+            "Reveal in Folder", lambda: self.reveal_media(path))
+        reveal.setEnabled(bool(path and os.path.exists(path)))
+        menu.addAction(
+            "Properties...", lambda: self.media_properties(path))
+        menu.addSeparator()
+        menu.addAction(
+            "Remove from Library",
+            lambda: self.remove_media_from_library(path))
         menu.exec(self.media_bin.viewport().mapToGlobal(position))
+
+    def reveal_media(self, path):
+        folder = os.path.dirname(os.path.abspath(path))
+        if os.path.isdir(folder):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(folder))
+
+    def media_properties(self, path):
+        lines = [os.path.basename(path), path]
+        try:
+            info = probe(path)
+            if info.get("width") and info.get("height"):
+                lines.append(
+                    f"Resolution: {info['width']} x {info['height']}")
+            if info.get("fps"):
+                lines.append(f"Frame rate: {info['fps']:.2f} fps")
+            if info.get("duration"):
+                lines.append(f"Duration: {info['duration']:.1f}s")
+            lines.append(
+                "Audio: yes" if info.get("has_audio") else "Audio: no")
+        except Exception:
+            lines.append("Could not probe this file.")
+        if os.path.exists(path):
+            lines.append(
+                f"Size: {os.path.getsize(path) / 1048576:.1f} MB")
+        else:
+            lines.append("File is offline (missing).")
+        QMessageBox.information(
+            self, "Media Properties", "\n".join(lines))
+
+    def remove_media_from_library(self, path):
+        """Remove from the bin only; the file on disk is untouched."""
+        for index in range(self.media_bin.count()):
+            if self.media_bin.item(index).data(Qt.UserRole) == path:
+                self.media_bin.takeItem(index)
+                break
+        if path in self.media_bin.bin_map:
+            self.assign_media_bin(path, "")
+        self._update_media_empty()
+        self.lbl_status_msg.setText(
+            f"Removed {os.path.basename(path)} from library "
+            "(file kept on disk)")
 
     def import_media(self):
         paths, _ = QFileDialog.getOpenFileNames(
@@ -9918,9 +11058,72 @@ class TimelineEditorView(QWidget):
             media_type="audio" if audio else ("image" if image else "video"),
             role="audio" if audio else "video", linked_audio=path if audio else None)
 
+    def _check_resolution_mismatch(self, path):
+        """Prompt when dropped video resolution differs from project."""
+        suffix = os.path.splitext(path)[1].lower()
+        if suffix not in (".mp4", ".mov", ".mkv", ".webm", ".avi",
+                          ".m4v"):
+            return
+        if not os.path.exists(path):
+            return
+        try:
+            info = probe(path)
+        except Exception:
+            return
+        media_w = int(info.get("width") or 0)
+        media_h = int(info.get("height") or 0)
+        if not media_w or not media_h:
+            return
+        from core.editor.shell import (match_project_to_media,
+                                       mismatch_decision)
+        from core.preferences import load_preferences, save_preferences
+        prefs = load_preferences()
+        project_w = int(self.project.settings.get("width", 1920))
+        project_h = int(self.project.settings.get("height", 1080))
+        decision = mismatch_decision(
+            project_w, project_h, media_w, media_h,
+            prefs.get("mismatch_action", "ask"))
+        if decision == "none":
+            return
+        if decision == "prompt":
+            from ui.dialogs.shell_dialogs import MismatchDialog
+            dialog = MismatchDialog(
+                project_w, project_h, media_w, media_h,
+                float(info.get("fps") or 0.0),
+                theme=self.theme_name, parent=self)
+            dialog.exec()
+            decision = dialog.decision
+            if dialog.remember_choice():
+                prefs["mismatch_action"] = decision
+                try:
+                    save_preferences(prefs)
+                except OSError:
+                    pass
+        if decision == "match":
+            match_project_to_media(
+                self.project.settings, media_w, media_h,
+                float(info.get("fps") or 0.0))
+            self._apply_sequence_output({
+                "width": self.project.settings["width"],
+                "height": self.project.settings["height"],
+                "fps": self.project.settings.get("fps", 30),
+                "crossfade": self.project.settings.get(
+                    "crossfade", 0.0),
+                "quality_preset": self.project.settings.get(
+                    "quality_preset", "Standard (1080p)"),
+                "encoder": self.project.settings.get(
+                    "encoder", "libx264"),
+                "export_presets": dict(
+                    self.project.settings.get("export_presets", {}))})
+            self._store_active_sequence()
+            self.timelineApplied.emit()
+            self.lbl_status_msg.setText(
+                f"Project matched to media: {media_w} x {media_h}")
+
     def add_media_to_timeline(self, path, start=None, track=None):
         if not path:
             return
+        self._check_resolution_mismatch(path)
         if track is None:
             track = int(self.track_combo.currentData() or 0)
         clip = self._clip_from_path(
@@ -9979,6 +11182,7 @@ class TimelineEditorView(QWidget):
         if clip is None:
             return
         self._clipboard = clip.to_dict()
+        self.canvas.clipboard_available = True
 
     def paste_clip(self):
         if not self._clipboard:
@@ -10205,7 +11409,12 @@ class TimelineEditorView(QWidget):
                    else self.width() < 1500)
         for name in ("btn_title", "btn_snap", "btn_fit",
                      "btn_audition", "btn_fullscreen", "btn_stop",
-                     "btn_loop", "btn_delete", "btn_source"):
+                     "btn_loop", "btn_delete", "btn_source",
+                     # Transport/monitor overflow at 1366x768: meter,
+                     # scopes/safe toggles and fit label hide first;
+                     # playback controls and timecode always stay.
+                     "master_meter", "btn_scopes", "btn_safe",
+                     "lbl_monitor", "lbl_aspect"):
             widget = getattr(self, name, None)
             if widget is not None:
                 widget.setVisible(not compact)
@@ -10241,13 +11450,15 @@ class TimelineEditorView(QWidget):
             if hasattr(self, "upper_splitter"):
                 sizes = self.upper_splitter.sizes()
                 total = sum(sizes) or self.upper_splitter.width()
-                asset = max(360, sizes[0] if sizes else 380)
+                asset = max(340, sizes[0] if sizes else 380)
+                if compact:
+                    asset = min(asset, 380)
                 if show:
                     self.upper_splitter.setSizes([
-                        asset, max(420, total - asset - 320), 320])
+                        asset, max(380, total - asset - 320), 320])
                 else:
                     self.upper_splitter.setSizes([
-                        asset, max(420, total - asset), 0])
+                        asset, max(380, total - asset), 0])
             for name in ("btn_inspector", "btn_inspector_compact"):
                 button = getattr(self, name, None)
                 if button is not None and button.isChecked() != show:
@@ -11094,20 +12305,20 @@ class TimelineEditorView(QWidget):
             return
         dialog = QDialog(self)
         dialog.setWindowTitle("Program Monitor")
-        dialog.setStyleSheet("QDialog { background:#000000; }")
+        dialog.setStyleSheet(('QDialog { background:' + PAINT["ink"] + '; }'))
         dialog.setWindowFlag(Qt.FramelessWindowHint, True)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(0, 0, 0, 0)
         label = QLabel()
         label.setAlignment(Qt.AlignCenter)
-        label.setStyleSheet("background:#000000;")
+        label.setStyleSheet(('background:' + PAINT["ink"] + ';'))
         pixmap = self.preview.pixmap()
         if pixmap is not None and not pixmap.isNull():
             target = self.screen().availableGeometry().size()
             label.setPixmap(pixmap.scaled(
                 target, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         else:
-            label.setStyleSheet("background:#000000; color:#77778f;")
+            label.setStyleSheet(('background:' + PAINT["ink"] + '; color:' + PAINT["faint"] + ';'))
             label.setText("No frame at playhead")
         layout.addWidget(label)
         dialog.showFullScreen()
@@ -11331,6 +12542,8 @@ class TimelineEditorView(QWidget):
             self.btn_redo.setEnabled(self.undo_stack.can_redo())
 
     def autosave(self):
+        if not self.project.settings.get("autosave_enabled", True):
+            return
         if self._dirty and self.project_path and self.timeline.clips:
             try:
                 self._autosave_count += 1
@@ -11513,6 +12726,271 @@ class TimelineEditorView(QWidget):
         self.canvas.selected_ids = {clip.id}
         self._load_timeline_thumbnails()
 
+    # -- M1 library workspaces -------------------------------------------
+    def _set_media_view_mode(self, mode):
+        self.media_bin.set_view_mode(mode)
+        self.btn_media_grid.setChecked(mode == "grid")
+        self.btn_media_list.setChecked(mode == "list")
+
+    def _build_library_panel(self, label, kind, hint):
+        from core.editor.library_presets import presets_for
+        from ui.components.library_panel import LibraryPanel
+        panel = LibraryPanel(label, presets_for(kind), hint=hint,
+                             parent=self, theme=self.theme_name)
+        panel.presetActivated.connect(
+            lambda preset: self.apply_library_preset(preset))
+        if kind == "transition":
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Duration"))
+            self.transition_duration_slider = QSlider(Qt.Horizontal)
+            self.transition_duration_slider.setAccessibleName(
+                "Transition duration")
+            self.transition_duration_slider.setRange(5, 200)
+            self.transition_duration_slider.setValue(40)
+            self.transition_duration_spin = QDoubleSpinBox()
+            self.transition_duration_spin.setAccessibleName(
+                "Transition duration seconds")
+            self.transition_duration_spin.setRange(0.05, 2.0)
+            self.transition_duration_spin.setSingleStep(0.05)
+            self.transition_duration_spin.setDecimals(2)
+            self.transition_duration_spin.setSuffix(" s")
+            self.transition_duration_spin.setMinimumWidth(112)
+            self.transition_duration_spin.setMinimumHeight(34)
+            self.transition_duration_spin.setValue(0.40)
+            self.transition_duration_slider.valueChanged.connect(
+                lambda value: self.transition_duration_spin.setValue(
+                    value / 100.0))
+            self.transition_duration_spin.valueChanged.connect(
+                lambda value: self.transition_duration_slider.setValue(
+                    int(round(value * 100))))
+            row.addWidget(self.transition_duration_slider, 1)
+            row.addWidget(self.transition_duration_spin)
+            panel.footer.addLayout(row)
+            panel.presetSelected.connect(
+                lambda preset: self.transition_duration_spin.setValue(
+                    max(0.05, float(preset.params.get("duration")
+                                    or 0.4))))
+            panel.set_extra_payload(lambda: {
+                "duration": self.transition_duration_spin.value()})
+        elif kind == "title":
+            self.title_text_edit = QLineEdit()
+            self.title_text_edit.setAccessibleName("Title text")
+            self.title_text_edit.setPlaceholderText("Title text")
+            panel.footer.addWidget(self.title_text_edit)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Duration"))
+            self.title_duration_spin = QDoubleSpinBox()
+            self.title_duration_spin.setAccessibleName(
+                "Title duration seconds")
+            self.title_duration_spin.setRange(0.5, 15.0)
+            self.title_duration_spin.setSingleStep(0.5)
+            self.title_duration_spin.setSuffix(" s")
+            self.title_duration_spin.setMinimumWidth(112)
+            self.title_duration_spin.setMinimumHeight(34)
+            self.title_duration_spin.setValue(3.0)
+            row.addWidget(self.title_duration_spin)
+            row.addStretch()
+            panel.footer.addLayout(row)
+
+            def _title_selected(preset):
+                self.title_text_edit.setText(
+                    str(preset.params.get("text", "")))
+                self.title_duration_spin.setValue(
+                    float(preset.params.get("duration", 3.0)))
+            panel.presetSelected.connect(_title_selected)
+            panel.set_extra_payload(lambda: {
+                "text": self.title_text_edit.text(),
+                "duration": self.title_duration_spin.value()})
+            current = panel.current_preset()
+            if current is not None:
+                _title_selected(current)
+        elif kind == "caption":
+            note = QLabel(
+                "Karaoke, pop, boxed, minimal and bold-outline are "
+                "all honored in export (ASS).")
+            note.setObjectName("assembleHint")
+            note.setWordWrap(True)
+            panel.footer.addWidget(note)
+            active = str((self.project.settings.get("caption_style")
+                          or {}).get("preset", ""))
+            if active:
+                panel.set_active(active)
+                panel.select_preset(active)
+        elif kind == "effect":
+            note = QLabel(
+                "Effects are stored on the clip and rendered with "
+                "ffmpeg filters in export.")
+            note.setObjectName("assembleHint")
+            note.setWordWrap(True)
+            panel.footer.addWidget(note)
+        elif kind == "audio":
+            row = QHBoxLayout()
+            preview_btn = QPushButton("Preview")
+            preview_btn.setAccessibleName("Preview selected audio")
+            preview_btn.setToolTip("Play the selected bundled audio")
+            preview_btn.clicked.connect(
+                lambda: self._preview_library_audio(
+                    panel.current_preset()))
+            row.addWidget(preview_btn)
+            row.addStretch()
+            panel.footer.addLayout(row)
+            panel.set_extra_payload(lambda: {})
+        return panel
+
+    def _preview_library_audio(self, preset):
+        if preset is None or not preset.params.get("path"):
+            self.lbl_status_msg.setText(
+                "Choose a bundled audio file to preview, or Apply "
+                "\"Add Your BGM File\" to pick your own.")
+            return
+        try:
+            from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
+            if getattr(self, "_library_audio_player", None) is None:
+                self._library_audio_player = QMediaPlayer(self)
+                self._library_audio_output = QAudioOutput(self)
+                self._library_audio_output.setVolume(0.8)
+                self._library_audio_player.setAudioOutput(
+                    self._library_audio_output)
+            self._library_audio_player.setSource(
+                QUrl.fromLocalFile(str(preset.params["path"])))
+            self._library_audio_player.play()
+            self.lbl_status_msg.setText(f"Previewing {preset.name}")
+        except Exception as exc:
+            self.lbl_status_msg.setText(f"Audio preview failed: {exc}")
+
+    def on_library_dropped(self, payload_json, start, track):
+        try:
+            payload = json.loads(payload_json)
+        except (TypeError, ValueError):
+            return
+        from core.editor.library_presets import find_preset
+        preset = find_preset(str(payload.get("id", "")))
+        if preset is None:
+            self.lbl_status_msg.setText(
+                f"Unknown library preset: {payload.get('id')}")
+            return
+        self.apply_library_preset(preset, at_time=float(start),
+                                  track=int(track), payload=payload)
+
+    def apply_library_preset(self, preset, at_time=None, track=None,
+                             payload=None):
+        """Apply a library card: click-apply (playhead/selection) or
+        drag-drop (at_time/track from the canvas). Undoable where the
+        timeline changes."""
+        from core.editor import library_presets as lib
+        payload = payload or {}
+        playhead = float(self.canvas.playhead)
+        if preset.kind == "transition":
+            duration = payload.get("duration")
+            if duration is None and hasattr(
+                    self, "transition_duration_spin"):
+                duration = self.transition_duration_spin.value()
+            before = copy.deepcopy(self.timeline.clips)
+            clip = lib.apply_transition(
+                self.timeline, preset, duration=duration,
+                at_time=at_time,
+                selected_id=(None if at_time is not None
+                             else self.selected_id))
+            if clip is None:
+                self.lbl_status_msg.setText(
+                    "Add at least two video clips to use a transition.")
+                return
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(ReplaceTimeline(
+                before, after, f"Transition {preset.name}"),
+                self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = (f"{preset.name} transition "
+                       f"({clip.transition:.2f}s) before {clip.name}")
+        elif preset.kind == "title":
+            text = payload.get("text")
+            if text is None and hasattr(self, "title_text_edit"):
+                text = self.title_text_edit.text()
+            duration = payload.get("duration")
+            if duration is None and hasattr(
+                    self, "title_duration_spin"):
+                duration = self.title_duration_spin.value()
+            clip = lib.create_title_clip(
+                preset, playhead if at_time is None else at_time,
+                text=text or None, duration=duration, colors=PAINT)
+            if not clip.text:
+                self.lbl_status_msg.setText("Enter title text first.")
+                return
+            self.undo_stack.do(AddClip(clip), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = f"{preset.name} added at {clip.start:.2f}s"
+        elif preset.kind == "caption":
+            lib.apply_caption_style(
+                self.project.settings, preset, colors=PAINT)
+            panel = getattr(self, "library_panels", {}).get("caption")
+            if panel is not None:
+                panel.set_active(preset.id)
+            self.timelineApplied.emit()
+            message = f"Caption style: {preset.name} (export-real)"
+        elif preset.kind == "effect":
+            clip = None
+            if at_time is not None:
+                clip = lib.clip_at(self.timeline, at_time, track)
+            if clip is None and self.selected_id:
+                candidate = self.timeline.find(self.selected_id)
+                if (candidate is not None
+                        and candidate.role == "video"
+                        and candidate.track in (0, 1)):
+                    clip = candidate
+            if clip is None:
+                clip = lib.clip_at(self.timeline, playhead)
+            if clip is None:
+                self.lbl_status_msg.setText(
+                    "Select a video clip first, then apply the effect.")
+                return
+            before = copy.deepcopy(self.timeline.clips)
+            lib.apply_effect(clip, preset)
+            after = copy.deepcopy(self.timeline.clips)
+            self.undo_stack.do(ReplaceTimeline(
+                before, after, f"Effect {preset.name}"), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = f"{preset.name} applied to {clip.name}"
+        elif preset.kind == "audio":
+            path = str(preset.params.get("path") or "")
+            if not path:
+                path, _ = QFileDialog.getOpenFileName(
+                    self, "Add your BGM file", "",
+                    "Audio (*.wav *.mp3 *.m4a *.flac *.ogg)")
+                if not path:
+                    self.lbl_status_msg.setText("No BGM file chosen.")
+                    return
+            if not os.path.exists(path):
+                self.lbl_status_msg.setText(
+                    f"Audio file not found: {path}")
+                return
+            try:
+                duration = float(probe(path).get("duration", 0.0) or 3.0)
+            except Exception:
+                duration = 3.0
+            clip = lib.create_audio_clip(
+                preset, playhead if at_time is None else at_time,
+                duration, path=path)
+            self.undo_stack.do(AddClip(clip), self.timeline)
+            self.selected_id = clip.id
+            self.canvas.selected_id = clip.id
+            self.canvas.selected_ids = {clip.id}
+            message = (f"{preset.name} added at {clip.start:.2f}s"
+                       + (" (ducked under narration)"
+                          if clip.duck else ""))
+        else:
+            return
+        self._touch()
+        self.canvas.set_timeline(self.timeline)
+        self._refresh_inspector()
+        self.refresh_preview()
+        self.lbl_status_msg.setText(message)
+
     def apply_asset_from_workspace(self, asset):
         """Apply a persistent-asset-tab item at the playhead."""
         from core.assets.application import apply_asset
@@ -11576,11 +13054,12 @@ class TimelineEditorView(QWidget):
         worker.progress.connect(self._auto_edit_progress_text)
         worker.done.connect(self._auto_edit_done)
         worker.failed.connect(self._auto_edit_failed)
+        worker.cancelled.connect(self._auto_edit_cancelled)
         self._auto_edit_worker = worker
         self._auto_edit_progress_dialog = QProgressDialog(
-            "AI Auto Edit: starting...", "", 0, 0, self)
-        self._auto_edit_progress_dialog.setWindowTitle("AI Auto Edit")
-        self._auto_edit_progress_dialog.setCancelButton(None)
+            "Auto Edit: starting...", "Cancel", 0, 0, self)
+        self._auto_edit_progress_dialog.setWindowTitle("Auto Edit")
+        self._auto_edit_progress_dialog.canceled.connect(worker.cancel)
         self._auto_edit_progress_dialog.setWindowModality(Qt.NonModal)
         self._auto_edit_progress_dialog.setMinimumDuration(0)
         self._auto_edit_progress_dialog.show()
@@ -11594,7 +13073,7 @@ class TimelineEditorView(QWidget):
         if dialog is not None:
             dialog.setLabelText(message)
 
-    def _auto_edit_done(self, polished, summary):
+    def _auto_edit_cleanup(self):
         self._auto_edit_worker = None
         dialog = getattr(self, "_auto_edit_progress_dialog", None)
         if dialog is not None:
@@ -11602,22 +13081,57 @@ class TimelineEditorView(QWidget):
             self._auto_edit_progress_dialog = None
         if hasattr(self, "btn_auto_edit"):
             self.btn_auto_edit.setEnabled(True)
-        if polished is None:
+
+    def _auto_edit_cancelled(self):
+        self._auto_edit_cleanup()
+        self.lbl_status_msg.setText("Auto Edit cancelled; nothing changed")
+
+    def _auto_edit_done(self, polished, plan):
+        self._auto_edit_cleanup()
+        if polished is None or plan is None or not plan.ops:
             self.run_classic_auto_edit()
             self.lbl_status_msg.setText(
-                "AI Auto Edit made no safe change; used Classic Auto Edit")
+                "Auto Edit made no safe change; used Classic Auto Edit")
+            return
+        # Fresh plan, fresh review: show ops grouped by editing skill
+        # plus the transition grammar chosen per boundary.
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Auto Edit plan")
+        dialog.resize(680, 520)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(QLabel(plan.summary()))
+        lines = []
+        for skill, ops in plan.grouped().items():
+            lines.append(f"{skill} ({len(ops)})")
+            for op in ops[:12]:
+                lines.append(f"  - {op.action}: {op.reason}")
+        if plan.transitions:
+            lines.append("")
+            lines.append("Transitions: " + " -> ".join(
+                str(t.get("style", "cut")) for t in plan.transitions))
+        text = QPlainTextEdit("\n".join(lines))
+        text.setReadOnly(True)
+        layout.addWidget(text, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("Apply edit")
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            self.lbl_status_msg.setText(
+                "Auto Edit plan discarded; nothing changed")
             return
         self.undo_stack.do(
             ReplaceTimeline(
-                self._auto_edit_before, polished.clips, "AI Auto Edit"),
+                self._auto_edit_before, polished.clips, "Auto Edit"),
             self.timeline)
         self._touch()
         self.canvas.set_timeline(self.timeline)
         self._refresh_inspector()
         self.refresh_preview()
-        from core.agent.autopilot import quality_score
         self.lbl_status_msg.setText(
-            f"AI Auto Edit {quality_score(self.timeline):.1f}/10 structural: {summary}")
+            f"Auto Edit applied: {plan.summary()} (one undo step)")
 
     def _auto_edit_failed(self, message):
         self._auto_edit_worker = None
@@ -11706,9 +13220,17 @@ class TimelineEditorView(QWidget):
         self.canvas.set_timeline(self.timeline)
 
     def ripple_delete(self):
-        if self.selected_id is None:
+        ids = set(self.canvas.selected_ids)
+        if not ids and self.selected_id is not None:
+            ids = {self.selected_id}
+        if not ids:
             return
-        self.undo_stack.do(RippleDeleteClip(self.selected_id), self.timeline)
+        if len(ids) == 1:
+            self.undo_stack.do(
+                RippleDeleteClip(next(iter(ids))), self.timeline)
+        else:
+            self.undo_stack.do(RippleDeleteClips(sorted(ids)), self.timeline)
+        self.canvas.selected_ids.clear()
         self._touch()
         self.selected_id = None
         self.canvas.selected_id = None
@@ -12642,6 +14164,7 @@ setInterval(loadComments, 4000);
                 self._stop_playback()
                 return
             self.canvas.playhead = max(0.0, seconds)
+            self.follow_playhead()
             self.on_playhead(self.canvas.playhead)
             self.canvas.update()
             return
@@ -12677,6 +14200,7 @@ setInterval(loadComments, 4000);
             self._stop_playback()
         else:
             self.canvas.playhead = max(0.0, seconds)
+        self.follow_playhead()
         self.on_playhead(self.canvas.playhead)
         self.canvas.update()
         self._ensure_stream()
@@ -12783,14 +14307,58 @@ setInterval(loadComments, 4000);
             pixmap = QPixmap.fromImage(image)
         self.preview.set_frame(pixmap)
 
+    def _apply_preview_grade(self, image, clip):
+        """Approximate the Color tab grade in the program monitor.
+
+        Delegates to core.editor.preview_grade (exposure/eq/gamma/
+        highlights/shadows/hue/HSL/vibrance/curves/vignette), which
+        is fidelity-tested against ffmpeg export frames. LUT files
+        remain export-only. Before/after compare bypasses this.
+        """
+        effects = getattr(clip, "effects", {}) or {}
+        try:
+            import numpy as np
+            from core.editor.preview_grade import (
+                apply_preview_grade, grade_is_identity)
+        except Exception:
+            return image
+        if grade_is_identity(effects):
+            return image
+        rgb = image.convertToFormat(QImage.Format_RGB888)
+        width, height = rgb.width(), rgb.height()
+        buffer = np.frombuffer(rgb.bits(), dtype=np.uint8)
+        stride = rgb.bytesPerLine()
+        array = buffer.reshape(height, stride)[:, :width * 3]
+        array = array.reshape(height, width, 3).astype(np.float32) / 255.0
+        graded = apply_preview_grade(array, effects)
+        out = np.clip(graded * 255.0, 0, 255).astype(np.uint8)
+        result = QImage(out.tobytes(), width, height, width * 3,
+                        QImage.Format_RGB888)
+        return result.copy()
+
     def _compose_stream_frame(self, image, seconds, timeline=None):
         timeline = timeline or self.preview_timeline()
+        if not getattr(self, "_compare_before", False):
+            base = next(
+                (c for c in timeline.clips if c.track == 0
+                 and c.role == "video"
+                 and c.start <= seconds <= c.end), None)
+            if base is not None:
+                image = self._apply_preview_grade(image, base)
+        image = self._blend_transition(image, seconds, timeline)
         overlays = [clip for clip in timeline.clips
                     if clip.role == "video" and clip.track == 1
                     and clip.start <= seconds <= clip.end]
         captions = [clip for clip in timeline.clips
                     if clip.role == "caption"
                     and clip.start <= seconds <= clip.end]
+        adjustments = [clip for clip in timeline.clips
+                       if clip.role == "adjustment"
+                       and clip.track not in timeline.hidden_tracks
+                       and clip.start <= seconds <= clip.end]
+        if adjustments and not getattr(self, "_compare_before", False):
+            for layer in adjustments:
+                image = self._apply_preview_grade(image, layer)
         if not overlays and not captions:
             return image
         result = image.copy()
@@ -12831,11 +14399,62 @@ setInterval(loadComments, 4000);
                 painter.fillRect(
                     0, result.height() - box_height, result.width(),
                     box_height, QColor(0, 0, 0, 175))
-                painter.setPen(QColor("#ffffff"))
+                painter.setPen(QColor(PAINT["paper"]))
                 painter.drawText(
                     QRect(8, result.height() - box_height,
                           result.width() - 16, box_height),
                     Qt.AlignCenter | Qt.TextWordWrap, text)
+        painter.end()
+        return result
+
+    def _blend_transition(self, image, seconds, timeline):
+        """Preview the export transition: blend previous picture clip
+        into the current one over its transition window (dissolve/flash/
+        fade family; slide/wipe approximated by cross-blend in preview,
+        exact in export/mpv composite)."""
+        current = next(
+            (c for c in timeline.clips if c.track == 0
+             and c.start <= seconds < c.end), None)
+        if current is None or not current.transition:
+            return image
+        span = float(current.transition)
+        if not (current.start <= seconds <= current.start + span):
+            return image
+        previous = max(
+            (c for c in timeline.clips if c.track == 0
+             and c.end <= current.start + 0.001),
+            key=lambda c: c.end, default=None)
+        if previous is None:
+            return image
+        prev_image = None
+        if previous.media_type == "image" and os.path.exists(
+                previous.source_path):
+            prev_image = QImage(previous.source_path)
+        else:
+            cached = self._frame_cache.get(
+                (self._preview_source(previous),
+                 round(previous.out_point, 3)))
+            if cached is not None:
+                prev_image = cached.toImage()
+        if prev_image is None or prev_image.isNull():
+            return image
+        progress = max(0.0, min(1.0, (seconds - current.start) / span))
+        style = (current.transition_style or "fade").lower()
+        result = prev_image.scaled(
+            image.size(), Qt.IgnoreAspectRatio,
+            Qt.SmoothTransformation).convertToFormat(QImage.Format_ARGB32)
+        painter = QPainter(result)
+        if "flash" in style or "white" in style:
+            painter.fillRect(result.rect(), QColor(255, 255, 255,
+                             int(255 * (1 - abs(progress - 0.5) * 2))))
+            painter.setOpacity(progress)
+        elif "black" in style:
+            painter.fillRect(result.rect(), QColor(0, 0, 0,
+                             int(255 * (1 - abs(progress - 0.5) * 2))))
+            painter.setOpacity(progress)
+        else:
+            painter.setOpacity(progress)
+        painter.drawImage(0, 0, image)
         painter.end()
         return result
 
@@ -12902,14 +14521,7 @@ setInterval(loadComments, 4000);
                 self._set_preview_pixmap(
                     self._frame_cache[key], compose=False)
                 return
-            if self._extractor is not None and self._extractor.isRunning():
-                return
-            self._pending_frame_key = key
-            self._extractor = FrameExtractor(
-                self._preview_video, seconds, self)
-            self._extractor.ready.connect(self.on_frame)
-            self._extractor.failed.connect(self.on_frame_error)
-            self._extractor.start()
+            self._request_frame(self._preview_video, seconds, key)
             return
         timeline = self.preview_timeline()
         hidden = 0 in timeline.hidden_tracks
@@ -12951,16 +14563,29 @@ setInterval(loadComments, 4000);
             self._frame_cache[key] = pixmap
             self._set_preview_pixmap(pixmap)
             return
-        if self._extractor is not None and self._extractor.isRunning():
-            return
-        self._pending_frame_key = key
-        self._extractor = FrameExtractor(
-            self._preview_source(clip), source_time, self)
-        self._extractor.ready.connect(self.on_frame)
-        self._extractor.failed.connect(self.on_frame_error)
-        self._extractor.start()
+        self._request_frame(
+            self._preview_source(clip), source_time, key)
 
-    def on_frame(self, path, _seconds):
+    def _request_frame(self, source, seconds, key):
+        """Async scrub frame service: latest seek wins, stale decodes are
+        cancelled/ignored, UI thread never runs ffmpeg."""
+        self._frame_generation = getattr(self, "_frame_generation", 0) + 1
+        generation = self._frame_generation
+        if self._extractor is not None and self._extractor.isRunning():
+            self._extractor.cancel()
+        self._pending_frame_key = key
+        extractor = FrameExtractor(source, seconds, self, generation)
+        extractor.ready.connect(
+            lambda path, secs, g=generation: self.on_frame(path, secs, g))
+        extractor.failed.connect(
+            lambda msg, g=generation: self.on_frame_error(msg, g))
+        self._extractor = extractor
+        extractor.start()
+
+    def on_frame(self, path, _seconds, generation=None):
+        if generation is not None and generation != getattr(
+                self, "_frame_generation", generation):
+            return  # stale scrub frame; a newer seek is in flight
         pixmap = QPixmap(path)
         if not pixmap.isNull():
             if self._pending_frame_key:
@@ -12969,7 +14594,10 @@ setInterval(loadComments, 4000);
             self._set_preview_pixmap(
                 pixmap, compose=not self._preview_video)
 
-    def on_frame_error(self, message):
+    def on_frame_error(self, message, generation=None):
+        if generation is not None and generation != getattr(
+                self, "_frame_generation", generation):
+            return
         self.preview.setText(f"Preview unavailable\n{message[:180]}")
 
     def shutdown(self):

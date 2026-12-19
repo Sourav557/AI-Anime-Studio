@@ -1,6 +1,11 @@
 """Canonical project render entry points."""
 from __future__ import annotations
 
+import os
+from typing import Callable, Optional
+
+from core.paths import data_dir
+
 from core.editor.model import Timeline
 from core.render.long_video import render_comic_video, render_long_video
 
@@ -25,17 +30,43 @@ def editor_timeline(project):
     return timeline, sequence_map
 
 
-def render_project_video(project, output_path: str) -> None:
-    """Render through the editor timeline when one exists."""
+def render_project_video(
+    project, output_path: str,
+    on_progress: Optional[Callable[[float], None]] = None,
+    cancel_event=None,
+) -> None:
+    """Render through the editor timeline when one exists.
+
+    Writes to a temp file beside the target and atomically replaces it, so
+    a failed/cancelled export never destroys a previous good export.
+    """
+    output_path = os.path.abspath(output_path)
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    stem, ext = os.path.splitext(output_path)
+    tmp_path = f"{stem}.rendering{ext or '.mp4'}"
     timeline, sequence_map = editor_timeline(project)
-    if timeline is not None:
-        from core.editor.render import render_timeline
-        render_timeline(
-            timeline, output_path, dict(project.settings),
-            sequence_map=sequence_map)
-        return
-    if project.source_type == "comic" or all(
-            seg.visual.type == "image" for seg in project.segments):
-        render_comic_video(project, output_path)
-    else:
-        render_long_video(project, output_path)
+    try:
+        if timeline is not None:
+            from core.editor.render import render_timeline
+            work_dir = os.path.join(data_dir(), "render_work")
+            os.makedirs(work_dir, exist_ok=True)
+            render_timeline(
+                timeline, tmp_path, dict(project.settings),
+                on_progress=on_progress, work_dir=work_dir,
+                cancel_event=cancel_event, sequence_map=sequence_map)
+        elif project.source_type == "comic" or all(
+                seg.visual.type == "image" for seg in project.segments):
+            render_comic_video(project, tmp_path, on_progress=on_progress)
+        else:
+            render_long_video(project, tmp_path, on_progress=on_progress)
+        if cancel_event is not None and cancel_event.is_set():
+            raise RuntimeError("Render cancelled")
+        if not os.path.exists(tmp_path) or os.path.getsize(tmp_path) == 0:
+            raise RuntimeError("Render produced no output file")
+        os.replace(tmp_path, output_path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass

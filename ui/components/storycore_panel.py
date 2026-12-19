@@ -1,5 +1,8 @@
 """StoryCore desktop panel: pick episode, build recap, show result."""
 from __future__ import annotations
+from ui.theme.tokens import PAINT
+import os
+from core.paths import data_dir
 
 from pathlib import Path
 
@@ -30,11 +33,11 @@ class StoryCoreWorker(QThread):
             if self.full:
                 from core.ai.script import get_provider
                 import os
-                provider = get_provider("deepseek", api_key=os.environ.get(
-                    "DEEPSEEK_API_KEY", ""))
+                provider = get_provider(
+                    os.environ.get("ANIME_LLM_PROVIDER", "ollama"))
                 from core.storycore.continuous import run_continuous
                 data = run_continuous(self.video, provider,
-                                      "E:/Anime AI Studio Data/storycore_ui")
+                                      os.path.join(data_dir(), "storycore_ui"))
                 self.finished_ok.emit({
                     "shots": 0, "scenes": 0, "lines": data["lines"],
                     "duration": data["duration"], "report": "",
@@ -42,10 +45,10 @@ class StoryCoreWorker(QThread):
                 return
             result = build_recap(
                 self.video, target_seconds=self.seconds,
-                out_dir="E:/Anime AI Studio Data/storycore_ui",
+                out_dir=os.path.join(data_dir(), "storycore_ui"),
                 voice=self.voice, use_bed=self.bed)
             from core.storycore.render import render_recap
-            out = Path("E:/Anime AI Studio Data/storycore_ui") / (Path(self.video).stem + ".mp4")
+            out = Path(os.path.join(data_dir(), "storycore_ui")) / (Path(self.video).stem + ".mp4")
             rendered = render_recap(result, str(out))
             self.finished_ok.emit({
                 "shots": len(result.memory.shots),
@@ -57,7 +60,7 @@ class StoryCoreWorker(QThread):
             })
         except Exception as exc:
             import traceback
-            log = Path("E:/Anime AI Studio Data/storycore_ui/worker_error.log")
+            log = Path(os.path.join(data_dir(), "storycore_ui/worker_error.log"))
             log.parent.mkdir(parents=True, exist_ok=True)
             log.write_text(traceback.format_exc(), encoding="utf-8")
             self.failed.emit(f"{exc}\n\nLog: {log}")
@@ -68,13 +71,6 @@ class StoryCoreDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("StoryCore — Anime Recap")
         self.resize(720, 560)
-        self.setStyleSheet(
-            "QDialog { background:#15151e; color:#f0f0f5; }"
-            "QLabel, QCheckBox { color:#f0f0f5; font-size:13px; }"
-            "QLineEdit, QDoubleSpinBox { background:#222230; color:#fff;"
-            " border:1px solid #44445a; padding:8px; min-height:26px; }"
-            "QPushButton { background:#6d5dfc; color:white; padding:9px;"
-            " border-radius:6px; }")
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel("SOURCE EPISODE"))
         row = QHBoxLayout()
@@ -118,7 +114,7 @@ class StoryCoreDialog(QDialog):
         video = self.video.text().strip()
         from pathlib import Path as _Path
         import datetime
-        log = _Path("E:/Anime AI Studio Data/storycore_ui/build_click.log")
+        log = _Path(os.path.join(data_dir(), "storycore_ui/build_click.log"))
         log.parent.mkdir(parents=True, exist_ok=True)
         with log.open("a", encoding="utf-8") as handle:
             handle.write(
@@ -132,7 +128,7 @@ class StoryCoreDialog(QDialog):
         self.log.setPlainText("Building recap…\n")
         self.worker = StoryCoreWorker(
             video, self.seconds.value(), self.bed.isChecked(),
-            self.voice.isChecked())
+            self.voice.isChecked(), full=self.full.isChecked())
         self.worker.finished_ok.connect(self._done)
         self.worker.failed.connect(self._failed)
         self.worker.start()

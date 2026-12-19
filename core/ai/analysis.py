@@ -20,9 +20,16 @@ def _frame_for_segment(segment, position: float = 0.5, index: int = 0) -> str:
         raise FileNotFoundError(f"Segment {segment.id} visual source not found: {source}")
     if segment.visual.type == "image":
         return source
-    out_dir = "samples/frames"
+    from core.paths import data_dir
+    import hashlib
+    out_dir = os.path.join(data_dir(), "analysis_frames")
     os.makedirs(out_dir, exist_ok=True)
-    out_path = os.path.join(out_dir, f"analysis_seg_{segment.id}_{index}.jpg")
+    # Include source identity: segment ids repeat across projects and the
+    # old names let projects overwrite each other's analysis frames.
+    source_key = hashlib.sha1(
+        os.path.abspath(source).encode()).hexdigest()[:8]
+    out_path = os.path.join(
+        out_dir, f"analysis_{source_key}_seg_{segment.id}_{index}.jpg")
     duration = max(0.0, segment.visual.end - segment.visual.start)
     timestamp = segment.visual.start + duration * max(0.0, min(1.0, position))
     run_ffmpeg([
@@ -59,7 +66,8 @@ def analyze_segments(
     """
     if not project.segments:
         raise ValueError("No segments to analyze. Ingest the source first.")
-    template_path = os.path.join("prompts", "analysis.txt")
+    from core.ai.script import prompt_path
+    template_path = prompt_path("analysis.txt")
     if not os.path.exists(template_path):
         raise FileNotFoundError(f"Prompt template not found: {template_path}")
     with open(template_path, "r", encoding="utf-8") as f:

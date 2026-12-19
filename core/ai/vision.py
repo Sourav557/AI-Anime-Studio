@@ -17,11 +17,23 @@ def analyze_comic_panel(
     if not panel_path or not os.path.exists(panel_path):
         return segment.analysis, segment.characters
 
+    from core.ai.characters import entries_from_project
+    entries = entries_from_project(project)
+    cast = "; ".join(
+        f"{e.name} ({e.descriptor})" if e.descriptor else e.name
+        for e in entries) or str(project.cast)
+    series = project.settings.get("series", "")
     prompt = (
         "Analyze this comic/webtoon panel in detail for an anime recap video.\n"
-        f"Cast list: {project.cast}\n"
+        f"Series: {series or 'unknown'}\n"
+        f"Known characters (name: description): {cast}\n"
+        "If the person on screen matches a known character description, "
+        "refer to them by NAME. Otherwise describe them specifically "
+        "(hair, clothes, species); never just 'a character'.\n"
         f"Story so far: {project.story_so_far}\n"
-        "Provide a clear description of what is happening in this panel."
+        "Provide a clear description of what is happening in this panel: "
+        "who, what action, what emotion, what is at stake. Note any "
+        "dialogue or printed text exactly."
     )
 
     try:

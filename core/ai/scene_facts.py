@@ -30,7 +30,7 @@ def generate_scene_facts(
 ) -> int:
     if not project.segments:
         raise ValueError("No segments. Ingest and analyze the source first.")
-    template = open("prompts/scene_facts.txt", encoding="utf-8").read()
+    template = open(__import__("core.ai.script", fromlist=["prompt_path"]).prompt_path("scene_facts.txt"), encoding="utf-8").read()
     completed = 0
     for index, segment in enumerate(project.segments):
         dialogue = "\n".join(item.text for item in segment.dialogue) or "None"

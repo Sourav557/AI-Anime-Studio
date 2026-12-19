@@ -26,7 +26,7 @@ def _json_object(text: str) -> Dict[str, Any]:
 def critique_script(project: Project, provider: LLMProvider) -> List[Dict[str, Any]]:
     if not project.segments:
         raise ValueError("No segments to critique.")
-    template = open("prompts/script_critic.txt", encoding="utf-8").read()
+    template = open(__import__("core.ai.script", fromlist=["prompt_path"]).prompt_path("script_critic.txt"), encoding="utf-8").read()
     lines = []
     for segment in project.segments:
         lines.append(

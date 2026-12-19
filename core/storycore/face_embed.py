@@ -1,10 +1,12 @@
 """ArcFace/InsightFace embedding backend for named identity matching."""
 from __future__ import annotations
+import os
+from core.paths import data_dir
 
 from pathlib import Path
 from typing import Dict, List
 
-ROOT = Path("E:/Anime AI Studio Data/insightface")
+ROOT = Path(os.path.join(data_dir(), "insightface"))
 
 
 class ArcFaceEmbedder:

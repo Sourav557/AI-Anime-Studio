@@ -46,12 +46,14 @@ def seo_pack(series: str, question: str, lines: Sequence[Dict[str, Any]],
     title = f"{name} Explained in {max(1, round(duration))} Seconds"
     if question:
         title = f"{question.rstrip('?')}? | {name} Explained"
+    story = " ".join(str(l.get("text", "")) for l in lines[:3])
     description = (
-        f"{question}\n\n"
-        f"A shot-by-shot breakdown of {name}: every scene verified "
-        f"against the picture before narration. "
-        f"Featuring {', '.join(labels[:5])}.\n\n"
-        "#anime #recap #explained")
+        f"{question}\n\n{story}\n\n"
+        f"{name} explained: the full story in "
+        f"{max(1, round(duration))} seconds, every scene matched "
+        f"to the narration."
+        + (f" Featuring {', '.join(labels[:5])}." if labels else "")
+        + "\n\n#anime #recap #explained")
     tags = [name.lower(), "anime recap", "episode explained",
             "anime explained"] + labels[:8]
     return {"title": title[:100], "description": description,
@@ -69,12 +71,18 @@ def make_thumbnail(source: str, segments: Sequence[Dict[str, Any]],
         return {"ok": False, "error": "no segments"}
     def score(i_seg):
         i, seg = i_seg
-        labels = lines[i].get("clip_labels", []) if i < len(lines) else []
+        beat = int(seg.get("beat", i))
+        labels = lines[beat].get("clip_labels", []) \
+            if beat < len(lines) else []
         bonus = 0.6 if any("face" in l or "red-haired" in l
                            or "old woman" in l for l in labels) else 0
+        role_bonus = 0.5 if seg.get("role") in (
+            "climax", "hook") else 0.0
         return (float(seg.get("importance", 0))
                 * (0.5 + float(seg.get("confidence", 0.5)))
-                + float(seg.get("brightness", 0.5)) + bonus)
+                + float(seg.get("brightness", 0.5)) + bonus
+                + role_bonus
+                + float(seg.get("alignment_score", 0) or 0))
     best = max(enumerate(segments), key=score)[1]
     at = (float(best["in"]) + float(best["out"])) / 2.0
     try:

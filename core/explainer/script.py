@@ -244,7 +244,7 @@ _DANGLING_END = {
     "is", "are", "was", "were", "be", "been", "being", "remains",
     "remain", "seems", "seem", "and", "but", "or", "to", "of", "in",
     "on", "at", "with", "as", "that", "which", "who", "its", "his",
-    "her", "their", "the", "a", "an", "for", "from", "into", "by",
+    "the", "a", "an", "for", "from", "into", "by",
 }
 
 
@@ -308,6 +308,10 @@ _FINITE_VERBS = {
     "spread", "stretches", "stretch", "dominates", "dominate",
     "gathers", "gather", "tears", "tear", "listens", "listen",
     "moves", "move", "climbs", "climb", "sits", "sit",
+    "crosses", "found", "became", "becomes", "snatches", "journeys",
+    "attacks", "kills", "carries", "challenges", "refuses", "believes",
+    "entrusts", "blooms", "places", "walks", "proving", "measured",
+    "inseparable", "guards", "searching", "playing", "grown",
 }
 _PARTICIPLE_SUBJECT = re.compile(
     r"^(the hero|the man|the woman|the figure|hero|"

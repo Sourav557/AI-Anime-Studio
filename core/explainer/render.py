@@ -212,7 +212,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 current_seconds += ws
                 _chars = len(" ".join(x for x, _ in current))
                 if current_seconds >= max(1.0, _chars / 16.0) and \
-                        _chars >= 18:
+                        _chars >= 16:
                     phrases.append(current)
                     current, current_seconds = [], 0.0
             if current:
@@ -221,19 +221,22 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                 else:
                     phrases.append(current)
             phrase_start = start
-            for phrase in phrases:
-                seg_end = start + float(seg.get("beat_duration")
-                                        or seg["duration"])
-                remaining = min(start + narration + 0.2,
-                                seg_end) - phrase_start
-                # v11 caption density: display at <=17 chars/s,
-                # borrowing the beat's tail instead of flashing
-                # dense karaoke (v10: 7 dense + 4 brief events).
-                _pchars = len(" ".join(w for w, _ in phrase))
-                phrase_seconds = min(
-                    max(0.9, sum(ws for _, ws in phrase),
-                        _pchars / 17.0),
-                    max(0.9, remaining))
+            # v13: distribute the beat's caption window across
+            # phrases proportionally; borrowing the tail made
+            # phrases overlap the next beat (v13 first render
+            # captions=0 from 40+ overlaps).
+            beat_window = min(
+                narration + 0.2,
+                float(seg.get("beat_duration") or seg["duration"]))
+            total_ws = sum(ws for ph in phrases for _w, ws in ph) or 1
+            for pi, phrase in enumerate(phrases):
+                seg_end = start + beat_window
+                remaining = seg_end - phrase_start
+                left = len(phrases) - pi - 1
+                share = beat_window * sum(
+                    ws for _w, ws in phrase) / total_ws
+                phrase_seconds = max(
+                    0.25, min(share, remaining - 0.3 * left))
                 karaoke = "".join(
                     "{\\k%d}%s " % (
                         max(8, int(round(100 * ws))), _ass_escape(w))
@@ -401,14 +404,20 @@ def assemble(segment_files: Sequence[Path], segments: Sequence[Dict[str, Any]],
             f"ratio=8:attack=25:release=500:makeup=1[bgm_ducked]")
         mix_labels.append("bgm_ducked")
     else:
-        # v9 procedural mood pad (free, no assets): low sine chord
-        # with slow swell arc, ducked under narration by level.
+        # v9 procedural mood pad + v13 climax swell arc: level
+        # rises into the climax beat, falls for the cliffhanger.
+        climax_at = next(
+            (starts[i] for i, seg in enumerate(segments)
+             if seg.get("role") == "climax"), total * 0.7)
+        swell = (f"volume='0.028+0.045*exp(-pow(t-{climax_at:.2f},2)"
+                 f"/32)':eval=frame")
         filters.append(
             f"sine=frequency=110:duration={total:.3f}[pad1];"
             f"sine=frequency=164.81:duration={total:.3f}[pad2];"
             f"sine=frequency=220:duration={total:.3f}[pad3];"
-            "[pad1][pad2][pad3]amix=inputs=3:normalize=0,"
-            "lowpass=f=600,volume=0.035,"
+            f"sine=frequency=329.63:duration={total:.3f}[pad4];"
+            "[pad1][pad2][pad3][pad4]amix=inputs=4:normalize=0,"
+            f"lowpass=f=700,{swell},"
             f"afade=t=in:st=0:d=2,afade=t=out:st={max(0,total-3):.2f}:d=3"
             "[bgm_pad]")
         mix_labels.append("bgm_pad")
@@ -416,6 +425,10 @@ def assemble(segment_files: Sequence[Path], segments: Sequence[Dict[str, Any]],
     # segment starts (except first), very low level.
     sfx_labels = []
     for i, start in enumerate(starts[1:], start=1):
+        # v13: whoosh only on arc-role turns, not every multi-shot
+        # cut (10 lines x 3 shots would whoosh constantly).
+        if segments[i].get("role") == segments[i - 1].get("role"):
+            continue
         if i > 24:
             break
         lab = f"sfx{i}"

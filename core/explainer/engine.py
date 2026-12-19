@@ -149,8 +149,10 @@ def _synthesize(lines: List[Dict[str, Any]], work: Path,
     paths: List[Path] = []
     pending: List[int] = []
     for i, line in enumerate(lines):
+        perf = line.get("performance") or {}
         key = hashlib.sha256(
-            f"{options.tts_provider}|{voice}|{line['text']}".encode()
+            f"{options.tts_provider}|{voice}|{line['text']}|"
+            f"{perf.get('rate','')}|{perf.get('pitch','')}".encode()
         ).hexdigest()[:20]
         path = narr_dir / f"line_{key}.wav"
         paths.append(path)
@@ -166,10 +168,13 @@ def _synthesize(lines: List[Dict[str, Any]], work: Path,
         async def one(index: int) -> None:
             async with semaphore:
                 check_cancel(cancel)
+                perf = lines[index].get("performance") or {}
                 await engine.synthesize(
                     apply_pronunciation(lines[index]["text"]),
                     str(paths[index]), voice=voice,
-                    rate="-10%", pitch="+0Hz", style="documentary")
+                    rate=perf.get("rate", "-10%"),
+                    pitch=perf.get("pitch", "+0Hz"),
+                    style=perf.get("style", "documentary"))
                 if progress:
                     progress("voice", 0.8 + 0.04 * (index + 1) / len(lines),
                              f"Narration {index + 1}/{len(lines)}")
@@ -1481,7 +1486,7 @@ def explain_video(source: str, output_dir: str,
         "target": options.target_seconds, "series": options.series,
         "characters": options.characters, "provider": options.provider,
         "model": options.model, "vision": options.vision,
-        "engine_version": 37,  # v12 script-first + title penalty
+        "engine_version": 40,  # v13 multi-shot script-first + craft
         "mode": options.mode,
         "synopsis": options.synopsis,
         "event_graph": options.event_graph,
@@ -1684,11 +1689,26 @@ def explain_video(source: str, output_dir: str,
                          if seg.get("beat") == beat_index]
                 if not group:
                     continue
-                desired = float(line["narration_seconds"]) + 0.5
+                desired = float(line["narration_seconds"]) + float(
+                    (line.get("performance") or {}).get(
+                        "pause_after", 0.5))
                 current = sum(seg["duration"] for seg in group)
                 for seg in group:
                     seg["duration"] = round(
                         seg["duration"] * desired / current, 3)
+                    # v13: trim/extend the source span with the
+                    # duration so speed stays ~1.0x instead of
+                    # fast-motion when TTS is quicker than plan.
+                    span = seg["out"] - seg["in"]
+                    want = seg["duration"]
+                    lo = float(seg.get("shot_start", seg["in"]))
+                    hi = float(seg.get("shot_end", seg["out"]))
+                    centre = (seg["in"] + seg["out"]) / 2.0
+                    new_span = max(0.4, min(hi - lo, want))
+                    seg["in"] = round(max(
+                        lo, min(centre - new_span / 2.0,
+                                hi - new_span)), 3)
+                    seg["out"] = round(seg["in"] + new_span, 3)
                     seg["speed"] = round(
                         (seg["out"] - seg["in"]) / seg["duration"], 3)
                 group[0]["beat_duration"] = round(desired, 3)
@@ -1765,6 +1785,9 @@ def explain_video(source: str, output_dir: str,
         from core.explainer.packaging import write_packaging
         _q = (consensus_info.get("shot_level", {})
               .get("central_question", ""))
+        if not _q and lines:
+            _qs = [l["text"] for l in lines if "?" in l["text"]]
+            _q = _qs[-1] if _qs else lines[0]["text"]
         packaging = write_packaging(
             source, out_dir, options.series, _q, lines, segments,
             total_duration(segments))

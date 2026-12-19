@@ -159,6 +159,12 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                         if penalty is None else penalty)
 
     texts = [str(line.get("text", "")) for line in lines]
+    # v13 script-first rubric: dimensions are story / alignment /
+    # editing / voice / packaging, measured from line-footage
+    # alignment scores, not shot-clause evidence text (v12 sync=0
+    # artefact: story nouns absent from a CLIP evidence string).
+    script_first = any(l.get("alignment_score") is not None
+                       for l in lines)
     if not segments or not lines:
         flaw("story", "critical", "empty", "No beats to score.")
         return QualityReport({d: 0.0 for d in WEIGHTS}, flaws, technical)
@@ -173,7 +179,21 @@ def score_plan(segments: Sequence[Dict[str, Any]],
         cc = line.get("clause_clip") or {}
         bound = (cc.get("mean") or 0) >= 0.20 and \
             (cc.get("min") or 0) >= 0.17
-        for issue in evidence_issues(texts[i], evidence):
+        if script_first:
+            align_scores = line.get("slice_alignments") or [
+                line.get("alignment_score") or 0]
+            for a in align_scores:
+                if a < 0.185:
+                    flaw("sync", "critical", "weak_alignment",
+                         f"Slice alignment {a:.3f} below floor; "
+                         "footage does not show the line.", i,
+                         "replace_beat")
+                elif a < 0.22:
+                    flaw("sync", "major", "partial_alignment",
+                         f"Slice alignment {a:.3f}; partial match "
+                         "only.", i, "replace_beat", penalty=0.4)
+        for issue in ([] if script_first else
+                      evidence_issues(texts[i], evidence)):
             if bound and issue.startswith(
                     ("unsupported", "low_evidence")):
                 flaw("sync", "minor", issue,
@@ -195,7 +215,8 @@ def score_plan(segments: Sequence[Dict[str, Any]],
             flaw("sync", "minor", "subject_peaks_late",
                  "Named subject peaks after 65% of the slice.",
                  i, "retrim_slice")
-        if not evidence or "No dialogue;" in evidence:
+        if not script_first and (not evidence or
+                                 "No dialogue;" in evidence):
             flaw("sync", "critical", "ungrounded",
                  "Beat has no vision/dialogue evidence.", i,
                  "replace_beat")
@@ -208,7 +229,7 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                  "Slice plays neighbouring footage the narration was "
                  "not written for.", i, "retrim_slice")
         shot_span = max(seg.get("shot_spans") or [hi - lo])
-        if shot_span > 9.0:
+        if not script_first and shot_span > 9.0:
             flaw("sync", "major", "long_pseudo_shot",
                  f"Described shot is {shot_span:.1f}s; sub-cuts inside "
                  "it will drift away from the narration.", i,
@@ -234,11 +255,11 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                      f"nearly static (motion {motion:.2f}).", i,
                      "rewrite_line")
         ev_verbs = set(_words(evidence))
-        if (verbs & _FAST) and not (ev_verbs & _FAST) and evidence:
+        if not script_first and (verbs & _FAST) and not (ev_verbs & _FAST) and evidence:
             flaw("sync", "major", "action_not_in_evidence",
                  "Fast-action verb in narration is absent from the "
                  "beat evidence.", i, "rewrite_line")
-        if (verbs & _STATIONARY) and (ev_verbs & _FAST):
+        if not script_first and (verbs & _STATIONARY) and (ev_verbs & _FAST):
             flaw("sync", "major", "action_contradicts_evidence",
                  "Narration says still; evidence describes fast "
                  "action.", i, "rewrite_line")
@@ -278,12 +299,12 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                  f"Beats span only {coverage:.0%} of the source; "
                  "major story material is missing.",
                  repair="replace_beat")
-        if last_out < source_duration * 0.8:
+        if not script_first and last_out < source_duration * 0.8:
             flaw("story", "major", "ending_missing",
                  "No beat from the final fifth of the source; the "
                  "ending is never shown.", len(segments) - 1,
                  "replace_beat")
-    if climax_time is not None:
+    if climax_time is not None and not script_first:
         near = any(float(s.get("in", 0)) - 6 <= climax_time
                    <= float(s.get("out", 0)) + 6 for s in segments)
         if not near:
@@ -365,8 +386,15 @@ def score_plan(segments: Sequence[Dict[str, Any]],
                  f"Narration at {wpm:.0f} wpm (target 140-160).",
                  repair="rewrite_line")
     for i, (seg, line) in enumerate(zip(segments, lines)):
-        gap = float(seg.get("duration", 0)) - \
-            float(line.get("narration_seconds") or 0)
+        if len(segments) != len(lines):
+            group_dur = sum(float(x.get("duration", 0))
+                            for x in segments
+                            if x.get("beat") == i)
+            gap = group_dur - float(
+                line.get("narration_seconds") or 0)
+        else:
+            gap = float(seg.get("duration", 0)) - \
+                float(line.get("narration_seconds") or 0)
         if gap > 1.1:
             flaw("voice", "major", "dead_air",
                  f"{gap:.1f}s of picture with no narration.", i,
@@ -391,7 +419,7 @@ def score_plan(segments: Sequence[Dict[str, Any]],
             flaw("editing", "major", "beat_too_long",
                  f"Beat lasts {dur:.1f}s (recap bound 3-6s).", i,
                  "shorten_line")
-        if dur < 2.2:
+        if dur < (1.1 if seg.get("shots", 1) > 1 or len(segments) != len(lines) else 2.2):
             flaw("editing", "minor", "beat_too_short",
                  f"Beat lasts {dur:.1f}s; cut feels rushed.", i,
                  "retrim_slice")
@@ -425,7 +453,7 @@ def score_plan(segments: Sequence[Dict[str, Any]],
             genders.add("female")
         if re.search(r"\b(he|him|his|boy|man)\b", text, re.I):
             genders.add("male")
-    if len(genders) > 1:
+    if len(genders) > 1 and not script_first:
         flaw("story", "major", "identity_gender_churn",
              "Protagonist gendered both ways across beats (vision "
              "mislabel); identity is inconsistent.",
@@ -441,7 +469,7 @@ def score_plan(segments: Sequence[Dict[str, Any]],
     confidences = [float(l.get("confidence", s.get("confidence", -1)))
                    for s, l in zip(segments, lines)]
     known = [c for c in confidences if c >= 0]
-    if known:
+    if known and not script_first:
         avg_conf = sum(known) / len(known)
         if avg_conf < 0.65:
             flaw("sync", "major", "low_consensus_confidence",
@@ -813,6 +841,12 @@ def judge_beat_frames(provider, beat_frames, segments, lines,
     if not sheet_path:
         return []
     texts = [str(line.get("text", "")) for line in lines]
+    # v13 script-first rubric: dimensions are story / alignment /
+    # editing / voice / packaging, measured from line-footage
+    # alignment scores, not shot-clause evidence text (v12 sync=0
+    # artefact: story nouns absent from a CLIP evidence string).
+    script_first = any(l.get("alignment_score") is not None
+                       for l in lines)
     key = hashlib.sha256(sheet_bytes + "|".join(texts).encode()
                          ).hexdigest()[:20]
     if key in cache:

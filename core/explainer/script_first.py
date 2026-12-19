@@ -1,4 +1,4 @@
-"""Script-first explainer pipeline (v12).
+"""Script-first explainer pipeline (v12, v13 multi-shot/craft).
 
 Professional recap editors do not narrate whatever shot happens to
 be on screen. They write the story script first -- from dialogue,
@@ -41,6 +41,124 @@ _STOP = set("the a an and or but of to in on at for with from by "
             "is are was were be been it its this that as into "
             "over under after before when while who whom his her "
             "he she they them their him".split())
+
+# v13: abstract story lines (reflection/realisation/memory) have no
+# literal picture; CLIP then matches any dragon/face and the viewer
+# sees a mismatch. Search concrete reaction footage instead.
+_ABSTRACT = re.compile(
+    r"\b(reflection|reveals?|realis\w+|realiz\w+|remember\w*|"
+    r"memory|truth|measured by|no longer|understands?|learns?|"
+    r"proving|means|meaning|heart|soul|destiny|fate)\b", re.I)
+_PRESENT = {"crossed":"crosses","found":"finds","became":"becomes",
+ "snatched":"snatches","journeyed":"journeys","fought":"fights",
+ "reached":"reaches","attacked":"attacks","killed":"kills",
+ "carried":"carries","challenged":"challenges","left":"leaves",
+ "walked":"walks","placed":"places","bloomed":"blooms",
+ "searched":"searches",
+ "nursed":"nurses","played":"plays","refused":"refuses",
+ "believed":"believes","revealed":"reveals","grew":"grows",
+ "stood":"stands","fell":"falls","rose":"rises","gave":"gives",
+ "took":"takes","saw":"sees","met":"meets","entrusted":"entrusts"}
+# Voice performance per arc role: rate/pitch for TTS, pause after
+# the line (breath before the turn), emphasis for review display.
+PERFORMANCE = {
+ "hook": {"rate": "-4%", "pitch": "+2Hz", "pause_after": 0.45,
+          "style": "documentary", "emphasis": "question"},
+ "setup": {"rate": "-10%", "pitch": "+0Hz", "pause_after": 0.35,
+           "style": "documentary", "emphasis": "names"},
+ "escalation": {"rate": "-6%", "pitch": "+1Hz", "pause_after": 0.3,
+                "style": "documentary", "emphasis": "danger"},
+ "climax": {"rate": "-2%", "pitch": "+3Hz", "pause_after": 0.65,
+            "style": "documentary", "emphasis": "reveal"},
+ "cliffhanger": {"rate": "-12%", "pitch": "-1Hz", "pause_after": 0.7,
+                 "style": "documentary", "emphasis": "question"},
+}
+
+
+def is_abstract(text: str) -> bool:
+    return bool(_ABSTRACT.search(text or ""))
+
+
+def split_phrases(text: str, count: int) -> List[str]:
+    """Phrase boundaries for multi-shot cuts under one line."""
+    words = str(text).split()
+    if count <= 1 or len(words) < 6:
+        return [text]
+    # Prefer comma/semicolon/conjunction boundaries.
+    bounds = [i + 1 for i, w in enumerate(words[:-2])
+              if w.endswith((",", ";", ":")) or
+              w.lower() in ("and", "but", "while", "where", "who")]
+    cuts = []
+    for k in range(1, count):
+        ideal = round(len(words) * k / count)
+        cand = [b for b in bounds if 2 <= b <= len(words) - 2
+                and all(abs(b - c) >= 3 for c in cuts)]
+        cuts.append(min(cand, key=lambda b: abs(b - ideal))
+                    if cand else ideal)
+    cuts = sorted(set(cuts))
+    parts, prev = [], 0
+    for c in cuts + [len(words)]:
+        parts.append(" ".join(words[prev:c]))
+        prev = c
+    return [x for x in parts if x]
+
+
+def score_script(lines: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
+    """Deterministic script-craft score (0-10) + named flaws."""
+    texts = [str(l.get("text", "")) for l in lines]
+    if not texts:
+        return {"score": 0.0, "flaws": ["empty"]}
+    flaws, score = [], 10.0
+    hook, last = texts[0].lower(), texts[-1]
+    if "?" not in hook and not re.search(
+            r"\b(never|only|last|secret|must|lost|loses|nothing|danger|truth)\b", hook):
+        flaws.append("hook_no_question_or_stakes"); score -= 1.5
+    if "?" not in last:
+        flaws.append("cliffhanger_no_question"); score -= 1.5
+    causal = sum(1 for t in texts[1:] if re.search(
+        r"\b(but|because|so|then|until|after|before|when|yet)\b",
+        t, re.I))
+    if causal < max(1, len(texts) // 4):
+        flaws.append("weak_causality"); score -= 1.0
+    lens = [len(t.split()) for t in texts]
+    if len(lens) > 3 and max(lens) - min(lens) < 4:
+        flaws.append("monotone_sentence_length"); score -= 0.8
+    past = sum(1 for t in texts for w in re.findall(r"[a-z']+", t.lower())
+               if w in _PRESENT)
+    if past >= 3:
+        flaws.append("past_tense_drift"); score -= 0.8
+    if any(len(t.split()) > 20 for t in texts):
+        flaws.append("line_too_long"); score -= 0.5
+    return {"score": round(max(0.0, score), 2), "flaws": flaws,
+            "causal_lines": causal, "word_counts": lens}
+
+
+def polish_script(lines: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Deterministic craft pass: present tense, hook stakes,
+    cliffhanger question, performance marks. Never invents plot:
+    only tense and framing questions around given facts."""
+    out = []
+    for i, line in enumerate(lines):
+        text = str(line["text"]).strip()
+        for past, pres in _PRESENT.items():
+            text = re.sub(rf"\b{past}\b", pres, text, flags=re.I)
+        text = re.sub(r"\bthey becomes\b", "they become", text,
+                      flags=re.I)
+        text = re.sub(r"\b(she|he|it) become\b", r"\1 becomes",
+                      text, flags=re.I)
+        text = text[0].upper() + text[1:] if text else text
+        role = line.get("role", "setup")
+        if i == len(lines) - 1 and "?" not in text:
+            text = text.rstrip(".") + ". But what happens next?"
+        if i == 0 and "?" not in text and not re.search(
+                r"\b(never|only|last|secret|must|lost|loses|nothing|danger|truth)\b",
+                text, re.I):
+            text = text.rstrip(".") + " -- and nothing will be the same."
+        out.append({**line, "text": text,
+                    "performance": dict(PERFORMANCE.get(
+                        role, PERFORMANCE["setup"])),
+                    "abstract": is_abstract(text)})
+    return out
 
 
 def story_inputs(dialogue: Sequence[Dict[str, Any]], synopsis: str,
@@ -103,6 +221,12 @@ def _visual_query(text: str, bible: Sequence[Any]) -> str:
     query = re.sub(r"\b(but|because|so|then|finally|meanwhile|"
                    r"however|until|after|before)\b", "", query,
                    flags=re.I)
+    if is_abstract(text):
+        # Reflection/realisation lines need a face/reaction/mirror
+        # shot, not the abstract noun CLIP cannot picture (v12
+        # reflection line played over a dragon close-up).
+        query = ("close-up of a face reflected in water, sad "
+                 "reaction, looking down " + query)
     return "an anime scene: " + re.sub(r"\s+", " ", query).strip()
 
 
@@ -119,7 +243,10 @@ def _llm_script(provider, dialogue, synopsis, bible, series,
     prompt = (
         f"Write a {target_words}-word anime recap narration script "
         f"for {series or 'this episode'}. Arc: hook, setup, "
-        "escalation, climax, cliffhanger. Use character names, "
+        "escalation, climax, cliffhanger. Hook opens with a question "
+        "or stakes in the first 3 seconds; cliffhanger ends on an "
+        "unresolved question. Vary sentence length (one short "
+        "punch line near the climax). Use character names, "
         "causality and stakes. ONLY facts from the synopsis and "
         "dialogue below; invent nothing. 9-12 lines, each 10-16 "
         "words, present tense. Each line also needs a visual_query "
@@ -190,7 +317,10 @@ def write_story_script(dialogue: Sequence[Dict[str, Any]],
             kept = raw  # short synopsis: keep everything given
         lines = [{"role": role, "text": text, "visual_query": ""}
                  for text, role in zip(kept, _roles_for(len(kept)))]
+    lines = polish_script(lines)
     for line in lines:
+        if line.get("abstract"):
+            line["visual_query"] = ""  # rebuild concrete (v13)
         if not line.get("visual_query"):
             line["visual_query"] = _visual_query(line["text"], bible)
         line["script_source"] = source
@@ -293,12 +423,57 @@ def assign_footage(lines: List[Dict[str, Any]],
         ranked = sorted((score[i][k] for k in range(m)),
                         reverse=True)
         clip = float(sims[j][i])
+        # v13 multi-shot: extra verified slices for this line from
+        # the story-order window between neighbouring primaries.
+        # Every extra must clear the same floor (partial-match
+        # elimination) and be long enough to avoid slow-motion.
+        lo = chosen[i - 1] if i > 0 else -1
+        hi = chosen[i + 1] if i + 1 < n else m
+        floor = max(0.20, clip - 0.045)
+        extras = []
+        for k in range(lo + 1, hi):
+            if k == j or float(sims[k][i]) < floor:
+                continue
+            shot = usable[k]
+            if float(shot["end"]) - float(shot["start"]) < 1.6:
+                continue
+            if float(shot.get("brightness", 0.5)) < 0.06:
+                continue
+            extras.append((score[i][k], k))
+        if len(extras) < 2:
+            # Adjacent primaries leave no window (Hero hook/dry
+            # tree got 1 shot + slow-motion). Fall back to nearby
+            # verified shots not used as another line's primary.
+            primaries = set(chosen)
+            centre_t = float(usable[j]["start"])
+            for k in range(m):
+                if k == j or k in primaries or \
+                        any(k == e[1] for e in extras):
+                    continue
+                if float(sims[k][i]) < floor:
+                    continue
+                shot = usable[k]
+                if abs(float(shot["start"]) - centre_t) > \
+                        max(30.0, duration * 0.25):
+                    continue
+                if float(shot["end"]) - float(shot["start"]) < 1.6:
+                    continue
+                if float(shot.get("brightness", 0.5)) < 0.06:
+                    continue
+                extras.append((score[i][k] - 0.01, k))
+        extras.sort(reverse=True)
+        candidates = [{"shot": usable[k],
+                       "clip": round(float(sims[k][i]), 4),
+                       "score": round(score[i][k], 4)}
+                      for _v, k in extras[:2]]
+        candidates.sort(key=lambda c: float(c["shot"]["start"]))
         out.append({"line_index": i, "shot": usable[j],
                     "clip": round(clip, 4),
                     "score": round(score[i][j], 4),
                     "margin": round(score[i][j] - ranked[1], 4)
                     if len(ranked) > 1 else 0.0,
-                    "weak": clip < LINE_FLOOR})
+                    "weak": clip < LINE_FLOOR,
+                    "candidates": candidates})
     return out
 
 
@@ -382,33 +557,76 @@ def script_first_plan(analysis, options, provider, bible,
                 action = "kept_weak_flagged"
         words = len(text.split())
         duration = round(max(2.6, min(6.5, words * 60.0 / 145.0)), 3)
-        start, end = float(shot["start"]), float(shot["end"])
-        span = min(end - start, duration)
-        centre = float(shot.get("keyframe_time",
-                                (start + end) / 2.0))
-        in_point = max(start, min(centre - span / 2.0, end - span))
-        seg = {"beat": len(lines), "role": line["role"],
-               "shot_id": shot["id"], "event_id": None,
-               "in": round(in_point, 3),
-               "out": round(in_point + span, 3),
-               "duration": duration,
-               "speed": round(span / duration, 3),
-               "transition": TRANSITIONS.get(line["role"],
-                                             "dissolve"),
-               "transition_seconds": 0.08,
-               "crop_center_x": shot.get("crop_center_x", 0.5),
-               "crop_center_x_end": shot.get("crop_center_x_end",
-                                             shot.get("crop_center_x",
-                                                      0.5)),
-               "motion": float(shot.get("motion", 0) or 0),
-               "importance": float(shot.get("importance", 0) or 0),
-               "brightness": float(shot.get("brightness", 0.5)),
-               "shot_start": start, "shot_end": end,
-               "narration": text,
-               "timeline_start": round(cursor, 3),
-               "alignment_score": got["clip"],
-               "alignment_margin": got["margin"]}
-        cursor += duration - 0.08
+        # v13 multi-shot per story line: primary + verified extras
+        # in story order, cuts on phrase boundaries, picture
+        # changes ~every 2s while the story line plays. Fallback:
+        # second sub-slice of a long primary shot.
+        slices = [{"shot": shot, "clip": got["clip"]}] + \
+            list(got.get("candidates") or [])
+        slices.sort(key=lambda c: float(c["shot"]["start"]))
+        # Dedupe same shot, cap 3.
+        seen_ids, uniq = set(), []
+        for c in slices:
+            if c["shot"]["id"] not in seen_ids:
+                seen_ids.add(c["shot"]["id"]); uniq.append(c)
+        max_slices = 3 if duration >= 4.2 else 2
+        slices = uniq[:max_slices]
+        if len(slices) == 1 and float(shot["end"]) - \
+                float(shot["start"]) >= duration + 1.6:
+            slices.append({"shot": shot, "clip": got["clip"],
+                           "sub_slice": True})
+        phrases = split_phrases(text, len(slices))
+        while len(phrases) < len(slices):
+            phrases.append(phrases[-1] if phrases else text)
+        phrase_words = [max(1, len(x.split())) for x in phrases]
+        total_pw = sum(phrase_words)
+        beat_index = len(lines)
+        line_segments = []
+        for si, cand in enumerate(slices):
+            cshot = cand["shot"]
+            seg_dur = round(max(1.1, duration * phrase_words[si]
+                                / total_pw), 3)
+            cstart, cend = float(cshot["start"]), float(cshot["end"])
+            span = min(cend - cstart, seg_dur)  # ~1.0x, no slow-mo
+            centre = float(cshot.get("keyframe_time",
+                                     (cstart + cend) / 2.0))
+            if cand.get("sub_slice"):
+                centre = min(cend - span / 2.0,
+                             centre + span * 0.9)
+            in_point = max(cstart, min(centre - span / 2.0,
+                                       cend - span))
+            seg = {"beat": beat_index, "role": line["role"],
+                   "shot_id": cshot["id"], "event_id": None,
+                   "narration_index": beat_index,
+                   "in": round(in_point, 3),
+                   "out": round(in_point + span, 3),
+                   "duration": seg_dur,
+                   "speed": round(span / seg_dur, 3),
+                   "transition": (TRANSITIONS.get(line["role"],
+                                                  "dissolve")
+                                  if si == 0 else "fade"),
+                   "transition_seconds": 0.08,
+                   "crop_center_x": cshot.get("crop_center_x", 0.5),
+                   "crop_center_x_end": cshot.get(
+                       "crop_center_x_end",
+                       cshot.get("crop_center_x", 0.5)),
+                   "motion": float(cshot.get("motion", 0) or 0),
+                   "importance": float(
+                       cshot.get("importance", 0) or 0),
+                   "brightness": float(
+                       cshot.get("brightness", 0.5)),
+                   "shot_start": cstart, "shot_end": cend,
+                   "narration": text if si == 0 else "",
+                   "phrase": phrases[si],
+                   "timeline_start": round(cursor, 3),
+                   "alignment_score": cand["clip"],
+                   "alignment_margin": got["margin"]}
+            if si == 0:
+                seg["beat_duration"] = duration
+            cursor += seg_dur - 0.08
+            line_segments.append(seg)
+            segments.append(seg)
+        seg = line_segments[0]
         lines.append({
             "text": text, "words": words, "role": line["role"],
             "evidence": (f"story script ({line['script_source']}); "
@@ -428,14 +646,21 @@ def script_first_plan(analysis, options, provider, bible,
                            if getattr(e, "name", "")
                            and getattr(e, "name", "") in text],
             "visual_query": line["visual_query"],
+            "performance": line.get("performance", {}),
+            "abstract": bool(line.get("abstract")),
+            "slice_alignments": [c["clip"] for c in slices],
+            "shots_per_line": len(slices),
             "alignment_score": got["clip"],
             "alignment_margin": got["margin"],
             "script_action": action})
-        segments.append(seg)
         audit.append({**got, "text": text, "action": action,
                       "shot": None, "shot_id": shot.get("id"),
                       "source_in": seg["in"],
-                      "source_out": seg["out"]})
+                      "source_out": seg["out"],
+                      "slices": [{"shot_id": x["shot_id"],
+                                  "in": x["in"], "out": x["out"],
+                                  "clip": x["alignment_score"]}
+                                 for x in line_segments]})
     if len(lines) < 5:
         raise ValueError("Script-first kept fewer than 5 aligned "
                          "lines; footage does not show this story.")
@@ -451,6 +676,14 @@ def script_first_plan(analysis, options, provider, bible,
             "mean_alignment": round(
                 sum(l["alignment_score"] for l in lines)
                 / len(lines), 4),
+            "mean_slice_alignment": round(
+                sum(c for l in lines
+                    for c in l["slice_alignments"])
+                / max(1, sum(len(l["slice_alignments"])
+                             for l in lines)), 4),
+            "shots_total": len(segments),
+            "shots_per_line": round(len(segments) / len(lines), 2),
+            "script_craft": score_script(lines),
             "audit": audit}
     grounding = {"beats": len(lines), "visual": len(lines),
                  "dialogue": len(analysis.dialogue),
